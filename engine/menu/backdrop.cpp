@@ -70,6 +70,7 @@ Affine multiply(const Affine& a, const Affine& b) {
 std::vector<Affine> pose(const Animation& a, uint32_t frame) {
     if (frame >= a.frames) throw std::runtime_error("the model has no such frame");
     std::vector<Affine> out;
+    out.reserve(a.joints.size());
     for (size_t j = 0; j < a.joints.size(); ++j)
         out.push_back(
             multiply(affine(&a.keys[(frame * a.joints.size() + j) * 15]), inverse(affine(a.joints[j].matrix.data()))));

@@ -21,7 +21,7 @@ void Voice::play(Audio audio, bool loop) {
     }
     header_ = {};
     header_.lpData = reinterpret_cast<LPSTR>(audio_.samples.data());
-    header_.dwBufferLength = static_cast<DWORD>(audio_.samples.size() * 2);
+    header_.dwBufferLength = static_cast<DWORD>(audio_.samples.size()) * 2;
     if (waveOutPrepareHeader(out_, &header_, sizeof header_) != MMSYSERR_NOERROR) return stop();
     if (loop) {
         header_.dwFlags |= WHDR_BEGINLOOP | WHDR_ENDLOOP;
