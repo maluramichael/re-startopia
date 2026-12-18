@@ -1,0 +1,8 @@
+# checkpoint x y width height: areas of an image that move or change from run to run.
+# progress bar of the loading screen
+loading 60 405 530 25
+# money counter, banner in the back wall
+level 0 0 80 20
+level 290 25 70 120
+# the whole floor: crystal, droid and machine move, and the game scatters floor decals anew in every run
+level 0 180 640 300

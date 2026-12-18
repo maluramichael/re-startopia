@@ -1,0 +1,36 @@
+# From start through the menus into mission 1. 640x480, profile created on the way (the copy starts without one).
+# The first shot is the loading screen; the runner takes images until it shows.
+shot loading
+wait 25
+move 620 460
+wait 1
+shot profile
+click 262 144
+wait 3
+key a
+key b
+wait 1
+click 357 265
+wait 3
+click 367 382
+wait 4
+move 620 460
+wait 1
+shot mainmenu
+click 325 143
+wait 6
+move 620 460
+wait 1
+shot missions
+click 316 214
+wait 1
+click 367 389
+wait 35
+move 620 460
+wait 1
+shot level
+key esc
+wait 4
+move 620 460
+wait 1
+shot pause

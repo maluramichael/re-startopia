@@ -23,6 +23,7 @@ Eigene Engine für StarTopia (Mucky Foot, 2001) in C++. Sie liest die Original-S
 | Missionen: was wo passiert | `docs/levels.md` |
 | Spielmechanik: Decks, Rassen, Gebäude, Handel, Kampf | `docs/mechanik.md` |
 | Plan, Epic und Karten | `docs/plan.md` |
+| Original als Orakel, Takt der Spiellogik | `docs/oracle.md`, `tools/oracle/`, `tools/oracle_compare.py` |
 | Vermessen | `tools/exe_survey.py`, `tools/data_survey.py`, `tools/function_stats.py` |
 | Aufbau, Formate, Invarianten | `docs/architecture.md` |
 | Bauen und Testen | `pwsh -File tools/build.ps1` (Spieldaten kommen im Worktree aus dem Hauptarbeitsbaum) |

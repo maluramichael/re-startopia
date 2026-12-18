@@ -1,0 +1,59 @@
+# Orakel
+
+Das Original läuft unsichtbar und stumm, nimmt Eingaben aus einer Textdatei und liefert Bilder aus dem Spiel. Jeder spätere Schritt der Engine wird dagegen verglichen. Stand 18.12.2026, geprüft unter Windows 11 mit der Exe 1.01.
+
+## Einrichten
+
+1. Installation wie gewohnt unter `.local/game/app` (dort wird nie geschrieben).
+2. Aus dem offiziellen Release von dgVoodoo 2 die Dateien `MS/x86/DDraw.dll` und `MS/x86/D3DImm.dll` nach `.local/oracle/wrapper/` legen. Geprüft mit Dateiversion 4.7.1.3000. Ohne diesen Ersatz würde DirectDraw den Bildschirm umschalten, der Lauf bricht dann ab.
+3. Visual Studio mit C++ für x86: `run.ps1` baut Runner und Haken selbst.
+
+## Benutzen
+
+```powershell
+pwsh -File tools/oracle/run.ps1 tools/oracle/scenarios/mission1.txt -Out .local/oracle/runs/a -Seconds 200
+pwsh -File tools/oracle/run.ps1 tools/oracle/scenarios/mission1.txt -Out .local/oracle/runs/b -Seconds 200
+uv run --no-project python -I tools/oracle_compare.py .local/oracle/runs/a .local/oracle/runs/b --masks tools/oracle/masks.txt
+```
+
+- Gespielt wird in der Kopie `.local/oracle/game`, die vor jedem Lauf auf den Stand der Installation zurückgesetzt wird. `-Keep` lässt Profile und Spielstände stehen.
+- Die Schritte eines Szenarios stehen im Kopf von `tools/oracle/runner.cpp`.
+- `oracle_compare.py` meldet je Bild den Anteil abweichender Pixel (ein Kanal um mehr als 24 daneben), über 1 % ist Exitcode 1. Die abweichenden 32-px-Zellen dienen zum Schreiben neuer Masken.
+- Es läuft immer nur ein Spiel. Bilder bleiben unter `.local/`, sie gehören nicht ins Repo.
+
+## Schutz
+
+- Eigener, versteckter Desktop. Ein Wächter auf dem sichtbaren Desktop bricht ab, sobald das Spiel dort ein Fenster zeigt, den Vordergrund nimmt, den Bildmodus ändert, eine Audiositzung öffnet oder ein Tonmodul lädt.
+- Job-Objekt: 1 GB Speicher (gemessen rund 600 MB), ein Prozess, keine Anzeigeänderung, Zeitlimit.
+- Ohne geladene Haken startet das Spiel nicht.
+- Erstes Bild: Es muss die Größe des Spiels haben und zu mindestens 95 % dem Ladebildschirm aus den Spieldaten gleichen (`data/Screens/loading screen.tga`). Sonst endet der Lauf mit Exitcode 3.
+
+## Was nötig war
+
+| Befund | Lösung |
+| --- | --- |
+| Windows kennt `startopia.exe` und verlangt Adminrechte (Fehler 740) | Kopie `st-oracle.exe` mit eigenem Manifest `asInvoker` |
+| Beim Start fragt ein OK/Abbrechen-Fenster | Haken antwortet OK |
+| Auf dem versteckten Desktop meldet `TestCooperativeLevel` `DDERR_NOEXCLUSIVEMODE`, das Spiel zeichnet dann in der Mission nichts | Haken meldet `DD_OK` |
+| Eingaben kommen auf dem versteckten Desktop nicht an | `GetCursorPos`, `GetKeyState`, `GetAsyncKeyState` ersetzt, dazu Fensternachrichten |
+| Ton | `DirectSoundCreate` abgelehnt, das Spiel läuft stumm weiter |
+
+Die Eingabeschleife läuft damit: vom Start über Profil und Hauptmenü bis in Mission 1 und ins Pausenmenü.
+
+## Gleiche Standbilder
+
+Zwei Läufe von `mission1.txt` ergeben mit `masks.txt` an allen sechs Prüfpunkten 0,00 % Abweichung. Ladebildschirm, Profil, Hauptmenü, Missionswahl und Pausenmenü brauchen dafür außer dem Ladebalken keine Maske.
+
+In der Mission sind maskiert:
+
+- Geldanzeige und Banner an der Rückwand, sie ändern sich mit der Zeit.
+- Der ganze Boden. Kristall, Droide und Maschine bewegen sich, und die Bodenverzierungen liegen **in jedem Lauf anders**. Woher dieser Zufall kommt, ist offen. Belegt ist nur: nicht aus `rand` der C-Laufzeit (ein fester Startwert für `srand`, Aufruf bei `0x6F31D3`, änderte nichts) und nicht aus dem eigenen Generator bei `0x6F1EC0` (nur für eine Kennung benutzt).
+
+## Takt der Spiellogik
+
+**Fest, nicht an die Bildrate gekoppelt:** eine Runde alle 166 ms (6 je Sekunde).
+
+- Gemessen in Mission 1 mit Speicherabzügen (`dump`), einmal bei rund 232 Bildern je Sekunde und einmal mit `delay 60` bei rund 15. Der Rundenzähler `0x877710` steigt beide Male um 60 bis 61 in 10 s.
+- Im Code: Die Funktion bei `0x4AE2A0` teilt die Zeit aus `QueryPerformanceCounter` durch 166 (Faktor bei `0x74370C`) und erhöht den Zähler, bis er aufgeholt hat, höchstens zehn Runden je Bild.
+- Die Oberfläche (`CInterface::Process`, Zähler `0x9BF9FC`) läuft getrennt davon mit 24 je Sekunde, ebenfalls unabhängig von der Bildrate.
+- Nicht gemessen: Verhalten unter 6 Bildern je Sekunde und bei geänderter Spielgeschwindigkeit.

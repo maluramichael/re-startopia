@@ -87,9 +87,10 @@ Gesucht am 18.12.2026 (Websuche, Repositorysuche, recomp.fyi): kein Nachbau, kei
 
 ## Orakel
 
-Offen und im zweiten Schritt zu klären, hier nicht ausprobiert:
+Das Original läuft unsichtbar und stumm mit Bildern aus dem Prozess: `docs/oracle.md`, dort auch der Takt der Spiellogik.
 
-- Läuft das Original unsichtbar auf eigenem Desktop, ohne Ton, mit Bild aus dem Prozess (Haken auf `Flip`/`Blt` von DirectDraw 7)?
+Offen:
+
 - Feste Adressen erlauben eine eingeschleuste DLL, die einzelne Originalfunktionen mit denselben Eingaben aufruft wie die neue Engine.
 
 ## Plan

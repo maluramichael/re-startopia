@@ -47,7 +47,6 @@ Angelegt sind das Epic für M1 mit den Schritten 1 bis 3 als Kinder (nacheinande
 
 ## Offen
 
-- Läuft die Eingabeschleife des Originals auf einem versteckten Desktop? Klärt Schritt 2.
-- Takt der Spiellogik (fest oder an die Bildrate gekoppelt): Schritt 2 misst.
+- Bodenverzierungen des Originals liegen in jedem Lauf anders, Quelle des Zufalls offen (`docs/oracle.md`). Stört Bildvergleiche ab Schritt 4.
 - `.ttx`, `.fff`, `.ish`, `.tfb`: klären, wenn ein Schritt sie braucht.
 - Spielstände und Netzprotokoll des Originals: nicht angesehen.

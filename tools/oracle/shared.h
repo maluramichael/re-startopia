@@ -1,0 +1,21 @@
+// State shared by runner.exe (writes inputs and requests) and hook.dll inside the original game.
+#pragma once
+
+static const char kSharedName[] = "Local\\re-startopia-oracle";
+static const unsigned kShotMessage = 0x8000 + 0x5307;  // WM_APP + x: capture now
+
+struct Shared {
+    long x, y;                  // mouse pointer in screen coordinates of the hidden desktop
+    unsigned char keys[256];    // 1 = held, index = virtual key code
+    volatile long hooked;       // hook.dll: every block is in place
+    volatile long flips;        // Flip calls of the game
+    volatile long blits;        // Blt/BltFast/Unlock on the visible surface
+    volatile long flip_delay;   // ms of extra sleep per Flip, to change the frame rate
+    volatile long shot_request;  // runner counts up, the hook captures at the next presentation
+    volatile long shot_done;     // equals shot_request once the file is written
+    long width, height;          // size of the last image
+    char shot_path[260];
+    volatile long dump_request;  // same pair for a dump of the writable sections of the exe
+    volatile long dump_done;
+    char dump_path[260];
+};
