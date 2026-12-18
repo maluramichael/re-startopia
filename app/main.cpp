@@ -1,8 +1,8 @@
 // startopia.exe: the game. Without a texture it starts into the menus, like the original.
 //   startopia [-game <dir>] [-renderer d3d9|gdi|auto] [-language <name>] [-profiles <file>] [-skipintro]
 //             [-background] [-quit] [-shot <file.bmp>] [texture]
-// -shot and -quit draw one frame and end; both imply background mode, which is silent. A texture path (relative to the game folder)
-// shows that texture instead of the menus.
+// -shot and -quit draw one frame and end; both imply background mode, which is silent. A texture path (relative to the
+// game folder) shows that texture instead of the menus.
 #include <windows.h>
 
 #include <cstdio>
