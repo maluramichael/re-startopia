@@ -1,0 +1,30 @@
+{
+ "cases": [
+  "app_shot",
+  "data_models_all",
+  "data_texts_all",
+  "data_textures_all",
+  "formats_dds_argb_and_errors",
+  "formats_dds_dxt1",
+  "formats_dds_dxt3",
+  "formats_ssm_mesh",
+  "formats_text_lines",
+  "gfx_background_window",
+  "gfx_d3d9_readback",
+  "gfx_soft_blit"
+ ],
+ "progress": {
+  "ddt": [
+   1203,
+   1203
+  ],
+  "ssm": [
+   139,
+   139
+  ],
+  "txt": [
+   231,
+   231
+  ]
+ }
+}

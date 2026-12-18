@@ -1,0 +1,188 @@
+// d3d9.dll is loaded at run time, so the program also starts without DirectX 9.
+#include <windows.h>
+
+#include <d3d9.h>
+
+#include <cstring>
+
+#include "gfx/renderer.h"
+
+namespace startopia {
+namespace {
+
+template <class T>
+void release(T*& p) {
+    if (p) p->Release();
+    p = nullptr;
+}
+
+class D3d9Renderer : public Renderer {
+public:
+    explicit D3d9Renderer(HWND hwnd) : hwnd_(hwnd) {}
+    D3d9Renderer(const D3d9Renderer&) = delete;
+    D3d9Renderer& operator=(const D3d9Renderer&) = delete;
+
+    ~D3d9Renderer() override {
+        release(texture_);
+        release(device_);
+        release(d3d_);
+        if (dll_) FreeLibrary(dll_);
+    }
+
+    bool init(std::string* why) {
+        dll_ = LoadLibraryA("d3d9.dll");
+        using CreateFn = IDirect3D9*(WINAPI*)(UINT);
+        const auto create = dll_ ? reinterpret_cast<CreateFn>(GetProcAddress(dll_, "Direct3DCreate9")) : nullptr;
+        if (create) d3d_ = create(D3D_SDK_VERSION);
+        if (!d3d_) return fail(why, "d3d9.dll or Direct3DCreate9 missing");
+        fill_present_parameters();
+        for (const DWORD processing : {D3DCREATE_HARDWARE_VERTEXPROCESSING, D3DCREATE_SOFTWARE_VERTEXPROCESSING}) {
+            D3DPRESENT_PARAMETERS pp = pp_;
+            if (SUCCEEDED(d3d_->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, hwnd_,
+                                             processing | D3DCREATE_FPU_PRESERVE, &pp, &device_)))
+                return true;
+        }
+        return fail(why, "no Direct3D 9 HAL device");
+    }
+
+    const char* name() const override { return "d3d9"; }
+
+    bool draw(const Image& tex, const re::ViewRect& dst, Image* shot) override {
+        if (!ready() || !upload(tex)) return false;
+        device_->Clear(0, nullptr, D3DCLEAR_TARGET, 0xFF000000, 1.0f, 0);
+        if (FAILED(device_->BeginScene())) return false;
+        set_states();
+        // Pre-transformed quad, shifted by half a pixel so that pixel centres sample like blit_nearest.
+        struct Quad {
+            float x, y, z, rhw, u, v;
+        };
+        const float x0 = dst.x - 0.5f, y0 = dst.y - 0.5f, x1 = x0 + dst.w, y1 = y0 + dst.h;
+        // At fractional scales pixel centres can fall exactly on a texel border. blit_nearest then takes the upper
+        // texel; the GPU gets the same by a nudge of 1/256 texel.
+        const float u = 1.0f / (256.0f * tex.w), v = 1.0f / (256.0f * tex.h);
+        const Quad quad[4] = {
+            {x0, y0, 0, 1, u, v}, {x1, y0, 0, 1, 1 + u, v}, {x0, y1, 0, 1, u, 1 + v}, {x1, y1, 0, 1, 1 + u, 1 + v}};
+        device_->SetFVF(D3DFVF_XYZRHW | D3DFVF_TEX1);
+        device_->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(Quad));
+        device_->EndScene();
+        if (shot && !read_back(*shot)) return false;
+        return SUCCEEDED(device_->Present(nullptr, nullptr, nullptr, nullptr));
+    }
+
+private:
+    static bool fail(std::string* why, const char* text) {
+        if (why) *why = text;
+        return false;
+    }
+
+    void fill_present_parameters() {
+        RECT rc = {};
+        GetClientRect(hwnd_, &rc);
+        pp_ = {};
+        pp_.Windowed = TRUE;
+        pp_.SwapEffect = D3DSWAPEFFECT_DISCARD;
+        pp_.BackBufferFormat = D3DFMT_UNKNOWN;  // like the desktop (16 bit is common on XP)
+        pp_.BackBufferWidth = rc.right > 0 ? rc.right : 1;
+        pp_.BackBufferHeight = rc.bottom > 0 ? rc.bottom : 1;
+        pp_.hDeviceWindow = hwnd_;
+    }
+
+    // Follows the client size and recovers a lost device. Managed textures survive Reset.
+    bool ready() {
+        RECT rc = {};
+        GetClientRect(hwnd_, &rc);
+        if (rc.right <= 0 || rc.bottom <= 0) return false;
+        const HRESULT state = device_->TestCooperativeLevel();
+        if (state != D3D_OK && state != D3DERR_DEVICENOTRESET) return false;
+        if (state == D3D_OK && pp_.BackBufferWidth == static_cast<UINT>(rc.right) &&
+            pp_.BackBufferHeight == static_cast<UINT>(rc.bottom))
+            return true;
+        fill_present_parameters();
+        D3DPRESENT_PARAMETERS pp = pp_;
+        return SUCCEEDED(device_->Reset(&pp));
+    }
+
+    bool upload(const Image& tex) {
+        D3DSURFACE_DESC desc = {};
+        if (texture_ && (FAILED(texture_->GetLevelDesc(0, &desc)) || desc.Width != static_cast<UINT>(tex.w) ||
+                         desc.Height != static_cast<UINT>(tex.h)))
+            release(texture_);
+        if (!texture_ &&
+            FAILED(device_->CreateTexture(tex.w, tex.h, 1, 0, D3DFMT_X8R8G8B8, D3DPOOL_MANAGED, &texture_, nullptr)))
+            return false;
+        D3DLOCKED_RECT locked = {};
+        if (FAILED(texture_->LockRect(0, &locked, nullptr, 0))) return false;
+        for (int y = 0; y < tex.h; ++y)
+            std::memcpy(static_cast<char*>(locked.pBits) + y * locked.Pitch,
+                        tex.px.data() + static_cast<size_t>(y) * tex.w, static_cast<size_t>(tex.w) * 4);
+        texture_->UnlockRect(0);
+        return true;
+    }
+
+    void set_states() {
+        device_->SetRenderState(D3DRS_LIGHTING, FALSE);
+        device_->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+        device_->SetRenderState(D3DRS_ZENABLE, D3DZB_FALSE);
+        device_->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+        device_->SetRenderState(D3DRS_DITHERENABLE, FALSE);
+        device_->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+        device_->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+        device_->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_POINT);
+        device_->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
+        device_->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+        device_->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+        device_->SetTexture(0, texture_);
+    }
+
+    bool read_back(Image& out) {
+        IDirect3DSurface9* target = nullptr;
+        IDirect3DSurface9* copy = nullptr;
+        D3DSURFACE_DESC desc = {};
+        bool ok = SUCCEEDED(device_->GetRenderTarget(0, &target)) && SUCCEEDED(target->GetDesc(&desc)) &&
+                  SUCCEEDED(device_->CreateOffscreenPlainSurface(desc.Width, desc.Height, desc.Format,
+                                                                 D3DPOOL_SYSTEMMEM, &copy, nullptr)) &&
+                  SUCCEEDED(device_->GetRenderTargetData(target, copy));
+        const bool wide = desc.Format == D3DFMT_X8R8G8B8 || desc.Format == D3DFMT_A8R8G8B8;
+        D3DLOCKED_RECT locked = {};
+        ok = ok && (wide || desc.Format == D3DFMT_R5G6B5) &&
+             SUCCEEDED(copy->LockRect(&locked, nullptr, D3DLOCK_READONLY));
+        if (ok) {
+            out = Image(static_cast<int>(desc.Width), static_cast<int>(desc.Height));
+            for (int y = 0; y < out.h; ++y) {
+                const char* row = static_cast<const char*>(locked.pBits) + y * locked.Pitch;
+                for (int x = 0; x < out.w; ++x) {
+                    uint32_t c = 0;
+                    if (wide) {
+                        std::memcpy(&c, row + x * 4, 4);
+                    } else {
+                        uint16_t s = 0;
+                        std::memcpy(&s, row + x * 2, 2);
+                        c = (s & 0xF800u) << 8 | (s & 0x07E0u) << 5 | (s & 0x001Fu) << 3;
+                    }
+                    out.at(x, y) = c | 0xFF000000u;
+                }
+            }
+            copy->UnlockRect();
+        }
+        release(copy);
+        release(target);
+        return ok;
+    }
+
+    HWND hwnd_;
+    HMODULE dll_ = nullptr;
+    IDirect3D9* d3d_ = nullptr;
+    IDirect3DDevice9* device_ = nullptr;
+    IDirect3DTexture9* texture_ = nullptr;
+    D3DPRESENT_PARAMETERS pp_ = {};
+};
+
+}  // namespace
+
+std::unique_ptr<Renderer> make_d3d9_renderer(HWND hwnd, std::string* why) {
+    auto renderer = std::make_unique<D3d9Renderer>(hwnd);
+    if (!renderer->init(why)) return nullptr;
+    return renderer;
+}
+
+}  // namespace startopia

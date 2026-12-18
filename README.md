@@ -4,23 +4,43 @@
 [![Support me on Ko-fi](https://malura.de/assets/badge/kofi.svg)](https://malura.de/go/kofi?ref=re-startopia) [![Check out my page](https://malura.de/assets/badge/malura.svg)](https://malura.de/go/site?ref=re-startopia)
 <!-- links:end -->
 
-An own engine for StarTopia (Mucky Foot, 2001), to be written in C++ for Windows XP and later. It will read the data files of your own copy of the game. It contains no code from the original executables and no game data.
+An own engine for StarTopia (Mucky Foot, 2001), written in C++ for Windows XP and later. It reads the data files of your own copy of the game. It contains no code from the original executables and no game data.
 
 ## Status
 
-Early exploration. There is nothing to play yet: no window, no menu, no engine. What exists:
+The engine is at its beginning, there is nothing to play yet. It reads all textures, models and text files of an installation and shows a texture in a window, with Direct3D 9 or plain GDI.
 
-- a survey of the executable and the data files
-- notes on the missions and the game mechanics
-- the order of the campaign and tutorial missions
-- a plan up to the end of the first mission
+<!-- status:start -->
+**Features: 5 of 76 (7 %).** Data 3/8, Graphics 2/8, Interface 0/12, Station 0/12, Aliens 0/8, Economy 0/5, Conflict 0/4, Missions 0/11, Modes 0/3, Game 0/2, Extras 0/3. As of 2026-12-18 15:55, details in [docs/progress.md](docs/progress.md).
+
+![Progress](docs/progress.svg)
+<!-- status:end -->
+
+## Build
+
+Visual Studio 2022 with the components "MSVC v141 x86/x64" and "C++ Windows XP Support", CMake 3.20 or newer.
+
+```
+pwsh -File tools/build.ps1
+```
+
+The programs end up in `.local/bin`. The tests use an installation under `.local/game/app`; without it the cases that need game data are skipped.
+
+```
+.local\bin\startopia.exe -game "C:\path\to\StarTopia"
+```
+
+`-renderer gdi` picks the software renderer, `-shot picture.bmp` draws one frame without showing a window, Esc closes.
 
 ## Layout
 
 | Folder | Content |
 | --- | --- |
-| `docs/` | notes on the original game and the plan (German) |
-| `tools/` | survey scripts and helpers |
+| `engine/` | file readers, renderer, window |
+| `app/` | `startopia.exe` |
+| `tests/` | `startopia_test.exe` |
+| `docs/` | [architecture](docs/architecture.md), [progress](docs/progress.md), notes on the original game and the plan (German) |
+| `tools/` | build, checks, survey scripts |
 
 ## License
 

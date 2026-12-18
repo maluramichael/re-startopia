@@ -1,0 +1,8 @@
+add_executable(startopia_test formats_test.cpp gfx_test.cpp)
+target_link_libraries(startopia_test PRIVATE startopia_engine)
+set_target_properties(startopia_test PROPERTIES LINK_FLAGS "/SUBSYSTEM:CONSOLE,5.01")
+# <game folder>/app/startopia.exe marks an installation; without it the data cases are skipped.
+re_test_main(startopia_test STARTOPIA app/startopia.exe)
+# The -shot case starts the program that lies next to the test.
+add_dependencies(startopia_test startopia)
+target_compile_definitions(startopia_test PRIVATE STARTOPIA_APP="$<TARGET_FILE:startopia>")

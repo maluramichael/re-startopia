@@ -1,0 +1,112 @@
+#include <windows.h>
+
+#include <cstdlib>
+
+#include <re/test.h>
+#include <re/viewport.h>
+
+#include "core/bytes.h"
+#include "formats/dds.h"
+#include "gfx/bmp.h"
+#include "gfx/renderer.h"
+#include "platform/window.h"
+
+using namespace startopia;
+using re::test::check;
+
+namespace {
+
+// Every texel differs from its neighbours, so a shift of one pixel shows.
+Image pattern(int w, int h) {
+    Image image(w, h);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x)
+            image.at(x, y) = 0xFF000000u | static_cast<uint32_t>(x * 37 % 256) << 16 |
+                             static_cast<uint32_t>(y * 59 % 256) << 8 | static_cast<uint32_t>((x + y) % 2 * 255);
+    return image;
+}
+
+// Number of pixels that differ. A 16-bit desktop keeps only the upper bits, so those are compared there.
+size_t differences(const Image& a, const Image& b, uint32_t mask) {
+    if (a.w != b.w || a.h != b.h) return a.px.size() + 1;
+    size_t n = 0;
+    for (size_t i = 0; i < a.px.size(); ++i) n += (a.px[i] & mask) != (b.px[i] & mask);
+    return n;
+}
+
+}  // namespace
+
+RE_TEST(gfx_soft_blit) {
+    const Image src = pattern(2, 2);
+    Image target(6, 5);
+    blit_nearest(src, {1, 0, 4, 4}, target);
+    check(target.at(0, 0) == 0xFF000000u && target.at(5, 4) == 0xFF000000u, "black around");
+    check(target.at(1, 0) == src.at(0, 0) && target.at(2, 1) == src.at(0, 0), "top left texel doubled");
+    check(target.at(3, 2) == src.at(1, 1) && target.at(4, 3) == src.at(1, 1), "bottom right texel doubled");
+}
+
+RE_TEST(gfx_background_window) {
+    const Window window("test", 320, 240, true);
+    check(MonitorFromWindow(window.hwnd(), MONITOR_DEFAULTTONULL) == nullptr, "on no monitor");
+    check(GetForegroundWindow() != window.hwnd(), "not in front");
+}
+
+RE_TEST(gfx_d3d9_readback) {
+    Window window("test", 320, 240, true);
+    std::string why;
+    const auto d3d9 = make_d3d9_renderer(window.hwnd(), &why);
+    if (!d3d9) {
+        // Build servers have no graphics card; on a developer machine a missing device is an error.
+        check(std::getenv("CI") != nullptr, "Direct3D 9 device (" + why + ")");
+        return;
+    }
+    window.pump();
+    const Image src = pattern(64, 32);
+    RECT rc = {};
+    GetClientRect(window.hwnd(), &rc);
+    // Integer, 1:1, and two fractional scales where pixel centres fall exactly on texel borders.
+    const re::ViewRect views[] = {
+        re::fit_view(src.w, src.h, rc.right, rc.bottom, true), {3, 5, 64, 32}, {0, 0, 96, 48}, {7, 2, 224, 112}};
+    for (const re::ViewRect& view : views) {
+        Image drawn, expected(rc.right, rc.bottom);
+        check(d3d9->draw(src, view, &drawn), "drawn");
+        blit_nearest(src, view, expected);
+        HDC dc = GetDC(nullptr);
+        const uint32_t mask = GetDeviceCaps(dc, BITSPIXEL) == 16 ? 0xF8FCF8u : 0xFFFFFFu;
+        ReleaseDC(nullptr, dc);
+        const size_t n = differences(drawn, expected, mask);
+        check(n == 0, std::to_string(view.w) + "x" + std::to_string(view.h) + ": " + std::to_string(n) +
+                          " pixels differ from the software blit");
+    }
+}
+
+// -shot of the program itself: one texture of the game, drawn invisibly, equal to the software picture.
+RE_TEST_DATA(app_shot) {
+    const std::string texture = "data/Screens/backdrop texture.tga.ddt";
+    char temp[MAX_PATH];
+    check(GetTempPathA(MAX_PATH, temp) > 0, "temp folder");
+    const std::string shot = std::string(temp) + "shot.bmp", expected = std::string(temp) + "expected.bmp";
+    DeleteFileA(shot.c_str());
+
+    std::string command = std::string("\"") + STARTOPIA_APP + "\" -game \"" + game_dir + "/app\" -shot \"" + shot +
+                          "\" \"" + texture + "\"";
+    STARTUPINFOA startup = {sizeof(startup)};
+    PROCESS_INFORMATION process = {};
+    const BOOL started =
+        CreateProcessA(nullptr, &command[0], nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &process);
+    check(started != 0, "startopia starts");
+    if (!started) return;
+    DWORD code = 1;
+    if (WaitForSingleObject(process.hProcess, 60000) == WAIT_OBJECT_0)
+        GetExitCodeProcess(process.hProcess, &code);
+    else
+        TerminateProcess(process.hProcess, 1);
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    check(code == 0, "startopia -shot exits with 0");
+
+    const Image source = decode_dds(read_file(game_dir + "/app/" + texture));
+    Image frame(1024, 768);
+    blit_nearest(source, re::fit_view(source.w, source.h, frame.w, frame.h, true), frame);
+    check(write_bmp(expected, frame) && read_file(shot) == read_file(expected), "the shot shows the texture");
+}

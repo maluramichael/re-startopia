@@ -1,6 +1,6 @@
 # re-startopia
 
-Eigene Engine für StarTopia (Mucky Foot, 2001) in C++. Sie liest die Original-Spieldaten und baut das Spiel nach: kein Code aus der Original-Exe, keine Original-DLLs. Stand: Exploration, noch keine Engine.
+Eigene Engine für StarTopia (Mucky Foot, 2001) in C++. Sie liest die Original-Spieldaten und baut das Spiel nach: kein Code aus der Original-Exe, keine Original-DLLs. Stand: Gerüst und erste Leser (DDS, Text, SSM), noch nichts zu spielen.
 
 ## Regeln
 
@@ -24,6 +24,11 @@ Eigene Engine für StarTopia (Mucky Foot, 2001) in C++. Sie liest die Original-S
 | Spielmechanik: Decks, Rassen, Gebäude, Handel, Kampf | `docs/mechanik.md` |
 | Plan, Epic und Karten | `docs/plan.md` |
 | Vermessen | `tools/exe_survey.py`, `tools/data_survey.py`, `tools/function_stats.py` |
-| Test | `uv run tools/guard.py` |
+| Aufbau, Formate, Invarianten | `docs/architecture.md` |
+| Bauen und Testen | `pwsh -File tools/build.ps1` (Spieldaten kommen im Worktree aus dem Hauptarbeitsbaum) |
+| Format, Lint, ASan, Leckprüfung | `pwsh -File tools/check.ps1 [-Full] [-All] [-Fix]`, läuft auch im Pre-Push-Hook |
+| XP-Importe prüfen | `uv run --no-project python -I tools/xp_check.py .local/bin/startopia.exe` |
+| Fortschritt | `progress/features.txt` pflegen, `tools/progress.py --record` nach vollem Testlauf |
+| Icon neu zeichnen | `pwsh -File tools/make-icon.ps1` |
 
 Gemeinsames Handbuch im Nachbarordner `../re-playbook` (`HANDBUCH.md`, `templates/`).

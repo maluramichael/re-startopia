@@ -1,0 +1,27 @@
+# Lint für den eigenen C++-Code (HANDBUCH.md Abschnitt 26). Vorlage: re-playbook/templates/.clang-tidy.
+# Abgewählt, weil Fehlalarm oder Rauschen: valist (meldet korrektes va_start mit den MSVC-Headern),
+# dynamic-static-initializers (funktionslokale statics in Headern), exception-escape (main).
+# Nur Prüfungen, die Fehler finden, kein Stil. Jeder Fund bricht ab. tools/check.ps1 prüft die geänderten Dateien.
+Checks: >
+  -*,
+  bugprone-*,
+  clang-analyzer-*,
+  performance-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-narrowing-conversions,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-branch-clone,
+  -bugprone-dynamic-static-initializers,
+  -bugprone-exception-escape,
+  -clang-analyzer-valist.*,
+  -performance-enum-size,
+  -performance-no-int-to-ptr,
+  -performance-inefficient-string-concatenation,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling
+WarningsAsErrors: '*'
+# Die Ordnerliste muss zum Projekt passen, wie $Folders in tools/check.ps1.
+HeaderFilterRegex: '[\\/](engine|app|launcher|setup|common|tests|src)[\\/]'
+# Fremdcode (anvil third_party/lua): Funde in seinen Headern nicht melden (HANDBUCH.md Abschnitt 36).
+ExcludeHeaderFilterRegex: '[\\/]third_party[\\/]'
+# MSVC-Header: offsetof ist sonst für clang in static_assert kein konstanter Ausdruck.
+ExtraArgs: ['-D_CRT_USE_BUILTIN_OFFSETOF']

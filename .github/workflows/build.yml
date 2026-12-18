@@ -1,0 +1,81 @@
+# Prüft und baut die Engine bei jedem Push. Ein Setup und Releases gibt es noch nicht (Meilenstein M4).
+# Vorlage: re-playbook/templates/.github/workflows/build.yml.
+name: build
+
+on:
+  push:
+    branches: [master]
+    paths-ignore: ["docs/**", "**.md", "progress/**", "LICENSE", "NOTICE"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # windows-2022 hat Visual Studio 2022; windows-latest hat den Generator "Visual Studio 17 2022" nicht mehr.
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # check.ps1 vergleicht mit dem Stand vor dem Push
+
+      - name: Fortschritt prüfen
+        shell: pwsh
+        run: |
+          python -I tools/progress.py --check
+          if ($LASTEXITCODE -ne 0) { throw "Fortschritt veraltet" }
+
+      # Kein Runner-Image bringt v141_xp und das Windows SDK 7.1A mit.
+      - name: Toolset v141_xp und SDK 7.1A nachinstallieren
+        shell: pwsh
+        run: |
+          $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
+          $vs = & "$installer\vswhere.exe" -latest -products * -version "[17.0,18.0)" -property installationPath
+          if (-not $vs) { throw "Visual Studio 2022 fehlt auf dem Runner" }
+          $add = "Microsoft.VisualStudio.Component.VC.v141.x86.x64", "Microsoft.VisualStudio.Component.WinXP"
+          $argv = @("/c", "vs_installer.exe", "modify", "--installPath", "`"$vs`"") + ($add | ForEach-Object { "--add", $_ }) + @("--quiet", "--norestart", "--nocache")
+          $p = Start-Process -FilePath cmd.exe -ArgumentList $argv -WorkingDirectory $installer -Wait -PassThru -WindowStyle Hidden
+          Write-Host "vs_installer: Exitcode $($p.ExitCode)"
+          if (-not (Test-Path (Join-Path $vs "MSBuild\Microsoft\VC\v150\Platforms\Win32\PlatformToolsets\v141_xp"))) { throw "v141_xp fehlt nach der Installation" }
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Microsoft SDKs\Windows\v7.1A\Include\windows.h")) { throw "Windows SDK 7.1A fehlt nach der Installation" }
+
+      # Format, Lint der geänderten Dateien, Tests mit AddressSanitizer und Leckprüfung.
+      - name: Code prüfen
+        shell: pwsh
+        env:
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          $base = $env:BEFORE
+          git cat-file -e "$base^{commit}" 2>$null
+          if (-not $base -or $LASTEXITCODE -ne 0) { $base = "HEAD~1" }  # neuer Zweig, erzwungener Push
+          pwsh -File tools/check.ps1 -Full -Base $base
+          if ($LASTEXITCODE -ne 0) { throw "tools/check.ps1 fehlgeschlagen" }
+
+      - name: Engine bauen, Tests ohne Spieldaten
+        shell: pwsh
+        run: |
+          pwsh -File tools/build.ps1
+          if ($LASTEXITCODE -ne 0) { throw "tools/build.ps1 fehlgeschlagen" }
+
+      # x86, höchstens 5.1, nur Importe, die XP SP3 exportiert.
+      - name: XP-Prüfung der Exes
+        shell: pwsh
+        run: |
+          foreach ($exe in "startopia.exe", "startopia_test.exe") {
+            python -I tools/xp_check.py ".local/bin/$exe"
+            if ($LASTEXITCODE -ne 0) { throw "$exe läuft nicht auf XP" }
+          }
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-results
+          path: .local/bin/test-results.json
+          if-no-files-found: ignore

@@ -1,0 +1,93 @@
+# Funktionen des Spiels und ihr Nachweis, Grundlage für tools/progress.py.
+# Je Zeile: Bereich | Funktion (englisch, erscheint so in docs/progress.md) | Testfälle (kommagetrennt) oder "-"
+# Eine Funktion zählt als erledigt, wenn alle genannten Fälle im letzten vollen Testlauf bestanden haben.
+# "-" heißt: noch kein Nachweis, zählt als offen. Neue Funktionen eintragen, sobald sie geplant sind, den Test
+# dazuschreiben, sobald es ihn gibt.
+# Quellen der Liste: docs/mechanik.md, docs/levels.md, docs/plan.md.
+
+Data | Decode every texture | formats_dds_dxt1,formats_dds_dxt3,formats_dds_argb_and_errors,data_textures_all
+Data | Read every model file | formats_ssm_mesh,data_models_all
+Data | Read every text file | formats_text_lines,data_texts_all
+Data | Read spreadsheet tables | -
+Data | Read TGA images | -
+Data | Decode sounds and speech | -
+Data | Read fonts | -
+Data | Play intro videos | -
+
+Graphics | Direct3D 9 renderer with software fallback | gfx_soft_blit,gfx_d3d9_readback
+Graphics | Hidden background mode and screenshots | gfx_background_window,app_shot
+Graphics | 3D station with camera | -
+Graphics | Animated characters | -
+Graphics | Lights and environment maps | -
+Graphics | Particle effects | -
+Graphics | Any resolution and UI scaling | -
+Graphics | Fullscreen, borderless and window | -
+
+Interface | Main menu | -
+Interface | Player profiles | -
+Interface | Mission selection | -
+Interface | Game interface and panels | -
+Interface | Build menu and blueprints | -
+Interface | Room editing and furniture placement | -
+Interface | Alien information window | -
+Interface | Messages and VAL the advisor | -
+Interface | Station overview and statistics | -
+Interface | Options and key bindings | -
+Interface | Manual and credits | -
+Interface | Five game languages | -
+
+Station | Three decks of sixteen segments | -
+Station | Open and close segment doors | -
+Station | Energy and power supply | -
+Station | Scuzzers build, carry, repair and clean | -
+Station | Crates and the pattern buffer | -
+Station | Cargo hold and spoilage | -
+Station | Engineering deck facilities | -
+Station | Entertainment deck facilities | -
+Station | Biodeck terraforming: height, water, humidity, temperature | -
+Station | Plants and harvest per climate | -
+Station | Waste, recycling and vermin | -
+Station | Solar flares, starquakes and meteors | -
+
+Aliens | Visitors arrive, pay and leave | -
+Aliens | Hire, fire and promote residents | -
+Aliens | Races with their own jobs and climate | -
+Aliens | Needs and mood | -
+Aliens | Pathfinding between decks | -
+Aliens | Disease and medical care | -
+Aliens | Crime, arrest and prison | -
+Aliens | Spies and bombs | -
+
+Economy | Trading with Arona Daal | -
+Economy | Star dock and merchant ships | -
+Economy | Factory production | -
+Economy | Research and technology tree | -
+Economy | Auctions | -
+
+Conflict | Computer administrators | -
+Conflict | Diplomacy and alliances | -
+Conflict | Combat and rally points | -
+Conflict | Capture and defend segments | -
+
+Missions | Mission scripts, goals, victory and defeat | -
+Missions | Mission 1: The Groulien Workers Party | -
+Missions | Mission 2: The Grey Council | -
+Missions | Mission 3: The Targ Collective | -
+Missions | Mission 4: The Galactic Rehabilitation Authority | -
+Missions | Mission 5: The Turakken Committee | -
+Missions | Mission 6: The Karmarama Commune | -
+Missions | Mission 7: The Kasvagorian Kingdom | -
+Missions | Mission 8: The Zedem Conclave | -
+Missions | Mission 9: The Polvakian Aristocracy | -
+Missions | Mission 10: The Siren Agency | -
+
+Modes | Five tutorials | -
+Modes | Sandbox with adjustable rules and difficulty | -
+Modes | Multiplayer over the network | -
+
+Game | Save and load | -
+Game | Sound effects and music | -
+
+Extras | Launcher | -
+Extras | Installer | -
+Extras | Modern controls | -

@@ -1,0 +1,180 @@
+#include <windows.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <functional>
+
+#include <re/test.h>
+
+#include "formats/dds.h"
+#include "formats/ssm.h"
+#include "formats/text.h"
+
+using namespace startopia;
+using re::test::check;
+
+namespace {
+
+// Builds file contents for the synthetic cases.
+struct Writer {
+    Bytes data;
+    template <class T>
+    Writer& put(T v) {
+        const auto* p = reinterpret_cast<const uint8_t*>(&v);
+        data.insert(data.end(), p, p + sizeof(T));
+        return *this;
+    }
+    Writer& str(const char* s) {
+        do {
+            data.push_back(static_cast<uint8_t>(*s));
+        } while (*s++);
+        return *this;
+    }
+};
+
+bool throws(const std::function<void()>& fn) {
+    try {
+        fn();
+    } catch (const std::exception&) {
+        return true;
+    }
+    return false;
+}
+
+Bytes dds(uint32_t w, uint32_t h, const char* fourcc, const Bytes& pixels) {
+    uint32_t header[31] = {};
+    header[0] = 124;
+    header[2] = h;
+    header[3] = w;
+    header[18] = 32;
+    if (fourcc) {
+        header[19] = 4;
+        std::memcpy(&header[20], fourcc, 4);
+    } else {
+        header[19] = 0x41;
+        header[21] = 32;
+        header[22] = 0xFF0000;
+        header[23] = 0xFF00;
+        header[24] = 0xFF;
+        header[25] = 0xFF000000;
+    }
+    Writer out;
+    out.data = {'D', 'D', 'S', ' '};
+    for (const uint32_t v : header) out.put(v);
+    out.data.insert(out.data.end(), pixels.begin(), pixels.end());
+    return out.data;
+}
+
+// All files with this extension (lower case, with dot) below dir.
+void find_files(const std::string& dir, const std::string& extension, std::vector<std::string>& out) {
+    WIN32_FIND_DATAA found;
+    const HANDLE h = FindFirstFileA((dir + "/*").c_str(), &found);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do {
+        const std::string name = found.cFileName;
+        if (name == "." || name == "..") continue;
+        if (found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+            find_files(dir + "/" + name, extension, out);
+        } else if (name.size() > extension.size() &&
+                   _stricmp(name.c_str() + name.size() - extension.size(), extension.c_str()) == 0) {
+            out.push_back(dir + "/" + name);
+        }
+    } while (FindNextFileA(h, &found));
+    FindClose(h);
+}
+
+// Runs load on every file, reports each failure and the totals.
+void read_all(const std::string& game, const std::string& extension, const std::function<void(const Bytes&)>& load) {
+    std::vector<std::string> files;
+    find_files(game + "/app", extension, files);
+    size_t read = 0;
+    for (const std::string& file : files) {
+        try {
+            load(read_file(file));
+            ++read;
+        } catch (const std::exception& e) {
+            check(false, file + ": " + e.what());
+        }
+    }
+    re::test::progress(extension.substr(1), static_cast<long long>(read), static_cast<long long>(files.size()));
+    check(!files.empty() && read == files.size(),
+          "every " + extension + " reads (" + std::to_string(read) + " of " + std::to_string(files.size()) + ")");
+}
+
+}  // namespace
+
+RE_TEST(formats_dds_dxt1) {
+    // Red and blue end points, indices 0 1 2 3 in the first row.
+    Writer block;
+    block.put<uint16_t>(0xF800).put<uint16_t>(0x001F).put<uint32_t>(0xE4);
+    const Image image = decode_dds(dds(4, 4, "DXT1", block.data));
+    check(image.w == 4 && image.h == 4, "4x4");
+    check(image.at(0, 0) == 0xFFFF0000 && image.at(1, 0) == 0xFF0000FF, "end points");
+    check(image.at(2, 0) == 0xFFAA0055 && image.at(3, 0) == 0xFF5500AA, "thirds");
+}
+
+RE_TEST(formats_dds_dxt3) {
+    Writer block;
+    block.put<uint64_t>(0x0F).put<uint16_t>(0x07E0).put<uint16_t>(0).put<uint32_t>(0);
+    const Image image = decode_dds(dds(4, 4, "DXT3", block.data));
+    check(image.at(0, 0) == 0xFF00FF00 && image.at(1, 0) == 0x0000FF00, "explicit alpha");
+}
+
+RE_TEST(formats_dds_argb_and_errors) {
+    Writer pixels;
+    pixels.put<uint32_t>(0x11223344).put<uint32_t>(0x55667788);
+    const Image image = decode_dds(dds(2, 1, nullptr, pixels.data));
+    check(image.at(0, 0) == 0x11223344 && image.at(1, 0) == 0x55667788, "pixels as stored");
+    check(throws([&] { decode_dds(dds(2, 2, nullptr, pixels.data)); }), "too short");
+    check(throws([&] { decode_dds(dds(1, 1, nullptr, pixels.data)); }), "too long");
+    check(throws([&] { decode_dds(dds(4, 4, "DXT5", Bytes(16))); }), "other format");
+    check(throws([] { decode_dds(Bytes(8)); }), "not a DDS");
+}
+
+RE_TEST(formats_text_lines) {
+    const std::string file = "// note\r\n[Menu]\r\nStart: New game\r\n\r\n; more\r\nContagion = 0.5\r\nif\r\n\x1a";
+    const auto lines = parse_text(Bytes(file.begin(), file.end()));
+    check(lines.size() == 3, "comments, blanks and headers are no lines");
+    check(lines.size() == 3 && lines[0].section == "Menu" && lines[0].key == "Start" && lines[0].value == "New game",
+          "key: value");
+    check(lines.size() == 3 && lines[1].key == "Contagion" && lines[1].value == "0.5", "key = value");
+    check(lines.size() == 3 && lines[2].key.empty() && lines[2].value == "if", "bare line");
+    check(throws([] { parse_text(Bytes{'a', 0}); }), "binary");
+}
+
+RE_TEST(formats_ssm_mesh) {
+    Writer w;
+    w.put<uint8_t>(8).put<uint8_t>(0).put<uint32_t>(3);
+    for (int i = 0; i < 9; ++i) w.put<float>(static_cast<float>(i));
+    w.put<uint8_t>(0).put<uint16_t>(1).put<uint16_t>(0);
+    w.str("skin.tga").str("mat").put<uint8_t>(0).put<uint8_t>(0).put<uint32_t>(0);
+    w.put<uint32_t>(3);
+    for (uint32_t i = 0; i < 3; ++i) w.put(i).put(0.0f).put(1.0f).put(0.0f).put(0.0f).put(1.0f);
+    w.put<uint32_t>(1).put<uint32_t>(0).put<uint32_t>(1).put<uint32_t>(0x02000002).put(0.0f).put(0.0f).put(1.0f);
+    w.str("box").str("root");
+    const Model model = load_ssm(w.data);
+    check(model.meshes.size() == 1 && model.meshes[0].name == "box" && model.meshes[0].parent == "root", "names");
+    const Submesh& s = model.meshes.at(0).submeshes.at(0);
+    check(s.texture == "skin.tga" && s.material == "mat" && s.vertices.size() == 3, "submesh");
+    check(s.faces.at(0).vertex[2] == 2 && s.faces.at(0).flag[2] == 2, "face index and flag");
+    Bytes cut = w.data;
+    cut.pop_back();
+    check(throws([&] { load_ssm(cut); }), "truncated file");
+}
+
+RE_TEST_DATA(data_textures_all) {
+    read_all(game_dir, ".ddt", [](const Bytes& b) { decode_dds(b); });
+}
+
+RE_TEST_DATA(data_models_all) {
+    read_all(game_dir, ".ssm", [](const Bytes& b) { load_ssm(b); });
+}
+
+RE_TEST_DATA(data_texts_all) {
+    read_all(game_dir, ".txt", [](const Bytes& b) { parse_text(b); });
+    // Content, not only "no exception": the interface strings are a section of several hundred "key: value" lines.
+    const auto lines = parse_text(read_file(game_dir + "/app/text/English/interface.txt"));
+    const auto keyed = std::count_if(lines.begin(), lines.end(), [](const TextLine& l) { return !l.key.empty(); });
+    check(keyed > 300 && keyed == static_cast<std::ptrdiff_t>(lines.size()) && lines.front().section == "Interface",
+          "interface.txt: " + std::to_string(keyed) + " strings");
+}

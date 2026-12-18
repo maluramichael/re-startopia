@@ -1,0 +1,96 @@
+#include "platform/window.h"
+
+#include <stdexcept>
+
+#include <re/background.h>
+
+namespace startopia {
+namespace {
+
+const char kClassName[] = "StartopiaEngineWindow";
+
+// Own pixels instead of the blurry upscaling of Windows at 125 % and more. Exists since Vista, so looked up.
+void set_dpi_aware() {
+    using Fn = BOOL(WINAPI*)();
+    if (auto fn = reinterpret_cast<Fn>(GetProcAddress(GetModuleHandleA("user32.dll"), "SetProcessDPIAware"))) fn();
+}
+
+}  // namespace
+
+Window::Window(const char* title, int client_width, int client_height, bool background) {
+    set_dpi_aware();
+    HINSTANCE inst = GetModuleHandleA(nullptr);
+    WNDCLASSA wc = {};
+    wc.style = CS_HREDRAW | CS_VREDRAW;
+    wc.lpfnWndProc = &Window::proc;
+    wc.hInstance = inst;
+    wc.hIcon = LoadIconA(inst, MAKEINTRESOURCEA(1));  // app/startopia.rc
+    wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+    wc.hbrBackground = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
+    wc.lpszClassName = kClassName;
+    RegisterClassA(&wc);  // fails for a second window, which is fine
+
+    const DWORD style = WS_OVERLAPPEDWINDOW;
+    RECT rc = {0, 0, client_width, client_height};
+    AdjustWindowRect(&rc, style, FALSE);
+    const int pos = background ? re::kBackgroundPos : CW_USEDEFAULT;
+    hwnd_ = CreateWindowExA(background ? WS_EX_NOACTIVATE : 0, kClassName, title, style, pos, pos, rc.right - rc.left,
+                            rc.bottom - rc.top, nullptr, nullptr, inst, this);
+    if (!hwnd_) throw std::runtime_error("cannot create the window");
+    if (background)
+        SetWindowPos(hwnd_, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    else
+        ShowWindow(hwnd_, SW_SHOW);
+}
+
+Window::~Window() {
+    if (hwnd_) DestroyWindow(hwnd_);
+}
+
+void Window::run(std::function<void()> paint) {
+    paint_ = std::move(paint);
+    InvalidateRect(hwnd_, nullptr, FALSE);
+    MSG msg;
+    while (hwnd_ && GetMessageA(&msg, nullptr, 0, 0) > 0) {
+        TranslateMessage(&msg);
+        DispatchMessageA(&msg);
+    }
+    paint_ = nullptr;
+}
+
+void Window::pump() {
+    MSG msg;
+    while (PeekMessageA(&msg, nullptr, 0, 0, PM_REMOVE)) {
+        TranslateMessage(&msg);
+        DispatchMessageA(&msg);
+    }
+}
+
+LRESULT CALLBACK Window::proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_NCCREATE) {
+        const auto* create = reinterpret_cast<const CREATESTRUCTA*>(lp);
+        SetWindowLongPtrA(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(create->lpCreateParams));
+    }
+    auto* self = reinterpret_cast<Window*>(GetWindowLongPtrA(hwnd, GWLP_USERDATA));
+    switch (msg) {
+        case WM_PAINT:
+            ValidateRect(hwnd, nullptr);
+            if (self && self->paint_) self->paint_();
+            return 0;
+        case WM_ERASEBKGND:
+            return 1;
+        case WM_KEYDOWN:
+            if (wp == VK_ESCAPE) DestroyWindow(hwnd);
+            return 0;
+        case WM_DESTROY:
+            if (self) {
+                self->hwnd_ = nullptr;
+                if (self->paint_) PostQuitMessage(0);
+            }
+            return 0;
+        default:
+            return DefWindowProcA(hwnd, msg, wp, lp);
+    }
+}
+
+}  // namespace startopia
