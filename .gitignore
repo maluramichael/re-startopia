@@ -1,0 +1,19 @@
+.local/
+.tmp/
+tmp-ghidra/
+CLAUDE.local.md
+.claude/settings*.json
+.claude/worktrees/
+graphify-out/
+__pycache__/
+
+# Spieldaten und Binärdateien
+*.exe
+*.dll
+*.dmp
+*.zip
+*.ssm
+*.ddt
+*.tfa
+*.tfb
+*.bik

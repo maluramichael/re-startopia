@@ -1,0 +1,6 @@
+#!/bin/sh
+# Der lokale core.hooksPath (siehe pre-push) verdeckt den globalen des Benutzers. Dort stehen git lfs und der
+# graphify-Neubau (läuft abgekoppelt, hält den Commit nicht auf), deshalb nur weiterreichen. HANDBUCH.md Abschnitt 32.
+global=$(git config --global --path core.hooksPath)
+if [ -n "$global" ] && [ -x "$global/post-checkout" ]; then exec "$global/post-checkout" "$@"; fi
+exit 0

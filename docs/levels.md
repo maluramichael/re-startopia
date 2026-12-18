@@ -1,0 +1,118 @@
+# Missionen: was wo passiert
+
+Stand 18.12.2026. **Skript** heißt: aus den Missionsdateien der Installation gelesen. **Berichtet** heißt: aus Spielberichten zusammengetragen und noch nicht am Spiel geprüft. Spielmechanik, Gebäude und Rassen: `docs/mechanik.md`.
+
+## Zuordnung Menü, Ordner, Text
+
+Die Menünummer ist nicht die Ordnernummer. Skripte liegen in `missions/<Ordner>/mish<Ordner>*.txt`, Texte in `text/<Sprache>/lev<Ordner>.txt`. Einen Ordner `04` gibt es nicht.
+
+| Menü | Ordner | Name | Sieg (Skript) | Niederlage (Skript) |
+| --- | --- | --- | --- | --- |
+| 1 | `01` | The Groulien Workers Party | erster Kranker geheilt | Hilfe abgelehnt, Kranker stirbt, Grundbauten doppelt verloren |
+| 2 | `02` | The Grey Council | mindestens 100 geheilt bei höchstens 10 Toten | mehr als 10 Tote, dritte Verwarnung der Inspektoren |
+| 3 | `03` | The Targ Collective | mindestens 100000 Energie und Kredit getilgt | Kredit offen und unter 25000 Energie |
+| 4 | `11` | The Galactic Rehabilitation Authority | mindestens 100 Gefangene resozialisiert | mehr als 9 Ausbrüche oder mehr als 9 tote Gefangene |
+| 5 | `12` | The Turakken Committee | 20 Entdeckungen | keine eigene Bedingung |
+| 6 | `05` | The Karmarama Commune | genug eigene Sektionen auf allen drei Decks | Frachtauftrag verfehlt, Gegner schneller |
+| 7 | `06` | The Kasvagorian Kingdom | letzter Verwalter und mehr als 5 Sektionen | allgemeine Niederlage |
+| 8 | `07` | The Zedem Conclave | eigenes Aufstiegsritual zuerst | Gegner zuerst |
+| 9 | `08` | The Polvakian Aristocracy | letzter Verwalter (oder alle 48 Sektionen) | Pacht nicht bezahlbar |
+| 10 | `09` | The Siren Agency | letzter Verwalter und alle 48 Sektionen | allgemeine Niederlage |
+
+"Sektion" ist ein Segment auf einem Deck (16 Segmente mal 3 Decks ergeben 48).
+
+Weitere Ordner:
+
+| Ordner | Inhalt |
+| --- | --- |
+| `00` | gemeinsame Skripte und Stellwerte, die Missionen per `{Datei}` einbinden (Skript) |
+| `30` bis `34` | Tutorials 1 bis 5 (Skript) |
+| `10` | Menüeintrag "Test Mission", Entwicklerrest (**vermutet**) |
+| `90` bis `93` | nur Stellwerte, Zweck offen (**vermutet**: Schwierigkeitsstufen oder Sandbox) |
+| `98` | freies Spiel (**vermutet**) |
+
+## Freigeschaltete Decks
+
+Die Skripte sperren Decks zu Beginn (Skript):
+
+| Mission | Anfangs gesperrt |
+| --- | --- |
+| 1, 4 | Biodeck und Vergnügungsdeck |
+| 2 | beide, Vergnügungsdeck wird später freigegeben |
+| 3, 5 | Biodeck |
+| 6 | beide, werden im Verlauf freigegeben |
+| 7 bis 10 | keine Sperre |
+
+## Ablauf je Mission
+
+### 1: The Groulien Workers Party (Station als Rastplatz für Bergleute)
+
+1. Port, Koje mit mindestens fünf Schlafplätzen, Lavotron, Dine-o-Mat, Recharger (Skript).
+2. Auf zehn Bergleute warten, Schott zum Nachbarsegment öffnen (Skript).
+3. Recycler bauen, vier Salt Hogs einstellen, Technologiekisten auspacken (Skript).
+4. Mehr Personal, Einrichtungen nachziehen, zwei Comsensoren (Skript).
+5. Ein kranker Diplomat kommt an. Krankenstation bauen, einen Grey als Arzt einstellen, heilen (Skript). Die Krankenstation verkauft der Händler Arona Daal (berichtet).
+
+Weniger als zwei Scuzzer oder abgerissene Grundbauten: einmal Ersatz (berichtet).
+
+### 2: The Grey Council (Raumspital)
+
+- Grundbauten und Krankenstation, dann Comsensor für Krankentransporte (berichtet).
+- Patientenwellen etwa alle 250 s, ab 9 Geheilten auch Sirenen. Dazu fünf ablehnbare Sondertransporte im Abstand von 4 bis 5 Minuten: Bergbauunfall, Vergiftung, Ansteckung, explosive Krankheit, Strahlung (berichtet).
+- Inspektoren kommen unangemeldet: saubere Station gibt Geld, drei Verwarnungen schließen sie (Ziel und Grenze im Skript, Schwellen berichtet).
+
+### 3: The Targ Collective (Handelsposten)
+
+- Grundbauten, Star Dock, Comsensor mit Targ, Handel mit vorbeifliegenden Schiffen (berichtet).
+- Ziel 100000 Energie (Skript). Recycler, Frachtraum und Fabrik helfen (berichtet).
+
+### 4: The Galactic Rehabilitation Authority (Gefängnis)
+
+- Arrestzellen (Lockdown Brig) und Security Control bauen, Wachen treffen ein (Skript und berichtet).
+- Sträflinge kommen über den Port. Je Resozialisierung Geld, je Flucht oder Tod Strafe (berichtet).
+- Störungen: Bomben und getarnte Agenten (berichtet).
+
+### 5: The Turakken Committee (Forschungsstation)
+
+- Grundbauten, Labor mit Analysator, Turakken als Forscher (Skript).
+- Gegenstände kaufen und analysieren, Erforschtes in der Fabrik nachbauen und erneut analysieren (berichtet). Ziel 20 Entdeckungen (Skript).
+- Störungen: Spione, Bomben, Morde (berichtet).
+
+### 6: The Karmarama Commune (Landwirtschaft, erster Gegner)
+
+- Teil 1: Biodeck umformen, Karmarama einstellen, 50 Nahrungskisten in 100 Rotationen an Arona liefern (berichtet).
+- Teil 2: Vor dem Gegenverwalter (Turakken, Skript) genug Sektionen auf allen drei Decks besetzen, berichtet sind vier ganze Segmente. Vorher wird ein Star Dock freigegeben (berichtet).
+
+### 7: The Kasvagorian Kingdom (Kampf)
+
+- Als Besetzer tarnen, handeln, ausbauen, aufrüsten, dann die anderen Verwalter vertreiben (Skript: nur noch ein Spieler).
+- Nachbarsegment sichern, Security Control, Scuzzer und Fabrik (berichtet).
+- **Offen:** Auslöser und Zeitplan der Angriffe (Skript `mish06*.txt` auswerten).
+
+### 8: The Zedem Conclave (Heiligtum, Wettlauf)
+
+1. Grundbauten (Skript).
+2. Mindestens 12 Mönche einstellen und den Sterntempel in voller Größe auf dem Biodeck errichten (Skript).
+3. 12 Besucher zu Büßern machen und den Tempel halten (Skript).
+4. Aufstiegsritual vor dem Gegner (Skript). Ab 6 Büßern kommen Saboteure (berichtet).
+
+### 9: The Polvakian Aristocracy (Vergnügungsstation, drei Gegner)
+
+- Grundbauten und Technologiepläne liegen bereit (Skript).
+- Regelmäßige Pacht, die mit jeder Sektion steigt. Berichtet: 3000 Energie je 10 Rotationen plus 1000 je Zusatzsegment.
+- Gewinnen, indem die anderen nicht mehr zahlen können. Kampf ist nicht nötig (berichtet).
+
+### 10: The Siren Agency (Endkampf)
+
+- Grundbauten aus Kisten, dann gegen drei verbündete Verwalter die Station erobern (Skript).
+- **Offen:** Startlage, Angriffsverhalten, Ereignisse (Skript `mish09*.txt` auswerten).
+
+## Tutorials
+
+| Ordner | Inhalt |
+| --- | --- |
+| `30` | Kamera, Puffer, Kisten auspacken, Räume platzieren |
+| `31` | Geräte, skalierbare Räume, Möbel, Segment öffnen, Fremde |
+| `32` | Frachtraum, Handel, Verderb |
+| `33` | Biodeck: Höhe, Wasser, Feuchte, Temperatur |
+| `34` | Kampf und Eroberung |
