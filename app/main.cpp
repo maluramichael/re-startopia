@@ -1,7 +1,7 @@
 // startopia.exe: the game. Without a texture it starts into the menus, like the original.
 //   startopia [-game <dir>] [-renderer d3d9|gdi|auto] [-language <name>] [-profiles <file>] [-skipintro]
 //             [-background] [-quit] [-shot <file.bmp>] [texture]
-// -shot and -quit draw one frame and end; both imply background mode. A texture path (relative to the game folder)
+// -shot and -quit draw one frame and end; both imply background mode, which is silent. A texture path (relative to the game folder)
 // shows that texture instead of the menus.
 #include <windows.h>
 
@@ -17,10 +17,12 @@
 
 #include "core/bytes.h"
 #include "formats/dds.h"
+#include "formats/tfa.h"
 #include "formats/tga.h"
 #include "gfx/bmp.h"
 #include "gfx/renderer.h"
 #include "menu/front_end.h"
+#include "platform/audio.h"
 #include "platform/window.h"
 
 namespace {
@@ -144,6 +146,17 @@ int run(const Options& o) {
         window.run([&] { draw(nullptr); });
         return 0;
     }
+    // A background run stays silent, so nothing is loaded or opened for it.
+    Voice music, effect;
+    const std::string sfx = dir + "/data/sfx/";
+    if (!o.background) music.play(decode_tfa(read_file(sfx + "music/menu.TFA")), true);
+    const auto click = [&](Sound sound) {
+        if (o.background || sound == Sound::kNone) return;
+        const char* name = sound == Sound::kBack      ? "backbutton"
+                           : sound == Sound::kForward ? "forwardbutton"
+                                                      : "standardbutton";
+        effect.play(decode_tfa(read_file(sfx + "hi/sfx/panel/frontend/" + name + ".TFA")), false);
+    };
     window.run([&] { draw(nullptr); },
                [&](const Input& input) {
                    if (front->started_mission() >= 0) return;
@@ -158,7 +171,7 @@ int run(const Options& o) {
                            front->press(x, y);
                            break;
                        case Input::Kind::kRelease:
-                           front->release(x, y);
+                           click(front->release(x, y));
                            break;
                        case Input::Kind::kChar:
                            front->type(input.c);
@@ -171,6 +184,7 @@ int run(const Options& o) {
                    if (front->started_mission() >= 0) {
                        // Loading the level is the next card; until then the loading screen ends the way.
                        re::log_line("mission %02d chosen", front->started_mission());
+                       music.stop();
                        picture = decode_tga(read_file(dir + "/data/Screens/loading screen.tga"));
                    } else {
                        front->draw(picture);
