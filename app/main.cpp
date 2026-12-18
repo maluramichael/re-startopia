@@ -1,10 +1,13 @@
-// startopia.exe: shows one texture of the installed game.
-//   startopia [-game <dir>] [-renderer d3d9|gdi|auto] [-background] [-quit] [-shot <file.bmp>] [texture]
-// -shot and -quit draw one frame and end; both imply background mode. The texture path is relative to the game folder.
+// startopia.exe: the game. Without a texture it starts into the menus, like the original.
+//   startopia [-game <dir>] [-renderer d3d9|gdi|auto] [-language <name>] [-profiles <file>] [-skipintro]
+//             [-background] [-quit] [-shot <file.bmp>] [texture]
+// -shot and -quit draw one frame and end; both imply background mode. A texture path (relative to the game folder)
+// shows that texture instead of the menus.
 #include <windows.h>
 
 #include <cstdio>
 #include <cstdlib>
+#include <memory>
 #include <stdexcept>
 #include <string>
 
@@ -14,18 +17,27 @@
 
 #include "core/bytes.h"
 #include "formats/dds.h"
+#include "formats/tga.h"
 #include "gfx/bmp.h"
 #include "gfx/renderer.h"
+#include "menu/front_end.h"
 #include "platform/window.h"
 
 namespace {
 
 using namespace startopia;
 
-constexpr int kWidth = 1024, kHeight = 768;
+// The largest whole multiple of the game's 640x480 that fits on the desktop.
+int window_scale() {
+    RECT work = {};
+    SystemParametersInfoA(SPI_GETWORKAREA, 0, &work, 0);
+    const int x = (work.right - work.left) / kScreenWidth, y = (work.bottom - work.top - 40) / kScreenHeight;
+    const int scale = x < y ? x : y;
+    return scale < 1 ? 1 : scale;
+}
 
 struct Options {
-    std::string game, renderer = "auto", shot, texture = "data/Screens/backdrop texture.tga.ddt";
+    std::string game, renderer = "auto", shot, texture, language = "English", profiles;
     bool background = false, quit = false;
 };
 
@@ -40,6 +52,12 @@ Options parse(int argc, char** argv) {
             o.renderer = argv[++i];
         else if (a == "-shot" && has_value)
             o.shot = argv[++i];
+        else if (a == "-language" && has_value)
+            o.language = argv[++i];
+        else if (a == "-profiles" && has_value)
+            o.profiles = argv[++i];
+        else if (a == "-skipintro")
+            continue;  // there are no intro films yet; the switch of the original is accepted already
         else if (a == "-quit")
             o.quit = true;
         else if (a == "-background")
@@ -76,25 +94,89 @@ std::unique_ptr<Renderer> make_renderer(const std::string& kind, HWND hwnd) {
     return make_gdi_renderer(hwnd);
 }
 
-int run(const Options& o) {
-    const Image texture = decode_dds(read_file(game_folder(o.game) + "/" + o.texture));
-    Window window("RE Startopia", kWidth, kHeight, o.background);
-    const auto renderer = make_renderer(o.renderer, window.hwnd());
-    re::log_line("renderer %s, texture %s %dx%d", renderer->name(), o.texture.c_str(), texture.w, texture.h);
+// %APPDATA%\re-startopia\profiles.txt: the installation folder is often not writable.
+std::string default_profiles() {
+    const char* base = std::getenv("APPDATA");
+    if (!base) return "profiles.txt";
+    const std::string folder = std::string(base) + "\\re-startopia";
+    CreateDirectoryA(folder.c_str(), nullptr);
+    return folder + "\\profiles.txt";
+}
 
-    Image shot;
-    const auto draw = [&](Image* out) {
+int run(const Options& o) {
+    const std::string dir = game_folder(o.game);
+    const bool menu = o.texture.empty(), one_frame = o.quit || !o.shot.empty();
+    Image picture = decode_dds(read_file(dir + "/data/Screens/backdrop texture.tga.ddt"));
+    if (!menu) picture = decode_dds(read_file(dir + "/" + o.texture));
+
+    const int scale = window_scale();
+    Window window("RE Startopia", menu ? kScreenWidth * scale : 1024, menu ? kScreenHeight * scale : 768, o.background);
+    const auto renderer = make_renderer(o.renderer, window.hwnd());
+    re::log_line("renderer %s", renderer->name());
+
+    const auto view = [&] {
         RECT rc = {};
         GetClientRect(window.hwnd(), &rc);
-        return renderer->draw(texture, re::fit_view(texture.w, texture.h, rc.right, rc.bottom, true), out);
+        return re::fit_view(picture.w, picture.h, rc.right, rc.bottom, true);
     };
-    if (o.quit || !o.shot.empty()) {
+    const auto draw = [&](Image* out) { return renderer->draw(picture, view(), out); };
+
+    std::unique_ptr<FrontEnd> front;
+    if (menu) {
+        // The original's loading screen stands while the menus are read.
+        picture = decode_tga(read_file(dir + "/data/Screens/loading screen.tga"));
         window.pump();
+        if (!one_frame) draw(nullptr);
+        // A shot must not depend on what the player has saved.
+        const std::string profiles = !o.profiles.empty() ? o.profiles : one_frame ? "" : default_profiles();
+        front = std::make_unique<FrontEnd>(dir, o.language, profiles);
+        front->draw(picture);
+    }
+
+    if (one_frame) {
+        window.pump();
+        Image shot;
         if (!draw(o.shot.empty() ? nullptr : &shot)) throw std::runtime_error("nothing was drawn");
         if (!o.shot.empty() && !write_bmp(o.shot, shot)) throw std::runtime_error("cannot write " + o.shot);
         return 0;
     }
-    window.run([&] { draw(nullptr); });
+    if (!menu) {
+        window.run([&] { draw(nullptr); });
+        return 0;
+    }
+    window.run([&] { draw(nullptr); },
+               [&](const Input& input) {
+                   if (front->started_mission() >= 0) return;
+                   const re::ViewRect v = view();
+                   const int x = v.w ? (input.x - v.x) * kScreenWidth / v.w : 0,
+                             y = v.h ? (input.y - v.y) * kScreenHeight / v.h : 0;
+                   switch (input.kind) {
+                       case Input::Kind::kMove:
+                           front->move(x, y);
+                           break;
+                       case Input::Kind::kPress:
+                           front->press(x, y);
+                           break;
+                       case Input::Kind::kRelease:
+                           front->release(x, y);
+                           break;
+                       case Input::Kind::kChar:
+                           front->type(input.c);
+                           break;
+                   }
+                   if (front->quit()) {
+                       window.close();
+                       return;
+                   }
+                   if (front->started_mission() >= 0) {
+                       // Loading the level is the next card; until then the loading screen ends the way.
+                       re::log_line("mission %02d chosen", front->started_mission());
+                       picture = decode_tga(read_file(dir + "/data/Screens/loading screen.tga"));
+                   } else {
+                       front->draw(picture);
+                   }
+                   InvalidateRect(window.hwnd(), nullptr, FALSE);
+               });
     return 0;
 }
 

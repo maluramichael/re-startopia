@@ -6,3 +6,13 @@ level 0 0 80 20
 level 290 25 70 120
 # the whole floor: crystal, droid and machine move, and the game scatters floor decals anew in every run
 level 0 180 640 300
+# menus: the station behind the screen, which the original draws in 3D and this engine does not draw yet
+profile 430 0 30 75
+profile 515 105 125 120
+profile-ab 430 0 30 75
+profile-ab 515 105 125 120
+mainmenu 430 0 30 75
+mainmenu 515 105 125 120
+name 185 0 370 140
+missions 0 0 170 260
+missions-selected 0 0 170 260

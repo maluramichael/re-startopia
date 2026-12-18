@@ -47,8 +47,13 @@ Window::~Window() {
     if (hwnd_) DestroyWindow(hwnd_);
 }
 
-void Window::run(std::function<void()> paint) {
+void Window::close() {
+    if (hwnd_) DestroyWindow(hwnd_);
+}
+
+void Window::run(std::function<void()> paint, std::function<void(const Input&)> input) {
     paint_ = std::move(paint);
+    input_ = std::move(input);
     InvalidateRect(hwnd_, nullptr, FALSE);
     MSG msg;
     while (hwnd_ && GetMessageA(&msg, nullptr, 0, 0) > 0) {
@@ -56,6 +61,7 @@ void Window::run(std::function<void()> paint) {
         DispatchMessageA(&msg);
     }
     paint_ = nullptr;
+    input_ = nullptr;
 }
 
 void Window::pump() {
@@ -79,6 +85,28 @@ LRESULT CALLBACK Window::proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_ERASEBKGND:
             return 1;
+        case WM_MOUSEMOVE:
+        case WM_LBUTTONDOWN:
+        case WM_LBUTTONUP:
+            if (self && self->input_) {
+                const auto kind = msg == WM_MOUSEMOVE     ? Input::Kind::kMove
+                                  : msg == WM_LBUTTONDOWN ? Input::Kind::kPress
+                                                          : Input::Kind::kRelease;
+                if (kind == Input::Kind::kPress) SetCapture(hwnd);
+                if (kind == Input::Kind::kRelease) ReleaseCapture();
+                self->input_({kind, static_cast<short>(LOWORD(lp)), static_cast<short>(HIWORD(lp))});
+            }
+            return 0;
+        case WM_CHAR:
+            if (self && self->input_ && wp != VK_ESCAPE)
+                self->input_({Input::Kind::kChar, 0, 0, static_cast<char>(wp)});
+            return 0;
+        case WM_SETCURSOR:
+            if (self && self->input_ && LOWORD(lp) == HTCLIENT) {
+                SetCursor(nullptr);
+                return TRUE;
+            }
+            return DefWindowProcA(hwnd, msg, wp, lp);
         case WM_KEYDOWN:
             if (wp == VK_ESCAPE) DestroyWindow(hwnd);
             return 0;

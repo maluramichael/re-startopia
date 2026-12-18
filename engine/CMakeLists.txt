@@ -3,9 +3,14 @@ add_library(startopia_engine STATIC
   formats/dds.cpp
   formats/ssm.cpp
   formats/text.cpp
+  formats/tga.cpp
   gfx/bmp.cpp
   gfx/d3d9_renderer.cpp
   gfx/gdi_renderer.cpp
+  gfx/canvas.cpp
+  gfx/raster.cpp
+  menu/backdrop.cpp
+  menu/front_end.cpp
   platform/window.cpp)
 target_include_directories(startopia_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(startopia_engine PUBLIC anvil::core gdi32 user32)

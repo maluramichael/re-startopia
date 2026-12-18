@@ -1,0 +1,34 @@
+# Only the front end: every menu screen once, without loading a level. 640x480, the copy starts without a profile.
+shot loading
+wait 25
+move 620 460
+wait 1
+shot profile
+click 262 144
+wait 3
+key a
+key b
+wait 1
+move 620 460
+wait 1
+shot name
+click 357 265
+wait 3
+move 620 460
+wait 1
+shot profile-ab
+click 367 382
+wait 4
+move 620 460
+wait 1
+shot mainmenu
+click 325 143
+wait 6
+move 620 460
+wait 1
+shot missions
+click 316 214
+wait 1
+move 620 460
+wait 1
+shot missions-selected
