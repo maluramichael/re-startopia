@@ -41,9 +41,9 @@ Schritt 7 steht im Spiel vorn, wird aber zuletzt gebaut, weil Filme überspringb
 
 ## Karten
 
-Angelegt sind das Epic für M1 mit den Schritten 1 bis 3 als Kinder (nacheinander gesperrt) und das Epic für M2.
+Angelegt sind das Epic für M1 (STP-5305) mit den Schritten 1 bis 3 und STP-5342 bis STP-5345 (Schritte 4 bis 7) sowie das Epic für M2 (STP-5309) mit STP-5346 (Spielstände und Mission 2). Alle sind nacheinander gesperrt.
 
-**Noch ohne Karte: Schritte 4 bis 7, die Zerlegung von M2 und die Epics für M3 und M4.** Die Sitzung von Schritt 3 legt sie vor ihrem Abschluss an, jedes Kind durch das vorige gesperrt, mit Warum, Was gebaut wird, Prüfkriterien und Grenzen aus den Tabellen oben und aus `docs/levels.md` und `docs/mechanik.md`. Lässt das Board nicht alle zu, nennt die letzte angelegte Karte den Rest, und deren Sitzung legt ihn an.
+**Noch ohne Karte, in dieser Reihenfolge:** Missionen 3 bis 5, Missionen 6 und 7, Missionen 8 bis 10 (alle in STP-5309), dann die Epics für M3 und M4. Das Board ließ nach fünf Folgekarten ohne Antwort keine weiteren zu; die Texte hängen an STP-5308. Fehlen die Karten noch, legt die Sitzung von STP-5346 sie vor ihrem Abschluss an.
 
 ## Offen
 
