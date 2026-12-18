@@ -4,6 +4,7 @@
 #include <d3d9.h>
 
 #include <cstring>
+#include <map>
 
 #include "gfx/renderer.h"
 
@@ -24,6 +25,7 @@ public:
 
     ~D3d9Renderer() override {
         release(texture_);
+        for (auto& entry : textures_) release(entry.second);
         release(device_);
         release(d3d_);
         if (dll_) FreeLibrary(dll_);
@@ -36,11 +38,15 @@ public:
         if (create) d3d_ = create(D3D_SDK_VERSION);
         if (!d3d_) return fail(why, "d3d9.dll or Direct3DCreate9 missing");
         fill_present_parameters();
-        for (const DWORD processing : {D3DCREATE_HARDWARE_VERTEXPROCESSING, D3DCREATE_SOFTWARE_VERTEXPROCESSING}) {
-            D3DPRESENT_PARAMETERS pp = pp_;
-            if (SUCCEEDED(d3d_->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, hwnd_,
-                                             processing | D3DCREATE_FPU_PRESERVE, &pp, &device_)))
-                return true;
+        // 24 bit of depth where the card has it.
+        for (const D3DFORMAT depth : {D3DFMT_D24X8, D3DFMT_D16}) {
+            pp_.AutoDepthStencilFormat = depth;
+            for (const DWORD processing : {D3DCREATE_HARDWARE_VERTEXPROCESSING, D3DCREATE_SOFTWARE_VERTEXPROCESSING}) {
+                D3DPRESENT_PARAMETERS pp = pp_;
+                if (SUCCEEDED(d3d_->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, hwnd_,
+                                                 processing | D3DCREATE_FPU_PRESERVE, &pp, &device_)))
+                    return true;
+            }
         }
         return fail(why, "no Direct3D 9 HAL device");
     }
@@ -69,7 +75,50 @@ public:
         return SUCCEEDED(device_->Present(nullptr, nullptr, nullptr, nullptr));
     }
 
+    bool draw_3d(const std::vector<Triangle>& triangles, const re::ViewRect& dst, Image* shot) override {
+        if (!ready()) return false;
+        device_->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0xFF000000, 1.0f, 0);
+        if (FAILED(device_->BeginScene())) return false;
+        set_scene_states(dst);
+        const float sx = static_cast<float>(dst.w) / kSceneWidth, sy = static_cast<float>(dst.h) / kSceneHeight;
+        std::vector<SceneVertex> batch;
+        const Image* bound = nullptr;
+        bool ok = true;
+        const auto flush = [&] {
+            if (!bound || batch.empty()) return;
+            IDirect3DTexture9* texture = scene_texture(*bound);
+            ok = ok && texture;
+            device_->SetTexture(0, texture);
+            device_->DrawPrimitiveUP(D3DPT_TRIANGLELIST, static_cast<UINT>(batch.size() / 3), batch.data(),
+                                     sizeof(SceneVertex));
+            batch.clear();
+        };
+        for (const Triangle& t : triangles) {
+            // 16-bit index limits of old cards: a draw call stays below 64k vertices.
+            if (t.texture != bound || batch.size() > 60000) flush();
+            bound = t.texture;
+            for (const RasterVertex& v : t.v) {
+                const auto channel = [](float f) { return static_cast<int>(f < 1 ? f * 255 + 0.5f : 255.0f); };
+                batch.push_back({dst.x + v.x * sx - 0.5f, dst.y + v.y * sy - 0.5f, 1 - kNear * v.q, v.q,
+                                 D3DCOLOR_XRGB(channel(v.light[0]), channel(v.light[1]), channel(v.light[2])), v.u,
+                                 v.v});
+            }
+        }
+        flush();
+        device_->EndScene();
+        if (!ok) return false;
+        if (shot && !read_back(*shot)) return false;
+        return SUCCEEDED(device_->Present(nullptr, nullptr, nullptr, nullptr));
+    }
+
 private:
+    // Already projected, like the software rasteriser gets it.
+    struct SceneVertex {
+        float x, y, z, rhw;
+        D3DCOLOR color;
+        float u, v;
+    };
+
     static bool fail(std::string* why, const char* text) {
         if (why) *why = text;
         return false;
@@ -78,13 +127,16 @@ private:
     void fill_present_parameters() {
         RECT rc = {};
         GetClientRect(hwnd_, &rc);
+        const D3DFORMAT depth = pp_.AutoDepthStencilFormat;
         pp_ = {};
+        pp_.AutoDepthStencilFormat = depth;
         pp_.Windowed = TRUE;
         pp_.SwapEffect = D3DSWAPEFFECT_DISCARD;
         pp_.BackBufferFormat = D3DFMT_UNKNOWN;  // like the desktop (16 bit is common on XP)
         pp_.BackBufferWidth = rc.right > 0 ? rc.right : 1;
         pp_.BackBufferHeight = rc.bottom > 0 ? rc.bottom : 1;
         pp_.hDeviceWindow = hwnd_;
+        pp_.EnableAutoDepthStencil = TRUE;
     }
 
     // Follows the client size and recovers a lost device. Managed textures survive Reset.
@@ -110,13 +162,7 @@ private:
         if (!texture_ &&
             FAILED(device_->CreateTexture(tex.w, tex.h, 1, 0, D3DFMT_X8R8G8B8, D3DPOOL_MANAGED, &texture_, nullptr)))
             return false;
-        D3DLOCKED_RECT locked = {};
-        if (FAILED(texture_->LockRect(0, &locked, nullptr, 0))) return false;
-        for (int y = 0; y < tex.h; ++y)
-            std::memcpy(static_cast<char*>(locked.pBits) + y * locked.Pitch,
-                        tex.px.data() + static_cast<size_t>(y) * tex.w, static_cast<size_t>(tex.w) * 4);
-        texture_->UnlockRect(0);
-        return true;
+        return fill(texture_, tex);
     }
 
     void set_states() {
@@ -125,6 +171,8 @@ private:
         device_->SetRenderState(D3DRS_ZENABLE, D3DZB_FALSE);
         device_->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
         device_->SetRenderState(D3DRS_DITHERENABLE, FALSE);
+        device_->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
+        device_->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
         device_->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
         device_->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
         device_->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_POINT);
@@ -132,6 +180,47 @@ private:
         device_->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
         device_->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
         device_->SetTexture(0, texture_);
+    }
+
+    void set_scene_states(const re::ViewRect& dst) {
+        set_states();
+        device_->SetRenderState(D3DRS_ZENABLE, D3DZB_TRUE);
+        device_->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
+        device_->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESS);
+        device_->SetRenderState(D3DRS_ALPHATESTENABLE, TRUE);
+        device_->SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATEREQUAL);
+        device_->SetRenderState(D3DRS_ALPHAREF, 128);
+        const RECT inside = {dst.x, dst.y, dst.x + dst.w, dst.y + dst.h};
+        device_->SetScissorRect(&inside);
+        device_->SetRenderState(D3DRS_SCISSORTESTENABLE, TRUE);
+        device_->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
+        device_->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
+        device_->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+        device_->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
+        device_->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
+        device_->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_WRAP);
+        device_->SetFVF(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1);
+    }
+
+    // Uploaded once. ponytail: keyed by the address of the picture, so a scene keeps its textures while it is drawn;
+    // drop the cache here when scenes get replaced at run time.
+    IDirect3DTexture9* scene_texture(const Image& image) {
+        IDirect3DTexture9*& texture = textures_[&image];
+        if (texture) return texture;
+        if (FAILED(device_->CreateTexture(image.w, image.h, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &texture, nullptr)))
+            return nullptr;
+        if (!fill(texture, image)) release(texture);
+        return texture;
+    }
+
+    static bool fill(IDirect3DTexture9* texture, const Image& image) {
+        D3DLOCKED_RECT locked = {};
+        if (FAILED(texture->LockRect(0, &locked, nullptr, 0))) return false;
+        for (int y = 0; y < image.h; ++y)
+            std::memcpy(static_cast<char*>(locked.pBits) + y * locked.Pitch,
+                        image.px.data() + static_cast<size_t>(y) * image.w, static_cast<size_t>(image.w) * 4);
+        texture->UnlockRect(0);
+        return true;
     }
 
     bool read_back(Image& out) {
@@ -174,6 +263,7 @@ private:
     IDirect3D9* d3d_ = nullptr;
     IDirect3DDevice9* device_ = nullptr;
     IDirect3DTexture9* texture_ = nullptr;
+    std::map<const Image*, IDirect3DTexture9*> textures_;
     D3DPRESENT_PARAMETERS pp_ = {};
 };
 

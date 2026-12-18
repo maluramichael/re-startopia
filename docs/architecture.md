@@ -10,9 +10,9 @@ An own engine that reads the data of the player's StarTopia installation. No cod
 | `engine/formats` | one reader per file format, data only, no drawing | `core`, `gfx/image.h` |
 | `engine/gfx` | `Image`, the `Renderer` interface (Direct3D 9, software with GDI), sprites and bitmap fonts (`canvas`), a triangle rasteriser (`raster`), BMP writer | `formats`, anvil (`re/viewport.h`) |
 | `engine/menu` | the screens from start to mission choice, drawn into a 640x480 `Image` | `formats`, `gfx` |
-| `engine/world` | the start of a mission (`mission`) and a picture of the first station segment (`station`) | `formats`, `gfx` |
+| `engine/world` | the start of a mission (`mission`), the first station segment as a 3D scene (`station`) and the game camera (`camera`) | `formats`, `gfx` |
 | `engine/platform` | the window with mouse and keyboard, including background mode; sound output (waveOut) | anvil (`re/background.h`) |
-| `app` | `startopia.exe`: command line, wiring | `engine` |
+| `app` | `startopia.exe`: command line, wiring, the station while played (`station_play`) | `engine` |
 | `tests` | `startopia_test.exe` on anvil's test frame | `engine` |
 
 Shared code of the sibling projects comes from [anvil](https://github.com/maluramichael/anvil), fetched by CMake on a fixed tag.
@@ -83,7 +83,7 @@ A font is a TGA sheet with glyphs in rows of fixed height, starting at `!`; a gl
 | `place_room` | x, y, two numbers (1 1 in mission 1), deck, room type, north, east, south or west |
 | `placeportable` | type, x, y, deck, angle (2048 per turn), optional content |
 | `exterior_graphics` | a folder; only `torusN`, `hubN` and `space\N` count, anything else is ignored |
-| `cam_pos` | five numbers, meaning still open |
+| `cam_pos` | x, height, y, yaw, pitch of a camera move, see [camera.md](camera.md) |
 
 The defaults of the exterior folders are `torus1`, `hub1` and `space\1`; mission 1 keeps them.
 
@@ -103,11 +103,13 @@ The exterior models do not use these coordinates as they are. `FUN_005e9190` mov
 
 A model's texture lies in its folder or in `data/`. Meshes named like `name*50/100+33` are blinking lights.
 
-`render_station` looks from a fixed viewpoint that was fitted to the floor corners in the original's first picture of mission 1 (640x480, focal length 590 px, pitch 18 degrees, 7.6 cells above the floor, rms 4 to 5 px). Not drawn yet: the lighting of the original, the red outlines of rooms, the crystal and glow effects, the interface.
+`StationScene` holds the segment and turns it into screen triangles for a camera: it bends the grid around the ring, clips at the near plane and drops back faces. The camera is described in [camera.md](camera.md). Not drawn yet: the lighting of the original, the red outlines of rooms, the crystal and glow effects, the interface.
 
 ## Rendering
 
 `Renderer::draw` clears to black, puts a texture into a rectangle with nearest sampling and can return the drawn frame (`-shot`). Both implementations produce the same pixels; `gfx_d3d9_readback` checks it at integer and fractional scales. `d3d9.dll` is loaded at run time.
+
+`Renderer::draw_3d` draws projected triangles (640x480) with a depth buffer, textures and a light value per corner, texels below half opacity left out. Direct3D 9 does it on the card; the software path (`draw_scene` in `gfx/raster`) draws at 640x480 and scales the picture. `station_from_the_menu` compares both: under 3 percent of the pixels may differ (seen: below 0.1).
 
 ## Invariants
 

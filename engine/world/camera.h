@@ -1,0 +1,50 @@
+// The game camera as the original moves it (docs/camera.md). World coordinates of the station grid: x along the ring,
+// y across the tube, z pointing down. Angles count 2048 per turn.
+#pragma once
+#include <array>
+#include <optional>
+
+#include "formats/ssm.h"
+
+namespace startopia {
+
+// What the player holds during one tick.
+struct CameraInput {
+    bool forward = false, back = false, left = false, right = false, up = false, down = false;
+    int wheel = 0;                 // notches, away from the player is positive
+    float look_x = 0, look_y = 0;  // mouse travel in pixels while looking around
+};
+
+class Camera {
+public:
+    static constexpr int kTicksPerSecond = 24;  // CAMERA_FPS
+    static constexpr float kFocal = 554;        // CAMERA_LENS: pixels of a 640x480 picture, 60 degrees across
+
+    Vec3 position{2048, 7972, -2000};
+    int yaw = 0, pitch = 107;  // yaw 0 looks towards smaller y, a positive pitch looks down
+
+    void tick(const CameraInput& in);
+    // The script command cam_pos: glides there, five numbers as written.
+    void glide_to(const std::array<int, 5>& cam_pos);
+    bool gliding() const { return target_.has_value(); }
+
+    // Unit vectors of the view.
+    Vec3 forward() const;
+    Vec3 right() const;
+    Vec3 down() const;
+
+private:
+    struct Target {
+        Vec3 position;
+        int yaw, pitch;
+    };
+    // One tick towards the target; true once it is reached.
+    bool glide(const Target& to);
+    void keep_inside();
+
+    Vec3 velocity_{};
+    float yaw_rate_ = 0, pitch_rate_ = 0;
+    std::optional<Target> target_;
+};
+
+}  // namespace startopia

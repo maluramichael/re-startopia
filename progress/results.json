@@ -1,6 +1,10 @@
 {
  "cases": [
   "app_shot",
+  "camera_glides_to_cam_pos",
+  "camera_keys_move_like_the_original",
+  "camera_looks_around",
+  "camera_stays_inside_the_station",
   "data_models_all",
   "data_sounds_all",
   "data_texts_all",
@@ -14,6 +18,7 @@
   "gfx_background_window",
   "gfx_d3d9_readback",
   "gfx_soft_blit",
+  "station_from_the_menu",
   "station_mission_1",
   "station_reads_the_start_of_a_script",
   "tfa_menu_sounds",

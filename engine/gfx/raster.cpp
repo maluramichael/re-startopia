@@ -57,4 +57,11 @@ void Raster::triangle(const RasterVertex (&v)[3], const Image& texture, const Im
     }
 }
 
+void draw_scene(const std::vector<Triangle>& triangles, Image& target) {
+    std::fill(target.px.begin(), target.px.end(), 0xFF000000u);
+    Raster raster(target);
+    raster.cutout = true;
+    for (const Triangle& t : triangles) raster.triangle(t.v, *t.texture, nullptr, 0);
+}
+
 }  // namespace startopia

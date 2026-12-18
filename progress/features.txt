@@ -16,7 +16,7 @@ Data | Play intro videos | -
 
 Graphics | Direct3D 9 renderer with software fallback | gfx_soft_blit,gfx_d3d9_readback
 Graphics | Hidden background mode and screenshots | gfx_background_window,app_shot
-Graphics | 3D station with camera | -
+Graphics | 3D station with camera | camera_keys_move_like_the_original,camera_stays_inside_the_station,camera_looks_around,camera_glides_to_cam_pos,station_from_the_menu
 Graphics | Animated characters | -
 Graphics | Lights and environment maps | -
 Graphics | Particle effects | -

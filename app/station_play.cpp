@@ -1,0 +1,82 @@
+#include "station_play.h"
+
+#include <algorithm>
+
+namespace startopia {
+namespace {
+
+// ponytail: the original glides to cam_pos when the script has spoken three times; until the script runs it does so
+// after this many ticks, unless the player has moved the camera.
+constexpr int kOpeningTicks = 30 * Camera::kTicksPerSecond;
+
+bool held(int key) {
+    return GetKeyState(key) < 0;
+}
+
+}  // namespace
+
+StationPlay::StationPlay(const std::string& game_dir, int mission)
+    : start(load_mission(game_dir, mission)), scene(game_dir, start) {}
+
+CameraInput StationPlay::read(HWND hwnd, const re::ViewRect& view) {
+    CameraInput in;
+    in.wheel = wheel;
+    wheel = 0;
+    if (GetForegroundWindow() != hwnd) {
+        looking_ = false;
+        return in;
+    }
+    in.forward = held(VK_UP);
+    in.back = held(VK_DOWN);
+    in.left = held(VK_LEFT);
+    in.right = held(VK_RIGHT);
+    in.up = held(VK_INSERT);
+    in.down = held(VK_DELETE);
+
+    POINT p = {};
+    GetCursorPos(&p);
+    if (held(VK_RCONTROL) || held(VK_MBUTTON)) {
+        // The pointer stays where it was; its travel turns the view.
+        if (looking_ && view.w > 0 && view.h > 0) {
+            in.look_x = static_cast<float>(p.x - anchor_.x) * kSceneWidth / view.w;
+            in.look_y = static_cast<float>(p.y - anchor_.y) * kSceneHeight / view.h;
+            SetCursorPos(anchor_.x, anchor_.y);
+        } else {
+            anchor_ = p;
+        }
+        looking_ = true;
+        return in;
+    }
+    looking_ = false;
+    RECT client = {};
+    GetClientRect(hwnd, &client);
+    ScreenToClient(hwnd, &p);
+    if (PtInRect(&client, p) && view.w > 0 && view.h > 0) {
+        // In pixels of the 640x480 picture only the outermost ones scroll, as in the original.
+        const int x = (p.x - view.x) * kSceneWidth / view.w, y = (p.y - view.y) * kSceneHeight / view.h;
+        in.left = in.left || x <= 1;
+        in.right = in.right || x >= kSceneWidth - 1;
+        in.forward = in.forward || y <= 1;
+        in.back = in.back || y >= kSceneHeight - 1;
+    }
+    return in;
+}
+
+bool StationPlay::run(HWND hwnd, const re::ViewRect& view) {
+    const long long due = static_cast<long long>(GetTickCount() - since_) * Camera::kTicksPerSecond / 1000;
+    const Vec3 before = camera.position;
+    const int yaw = camera.yaw, pitch = camera.pitch;
+    // After a stall the camera does not race.
+    ticks_ = std::max(ticks_, due - 10);
+    for (; ticks_ < due; ++ticks_) {
+        const CameraInput in = read(hwnd, view);
+        touched_ = touched_ || in.forward || in.back || in.left || in.right || in.up || in.down || in.wheel ||
+                   in.look_x != 0 || in.look_y != 0;
+        if (ticks_ == kOpeningTicks && !touched_ && start.cam_pos) camera.glide_to(*start.cam_pos);
+        camera.tick(in);
+    }
+    return before.x != camera.position.x || before.y != camera.position.y || before.z != camera.position.z ||
+           yaw != camera.yaw || pitch != camera.pitch;
+}
+
+}  // namespace startopia

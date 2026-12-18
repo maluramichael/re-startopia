@@ -8,6 +8,9 @@
 #include <re/test.h>
 
 #include "gfx/bmp.h"
+#include "gfx/renderer.h"
+#include "menu/front_end.h"
+#include "platform/window.h"
 #include "world/station.h"
 
 using namespace startopia;
@@ -78,4 +81,63 @@ RE_TEST_DATA(station_mission_1) {
     check(black < first.px.size() / 20, "the segment fills the picture");
     if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
         check(write_bmp(std::string(folder) + "/station.bmp", first), "write station");
+}
+
+RE_TEST_DATA(station_from_the_menu) {
+    const std::string dir = game_dir + "/app";
+    FrontEnd front(dir, "English", "");
+    front.click(262, 144);  // New Profile
+    front.type('a');
+    front.click(357, 265);
+    front.click(367, 382);  // on to the main menu
+    front.click(325, 143);  // Play Missions
+    front.click(316, 214);  // mission 1
+    front.click(367, 389);
+    check(front.started_mission() == 1, "mission 1 chosen in the menu");
+
+    const StationScene scene(dir, load_mission(dir, front.started_mission()));
+    Camera camera;
+    Image start(kSceneWidth, kSceneHeight), later(kSceneWidth, kSceneHeight);
+    draw_scene(scene.view(camera), start);
+    camera.glide_to({70, 90, 210, 1536, 256});
+    for (int i = 0; i < 200; ++i) camera.tick(CameraInput());
+    draw_scene(scene.view(camera), later);
+    check(start.px != later.px, "another camera, another picture");
+    const size_t black = static_cast<size_t>(std::count(later.px.begin(), later.px.end(), 0xFF000000u));
+    check(black < later.px.size() / 10, "cam_pos looks into the segment");
+    if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
+        check(write_bmp(std::string(folder) + "/station-campos.bmp", later), "write station-campos");
+
+    // Direct3D 9 against software, the same scene and camera.
+    Window window("test", kSceneWidth, kSceneHeight, true);
+    std::string why;
+    const auto d3d9 = make_d3d9_renderer(window.hwnd(), &why);
+    if (!d3d9) {
+        check(std::getenv("CI") != nullptr, "Direct3D 9 device (" + why + ")");
+        return;
+    }
+    window.pump();
+    RECT rc = {};
+    GetClientRect(window.hwnd(), &rc);
+    check(rc.right == kSceneWidth && rc.bottom == kSceneHeight, "a window of the scene's size");
+    for (const Image* soft : {&later, &start}) {
+        const Camera from = soft == &start ? Camera() : camera;
+        Image drawn;
+        check(d3d9->draw_3d(scene.view(from), {0, 0, kSceneWidth, kSceneHeight}, &drawn), "drawn");
+        // Edges and texel borders fall differently on a graphics card; the picture as a whole must not.
+        size_t off = 0;
+        for (size_t i = 0; i < drawn.px.size() && i < soft->px.size(); ++i)
+            for (int shift = 0; shift < 24; shift += 8)
+                if (std::abs(static_cast<int>(drawn.px[i] >> shift & 255) -
+                             static_cast<int>(soft->px[i] >> shift & 255)) > 24) {
+                    ++off;
+                    break;
+                }
+        const double percent = 100.0 * off / soft->px.size();
+        check(drawn.px.size() == soft->px.size() && percent < 3,
+              std::to_string(percent) + " percent of the Direct3D 9 pixels differ from the software picture");
+        if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
+            check(write_bmp(std::string(folder) + (soft == &start ? "/d3d9-start.bmp" : "/d3d9-campos.bmp"), drawn),
+                  "write d3d9");
+    }
 }

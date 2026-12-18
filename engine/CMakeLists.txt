@@ -14,6 +14,7 @@ add_library(startopia_engine STATIC
   menu/front_end.cpp
   platform/audio.cpp
   platform/window.cpp
+  world/camera.cpp
   world/mission.cpp
   world/station.cpp)
 target_include_directories(startopia_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

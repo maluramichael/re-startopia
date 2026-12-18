@@ -51,6 +51,10 @@ void Window::close() {
     if (hwnd_) DestroyWindow(hwnd_);
 }
 
+void Window::start_ticks() {
+    SetTimer(hwnd_, 1, 10, nullptr);
+}
+
 void Window::run(std::function<void()> paint, std::function<void(const Input&)> input) {
     paint_ = std::move(paint);
     input_ = std::move(input);
@@ -97,12 +101,24 @@ LRESULT CALLBACK Window::proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 self->input_({kind, static_cast<short>(LOWORD(lp)), static_cast<short>(HIWORD(lp))});
             }
             return 0;
+        case WM_MOUSEWHEEL:
+            if (self && self->input_) {
+                // Precision touchpads send fractions of a notch.
+                self->wheel_ += GET_WHEEL_DELTA_WPARAM(wp);
+                const int notches = self->wheel_ / WHEEL_DELTA;
+                self->wheel_ -= notches * WHEEL_DELTA;
+                if (notches) self->input_({Input::Kind::kWheel, 0, 0, 0, notches});
+            }
+            return 0;
+        case WM_TIMER:
+            if (self && self->input_) self->input_({Input::Kind::kTick});
+            return 0;
         case WM_CHAR:
             if (self && self->input_ && wp != VK_ESCAPE)
                 self->input_({Input::Kind::kChar, 0, 0, static_cast<char>(wp)});
             return 0;
         case WM_SETCURSOR:
-            if (self && self->input_ && LOWORD(lp) == HTCLIENT) {
+            if (self && self->input_ && !self->pointer_ && LOWORD(lp) == HTCLIENT) {
                 SetCursor(nullptr);
                 return TRUE;
             }

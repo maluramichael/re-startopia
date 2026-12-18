@@ -1,9 +1,15 @@
-// The station's grid and a picture of its first segment.
+// The station's grid and its first segment as a 3D scene.
 // One cell is 256 model units. x runs along the ring (16 cells per segment), y across the tube (32 cells), the floor
 // is at z = 0 and the models have z pointing down.
 #pragma once
+#include <memory>
+#include <string>
+#include <vector>
+
 #include "formats/ssm.h"
 #include "gfx/image.h"
+#include "gfx/raster.h"
+#include "world/camera.h"
 #include "world/mission.h"
 
 namespace startopia {
@@ -21,8 +27,23 @@ Footprint room_footprint(const RoomPlacement& room);
 Vec3 room_position(const RoomPlacement& room);
 Vec3 portable_position(const PortablePlacement& portable);
 
-// The first segment with what the mission puts on it, 640x480, from a fixed viewpoint near that of the original's
-// first picture of mission 1.
+// The first segment with what the mission puts on it. Models and textures are read once.
+class StationScene {
+public:
+    StationScene(const std::string& game_dir, const MissionStart& start);
+    ~StationScene();
+    StationScene(const StationScene&) = delete;
+    StationScene& operator=(const StationScene&) = delete;
+
+    // What the camera sees, projected for a kSceneWidth x kSceneHeight picture. The textures live as long as the scene.
+    std::vector<Triangle> view(const Camera& camera) const;
+
+private:
+    struct Parts;
+    std::unique_ptr<const Parts> parts_;
+};
+
+// The picture of the start camera, drawn in software.
 Image render_station(const std::string& game_dir, const MissionStart& start);
 
 }  // namespace startopia

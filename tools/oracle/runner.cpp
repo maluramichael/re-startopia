@@ -8,7 +8,8 @@
 //   shot <name>               image from the game's surface, <name>.bmp
 //   move <x> <y>              mouse pointer
 //   click <x> <y> | rclick <x> <y>
-//   key <key>                 tap; keys: a-z, 0-9, esc, enter, space, tab, back, left, up, right, down, f1-f12
+//   wheel <notches>           mouse wheel, away from the player is positive
+//   key <key>                 tap; keys: a-z, 0-9, esc, enter, space, tab, back, left, up, right, down, insert, delete, f1-f12
 //   keydown <key> | keyup <key>
 //   delay <ms>                extra sleep per frame (lowers the frame rate)
 //   dump <name>               writable sections of the exe, <name>.bin
@@ -250,7 +251,8 @@ int key_code(const std::string& name) {
         const char* name;
         int vk;
     } keys[] = {{"esc", VK_ESCAPE}, {"enter", VK_RETURN}, {"space", VK_SPACE}, {"tab", VK_TAB}, {"back", VK_BACK},
-                {"left", VK_LEFT},  {"up", VK_UP},        {"right", VK_RIGHT}, {"down", VK_DOWN}};
+                {"left", VK_LEFT},  {"up", VK_UP},        {"right", VK_RIGHT}, {"down", VK_DOWN},
+                {"insert", VK_INSERT}, {"delete", VK_DELETE}};
     for (const auto& k : keys)
         if (name == k.name) return k.vk;
     if (name[0] == 'f') return VK_F1 + atoi(name.c_str() + 1) - 1;
@@ -283,7 +285,9 @@ bool request(HWND h, volatile long& request_count, volatile long& done, char* ta
 
 void press(HWND h, int vk, bool down) {
     g_shared->keys[vk & 255] = down;
-    const LPARAM scan = static_cast<LPARAM>(MapVirtualKeyA(vk, MAPVK_VK_TO_VSC)) << 16;
+    // Arrows, Insert and Delete carry the extended bit, else they read as keys of the number pad.
+    const bool extended = (vk >= VK_PRIOR && vk <= VK_DOWN) || vk == VK_INSERT || vk == VK_DELETE;
+    const LPARAM scan = static_cast<LPARAM>(MapVirtualKeyA(vk, MAPVK_VK_TO_VSC) | (extended ? 0x100 : 0)) << 16;
     PostMessageA(h, down ? WM_KEYDOWN : WM_KEYUP, vk, scan | (down ? 1 : 0xC0000001));
 }
 
@@ -343,6 +347,9 @@ bool run_step(const Step& s, HWND h) {
         if (s.cmd != "keyup") press(h, vk, true);
         if (s.cmd == "key") Sleep(150);
         if (s.cmd != "keydown") press(h, vk, false);
+    } else if (s.cmd == "wheel") {
+        const int delta = atoi(s.a.c_str()) * WHEEL_DELTA;
+        PostMessageA(h, WM_MOUSEWHEEL, MAKEWPARAM(0, delta), MAKELPARAM(g_shared->x, g_shared->y));
     } else if (s.cmd == "delay") {
         g_shared->flip_delay = atol(s.a.c_str());
     } else if (s.cmd == "dump") {

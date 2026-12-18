@@ -1,0 +1,95 @@
+#include "world/camera.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+
+namespace startopia {
+namespace {
+
+constexpr float kRadians = 3.14159265f / 1024;  // per angle unit
+
+// The named values of the original (docs/camera.md).
+constexpr float kKeyMove = 25, kWheelMove = 150, kScrollDamping = 0.23f, kRotationDamping = 0.23f;
+constexpr float kLookYaw = -0.2f, kLookPitch = 0.2f;
+constexpr float kGlideSpeed = 80;
+constexpr int kGlideTurn = 10;
+constexpr float kLowest = 100, kHighest = 2350;  // height above the floor
+constexpr float kMinY = 220, kMaxY = 7972;
+// ponytail: the first segment only (two cells in from its first, 100 short of its last); the range follows the player's
+// segments once those can open.
+constexpr float kMinX = 512, kMaxX = 3740;
+
+// -1024 to 1023: the short way round.
+int short_way(int turn) {
+    return ((turn + 1024) & 2047) - 1024;
+}
+
+}  // namespace
+
+Vec3 Camera::forward() const {
+    const float y = yaw * kRadians, p = pitch * kRadians;
+    return {-std::sin(y) * std::cos(p), -std::cos(y) * std::cos(p), std::sin(p)};
+}
+
+Vec3 Camera::right() const {
+    const float y = yaw * kRadians;
+    return {std::cos(y), -std::sin(y), 0};
+}
+
+Vec3 Camera::down() const {
+    const float y = yaw * kRadians, p = pitch * kRadians;
+    return {std::sin(y) * std::sin(p), std::cos(y) * std::sin(p), std::cos(p)};
+}
+
+void Camera::glide_to(const std::array<int, 5>& cam_pos) {
+    // x and y in tenths of a cell, the height in percent of the highest.
+    target_ = Target{{cam_pos[0] * 25.6f, cam_pos[2] * 25.6f, -kHighest * cam_pos[1] / 100}, cam_pos[3], cam_pos[4]};
+}
+
+bool Camera::glide(const Target& to) {
+    const Vec3 d{to.position.x - position.x, to.position.y - position.y, to.position.z - position.z};
+    const float distance = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+    const float part = distance > kGlideSpeed ? kGlideSpeed / distance : 1.0f;
+    position = {position.x + d.x * part, position.y + d.y * part, position.z + d.z * part};
+    const auto step = [](int turn) { return std::max(-kGlideTurn, std::min(kGlideTurn, short_way(turn))); };
+    yaw = (yaw + step(to.yaw - yaw)) & 2047;
+    pitch += step(to.pitch - pitch);
+    return part >= 1 && short_way(to.yaw - yaw) == 0 && to.pitch == pitch;
+}
+
+void Camera::tick(const CameraInput& in) {
+    if (target_ && glide(*target_)) target_.reset();
+
+    const float angle = yaw * kRadians;
+    const Vec3 ahead{-std::sin(angle), -std::cos(angle), 0}, side = right();
+    const float along = kKeyMove * (in.forward - in.back), across = kKeyMove * (in.right - in.left);
+    velocity_.x += ahead.x * along + side.x * across;
+    velocity_.y += ahead.y * along + side.y * across;
+    velocity_.z += kKeyMove * (in.down - in.up) - kWheelMove * in.wheel;
+    yaw_rate_ += kLookYaw * in.look_x;
+    pitch_rate_ += kLookPitch * in.look_y;
+
+    position = {position.x + velocity_.x, position.y + velocity_.y, position.z + velocity_.z};
+    yaw = (yaw + static_cast<int>(std::lround(yaw_rate_))) & 2047;
+    pitch += static_cast<int>(std::lround(pitch_rate_));
+    // Straight up and straight down are the ends.
+    if (std::abs(pitch) > 512) {
+        pitch = pitch < 0 ? -512 : 512;
+        pitch_rate_ = 0;
+    }
+
+    velocity_ = {velocity_.x * (1 - kScrollDamping), velocity_.y * (1 - kScrollDamping),
+                 velocity_.z * (1 - kScrollDamping)};
+    yaw_rate_ *= 1 - kRotationDamping;
+    pitch_rate_ *= 1 - kRotationDamping;
+    keep_inside();
+}
+
+void Camera::keep_inside() {
+    position.x = std::max(kMinX, std::min(kMaxX, position.x));
+    position.y = std::max(kMinY, std::min(kMaxY, position.y));
+    position.z = std::max(-kHighest, std::min(-kLowest, position.z));
+}
+
+}  // namespace startopia

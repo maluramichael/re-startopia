@@ -3,6 +3,8 @@
 //             [-background] [-quit] [-shot <file.bmp>] [-station <mission>] [texture]
 // -shot and -quit draw one frame and end; both imply background mode, which is silent. A texture path (relative to the
 // game folder) shows that texture instead of the menus, -station the first segment of a mission.
+// In the station: cursor keys or the mouse at an edge move, Insert, Delete and the wheel change the height, the middle
+// button or right Ctrl held looks around.
 #include <windows.h>
 
 #include <cstdio>
@@ -24,6 +26,7 @@
 #include "menu/front_end.h"
 #include "platform/audio.h"
 #include "platform/window.h"
+#include "station_play.h"
 #include "world/station.h"
 
 namespace {
@@ -113,8 +116,9 @@ int run(const Options& o) {
     const std::string dir = game_folder(o.game);
     const bool menu = o.texture.empty() && !o.station, one_frame = o.quit || !o.shot.empty();
     Image picture = decode_dds(read_file(dir + "/data/Screens/backdrop texture.tga.ddt"));
+    std::unique_ptr<StationPlay> station;
     if (o.station)
-        picture = render_station(dir, load_mission(dir, o.station));
+        station = std::make_unique<StationPlay>(dir, o.station);
     else if (!menu)
         picture = decode_dds(read_file(dir + "/" + o.texture));
 
@@ -127,9 +131,17 @@ int run(const Options& o) {
     const auto view = [&] {
         RECT rc = {};
         GetClientRect(window.hwnd(), &rc);
-        return re::fit_view(picture.w, picture.h, rc.right, rc.bottom, true);
+        const int w = station ? kScreenWidth : picture.w, h = station ? kScreenHeight : picture.h;
+        return re::fit_view(w, h, rc.right, rc.bottom, true);
     };
-    const auto draw = [&](Image* out) { return renderer->draw(picture, view(), out); };
+    const auto draw = [&](Image* out) {
+        return station ? renderer->draw_3d(station->scene.view(station->camera), view(), out)
+                       : renderer->draw(picture, view(), out);
+    };
+    const auto enter_station = [&] {
+        window.show_pointer();
+        window.start_ticks();
+    };
 
     std::unique_ptr<FrontEnd> front;
     if (menu) {
@@ -150,6 +162,16 @@ int run(const Options& o) {
         if (!o.shot.empty() && !write_bmp(o.shot, shot)) throw std::runtime_error("cannot write " + o.shot);
         return 0;
     }
+    const auto play = [&](const Input& input) {
+        if (input.kind == Input::Kind::kWheel) station->wheel += input.wheel;
+        if (input.kind == Input::Kind::kTick && station->run(window.hwnd(), view()))
+            InvalidateRect(window.hwnd(), nullptr, FALSE);
+    };
+    if (station) {
+        enter_station();
+        window.run([&] { draw(nullptr); }, play);
+        return 0;
+    }
     if (!menu) {
         window.run([&] { draw(nullptr); });
         return 0;
@@ -167,7 +189,9 @@ int run(const Options& o) {
     };
     window.run([&] { draw(nullptr); },
                [&](const Input& input) {
-                   if (front->started_mission() >= 0) return;
+                   if (station) return play(input);
+                   // Ticks and the wheel are for the station; a mission that did not load ignores everything.
+                   if (front->started_mission() >= 0 || input.kind >= Input::Kind::kWheel) return;
                    const re::ViewRect v = view();
                    const int x = v.w ? (input.x - v.x) * kScreenWidth / v.w : 0,
                              y = v.h ? (input.y - v.y) * kScreenHeight / v.h : 0;
@@ -184,16 +208,28 @@ int run(const Options& o) {
                        case Input::Kind::kChar:
                            front->type(input.c);
                            break;
+                       default:
+                           break;
                    }
                    if (front->quit()) {
                        window.close();
                        return;
                    }
                    if (front->started_mission() >= 0) {
-                       // Loading the level is the next card; until then the loading screen ends the way.
-                       re::log_line("mission %02d chosen", front->started_mission());
+                       const int mission = front->started_mission();
+                       re::log_line("mission %02d chosen", mission);
                        music.stop();
+                       // The loading screen stands while the station is read.
                        picture = decode_tga(read_file(dir + "/data/Screens/loading screen.tga"));
+                       InvalidateRect(window.hwnd(), nullptr, FALSE);
+                       UpdateWindow(window.hwnd());
+                       // ponytail: the tutorials need rooms that are not known yet; they stay at the loading screen.
+                       try {
+                           station = std::make_unique<StationPlay>(dir, mission);
+                           enter_station();
+                       } catch (const std::exception& e) {
+                           re::log_line("mission %02d: %s", mission, e.what());
+                       }
                    } else {
                        front->draw(picture);
                    }
