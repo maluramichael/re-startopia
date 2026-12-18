@@ -9,9 +9,9 @@ Data | Decode every texture | formats_dds_dxt1,formats_dds_dxt3,formats_dds_argb
 Data | Read every model file | formats_ssm_mesh,data_models_all
 Data | Read every text file | formats_text_lines,data_texts_all
 Data | Read spreadsheet tables | -
-Data | Read TGA images | -
-Data | Decode sounds and speech | -
-Data | Read fonts | -
+Data | Read TGA images | front_end_click_to_mission_1
+Data | Decode sounds and speech | tfa_predicts_from_the_last_two_samples,tfa_rejects_a_short_stream,tfa_menu_sounds,data_sounds_all
+Data | Read fonts | front_end_click_to_mission_1
 Data | Play intro videos | -
 
 Graphics | Direct3D 9 renderer with software fallback | gfx_soft_blit,gfx_d3d9_readback
@@ -23,9 +23,9 @@ Graphics | Particle effects | -
 Graphics | Any resolution and UI scaling | -
 Graphics | Fullscreen, borderless and window | -
 
-Interface | Main menu | -
-Interface | Player profiles | -
-Interface | Mission selection | -
+Interface | Main menu | front_end_click_to_mission_1
+Interface | Player profiles | front_end_click_to_mission_1
+Interface | Mission selection | front_end_click_to_mission_1
 Interface | Game interface and panels | -
 Interface | Build menu and blueprints | -
 Interface | Room editing and furniture placement | -

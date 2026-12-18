@@ -21,6 +21,8 @@ uv run --no-project python -I tools/oracle_compare.py .local/oracle/runs/a .loca
 - `oracle_compare.py` meldet je Bild den Anteil abweichender Pixel (ein Kanal um mehr als 24 daneben), über 1 % ist Exitcode 1. Die abweichenden 32-px-Zellen dienen zum Schreiben neuer Masken.
 - Es läuft immer nur ein Spiel. Bilder bleiben unter `.local/`, sie gehören nicht ins Repo.
 
+`scenarios/menu.txt` fährt nur die Menüs ab (Profil anlegen, Hauptmenü, Missionswahl) und liefert die Vorlagen für die Prüfpunkte in `tests/front_end_test.cpp`. Eigene Bilder mit denselben Namen schreibt der Testlauf mit `STARTOPIA_SHOTS=<Ordner>`; in `masks.txt` sind Himmel und Station ausgenommen, weil die Engine sie noch nicht in 3D zeichnet.
+
 ## Schutz
 
 - Eigener, versteckter Desktop. Ein Wächter auf dem sichtbaren Desktop bricht ab, sobald das Spiel dort ein Fenster zeigt, den Vordergrund nimmt, den Bildmodus ändert, eine Audiositzung öffnet oder ein Tonmodul lädt.

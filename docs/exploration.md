@@ -106,6 +106,8 @@ uv run tools/limited.py 8 12 2300 <analyzeHeadless.bat> <Projektordner> startopi
 uv run tools/function_stats.py <functions.tsv> <startopia.exe>
 ```
 
+`tools/ghidra/DecompileAll.java` schreibt alle dekompilierten Funktionen nach Adressbereichen in einen Ordner (nur unter `.local/`, nie einchecken); danach reicht Textsuche statt einer offenen Ghidra-Sitzung.
+
 Ghidra nimmt keinen Projektpfad mit einem Ordner, dessen Name mit einem Punkt beginnt (`.tmp`).
 
 Die Spieldateien entpackt innoextract 1.9: `innoextract -s -d <ziel> setup_startopia_2.0.0.17.exe`.

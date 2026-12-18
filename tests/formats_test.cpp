@@ -9,6 +9,7 @@
 #include "formats/dds.h"
 #include "formats/ssm.h"
 #include "formats/text.h"
+#include "formats/tfa.h"
 
 using namespace startopia;
 using re::test::check;
@@ -168,6 +169,11 @@ RE_TEST_DATA(data_textures_all) {
 
 RE_TEST_DATA(data_models_all) {
     read_all(game_dir, ".ssm", [](const Bytes& b) { load_ssm(b); });
+}
+
+// Every sound, music and speech file decodes to its announced length.
+RE_TEST_DATA(data_sounds_all) {
+    read_all(game_dir, ".tfa", [](const Bytes& b) { decode_tfa(b); });
 }
 
 RE_TEST_DATA(data_texts_all) {

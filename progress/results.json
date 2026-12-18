@@ -2,6 +2,7 @@
  "cases": [
   "app_shot",
   "data_models_all",
+  "data_sounds_all",
   "data_texts_all",
   "data_textures_all",
   "formats_dds_argb_and_errors",
@@ -9,9 +10,13 @@
   "formats_dds_dxt3",
   "formats_ssm_mesh",
   "formats_text_lines",
+  "front_end_click_to_mission_1",
   "gfx_background_window",
   "gfx_d3d9_readback",
-  "gfx_soft_blit"
+  "gfx_soft_blit",
+  "tfa_menu_sounds",
+  "tfa_predicts_from_the_last_two_samples",
+  "tfa_rejects_a_short_stream"
  ],
  "progress": {
   "ddt": [
@@ -21,6 +26,10 @@
   "ssm": [
    139,
    139
+  ],
+  "tfa": [
+   1209,
+   1209
   ],
   "txt": [
    231,
