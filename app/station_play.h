@@ -13,9 +13,11 @@ namespace startopia {
 struct StationPlay {
     StationPlay(const std::string& game_dir, int mission);
 
-    // Runs the ticks that are due; true if the camera moved. view is where the picture lies in the window. Keys and
-    // mouse count only while the window is in front.
+    // Runs the ticks that are due; true if there were any, the models move then. view is where the picture lies in the
+    // window. Keys and mouse count only while the window is in front.
     bool run(HWND hwnd, const re::ViewRect& view);
+    // Time since the mission began, what the animations run on.
+    double seconds() const { return (GetTickCount() - since_) / 1000.0; }
 
     MissionStart start;
     StationScene scene;

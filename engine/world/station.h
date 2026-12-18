@@ -35,8 +35,9 @@ public:
     StationScene(const StationScene&) = delete;
     StationScene& operator=(const StationScene&) = delete;
 
-    // What the camera sees, projected for a kSceneWidth x kSceneHeight picture. The textures live as long as the scene.
-    std::vector<Triangle> view(const Camera& camera) const;
+    // What the camera sees so many seconds into the mission, projected for a kSceneWidth x kSceneHeight picture. The
+    // textures live as long as the scene.
+    std::vector<Triangle> view(const Camera& camera, double seconds = 0) const;
 
 private:
     struct Parts;

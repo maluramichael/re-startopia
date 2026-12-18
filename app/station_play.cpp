@@ -64,10 +64,9 @@ CameraInput StationPlay::read(HWND hwnd, const re::ViewRect& view) {
 
 bool StationPlay::run(HWND hwnd, const re::ViewRect& view) {
     const long long due = static_cast<long long>(GetTickCount() - since_) * Camera::kTicksPerSecond / 1000;
-    const Vec3 before = camera.position;
-    const int yaw = camera.yaw, pitch = camera.pitch;
     // After a stall the camera does not race.
     ticks_ = std::max(ticks_, due - 10);
+    const bool ticked = ticks_ < due;
     for (; ticks_ < due; ++ticks_) {
         const CameraInput in = read(hwnd, view);
         touched_ = touched_ || in.forward || in.back || in.left || in.right || in.up || in.down || in.wheel ||
@@ -75,8 +74,7 @@ bool StationPlay::run(HWND hwnd, const re::ViewRect& view) {
         if (ticks_ == kOpeningTicks && !touched_ && start.cam_pos) camera.glide_to(*start.cam_pos);
         camera.tick(in);
     }
-    return before.x != camera.position.x || before.y != camera.position.y || before.z != camera.position.z ||
-           yaw != camera.yaw || pitch != camera.pitch;
+    return ticked;
 }
 
 }  // namespace startopia

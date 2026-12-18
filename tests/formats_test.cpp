@@ -1,12 +1,14 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <functional>
 
 #include <re/test.h>
 
 #include "formats/dds.h"
+#include "formats/pose.h"
 #include "formats/ssm.h"
 #include "formats/text.h"
 #include "formats/tfa.h"
@@ -183,4 +185,56 @@ RE_TEST_DATA(data_texts_all) {
     const auto keyed = std::count_if(lines.begin(), lines.end(), [](const TextLine& l) { return !l.key.empty(); });
     check(keyed > 300 && keyed == static_cast<std::ptrdiff_t>(lines.size()) && lines.front().section == "Interface",
           "interface.txt: " + std::to_string(keyed) + " strings");
+}
+
+RE_TEST(formats_pose_follows_the_joints) {
+    // One joint with an identity bind matrix; in frame 1 it stands 10 further in y and 20 in z, in joint space.
+    Mesh mesh;
+    mesh.points = {{1, 2, 3}};
+    Animation& a = mesh.animation;
+    a.joints.resize(1);
+    a.joints[0].matrix = {1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0};
+    a.frames = 3;
+    a.keys.assign(3 * 15, 0);
+    for (size_t f = 0; f < 3; ++f) a.keys[f * 15] = a.keys[f * 15 + 4] = a.keys[f * 15 + 8] = 1;
+    a.keys[15 + 10] = 10;
+    a.keys[15 + 11] = 20;
+    a.weights = {{{0, 1.0f}}};
+    a.takes = {{"wave", 0}, {"rest", 2}};
+
+    const Vec3 bind = skin_point(mesh, pose(a, {0, 0, 0}), 0);
+    check(bind.x == 1 && bind.y == 2 && bind.z == 3, "bind pose");
+    // Joint space has y and z the other way round, so the point moves down in both; a frame and a half in, the take of
+    // two frames is halfway back to its first.
+    const Vec3 whole = skin_point(mesh, pose(a, take_moment(a, "wave", 1)), 0);
+    check(whole.x == 1 && whole.y == -8 && whole.z == -17, "frame 1");
+    const Vec3 half = skin_point(mesh, pose(a, take_moment(a, "wave", 1.5)), 0);
+    check(half.y == -3 && half.z == -7, "between frame 1 and frame 0");
+    check(take_moment(a, "wave", 4).from == 0, "the take loops");
+    bool threw = false;
+    try {
+        take_moment(a, "walk", 0);
+    } catch (const std::exception&) {
+        threw = true;
+    }
+    check(threw, "unknown take");
+}
+
+// The wall flag of the station: where its lowest point is at three frames, computed apart from the engine.
+RE_TEST_DATA(formats_pose_wall_flag) {
+    const Model model = load_ssm(read_file(game_dir + "/app/data/wallflag/wallflag.SSM"));
+    const auto flag =
+        std::find_if(model.meshes.begin(), model.meshes.end(), [](const Mesh& m) { return m.name == "flag"; });
+    check(flag != model.meshes.end() && flag->points.size() > 149, "the flag mesh");
+    if (flag == model.meshes.end() || flag->points.size() <= 149) return;
+    struct At {
+        double frame;
+        float y, z;
+    };
+    for (const At& at : {At{0, 6.54f, -872.77f}, At{16, 16.11f, -812.35f}, At{30, 17.45f, -887.08f}}) {
+        const Vec3 p =
+            skin_point(*flag, pose(flag->animation, take_moment(flag->animation, "flagflap", at.frame)), 149);
+        check(std::abs(p.x - 251.08f) < 0.1f && std::abs(p.y - at.y) < 0.1f && std::abs(p.z - at.z) < 0.1f,
+              "frame " + std::to_string(at.frame) + ": " + std::to_string(p.y) + " " + std::to_string(p.z));
+    }
 }

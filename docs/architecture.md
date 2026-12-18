@@ -39,6 +39,8 @@ Little endian. A file is a list of objects up to its end, each starting with a t
 
 Animation: joints (name, 3x4 matrix stored by columns, position, next, parent, child), frame count and rate, one matrix and position per joint and frame, per point a list of (joint, weight) pairs closed by a negative number and one more negative number after the last list, then named takes with their first frame.
 
+The joints are stored in another space than the points: y and z run the other way (half a turn around x). A point therefore moves by `R * key * inverse(joint matrix) * R` with `R = diag(1, -1, -1)`, summed over its weights (`formats/pose`). Seen on every animated model (the points lie at negative z, the joints at positive z) and confirmed with the wall flag against the original. Without `R` a model still looks right in its bind pose and falls apart in any other.
+
 Geometry: `u16` submesh count, two bytes, the submeshes, the mesh name and, for type 0 only, the parent name. A submesh starts with 0 (no material), 1 (material name only) or the texture name followed by the material name, then an optional reflection map and a few flag bytes. Vertices are point index, UV and normal; faces are three vertex indices (low 24 bits, the high byte is a flag) and a normal.
 
 Open: the meaning of the flag bytes, of the light values and of the face flags.
@@ -71,7 +73,7 @@ A font is a TGA sheet with glyphs in rows of fixed height, starting at `!`; a gl
 
 `menu/front_end` holds the screens (profiles, new and delete profile, main menu, quit question, missions) and reacts to mouse and keys; it returns which button sound to play and, once a mission is started, its number. It knows nothing about windows, so tests click through it directly. Texts come from `text/<language>/FrontEnd.txt` and `Patch1.txt`. Profiles are one name per line in `%APPDATA%\re-startopia\profiles.txt`.
 
-`menu/backdrop` draws the picture behind the widgets once per glass size: `backdrop.tga` and the frame, which is the model `data/Avatar/avatar.SSM` in the pose of its take `fullscreenpanel`. A vertex moves by `key * inverse(joint matrix)` of its first joint. Only the part bound to the front screen joint is drawn. The projection is fitted so that the glass of the model covers the panel of the original; its camera and lights are not reconstructed, and the 3D sky with its station is replaced by the flat picture. Fixed pixels of each screen are compared with the original in `front_end_click_to_mission_1`.
+`menu/backdrop` draws the picture behind the widgets once per glass size: `backdrop.tga` and the frame, which is the model `data/Avatar/avatar.SSM` in the pose of its take `fullscreenpanel`. Vertices move as described under SSM (`formats/pose`, shared with the station). Only the part bound to the joint of the front screen (`rarm01_scrn`) is drawn. The projection is fitted so that the glass of the model covers the panel of the original; its camera and lights are not reconstructed, and the 3D sky with its station is replaced by the flat picture. Fixed pixels of each screen are compared with the original in `front_end_click_to_mission_1`.
 
 ## Missions
 
@@ -101,9 +103,13 @@ One grid cell is 256 model units. x runs along the ring, 16 cells per segment; y
 
 The exterior models do not use these coordinates as they are. `FUN_005e9190` moves the hull and the bio doors by minus the smallest x of the mesh `outer lower`, then scales x so that this mesh is 4096 wide (one segment), y by 1 and z by 1.02 (read in the decompiled code, not yet tried in the engine). `singlehull inout.SSM` holds the meshes `outer`, `inner`, `outer window`, `inner window`, `floor` and `outer lower`; the bio doors are thin in x, centred on y = 0 and belong at both ends of a segment (x = 0 and 4096, y + 4096).
 
-A model's texture lies in its folder or in `data/`. Meshes named like `name*50/100+33` are blinking lights.
+A model's texture lies in its folder or in `data/`.
 
-`StationScene` holds the segment and turns it into screen triangles for a camera: it bends the grid around the ring, clips at the near plane and drops back faces. The camera is described in [camera.md](camera.md). Not drawn yet: the lighting of the original, the red outlines of rooms, the crystal and glow effects, the interface.
+### What moves
+
+Of the models placed at the start of mission 1 only the wall flag has joints; collector, collector node and crate are static. The flag plays its take `flagflap` in a loop. The file says 30 frames a second, the original plays it at 7.65: measured with 40 pictures over 9 and 52 seconds, matched against every frame of the engine (the height of the emblem on screen agrees within 0.2 pixels). The speed hangs on time, not on the frame rate. The crystal and the lightning of the collector and the ring of the node also move in the original; the exe draws them itself, they are not part of any model. Meshes named like `name*50/100+33` are blinking lights.
+
+`StationScene` holds the segment and turns it into screen triangles for a camera: it bends the grid around the ring, clips at the near plane and drops back faces. The camera is described in [camera.md](camera.md). Not drawn yet: the lighting of the original, the red outlines of rooms, the crystal and glow effects, the blinking lights, the interface.
 
 ## Rendering
 

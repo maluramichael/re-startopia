@@ -76,6 +76,16 @@ RE_TEST_DATA(station_mission_1) {
 
     const Image first = render_station(dir, start);
     check(first.px == render_station(dir, start).px, "two runs draw the same picture");
+    // Two seconds later the wall flag has moved, and nothing else.
+    const StationScene scene(dir, start);
+    Image moved(kSceneWidth, kSceneHeight);
+    draw_scene(scene.view(Camera(), 2), moved);
+    size_t changed = 0, elsewhere = 0;
+    for (int y = 0; y < moved.h; ++y)
+        for (int x = 0; x < moved.w; ++x)
+            if (moved.at(x, y) != first.px[static_cast<size_t>(y) * moved.w + x])
+                ++(x >= 290 && x < 350 && y < 160 ? changed : elsewhere);
+    check(changed > 100 && elsewhere == 0, "only the flag moves");
     // Floor, collector pit, the far wall and both bulkheads are all there: little of the picture stays black.
     const size_t black = static_cast<size_t>(std::count(first.px.begin(), first.px.end(), 0xFF000000u));
     check(black < first.px.size() / 20, "the segment fills the picture");

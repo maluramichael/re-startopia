@@ -11,7 +11,7 @@ An own engine for StarTopia (Mucky Foot, 2001), written in C++ for Windows XP an
 The engine starts into the menus of the game: profiles, main menu and mission choice, with music and button sounds. There is nothing to play yet, choosing a mission ends at the loading screen. The first segment of a mission's station can be drawn on its own (`-station 1`, mission 1 only so far). It reads all textures, models, texts and sounds of an installation.
 
 <!-- status:start -->
-**Features: 14 of 78 (18 %).** Data 6/8, Graphics 3/8, Interface 3/12, Station 2/14, Aliens 0/8, Economy 0/5, Conflict 0/4, Missions 0/11, Modes 0/3, Game 0/2, Extras 0/3. As of 2026-12-18 23:41, details in [docs/progress.md](docs/progress.md).
+**Features: 15 of 79 (19 %).** Data 6/8, Graphics 4/9, Interface 3/12, Station 2/14, Aliens 0/8, Economy 0/5, Conflict 0/4, Missions 0/11, Modes 0/3, Game 0/2, Extras 0/3. As of 2026-12-19 00:17, details in [docs/progress.md](docs/progress.md).
 
 ![Progress](docs/progress.svg)
 <!-- status:end -->

@@ -1,6 +1,7 @@
 add_library(startopia_engine STATIC
   core/bytes.cpp
   formats/dds.cpp
+  formats/pose.cpp
   formats/ssm.cpp
   formats/text.cpp
   formats/tfa.cpp

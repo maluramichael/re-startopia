@@ -7,6 +7,7 @@
 #include <stdexcept>
 
 #include "formats/dds.h"
+#include "formats/pose.h"
 
 namespace startopia {
 namespace {
@@ -14,6 +15,8 @@ namespace {
 constexpr float kPi = 3.14159265f;
 // Set by eye against the original: the flag hangs just in front of the long wall; light on the floor.
 constexpr float kFlagFromWall = 120, kFloorLight = 0.7f;
+// Measured in the original: its wall flag plays the take "flagflap" slower than the 30 frames a second of the file.
+constexpr double kFlagFrameRate = 7.65;
 // The grid is a ring: sixteen segments of sixteen cells close the circle, and the floor rises along it.
 constexpr float kRingRadius = 16 * 16 * kCellSize / (2 * kPi);
 
@@ -45,33 +48,58 @@ struct WorldTriangle {
     const Image* texture;
 };
 
+// A mesh with joints, posed anew for every picture. pictures: per submesh, nullptr where it has none.
+struct Moving {
+    Mesh mesh;
+    Transform at;
+    std::vector<const Image*> pictures;
+    std::string take;
+    double rate;  // frames a second
+};
+
+// The mesh's triangles in world coordinates; joints is null for a mesh that stands still.
+void emit(const Mesh& mesh, const std::vector<const Image*>& pictures, const Transform& at,
+          const std::vector<Affine>* joints, std::vector<WorldTriangle>& out) {
+    for (size_t k = 0; k < mesh.submeshes.size(); ++k) {
+        if (!pictures[k]) continue;
+        const Submesh& s = mesh.submeshes[k];
+        for (const Face& f : s.faces) {
+            WorldTriangle t{{}, pictures[k]};
+            for (int i = 0; i < 3; ++i) {
+                const Vertex& in = s.vertices[f.vertex[i]];
+                const Vec3 p = joints ? skin_point(mesh, *joints, in.point) : mesh.points[in.point];
+                const Vec3 n = at.rotate(joints ? skin_normal(mesh, *joints, in.point, in.normal) : in.normal);
+                // Set by eye: the lights of the original are not reconstructed.
+                const float light = 0.45f + 0.35f * std::max(0.0f, -n.z) + 0.15f * std::abs(n.x);
+                t.c[i] = {at.apply(p), in.u, in.v, light};
+            }
+            out.push_back(t);
+        }
+    }
+}
+
 // Collects the triangles of the segment in world coordinates.
 class Builder {
 public:
-    Builder(const std::string& data, std::map<std::string, Image>& textures, std::vector<WorldTriangle>& out)
-        : data_(data), textures_(textures), out_(out) {}
+    Builder(const std::string& data, std::map<std::string, Image>& textures, std::vector<WorldTriangle>& out,
+            std::vector<Moving>& moving)
+        : data_(data), textures_(textures), out_(out), moving_(moving) {}
 
+    // take and rate: what the meshes with joints play.
     void model(const std::string& folder, const std::string& file, const Transform& at,
-               const std::vector<std::string>& only = {}) {
+               const std::vector<std::string>& only = {}, const std::string& take = {}, double rate = 0) {
         for (const Mesh& mesh : load(folder + file).meshes) {
             // "name*50/100+33" are the blinking window lights; they need the animation clock.
             if (mesh.name.find('*') != std::string::npos) continue;
             if (!only.empty() && std::find(only.begin(), only.end(), mesh.name) == only.end()) continue;
-            for (const Submesh& s : mesh.submeshes) {
-                if (s.texture.empty()) continue;
-                const Image& picture = texture(folder, s.texture);
-                for (const Face& f : s.faces) {
-                    WorldTriangle t{{}, &picture};
-                    for (int i = 0; i < 3; ++i) {
-                        const Vertex& in = s.vertices[f.vertex[i]];
-                        const Vec3 n = at.rotate(in.normal);
-                        // Set by eye: the lights of the original are not reconstructed.
-                        const float light = 0.45f + 0.35f * std::max(0.0f, -n.z) + 0.15f * std::abs(n.x);
-                        t.c[i] = {at.apply(mesh.points[in.point]), in.u, in.v, light};
-                    }
-                    out_.push_back(t);
-                }
-            }
+            std::vector<const Image*> pictures;
+            pictures.reserve(mesh.submeshes.size());
+            for (const Submesh& s : mesh.submeshes)
+                pictures.push_back(s.texture.empty() ? nullptr : &texture(folder, s.texture));
+            if (!take.empty() && !mesh.animation.joints.empty())
+                moving_.push_back({mesh, at, pictures, take, rate});
+            else
+                emit(mesh, pictures, at, nullptr, out_);
         }
     }
 
@@ -106,6 +134,7 @@ private:
     std::string data_;
     std::map<std::string, Image>& textures_;
     std::vector<WorldTriangle>& out_;
+    std::vector<Moving>& moving_;
     std::map<std::string, Model> models_;
 };
 
@@ -175,6 +204,7 @@ Vec3 portable_position(const PortablePlacement& portable) {
 struct StationScene::Parts {
     std::map<std::string, Image> textures;
     std::vector<WorldTriangle> triangles;
+    std::vector<Moving> moving;
 };
 
 StationScene::~StationScene() = default;
@@ -182,7 +212,7 @@ StationScene::~StationScene() = default;
 StationScene::StationScene(const std::string& game_dir, const MissionStart& start) {
     auto parts = std::make_unique<Parts>();
     const std::string data = game_dir + "/data/";
-    Builder scene(data, parts->textures, parts->triangles);
+    Builder scene(data, parts->textures, parts->triangles, parts->moving);
 
     // The inside of a segment is one model, centred on the middle of the floor, with the long wall on the -y side and
     // the end wall with its two doors on the +x side. The other two walls are the same ones turned around.
@@ -196,7 +226,7 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
     }
     Transform flag;
     flag.offset = {kSegmentCellsAlong * kCellSize / 2, kFlagFromWall, 0};
-    scene.model(data + "wallflag/", "wallflag.SSM", flag, {"pod", "flag"});
+    scene.model(data + "wallflag/", "wallflag.SSM", flag, {"pod", "flag"}, "flagflap", kFlagFrameRate);
 
     std::vector<bool> covered(kSegmentCellsAlong * kSegmentCellsAcross);
     for (const RoomPlacement& room : start.rooms) {
@@ -229,11 +259,11 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
     parts_ = std::move(parts);
 }
 
-std::vector<Triangle> StationScene::view(const Camera& camera) const {
+std::vector<Triangle> StationScene::view(const Camera& camera, double seconds) const {
     const Vec3 right = camera.right(), down = camera.down(), forward = camera.forward(), eye = camera.position;
     std::vector<Triangle> out;
     out.reserve(parts_->triangles.size());
-    for (const WorldTriangle& t : parts_->triangles) {
+    const auto add = [&](const WorldTriangle& t) {
         ViewCorner c[3];
         for (int i = 0; i < 3; ++i) {
             const WorldCorner& in = t.c[i];
@@ -243,7 +273,15 @@ std::vector<Triangle> StationScene::view(const Camera& camera) const {
             c[i] = {{dot(d, right), dot(d, down), dot(d, forward)}, in.u, in.v, in.light};
         }
         clip_and_project(c, t.texture, out);
+    };
+    for (const WorldTriangle& t : parts_->triangles) add(t);
+    std::vector<WorldTriangle> posed;
+    for (const Moving& m : parts_->moving) {
+        const std::vector<Affine> joints =
+            pose(m.mesh.animation, take_moment(m.mesh.animation, m.take, seconds * m.rate));
+        emit(m.mesh, m.pictures, m.at, &joints, posed);
     }
+    for (const WorldTriangle& t : posed) add(t);
     return out;
 }
 

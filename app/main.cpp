@@ -135,7 +135,9 @@ int run(const Options& o) {
         return re::fit_view(w, h, rc.right, rc.bottom, true);
     };
     const auto draw = [&](Image* out) {
-        return station ? renderer->draw_3d(station->scene.view(station->camera), view(), out)
+        // A single picture shows the models at the start of their animation.
+        return station ? renderer->draw_3d(station->scene.view(station->camera, one_frame ? 0 : station->seconds()),
+                                           view(), out)
                        : renderer->draw(picture, view(), out);
     };
     const auto enter_station = [&] {

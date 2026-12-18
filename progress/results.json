@@ -12,6 +12,8 @@
   "formats_dds_argb_and_errors",
   "formats_dds_dxt1",
   "formats_dds_dxt3",
+  "formats_pose_follows_the_joints",
+  "formats_pose_wall_flag",
   "formats_ssm_mesh",
   "formats_text_lines",
   "front_end_click_to_mission_1",

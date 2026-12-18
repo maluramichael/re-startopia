@@ -1,0 +1,110 @@
+#include "formats/pose.h"
+
+#include <cmath>
+#include <stdexcept>
+
+namespace startopia {
+namespace {
+
+// The files store 3x4 matrices column by column, the translation last.
+Affine affine(const float* f) {
+    Affine a;
+    for (int row = 0; row < 3; ++row)
+        for (int col = 0; col < 4; ++col) a.m[row][col] = f[col * 3 + row];
+    return a;
+}
+
+Affine inverse(const Affine& a) {
+    Affine r{};
+    const auto& m = a.m;
+    const auto cofactor = [&](int row, int col) {
+        const int r0 = (row + 1) % 3, r1 = (row + 2) % 3, c0 = (col + 1) % 3, c1 = (col + 2) % 3;
+        return m[r0][c0] * m[r1][c1] - m[r0][c1] * m[r1][c0];
+    };
+    const float det = m[0][0] * cofactor(0, 0) + m[0][1] * cofactor(0, 1) + m[0][2] * cofactor(0, 2);
+    if (det == 0) throw std::runtime_error("joint matrix cannot be inverted");
+    for (int row = 0; row < 3; ++row)
+        for (int col = 0; col < 3; ++col) r.m[row][col] = cofactor(col, row) / det;
+    for (int row = 0; row < 3; ++row)
+        r.m[row][3] = -(r.m[row][0] * m[0][3] + r.m[row][1] * m[1][3] + r.m[row][2] * m[2][3]);
+    return r;
+}
+
+Affine multiply(const Affine& a, const Affine& b) {
+    Affine r{};
+    for (int row = 0; row < 3; ++row) {
+        for (int col = 0; col < 4; ++col) {
+            r.m[row][col] = col == 3 ? a.m[row][3] : 0;
+            for (int k = 0; k < 3; ++k) r.m[row][col] += a.m[row][k] * b.m[k][col];
+        }
+    }
+    return r;
+}
+
+Vec3 apply(const Affine& a, const Vec3& p, float w) {
+    return {a.m[0][0] * p.x + a.m[0][1] * p.y + a.m[0][2] * p.z + a.m[0][3] * w,
+            a.m[1][0] * p.x + a.m[1][1] * p.y + a.m[1][2] * p.z + a.m[1][3] * w,
+            a.m[2][0] * p.x + a.m[2][1] * p.y + a.m[2][2] * p.z + a.m[2][3] * w};
+}
+
+// The joints are stored with y and z pointing the other way than in the points: half a turn around x.
+Affine in_point_space(Affine a) {
+    const float sign[3] = {1, -1, -1};
+    for (int row = 0; row < 3; ++row) {
+        for (int col = 0; col < 3; ++col) a.m[row][col] *= sign[row] * sign[col];
+        a.m[row][3] *= sign[row];
+    }
+    return a;
+}
+
+}  // namespace
+
+Moment take_moment(const Animation& a, const std::string& take, double frame) {
+    for (size_t i = 0; i < a.takes.size(); ++i) {
+        if (a.takes[i].name != take) continue;
+        const uint32_t first = a.takes[i].first_frame;
+        const uint32_t end = i + 1 < a.takes.size() ? a.takes[i + 1].first_frame : a.frames;
+        if (first >= end || end > a.frames) break;
+        const double at = std::fmod(frame, static_cast<double>(end - first));
+        const uint32_t step = static_cast<uint32_t>(at);
+        // The last frame of the take blends back into its first.
+        return {first + step, first + (step + 1) % (end - first), static_cast<float>(at - step)};
+    }
+    throw std::runtime_error("the model has no take " + take);
+}
+
+std::vector<Affine> pose(const Animation& a, const Moment& at) {
+    if (at.from >= a.frames || at.to >= a.frames) throw std::runtime_error("the model has no such frame");
+    std::vector<Affine> out;
+    out.reserve(a.joints.size());
+    for (size_t j = 0; j < a.joints.size(); ++j) {
+        const float* from = &a.keys[(at.from * a.joints.size() + j) * 15];
+        const float* to = &a.keys[(at.to * a.joints.size() + j) * 15];
+        float key[12];
+        for (int i = 0; i < 12; ++i) key[i] = from[i] + (to[i] - from[i]) * at.blend;
+        out.push_back(in_point_space(multiply(affine(key), inverse(affine(a.joints[j].matrix.data())))));
+    }
+    return out;
+}
+
+Vec3 skin_point(const Mesh& mesh, const std::vector<Affine>& joints, uint32_t point) {
+    Vec3 p{};
+    for (const Weight& w : mesh.animation.weights[point]) {
+        const Vec3 q = apply(joints[w.joint], mesh.points[point], 1);
+        p = {p.x + q.x * w.weight, p.y + q.y * w.weight, p.z + q.z * w.weight};
+    }
+    return p;
+}
+
+Vec3 skin_normal(const Mesh& mesh, const std::vector<Affine>& joints, uint32_t point, const Vec3& normal) {
+    Vec3 n{};
+    for (const Weight& w : mesh.animation.weights[point]) {
+        Vec3 d = apply(joints[w.joint], normal, 0);
+        const float length = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+        if (length > 0) d = {d.x / length, d.y / length, d.z / length};
+        n = {n.x + d.x * w.weight, n.y + d.y * w.weight, n.z + d.z * w.weight};
+    }
+    return n;
+}
+
+}  // namespace startopia
