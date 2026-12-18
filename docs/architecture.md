@@ -99,6 +99,8 @@ One grid cell is 256 model units. x runs along the ring, 16 cells per segment; y
 | flag on the long wall | `data/wallflag/wallflag.SSM` |
 | collector, collector node, crate | `data/Collector/collector.SSM`, `data/flag/flag.SSM`, `data/Cargo/crate.SSM` |
 
+The exterior models do not use these coordinates as they are. `FUN_005e9190` moves the hull and the bio doors by minus the smallest x of the mesh `outer lower`, then scales x so that this mesh is 4096 wide (one segment), y by 1 and z by 1.02 (read in the decompiled code, not yet tried in the engine). `singlehull inout.SSM` holds the meshes `outer`, `inner`, `outer window`, `inner window`, `floor` and `outer lower`; the bio doors are thin in x, centred on y = 0 and belong at both ends of a segment (x = 0 and 4096, y + 4096).
+
 A model's texture lies in its folder or in `data/`. Meshes named like `name*50/100+33` are blinking lights.
 
 `render_station` looks from a fixed viewpoint that was fitted to the floor corners in the original's first picture of mission 1 (640x480, focal length 590 px, pitch 18 degrees, 7.6 cells above the floor, rms 4 to 5 px). Not drawn yet: the lighting of the original, the red outlines of rooms, the crystal and glow effects, the interface.
