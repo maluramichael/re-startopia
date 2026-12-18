@@ -2,91 +2,105 @@
 
 #include <algorithm>
 #include <cmath>
-#include <stdexcept>
+#include <iterator>
+#include <map>
 
 #include "formats/dds.h"
 #include "formats/pose.h"
-#include "formats/tga.h"
 #include "gfx/raster.h"
 
 namespace startopia {
 namespace {
 
-constexpr uint32_t kPoseFrame = 159;  // first frame of the take "fullscreenpanel"
-// Extent of the flat screen in that pose: left, right, bottom, top in model units (x, z).
-constexpr float kLeft = -63.14f, kRight = 66.43f, kBottom = -52.1975f, kTop = 50.2025f;
-constexpr const char* kFrontJoint = "rarm01_scrn";  // holds the screen in front
+// The camera of the menu sits at the origin of the model and looks along -y, z pointing down; its focal length at
+// 640x480 is the one the original passes.
+constexpr float kFocal = 340;
+// The original samples a pixel at its whole coordinates, Raster half a pixel further on.
+constexpr float kCentre = 0.5f;
+// The model file has three lamps with position and colour. How strong each one is and how much light comes from
+// everywhere is fitted to the pictures of the original.
+constexpr float kAmbient = 0.215f, kLamp[] = {0.34f, 0.52f, 0.29f};
+// The glass of the screens is dark with a blue shine that grows down the picture, the same for every screen.
+constexpr float kGlassTop = 67.5f, kGlassHeight = 350;
 
-// The mesh with the screens and the joint that holds the one in front.
-struct Front {
-    const Mesh& mesh;
-    int joint;
+struct Scene {
+    Model model;
+    std::map<std::string, Image> textures;
+    Image sky;
 };
 
-Front front_screen(const Model& model) {
-    for (const Mesh& mesh : model.meshes) {
-        const std::vector<Joint>& joints = mesh.animation.joints;
-        for (size_t j = 0; j < joints.size(); ++j)
-            if (joints[j].name == kFrontJoint) return {mesh, static_cast<int>(j)};
+void set_light(const std::vector<Light>& lamps, const Vec3& p, const Vec3& n, float (&out)[3]) {
+    for (float& c : out) c = kAmbient;
+    const float n_length = std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
+    for (size_t i = 0; i < std::min(lamps.size(), std::size(kLamp)); ++i) {
+        // Position and colour; positions are in the space of the joints, y and z reversed.
+        const std::array<float, 9>& v = lamps[i].values;
+        const Vec3 to{v[0] - p.x, -v[1] - p.y, -v[2] - p.z};
+        const float length = std::sqrt(to.x * to.x + to.y * to.y + to.z * to.z) * n_length;
+        if (length <= 0) continue;
+        const float facing = std::max(0.0f, (to.x * n.x + to.y * n.y + to.z * n.z) / length);
+        for (int c = 0; c < 3; ++c) out[c] += kLamp[i] * v[5 + c] * facing;
     }
-    throw std::runtime_error("the avatar model has no screen in front");
 }
 
-void draw_frame(const std::string& dir, const Glass& glass, Image& target) {
-    const Model model = load_ssm(read_file(dir + "avatar.SSM"));
-    const Front front = front_screen(model);
-    const Mesh& mesh = front.mesh;
-    const std::vector<Affine> joints = pose(mesh.animation, {kPoseFrame, kPoseFrame, 0});
+// The avatar in the first pose of a take, over the nebula.
+Image render(const Scene& scene, const char* take) {
+    Image out(640, 480);
+    for (int y = 0; y < out.h; ++y)
+        for (int x = 0; x < out.w; ++x)
+            out.at(x, y) = scene.sky.at(x * scene.sky.w / out.w, y * scene.sky.h / out.h) | 0xFF000000u;
     Image white(1, 1);
     white.px[0] = 0xFFFFFFFFu;
-    const Image reflection = decode_dds(read_file(dir + "reflection.tga.ddt"));
-    Raster raster(target);
-    for (const Submesh& s : mesh.submeshes) {
-        const bool screen = s.texture == "screen.tga";
-        if (!screen && s.texture != "screensurroundnarm.tga") continue;
-        const Image texture = screen ? white : decode_dds(read_file(dir + s.texture + ".ddt"));
-        std::vector<RasterVertex> vertices(s.vertices.size());
-        std::vector<bool> used(s.vertices.size());
-        for (size_t i = 0; i < s.vertices.size(); ++i) {
-            const Vertex& in = s.vertices[i];
-            const Vec3 p = skin_point(mesh, joints, in.point), n = skin_normal(mesh, joints, in.point, in.normal);
-            // The same model carries further screens and their arms; only the front frame counts.
-            used[i] = mesh.animation.weights[in.point].at(0).joint == front.joint;
-            RasterVertex& out = vertices[i];
-            out.x = glass.x + (p.x - kLeft) * glass.w / (kRight - kLeft);
-            out.y = glass.y + (kTop - p.z) * glass.h / (kTop - kBottom);
-            out.depth = p.y;
-            out.u = in.u;
-            out.v = in.v;
-            out.ru = 0.5f + n.x * 0.45f;
-            out.rv = 0.5f - n.z * 0.45f;
-            // Set by eye against the original: dim, a bluish light from above and a faint warm one from below.
-            const float up = std::max(0.0f, n.z), down_facing = std::max(0.0f, -n.z);
-            const float colour[3] = {0.2f + 0.5f * up + 0.3f * down_facing, 0.2f + 0.45f * up + 0.2f * down_facing,
-                                     0.28f + 0.75f * up + 0.05f * down_facing};
-            // The glass: dark, with a blue shine that grows towards the lower edge (colours of the original).
-            const float down = std::min(1.0f, std::max(0.0f, (kTop - p.z) / (kTop - kBottom)));
-            const float glass_colour[3] = {13 + 5 * down * down, 13 + 6 * down * down, 14 + 18 * down * down};
-            for (int c = 0; c < 3; ++c) out.light[c] = screen ? glass_colour[c] / 255 : colour[c];
-        }
-        for (const Face& f : s.faces) {
-            if (!used[f.vertex[0]] || !used[f.vertex[1]] || !used[f.vertex[2]]) continue;
-            const RasterVertex v[3] = {vertices[f.vertex[0]], vertices[f.vertex[1]], vertices[f.vertex[2]]};
-            raster.triangle(v, texture, screen ? nullptr : &reflection, 0.15f);
+    Raster raster(out);
+    for (const Mesh& mesh : scene.model.meshes) {
+        if (mesh.animation.joints.empty()) continue;  // the parts again, unposed
+        const std::vector<Affine> joints = pose(mesh.animation, take_moment(mesh.animation, take, 0));
+        for (const Submesh& s : mesh.submeshes) {
+            const bool glass = s.texture == "screen.tga";
+            const Image& texture = glass ? white : scene.textures.at(s.texture);
+            std::vector<RasterVertex> vertices(s.vertices.size());
+            for (size_t i = 0; i < s.vertices.size(); ++i) {
+                const Vertex& in = s.vertices[i];
+                const Vec3 p = skin_point(mesh, joints, in.point), n = skin_normal(mesh, joints, in.point, in.normal);
+                RasterVertex& v = vertices[i];
+                // A vertex at or behind the camera keeps q 0 and takes its faces out.
+                v.q = v.depth = p.y < -1 ? -1 / p.y : 0;
+                v.x = kSceneWidth / 2.0f + kCentre + kFocal * p.x * v.q;
+                v.y = kSceneHeight / 2.0f + kCentre + kFocal * p.z * v.q;
+                v.u = in.u;
+                v.v = in.v;
+                if (glass) {
+                    const float down = std::min(1.0f, std::max(0.0f, (v.y - kGlassTop) / kGlassHeight));
+                    v.light[0] = (13 + 5 * down * down) / 255;
+                    v.light[1] = (13 + 6 * down * down) / 255;
+                    v.light[2] = (14 + 18 * down * down) / 255;
+                } else {
+                    set_light(scene.model.lights, p, n, v.light);
+                }
+            }
+            for (const Face& f : s.faces) {
+                const RasterVertex v[3] = {vertices[f.vertex[0]], vertices[f.vertex[1]], vertices[f.vertex[2]]};
+                if (v[0].q > 0 && v[1].q > 0 && v[2].q > 0) raster.triangle(v, texture);
+            }
         }
     }
+    return out;
 }
 
 }  // namespace
 
-Image render_backdrop(const std::string& game_dir, const Glass& glass) {
-    // ponytail: the original has a sky and the station behind, drawn in 3D; here the still picture of the nebula.
-    const Image sky = decode_tga(read_file(game_dir + "/data/Screens/backdrop.tga"));
-    Image out(640, 480);
-    for (int y = 0; y < out.h; ++y)
-        for (int x = 0; x < out.w; ++x) out.at(x, y) = sky.at(x * sky.w / out.w, y * sky.h / out.h) | 0xFF000000u;
-    draw_frame(game_dir + "/data/Avatar/", glass, out);
-    return out;
+Backdrops render_backdrops(const std::string& game_dir) {
+    const std::string dir = game_dir + "/data/Avatar/";
+    Scene scene{load_ssm(read_file(dir + "avatar.SSM")),
+                {},
+                decode_dds(read_file(game_dir + "/data/Screens/backdrop texture.tga.ddt"))};
+    for (const Mesh& mesh : scene.model.meshes) {
+        if (mesh.animation.joints.empty()) continue;
+        for (const Submesh& s : mesh.submeshes)
+            if (s.texture != "screen.tga" && !scene.textures.count(s.texture))
+                scene.textures.emplace(s.texture, decode_dds(read_file(dir + s.texture + ".ddt")));
+    }
+    return {render(scene, "rightarm1out"), render(scene, "leftarm1out"), render(scene, "rightarm2out")};
 }
 
 }  // namespace startopia

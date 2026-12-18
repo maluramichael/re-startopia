@@ -24,7 +24,7 @@ Shared code of the sibling projects comes from [anvil](https://github.com/malura
 | `*.ddt` | DirectDraw Surface: DXT1, DXT3 or 32-bit ARGB, with mip levels | `formats/dds` (decodes the largest level) |
 | `*.ssm` | own model format, see below | `formats/ssm` |
 | `*.txt` | Windows-1252 with CRLF: string tables, data tables, mission scripts, lists | `formats/text` (lines with section, key, value) |
-| `*.tga` | uncompressed true colour TGA, 24 or 32 bit: backdrop, fonts, cursor, loading screen | `formats/tga` |
+| `*.tga` | uncompressed true colour TGA, 24 or 32 bit: fonts, cursor, loading screen | `formats/tga` |
 | `*.tfa` | own sound compression, see below | `formats/tfa` |
 
 ### SSM
@@ -43,7 +43,7 @@ The joints are stored in another space than the points: y and z run the other wa
 
 Geometry: `u16` submesh count, two bytes, the submeshes, the mesh name and, for type 0 only, the parent name. A submesh starts with 0 (no material), 1 (material name only) or the texture name followed by the material name, then an optional reflection map and a few flag bytes. Vertices are point index, UV and normal; faces are three vertex indices (low 24 bits, the high byte is a flag) and a normal.
 
-Open: the meaning of the flag bytes, of the light values and of the face flags.
+A light has its position in values 0 to 2 (space of the joints) and its colour in values 5 to 7. Open: the meaning of the flag bytes, of the other light values and of the face flags.
 
 ### TFA
 
@@ -73,7 +73,14 @@ A font is a TGA sheet with glyphs in rows of fixed height, starting at `!`; a gl
 
 `menu/front_end` holds the screens (profiles, new and delete profile, main menu, quit question, missions) and reacts to mouse and keys; it returns which button sound to play and, once a mission is started, its number. It knows nothing about windows, so tests click through it directly. Texts come from `text/<language>/FrontEnd.txt` and `Patch1.txt`. Profiles are one name per line in `%APPDATA%\re-startopia\profiles.txt`.
 
-`menu/backdrop` draws the picture behind the widgets once per glass size: `backdrop.tga` and the frame, which is the model `data/Avatar/avatar.SSM` in the pose of its take `fullscreenpanel`. Vertices move as described under SSM (`formats/pose`, shared with the station). Only the part bound to the joint of the front screen (`rarm01_scrn`) is drawn. The projection is fitted so that the glass of the model covers the panel of the original; its camera and lights are not reconstructed, and the 3D sky with its station is replaced by the flat picture. Fixed pixels of each screen are compared with the original in `front_end_click_to_mission_1`.
+`menu/backdrop` draws what lies behind the widgets, as the original does: the flat picture `data/Screens/backdrop texture.tga.ddt` stretched over 640x480 (there is no 3D sky in the menus) and in front of it the whole avatar model `data/Avatar/avatar.SSM` through the rasteriser of `gfx/raster`. What looks like a station beside the screen is the avatar's own body.
+
+- Camera: at the origin of the model, looking along -y with z pointing down, focal length 340 pixels (the original passes 217600 / screen width). A pixel is sampled at its whole coordinates.
+- Each menu is one take of the avatar, held in its first frame: `rightarm1out` (profile, main menu, questions), `leftarm1out` (missions), `rightarm2out` (name box). The screen the arm holds lands on the widgets without any fitting.
+- Light: the three lamps of the file (position in the space of the joints, so y and z reversed; values 5 to 7 are the colour), diffuse per vertex. How strong each lamp is and the ambient light are fitted to the original's pictures; its own formula is not known. The lower inner bevel of the frame is brighter in the original.
+- The glass (`screen.tga`) gets a dark gradient fixed to the lines of the picture.
+
+Fixed pixels of each screen are compared with the original in `front_end_click_to_mission_1`, whole pictures with `tools/oracle_compare.py` (the masks and what they hide are listed in `tools/oracle/masks.txt`).
 
 ## Missions
 

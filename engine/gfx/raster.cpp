@@ -16,7 +16,7 @@ uint32_t sample(const Image& t, float u, float v) {
 
 Raster::Raster(Image& target) : target_(target), depth_(target.px.size(), -1e30f) {}
 
-void Raster::triangle(const RasterVertex (&v)[3], const Image& texture, const Image* reflection, float strength) {
+void Raster::triangle(const RasterVertex (&v)[3], const Image& texture) {
     const float area = (v[1].x - v[0].x) * (v[2].y - v[0].y) - (v[2].x - v[0].x) * (v[1].y - v[0].y);
     if (area == 0) return;
     const float min_x = std::min({v[0].x, v[1].x, v[2].x}), max_x = std::max({v[0].x, v[1].x, v[2].x});
@@ -43,13 +43,10 @@ void Raster::triangle(const RasterVertex (&v)[3], const Image& texture, const Im
             const uint32_t t = sample(texture, seen(v[0].u, v[1].u, v[2].u), seen(v[0].v, v[1].v, v[2].v));
             if (cutout && (t >> 24) < 128) continue;
             stored = depth;
-            const uint32_t r =
-                reflection ? sample(*reflection, seen(v[0].ru, v[1].ru, v[2].ru), seen(v[0].rv, v[1].rv, v[2].rv)) : 0;
             uint32_t out = 0xFF000000u;
             for (int c = 0; c < 3; ++c) {
                 const int shift = 16 - 8 * c;
-                const float value = (t >> shift & 255) * mix(v[0].light[c], v[1].light[c], v[2].light[c]) +
-                                    (r >> shift & 255) * strength;
+                const float value = (t >> shift & 255) * mix(v[0].light[c], v[1].light[c], v[2].light[c]);
                 out |= static_cast<uint32_t>(std::min(value, 255.0f)) << shift;
             }
             target_.at(x, y) = out;
@@ -61,7 +58,7 @@ void draw_scene(const std::vector<Triangle>& triangles, Image& target) {
     std::fill(target.px.begin(), target.px.end(), 0xFF000000u);
     Raster raster(target);
     raster.cutout = true;
-    for (const Triangle& t : triangles) raster.triangle(t.v, *t.texture, nullptr, 0);
+    for (const Triangle& t : triangles) raster.triangle(t.v, *t.texture);
 }
 
 }  // namespace startopia

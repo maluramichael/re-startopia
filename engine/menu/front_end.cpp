@@ -13,8 +13,6 @@ namespace startopia {
 namespace {
 
 // Screen positions of the original at 640x480, taken from its code and checked against its pictures.
-constexpr Glass kPanel{148.5f, 67.5f, 357.5f, 350.0f};
-constexpr Glass kLowPanel{98.5f, 153.5f, 439.0f, 145.0f};
 constexpr Rect kProfileList{217, 165, 218, 183}, kMissionList{221, 137, 218, 183}, kNameBox{208, 203, 218, 29};
 constexpr int kRowHeight = 14, kListRows = 12, kFontCell = 12, kMaxName = 20;
 
@@ -51,8 +49,10 @@ FrontEnd::FrontEnd(const std::string& game_dir, const std::string& language, std
     list_ = decode_dds(read_file(data + "Interface/FrontEnd/32buttons-1.tga.ddt"));
     cursor_ = decode_tga(read_file(data + "cursors/mouse.tga"));
     font_ = Font(decode_tga(read_file(data + "JohnTestFont1.tga")), kFontCell);
-    backdrop_ = render_backdrop(game_dir, kPanel);
-    backdrop_low_ = render_backdrop(game_dir, kLowPanel);
+    Backdrops backdrops = render_backdrops(game_dir);
+    backdrop_ = std::move(backdrops.panel);
+    backdrop_list_ = std::move(backdrops.list);
+    backdrop_low_ = std::move(backdrops.name);
     std::ifstream in(profile_file_);
     for (std::string name; std::getline(in, name);)
         if (!name.empty()) profiles_.push_back(name);
@@ -263,8 +263,7 @@ void FrontEnd::save_profiles() const {
 }
 
 void FrontEnd::draw(Image& target) const {
-    const bool low = screen_ == Screen::kNewProfile;
-    target = low ? backdrop_low_ : backdrop_;
+    target = screen_ == Screen::kNewProfile ? backdrop_low_ : screen_ == Screen::kMissions ? backdrop_list_ : backdrop_;
 
     if (screen_ == Screen::kProfile || screen_ == Screen::kMissions) {
         const Rect& list = screen_ == Screen::kProfile ? kProfileList : kMissionList;

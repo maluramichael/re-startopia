@@ -65,7 +65,10 @@ RE_TEST_DATA(front_end_click_to_mission_1) {
                  {212, 206, 0x091D1C, 4},
                  {208, 203, 0x08897C, 4},
                  {275, 266, 0x091D1E, 6},
-                 {360, 266, 0x091D1E, 6}});
+                 {360, 266, 0x091D1E, 6},
+                 // The avatar's body above the low screen, the nebula below it.
+                 {340, 33, 0x3E415F, 12},
+                 {506, 366, 0x171127, 12}});
     front.click(357, 265);
     check(front.profiles().size() == 1 && front.profiles()[0] == "ab", "profile created");
     front.move(620, 460);
@@ -80,7 +83,8 @@ RE_TEST_DATA(front_end_click_to_mission_1) {
     front.click(367, 382);
     check(front.screen() == Screen::kMain && front.profile() == "ab", "main menu with that profile");
     front.move(620, 460);
-    // The six buttons, the arrow, the glass and (with room for the lighting) the frame.
+    // The six buttons, the arrow, the glass and (with room for the lighting) the frame; then the nebula, the antenna,
+    // the body to the right and the top left corner of the frame.
     checkpoints(front, "mainmenu",
                 {{326, 122, 0x0D0D0F, 6},
                  {326, 385, 0x121320, 6},
@@ -91,12 +95,16 @@ RE_TEST_DATA(front_end_click_to_mission_1) {
                  {434, 320, 0x08887C, 4},
                  {259, 382, 0x08887C, 4},
                  {130, 240, 0x0B0A0B, 24},
-                 {520, 240, 0x0B0A0E, 24}});
+                 {520, 240, 0x0B0A0E, 24},
+                 {119, 201, 0x020202, 12},
+                 {440, 25, 0x4F0800, 12},
+                 {536, 163, 0x111013, 12},
+                 {169, 80, 0x070605, 12}});
 
     front.click(325, 143);
     check(front.screen() == Screen::kMissions, "Play Missions");
     front.move(620, 460);
-    // List, ticked and empty box, the first letter of the list.
+    // List, ticked and empty box, the first letter of the list; the body is to the left here.
     checkpoints(front, "missions",
                 {{230, 300, 0x0A1F22, 4},
                  {228, 333, 0x03D2B7, 8},
@@ -104,7 +112,9 @@ RE_TEST_DATA(front_end_click_to_mission_1) {
                  {223, 139, 0x091C1B, 4},
                  {228, 141, 0xFFFFFF, 0},
                  {326, 100, 0x0D0C0E, 6},
-                 {360, 385, 0x0F1A22, 6}});
+                 {360, 385, 0x0F1A22, 6},
+                 {91, 179, 0x0B0001, 12},
+                 {546, 281, 0x111111, 12}});
     check(front.missions().size() == 6, "five tutorials and mission 1");
 
     front.click(316, 214);

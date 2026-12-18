@@ -1,5 +1,5 @@
-// What lies behind the menu controls: the nebula and, in front of it, the screen of the game's avatar model
-// (data/Avatar/avatar.SSM, the pose of take "fullscreenpanel").
+// What lies behind the menu controls: the nebula and, in 3D in front of it, the game's avatar model
+// (data/Avatar/avatar.SSM) holding up the screen of the menu.
 #pragma once
 #include <string>
 
@@ -7,11 +7,13 @@
 
 namespace startopia {
 
-// glass: where the flat screen of the model lands on the 640x480 picture, in pixels.
-struct Glass {
-    float x = 0, y = 0, w = 0, h = 0;
+// The menus differ in the screen the avatar holds up: a square one with its body to the right (profile, main menu) or
+// to the left (missions), or a low wide one with its body above (a new name).
+struct Backdrops {
+    Image panel, list, name;
 };
 
-Image render_backdrop(const std::string& game_dir, const Glass& glass);
+// Pictures of 640x480 from data/Avatar and data/Screens below game_dir. Throws if a file is missing or broken.
+Backdrops render_backdrops(const std::string& game_dir);
 
 }  // namespace startopia

@@ -88,7 +88,7 @@ private:
     std::string profile_file_, current_, typed_;
     std::vector<std::string> profiles_;
     Image wide_, list_, cursor_;
-    Image backdrop_, backdrop_low_;  // background and frame; low: behind the name box
+    Image backdrop_, backdrop_list_, backdrop_low_;  // the avatar behind the controls; low: behind the name box
     Font font_;
     Screen screen_ = Screen::kProfile;
     int selected_profile_ = -1, selected_mission_ = -1;

@@ -6,13 +6,35 @@ level 0 0 80 20
 level 290 25 70 120
 # the whole floor: crystal, droid and machine move, and the game scatters floor decals anew in every run
 level 0 180 640 300
-# menus: the station behind the screen, which the original draws in 3D and this engine does not draw yet
-profile 430 0 30 75
-profile 515 105 125 120
-profile-ab 430 0 30 75
-profile-ab 515 105 125 120
-mainmenu 430 0 30 75
-mainmenu 515 105 125 120
-name 185 0 370 140
-missions 0 0 170 260
-missions-selected 0 0 170 260
+# menus: sky and avatar are drawn like the original's, so only parts of the avatar are left out. Without these
+# the menu pictures differ by 1.9 to 3.3 %, nearly all of it on one pixel wide edges and on the light below.
+# the lower inner bevel of the frame: the original lights it brighter and bluer than our three lamps do
+profile 330 390 175 30
+profile 225 412 280 55
+profile 140 360 85 60
+profile 495 340 60 65
+profile-ab 330 390 175 30
+profile-ab 225 412 280 55
+profile-ab 140 360 85 60
+profile-ab 495 340 60 65
+mainmenu 330 390 175 30
+mainmenu 225 412 280 55
+mainmenu 140 360 85 60
+mainmenu 495 340 60 65
+missions 330 390 175 30
+missions 225 412 280 55
+missions 140 360 85 60
+missions 495 340 60 65
+missions-selected 330 390 175 30
+missions-selected 225 412 280 55
+missions-selected 140 360 85 60
+missions-selected 495 340 60 65
+name 380 285 180 35
+name 515 150 50 140
+# the body and arms of the avatar: many small parts whose edges land a pixel off
+profile 515 105 90 115
+profile-ab 515 105 90 115
+mainmenu 515 105 90 115
+missions 25 100 100 120
+missions-selected 25 100 100 120
+name 185 0 370 90
