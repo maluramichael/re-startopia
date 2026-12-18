@@ -43,7 +43,7 @@ Schritt 7 steht im Spiel vorn, wird aber zuletzt gebaut, weil Filme überspringb
 
 Angelegt sind das Epic für M1 (STP-5305) mit den Schritten 1 bis 3 und STP-5342 bis STP-5345 (Schritte 4 bis 7) sowie das Epic für M2 (STP-5309) mit STP-5346 (Spielstände und Mission 2). Alle sind nacheinander gesperrt.
 
-**Noch ohne Karte, in dieser Reihenfolge:** Missionen 3 bis 5, Missionen 6 und 7, Missionen 8 bis 10 (alle in STP-5309), dann die Epics für M3 und M4. Das Board ließ nach fünf Folgekarten ohne Antwort keine weiteren zu; die Texte hängen an STP-5308. Fehlen die Karten noch, legt die Sitzung von STP-5346 sie vor ihrem Abschluss an.
+Angelegt sind drei weitere Kinder in STP-5309 (STP-5349: Missionen 3 bis 5, STP-5350: Missionen 6 und 7, STP-5351: Missionen 8 bis 10), nacheinander gesperrt hinter STP-5346, sowie die Epics für M3 (STP-5352) und M4 (STP-5353). Epics lassen sich nicht sperren, die Reihenfolge ergibt sich aus ihren Kindkarten.
 
 ## Offen
 
