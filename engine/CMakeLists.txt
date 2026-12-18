@@ -13,6 +13,8 @@ add_library(startopia_engine STATIC
   menu/backdrop.cpp
   menu/front_end.cpp
   platform/audio.cpp
-  platform/window.cpp)
+  platform/window.cpp
+  world/mission.cpp
+  world/station.cpp)
 target_include_directories(startopia_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(startopia_engine PUBLIC anvil::core gdi32 user32 winmm)

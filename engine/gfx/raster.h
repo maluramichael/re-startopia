@@ -1,4 +1,4 @@
-// Software triangles with a depth buffer, for the few 3D things the menus show. Same pixels on every machine.
+// Software triangles with a depth buffer: the 3D parts of the menus and the station. Same pixels on every machine.
 #pragma once
 #include <vector>
 
@@ -9,6 +9,7 @@ namespace startopia {
 struct RasterVertex {
     float x = 0, y = 0;    // pixels
     float depth = 0;       // larger is nearer
+    float q = 1;           // 1 / distance for a perspective view, 1 for a flat one
     float u = 0, v = 0;    // texture, repeating
     float light[3] = {};   // factor on the texture per channel r, g, b
     float ru = 0, rv = 0;  // reflection map
@@ -19,6 +20,7 @@ public:
     explicit Raster(Image& target);
     // reflection may be null; strength scales what it adds.
     void triangle(const RasterVertex (&v)[3], const Image& texture, const Image* reflection, float strength);
+    bool cutout = false;  // leave out texels that are more than half transparent
 
 private:
     Image& target_;

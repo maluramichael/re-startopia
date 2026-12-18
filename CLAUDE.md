@@ -1,6 +1,6 @@
 # re-startopia
 
-Eigene Engine für StarTopia (Mucky Foot, 2001) in C++. Sie liest die Original-Spieldaten und baut das Spiel nach: kein Code aus der Original-Exe, keine Original-DLLs. Stand: Start bis Missionswahl mit Ton, noch kein Level zu spielen.
+Eigene Engine für StarTopia (Mucky Foot, 2001) in C++. Sie liest die Original-Spieldaten und baut das Spiel nach: kein Code aus der Original-Exe, keine Original-DLLs. Stand: Start bis Missionswahl mit Ton, noch kein Level zu spielen (`-station 1` zeichnet das erste Segment der Mission 1).
 
 ## Regeln
 

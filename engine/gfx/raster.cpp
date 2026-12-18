@@ -21,10 +21,10 @@ void Raster::triangle(const RasterVertex (&v)[3], const Image& texture, const Im
     if (area == 0) return;
     const float min_x = std::min({v[0].x, v[1].x, v[2].x}), max_x = std::max({v[0].x, v[1].x, v[2].x});
     const float min_y = std::min({v[0].y, v[1].y, v[2].y}), max_y = std::max({v[0].y, v[1].y, v[2].y});
-    const int x0 = std::max(0, static_cast<int>(std::floor(min_x)));
-    const int x1 = std::min(target_.w - 1, static_cast<int>(std::ceil(max_x)));
-    const int y0 = std::max(0, static_cast<int>(std::floor(min_y)));
-    const int y1 = std::min(target_.h - 1, static_cast<int>(std::ceil(max_y)));
+    // Clamped before the conversion: a corner close to the camera lands far outside the picture.
+    const auto clamp = [](float f, int limit) { return static_cast<int>(std::min(std::max(f, 0.0f), float(limit))); };
+    const int x0 = clamp(std::floor(min_x), target_.w), x1 = clamp(std::ceil(max_x), target_.w - 1);
+    const int y0 = clamp(std::floor(min_y), target_.h), y1 = clamp(std::ceil(max_y), target_.h - 1);
     for (int y = y0; y <= y1; ++y) {
         for (int x = x0; x <= x1; ++x) {
             const float px = x + 0.5f, py = y + 0.5f;
@@ -37,10 +37,14 @@ void Raster::triangle(const RasterVertex (&v)[3], const Image& texture, const Im
             const float depth = mix(v[0].depth, v[1].depth, v[2].depth);
             float& stored = depth_[static_cast<size_t>(y) * target_.w + x];
             if (depth <= stored) continue;
+            // Texture coordinates are corrected for perspective.
+            const float q = mix(v[0].q, v[1].q, v[2].q);
+            const auto seen = [&](float a, float b, float c) { return mix(a * v[0].q, b * v[1].q, c * v[2].q) / q; };
+            const uint32_t t = sample(texture, seen(v[0].u, v[1].u, v[2].u), seen(v[0].v, v[1].v, v[2].v));
+            if (cutout && (t >> 24) < 128) continue;
             stored = depth;
-            const uint32_t t = sample(texture, mix(v[0].u, v[1].u, v[2].u), mix(v[0].v, v[1].v, v[2].v));
             const uint32_t r =
-                reflection ? sample(*reflection, mix(v[0].ru, v[1].ru, v[2].ru), mix(v[0].rv, v[1].rv, v[2].rv)) : 0;
+                reflection ? sample(*reflection, seen(v[0].ru, v[1].ru, v[2].ru), seen(v[0].rv, v[1].rv, v[2].rv)) : 0;
             uint32_t out = 0xFF000000u;
             for (int c = 0; c < 3; ++c) {
                 const int shift = 16 - 8 * c;

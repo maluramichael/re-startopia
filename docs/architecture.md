@@ -10,6 +10,7 @@ An own engine that reads the data of the player's StarTopia installation. No cod
 | `engine/formats` | one reader per file format, data only, no drawing | `core`, `gfx/image.h` |
 | `engine/gfx` | `Image`, the `Renderer` interface (Direct3D 9, software with GDI), sprites and bitmap fonts (`canvas`), a triangle rasteriser (`raster`), BMP writer | `formats`, anvil (`re/viewport.h`) |
 | `engine/menu` | the screens from start to mission choice, drawn into a 640x480 `Image` | `formats`, `gfx` |
+| `engine/world` | the start of a mission (`mission`) and a picture of the first station segment (`station`) | `formats`, `gfx` |
 | `engine/platform` | the window with mouse and keyboard, including background mode; sound output (waveOut) | anvil (`re/background.h`) |
 | `app` | `startopia.exe`: command line, wiring | `engine` |
 | `tests` | `startopia_test.exe` on anvil's test frame | `engine` |
@@ -71,6 +72,36 @@ A font is a TGA sheet with glyphs in rows of fixed height, starting at `!`; a gl
 `menu/front_end` holds the screens (profiles, new and delete profile, main menu, quit question, missions) and reacts to mouse and keys; it returns which button sound to play and, once a mission is started, its number. It knows nothing about windows, so tests click through it directly. Texts come from `text/<language>/FrontEnd.txt` and `Patch1.txt`. Profiles are one name per line in `%APPDATA%\re-startopia\profiles.txt`.
 
 `menu/backdrop` draws the picture behind the widgets once per glass size: `backdrop.tga` and the frame, which is the model `data/Avatar/avatar.SSM` in the pose of its take `fullscreenpanel`. A vertex moves by `key * inverse(joint matrix)` of its first joint. Only the part bound to the front screen joint is drawn. The projection is fitted so that the glass of the model covers the panel of the original; its camera and lights are not reconstructed, and the 3D sky with its station is replaced by the flat picture. Fixed pixels of each screen are compared with the original in `front_end_click_to_mission_1`.
+
+## Missions
+
+`world/mission` reads `missions/NN/mishNN.txt` with its `{missions\00\x.txt}` includes. A block is `:label`, `if`, conditions, `then`, commands, `end`; `;` starts a comment. Without the script VM it takes the commands of the `:autorun` blocks and of the opening block (the first with `cam_pos`):
+
+| Command | Arguments |
+| --- | --- |
+| `disallow decks` | `sub_deck`, `mid_deck` or `bio_deck` |
+| `place_room` | x, y, two numbers (1 1 in mission 1), deck, room type, north, east, south or west |
+| `placeportable` | type, x, y, deck, angle (2048 per turn), optional content |
+| `exterior_graphics` | a folder; only `torusN`, `hubN` and `space\N` count, anything else is ignored |
+| `cam_pos` | five numbers, meaning still open |
+
+The defaults of the exterior folders are `torus1`, `hub1` and `space\1`; mission 1 keeps them.
+
+## Station geometry
+
+One grid cell is 256 model units. x runs along the ring, 16 cells per segment; y runs across the tube, 32 cells. The floor is at z = 0 and z points down. `place_room` names the cell of a room's smallest corner; the collector covers 6x8 cells before rotation, the collector node 2x2.
+
+| Seen | Model |
+| --- | --- |
+| inside of a segment: long wall, end wall with two doors, lock, ceiling | `data/hull2/hull with lock.SSM`, centred on the floor; `data/hull double height` has the same parts (which deck uses it is open) |
+| the station from outside | `data/exteriors` (`torusN`, `hubN`, `space\N`), not loaded yet |
+| floor | one `data/flooring/deck00` per cell; the original mixes the other tiles in at random |
+| flag on the long wall | `data/wallflag/wallflag.SSM` |
+| collector, collector node, crate | `data/Collector/collector.SSM`, `data/flag/flag.SSM`, `data/Cargo/crate.SSM` |
+
+A model's texture lies in its folder or in `data/`. Meshes named like `name*50/100+33` are blinking lights.
+
+`render_station` looks from a fixed viewpoint that was fitted to the floor corners in the original's first picture of mission 1 (640x480, focal length 590 px, pitch 18 degrees, 7.6 cells above the floor, rms 4 to 5 px). Not drawn yet: the lighting of the original, the red outlines of rooms, the crystal and glow effects, the interface.
 
 ## Rendering
 

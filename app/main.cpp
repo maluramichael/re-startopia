@@ -1,8 +1,8 @@
 // startopia.exe: the game. Without a texture it starts into the menus, like the original.
 //   startopia [-game <dir>] [-renderer d3d9|gdi|auto] [-language <name>] [-profiles <file>] [-skipintro]
-//             [-background] [-quit] [-shot <file.bmp>] [texture]
+//             [-background] [-quit] [-shot <file.bmp>] [-station <mission>] [texture]
 // -shot and -quit draw one frame and end; both imply background mode, which is silent. A texture path (relative to the
-// game folder) shows that texture instead of the menus.
+// game folder) shows that texture instead of the menus, -station the first segment of a mission.
 #include <windows.h>
 
 #include <cstdio>
@@ -24,6 +24,7 @@
 #include "menu/front_end.h"
 #include "platform/audio.h"
 #include "platform/window.h"
+#include "world/station.h"
 
 namespace {
 
@@ -41,6 +42,7 @@ int window_scale() {
 struct Options {
     std::string game, renderer = "auto", shot, texture, language = "English", profiles;
     bool background = false, quit = false;
+    int station = 0;  // mission number, 0: none
 };
 
 Options parse(int argc, char** argv) {
@@ -58,6 +60,8 @@ Options parse(int argc, char** argv) {
             o.language = argv[++i];
         else if (a == "-profiles" && has_value)
             o.profiles = argv[++i];
+        else if (a == "-station" && has_value)
+            o.station = std::atoi(argv[++i]);
         else if (a == "-skipintro")
             continue;  // there are no intro films yet; the switch of the original is accepted already
         else if (a == "-quit")
@@ -107,12 +111,16 @@ std::string default_profiles() {
 
 int run(const Options& o) {
     const std::string dir = game_folder(o.game);
-    const bool menu = o.texture.empty(), one_frame = o.quit || !o.shot.empty();
+    const bool menu = o.texture.empty() && !o.station, one_frame = o.quit || !o.shot.empty();
     Image picture = decode_dds(read_file(dir + "/data/Screens/backdrop texture.tga.ddt"));
-    if (!menu) picture = decode_dds(read_file(dir + "/" + o.texture));
+    if (o.station)
+        picture = render_station(dir, load_mission(dir, o.station));
+    else if (!menu)
+        picture = decode_dds(read_file(dir + "/" + o.texture));
 
     const int scale = window_scale();
-    Window window("RE Startopia", menu ? kScreenWidth * scale : 1024, menu ? kScreenHeight * scale : 768, o.background);
+    const bool game = menu || o.station;  // the game's own 640x480, else a texture
+    Window window("RE Startopia", game ? kScreenWidth * scale : 1024, game ? kScreenHeight * scale : 768, o.background);
     const auto renderer = make_renderer(o.renderer, window.hwnd());
     re::log_line("renderer %s", renderer->name());
 
