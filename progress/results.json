@@ -14,6 +14,8 @@
   "gfx_background_window",
   "gfx_d3d9_readback",
   "gfx_soft_blit",
+  "station_mission_1",
+  "station_reads_the_start_of_a_script",
   "tfa_menu_sounds",
   "tfa_predicts_from_the_last_two_samples",
   "tfa_rejects_a_short_stream"
