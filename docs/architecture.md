@@ -43,7 +43,7 @@ The joints are stored in another space than the points: y and z run the other wa
 
 Geometry: `u16` submesh count, two bytes, the submeshes, the mesh name and, for type 0 only, the parent name. A submesh starts with 0 (no material), 1 (material name only) or the texture name followed by the material name, then an optional reflection map and a few flag bytes. Vertices are point index, UV and normal; faces are three vertex indices (low 24 bits, the high byte is a flag) and a normal.
 
-A light has its position in values 0 to 2 (space of the joints) and its colour in values 5 to 7. Open: the meaning of the flag bytes, of the other light values and of the face flags.
+A light has its position in values 0 to 2 (space of the joints), its range in value 4 and its colour (0 to 1) in values 5 to 7; range and colour are what the original hands to Direct3D. Open: the meaning of the flag bytes, of light values 3 and 8 (3 is below the range, perhaps where a falloff starts) and of the face flags.
 
 ### TFA
 
@@ -167,7 +167,7 @@ Checked against the memory of the running original: with two seeds, all 8078 cel
 
 ### Light
 
-Read from the Direct3D 7 calls of the running original (`trace` in [oracle.md](oracle.md)). The nine lamps of the first segment (place, colour, range) are a table in `world/station.cpp`.
+Read from the Direct3D 7 calls of the running original (`trace` in [oracle.md](oracle.md)). The first segment has nine lamps: the hull's ceiling lamp (once, although the hull model is placed twice), the two lock lamps and the four lift lamps come from the models; those of the collector and the collector node are in no file and are constants in `world/station.cpp`.
 
 | Surface | Rule, per corner, clamped to 1 |
 | --- | --- |

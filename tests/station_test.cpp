@@ -123,6 +123,24 @@ RE_TEST_DATA(station_mission_1) {
     // Later on the wall flag and the lights have moved, and nothing else: the plasma ball with its bolts, the ring over
     // the node and the window strip in the ceiling above the flag.
     const StationScene scene(dir, start);
+    // The lamps the original hands to Direct3D (place as x, y, height; colour of 255; range), taken from a trace.
+    constexpr float traced[][7] = {{2048, 4084, 1434, 248, 181, 75, 4180}, {1536, 4096, 512, 204, 204, 204, 3000},
+                                   {3328, 4096, 300, 153, 204, 255, 3000}, {3642, 501, 320, 255, 255, 255, 500},
+                                   {456, 7691, 320, 255, 255, 255, 500},   {153, 219, 187, 255, 132, 0, 379},
+                                   {871, 219, 187, 255, 132, 0, 379},      {3228, 7973, 187, 255, 132, 0, 379},
+                                   {3944, 7973, 187, 255, 132, 0, 379}};
+    check(scene.lamps().size() == std::size(traced), "nine lamps");
+    for (const auto& want : traced)
+        check(std::any_of(scene.lamps().begin(), scene.lamps().end(),
+                          [&](const Lamp& lamp) {
+                              bool same =
+                                  std::abs(lamp.position.x - want[0]) < 3 && std::abs(lamp.position.y - want[1]) < 3 &&
+                                  std::abs(-lamp.position.z - want[2]) < 3 && std::abs(lamp.range - want[6]) < 1;
+                              for (int i = 0; i < 3; ++i)
+                                  same = same && std::abs(lamp.colour[i] * 255 - want[3 + i]) < 1;
+                              return same;
+                          }),
+              "a traced lamp is there");
     const auto picture = [&](double seconds) {
         Image out(kSceneWidth, kSceneHeight);
         draw_scene(scene.view(Camera(), seconds), out);

@@ -34,32 +34,24 @@ struct Transform {
     }
 };
 
-// The lamps of the first segment with their colour and range, read from the running original (docs/architecture.md).
-struct Lamp {
-    float x, y, height;
-    float colour[3];  // 0 to 255
-    float range;
-};
-constexpr Lamp kLamps[] = {
-    {2048, 4084, 1434, {248, 181, 75}, 4180},  // the hull's own, high in the middle
-    {1536, 4096, 512, {204, 204, 204}, 3000},  // energy collector
-    {3328, 4096, 300, {153, 204, 255}, 3000},  // collector node
-    {3642, 501, 320, {255, 255, 255}, 500},    // the two locks
-    {456, 7691, 320, {255, 255, 255}, 500},   {153, 219, 187, {255, 132, 0}, 379},  // four lift lamps
-    {871, 219, 187, {255, 132, 0}, 379},      {3228, 7973, 187, {255, 132, 0}, 379},
-    {3944, 7973, 187, {255, 132, 0}, 379},
-};
+// The hull and the lifts bring their lamps in their models. Those of the two rooms of mission 1 are not in any file:
+// height, colour and range read from the running original (docs/architecture.md).
+Lamp room_lamp(const RoomPlacement& room) {
+    const Vec3 at = room_position(room);
+    if (room.type == "collector") return {{at.x, at.y, -512}, {0.8f, 0.8f, 0.8f}, 3000};
+    return {{at.x, at.y, -300}, {0.6f, 0.8f, 1.0f}, 3000};
+}
 
 // The floor: the original bakes it on the CPU. A grey base plus every lamp, falling off evenly to its range, whatever
 // the angle it comes from.
-std::array<float, 3> floor_light(const Vec3& p) {
+std::array<float, 3> floor_light(const Vec3& p, const std::vector<Lamp>& lamps) {
     std::array<float, 3> light{60 / 255.0f, 60 / 255.0f, 60 / 255.0f};
     const Vec3 at = bend(p, 0);
-    for (const Lamp& lamp : kLamps) {
-        const Vec3 l = bend({lamp.x, lamp.y, -lamp.height}, 0), d{l.x - at.x, l.y - at.y, l.z - at.z};
+    for (const Lamp& lamp : lamps) {
+        const Vec3 l = bend(lamp.position, 0), d{l.x - at.x, l.y - at.y, l.z - at.z};
         const float fade = 1 - std::sqrt(dot(d, d)) / lamp.range;
         if (fade <= 0) continue;
-        for (int i = 0; i < 3; ++i) light[i] += 0.8f * fade * lamp.colour[i] / 255;
+        for (int i = 0; i < 3; ++i) light[i] += 0.8f * fade * lamp.colour[i];
     }
     // Clipped at the corner, not after the interpolation.
     for (float& v : light) v = std::min(v, 1.0f);
@@ -68,18 +60,18 @@ std::array<float, 3> floor_light(const Vec3& p) {
 
 // Models: the original leaves them to Direct3D 7. Ambient 0x33, point lamps with 1 / (5 distance / range), cut off at
 // the range, times the angle between face and lamp.
-std::array<float, 3> mesh_light(const Vec3& p, const Vec3& normal) {
+std::array<float, 3> mesh_light(const Vec3& p, const Vec3& normal, const std::vector<Lamp>& lamps) {
     std::array<float, 3> light{0.2f, 0.2f, 0.2f};
     const Vec3 at = bend(p, 0);
     const float a = p.x / kRingRadius, c = std::cos(a), s = std::sin(a);
     const Vec3 n{normal.x * c + normal.z * s, normal.y, normal.z * c - normal.x * s};
     const float length = std::sqrt(dot(n, n));
-    for (const Lamp& lamp : kLamps) {
-        const Vec3 l = bend({lamp.x, lamp.y, -lamp.height}, 0), d{l.x - at.x, l.y - at.y, l.z - at.z};
+    for (const Lamp& lamp : lamps) {
+        const Vec3 l = bend(lamp.position, 0), d{l.x - at.x, l.y - at.y, l.z - at.z};
         const float distance = std::sqrt(dot(d, d));
         if (distance >= lamp.range || distance <= 0 || length <= 0) continue;
         const float facing = std::max(0.0f, dot(n, d) / (distance * length));
-        for (int i = 0; i < 3; ++i) light[i] += facing * lamp.range / (5 * distance) * lamp.colour[i] / 255;
+        for (int i = 0; i < 3; ++i) light[i] += facing * lamp.range / (5 * distance) * lamp.colour[i];
     }
     for (float& v : light) v = std::min(v, 1.0f);
     return light;
@@ -127,7 +119,8 @@ Blink blink(const std::string& name, const Vec3& place) {
 // The mesh's triangles in world coordinates; joints is null for a mesh that stands still. unlit: in the picture's own
 // colours, without the lamps.
 void emit(const Mesh& mesh, const std::vector<const Image*>& pictures, const Transform& at,
-          const std::vector<Affine>* joints, std::vector<WorldTriangle>& out, bool unlit = false) {
+          const std::vector<Affine>* joints, const std::vector<Lamp>& lamps, std::vector<WorldTriangle>& out,
+          bool unlit = false) {
     for (size_t k = 0; k < mesh.submeshes.size(); ++k) {
         if (!pictures[k]) continue;
         const Submesh& s = mesh.submeshes[k];
@@ -138,7 +131,7 @@ void emit(const Mesh& mesh, const std::vector<const Image*>& pictures, const Tra
                 const Vec3 p = joints ? skin_point(mesh, *joints, in.point) : mesh.points[in.point];
                 const Vec3 n = at.rotate(joints ? skin_normal(mesh, *joints, in.point, in.normal) : in.normal);
                 const Vec3 world = at.apply(p);
-                t.c[i] = {world, in.u, in.v, unlit ? std::array<float, 3>{1, 1, 1} : mesh_light(world, n)};
+                t.c[i] = {world, in.u, in.v, unlit ? std::array<float, 3>{1, 1, 1} : mesh_light(world, n, lamps)};
             }
             t.blend = pictures[k]->translucent;
             out.push_back(t);
@@ -149,9 +142,20 @@ void emit(const Mesh& mesh, const std::vector<const Image*>& pictures, const Tra
 // Collects the triangles of the segment in world coordinates.
 class Builder {
 public:
-    Builder(const std::string& data, std::map<std::string, Image>& textures, std::vector<WorldTriangle>& out,
-            std::vector<Moving>& moving, std::vector<Blink>& blinking)
-        : data_(data), textures_(textures), out_(out), moving_(moving), blinking_(blinking) {}
+    Builder(const std::string& data, std::map<std::string, Image>& textures, std::vector<Lamp>& lamps,
+            std::vector<WorldTriangle>& out, std::vector<Moving>& moving, std::vector<Blink>& blinking)
+        : data_(data), textures_(textures), lamps_(lamps), out_(out), moving_(moving), blinking_(blinking) {}
+
+    // The lamps of a model; all of them have to be known before the first surface is lit. ceiling: also the one that
+    // hangs on the ceiling, of which a segment has only one though its model comes twice.
+    void lamps(const std::string& folder, const std::string& file, const Transform& at, bool ceiling = true) {
+        for (const Light& light : load(folder + file).lights) {
+            if (!ceiling && light.parent == "ceiling") continue;
+            const auto& v = light.values;
+            // Like the joints, the lamps have y and z the other way round than the points.
+            lamps_.push_back({at.apply({v[0], -v[1], -v[2]}), {v[5], v[6], v[7]}, v[4]});
+        }
+    }
 
     // take and rate: what the meshes with joints play. blinkers: also the blinking lights that hang on the meshes.
     void model(const std::string& folder, const std::string& file, const Transform& at,
@@ -174,7 +178,7 @@ public:
                     std::vector<const Image*> picture(mesh.submeshes.size());
                     picture[k] = &(glows ? load_glow : load_texture)(textures_, data_, folder, s.texture);
                     const size_t first = light.triangles.size();
-                    emit(mesh, picture, at, nullptr, light.triangles, true);
+                    emit(mesh, picture, at, nullptr, lamps_, light.triangles, true);
                     for (size_t i = first; i < light.triangles.size(); ++i) light.triangles[i].blend = glows;
                 }
                 blinking_.push_back(std::move(light));
@@ -187,7 +191,7 @@ public:
             if (!take.empty() && !mesh.animation.joints.empty())
                 moving_.push_back({mesh, at, pictures, take, rate});
             else
-                emit(mesh, pictures, at, nullptr, out_);
+                emit(mesh, pictures, at, nullptr, lamps_, out_);
         }
     }
 
@@ -199,7 +203,7 @@ public:
             const int cx = i == 1 || i == 2, cy = i >= 2;
             const int u = (turn & 4 ? cy : cx) ^ (turn & 1), v = (turn & 4 ? cx : cy) ^ (turn >> 1 & 1);
             const Vec3 p{static_cast<float>(x + cx) * kCellSize, static_cast<float>(y + cy) * kCellSize, 0};
-            c[i] = {p, static_cast<float>(u), static_cast<float>(v), floor_light(p)};
+            c[i] = {p, static_cast<float>(u), static_cast<float>(v), floor_light(p, lamps_)};
         }
         // Clockwise seen from above, the front side.
         out_.push_back({{c[0], c[2], c[1]}, &picture, picture.translucent});
@@ -215,6 +219,7 @@ private:
 
     std::string data_;
     std::map<std::string, Image>& textures_;
+    std::vector<Lamp>& lamps_;
     std::vector<WorldTriangle>& out_;
     std::vector<Moving>& moving_;
     std::vector<Blink>& blinking_;
@@ -255,6 +260,7 @@ Vec3 portable_position(const PortablePlacement& portable) {
 
 struct StationScene::Parts {
     std::map<std::string, Image> textures;
+    std::vector<Lamp> lamps;
     std::vector<WorldTriangle> triangles, opening;
     std::vector<Moving> moving;
     std::vector<Blink> blinking;
@@ -266,25 +272,29 @@ StationScene::~StationScene() = default;
 StationScene::StationScene(const std::string& game_dir, const MissionStart& start, uint32_t level_seed) {
     auto parts = std::make_unique<Parts>();
     const std::string data = game_dir + "/data/";
-    Builder scene(data, parts->textures, parts->triangles, parts->moving, parts->blinking);
+    Builder scene(data, parts->textures, parts->lamps, parts->triangles, parts->moving, parts->blinking);
     std::vector<Vec3> collectors, nodes;
 
     // The inside of a segment is one model, centred on the middle of the floor, with the long wall on the -y side and
     // the end wall with its two doors on the +x side. The other two walls are the same ones turned around.
-    for (const int turn : {0, 1024}) {
-        Transform at;
-        at.turn = turn;
-        at.offset = {kSegmentCellsAlong * kCellSize / 2, kSegmentCellsAcross * kCellSize / 2, 0};
+    const Vec3 middle{kSegmentCellsAlong * kCellSize / 2, kSegmentCellsAcross * kCellSize / 2, 0};
+    const Transform halves[] = {{middle, 0}, {middle, 1024}};
+    const std::string hull = data + "hull double height/", hull_file = "hull with lock.SSM";
+    // The platforms of the two lifts, one against each long wall.
+    const Transform lifts[] = {{{512, 256, 0}, 0}, {{3584, 7936, 0}, 1024}};
+
+    for (const Transform& at : halves) scene.lamps(hull, hull_file, at, at.turn == 0);
+    for (const Transform& at : lifts) scene.lamps(data + "Lift/", "lift.ssm", at);
+    for (const RoomPlacement& room : start.rooms)
+        if (room.deck == Deck::kSub) parts->lamps.push_back(room_lamp(room));
+
+    for (const Transform& at : halves) {
         // The doors are shut and locked: the neighbouring segments are not the player's yet. The blinking windows are
         // one model half each, so they come once.
-        scene.model(data + "hull double height/", "hull with lock.SSM", at,
-                    {"hull", "ceiling", "segment", "door left", "door right", "lock", "red"}, {}, 0, turn == 0);
+        scene.model(hull, hull_file, at, {"hull", "ceiling", "segment", "door left", "door right", "lock", "red"}, {},
+                    0, at.turn == 0);
     }
-    // The platforms of the two lifts, one against each long wall.
-    for (const auto& [x, y, turn] : {std::array{512, 256, 0}, std::array{3584, 7936, 1024}}) {
-        Transform at;
-        at.turn = turn;
-        at.offset = {static_cast<float>(x), static_cast<float>(y), 0};
+    for (const Transform& at : lifts) {
         // Without "lifthood", which the original draws only while the lift runs (assumed).
         scene.model(data + "Lift/", "lift.ssm", at, {"lift"});
     }
@@ -337,7 +347,7 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
             if (x == kSegmentCellsAlong - 1) scene.floor_cell(x, y, flooring, "door track alpha.tga", 6);
         }
 
-    Builder crates(data, parts->textures, parts->opening, parts->moving, parts->blinking);
+    Builder crates(data, parts->textures, parts->lamps, parts->opening, parts->moving, parts->blinking);
     for (const PortablePlacement& portable : start.portables) {
         if (portable.deck != Deck::kSub) continue;
         Transform at;
@@ -346,6 +356,10 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
         crates.model(data + "Cargo/", "crate.SSM", at);
     }
     parts_ = std::move(parts);
+}
+
+const std::vector<Lamp>& StationScene::lamps() const {
+    return parts_->lamps;
 }
 
 std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, bool opening) const {
@@ -369,7 +383,7 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
     for (const Moving& m : parts_->moving) {
         const std::vector<Affine> joints =
             pose(m.mesh.animation, take_moment(m.mesh.animation, m.take, seconds * m.rate));
-        emit(m.mesh, m.pictures, m.at, &joints, posed);
+        emit(m.mesh, m.pictures, m.at, &joints, parts_->lamps, posed);
     }
     for (const WorldTriangle& t : posed) add(t);
     // See-through surfaces write no depth: they go over everything solid.

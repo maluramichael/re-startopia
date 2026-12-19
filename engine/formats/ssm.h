@@ -63,7 +63,7 @@ struct Mesh {
 
 struct Light {
     std::string name, parent;
-    std::array<float, 9> values{};  // 0-2 position, 5-7 colour, the rest not yet known
+    std::array<float, 9> values{};  // 0-2 position, 4 range, 5-7 colour (0 to 1), the rest not yet known
     uint32_t extra = 0;
 };
 

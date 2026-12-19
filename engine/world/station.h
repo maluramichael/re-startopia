@@ -2,6 +2,7 @@
 // One cell is 256 model units. x runs along the ring (16 cells per segment), y across the tube (32 cells), the floor
 // is at z = 0 and the models have z pointing down.
 #pragma once
+#include <array>
 #include <memory>
 #include <string>
 #include <vector>
@@ -21,6 +22,13 @@ constexpr float kCellSize = 256;
 Vec3 room_position(const RoomPlacement& room);
 Vec3 portable_position(const PortablePlacement& portable);
 
+// A lamp of the sub deck: every surface in its range is lit by it.
+struct Lamp {
+    Vec3 position;                // grid coordinates, z down
+    std::array<float, 3> colour;  // 0 to 1
+    float range;
+};
+
 // The first segment with what the mission puts on it. Models and textures are read once.
 class StationScene {
 public:
@@ -34,6 +42,8 @@ public:
     // opening: the script has run its opening block, which puts the crates down. The textures live as long as the
     // scene.
     std::vector<Triangle> view(const Camera& camera, double seconds = 0, bool opening = false) const;
+
+    const std::vector<Lamp>& lamps() const;
 
 private:
     struct Parts;
