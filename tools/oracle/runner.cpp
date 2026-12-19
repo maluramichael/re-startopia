@@ -317,6 +317,40 @@ bool random_step(const Step& s, HWND h) {
     return same;
 }
 
+// space <type>,<along>,<across>,<wall> <deck>:<x>,<y>=<0|1>;...  (docs/oracle.md)
+bool space_step(const Step& s, HWND h) {
+    int type = 0, along = 0, across = 0, wall = 0;
+    if (sscanf(s.a.c_str(), "%d,%d,%d,%d", &type, &along, &across, &wall) != 4) return false;
+    std::vector<int> want;
+    for (const char* p = s.b.c_str(); *p;) {
+        int deck = 0, x = 0, y = 0, value = 0, used = 0;
+        if (want.size() >= kSpaceMax || sscanf(p, "%d:%d,%d=%d%n", &deck, &x, &y, &value, &used) != 4) return false;
+        const size_t i = want.size();
+        g_shared->space_deck[i] = deck, g_shared->space_x[i] = x, g_shared->space_y[i] = y;
+        want.push_back(value);
+        p += used;
+        if (*p == ';') ++p;
+    }
+    if (want.empty()) return false;
+    g_shared->space_type = type, g_shared->space_along = along;
+    g_shared->space_across = across, g_shared->space_wall = wall;
+    g_shared->space_count = static_cast<long>(want.size());
+    const long request_number = InterlockedIncrement(&g_shared->space_request);
+    PostMessageA(h, kShotMessage, 0, 0);
+    if (!wait_for(g_shared->space_done, request_number, 10)) {
+        say("  NO call of the original");
+        return false;
+    }
+    bool same = true;
+    for (size_t i = 0; i < want.size(); ++i) {
+        const bool differs = g_shared->space_out[i] != want[i];
+        same &= !differs;
+        say("  original 0x46D520 type %d at %d:%d,%d = %d%s", type, g_shared->space_deck[i], g_shared->space_x[i],
+            g_shared->space_y[i], g_shared->space_out[i], differs ? ", NOT the expected value" : "");
+    }
+    return same;
+}
+
 void press(HWND h, int vk, bool down) {
     g_shared->keys[vk & 255] = down;
     // Arrows, Insert and Delete carry the extended bit, else they read as keys of the number pad.
@@ -397,6 +431,8 @@ bool run_step(const Step& s, HWND h) {
         return got;
     } else if (s.cmd == "random") {
         return random_step(s, h);
+    } else if (s.cmd == "space") {
+        return space_step(s, h);
     } else if (s.cmd == "trace") {
         // Starts at one Flip and ends at the next; a game that does not flip writes none.
         const std::string path = g_out + "\\" + s.a + ".txt";
@@ -445,10 +481,10 @@ std::vector<Step> read_steps(const char* path) {
     std::vector<Step> steps;
     FILE* f = fopen(path, "r");
     if (!f) return steps;
-    char line[256];
+    char line[1024];
     for (int number = 1; fgets(line, sizeof(line), f); ++number) {
-        char cmd[32] = {}, a[64] = {}, b[64] = {};
-        if (sscanf(line, "%31s %63s %63s", cmd, a, b) < 1 || cmd[0] == '#') continue;
+        char cmd[32] = {}, a[64] = {}, b[512] = {};
+        if (sscanf(line, "%31s %63s %511s", cmd, a, b) < 1 || cmd[0] == '#') continue;
         steps.push_back({number, cmd, a, b});
     }
     fclose(f);

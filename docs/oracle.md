@@ -92,6 +92,14 @@ Belegt am 19.12.2026: `call.txt` liefert für Startwert 1 und Maske `0x7FFF` die
 
 Eine weitere Funktion bekommt ihren eigenen Schritt: Adresse, Aufrufkonvention und erwartete Anfangsbytes vorher in der Exe prüfen.
 
+Zweite Funktion ist die Platzprüfung der Räume `0x46D520` (`__fastcall`: Ausdehnung entlang des Rings in ECX, quer in EDX, dann vier Argumente auf dem Stack: Zelle als `x | y << 8 | Deck << 13`, ob der Raumtyp an eine lange Wand muss, Raumtyp, Spieler von `0x9B4CD4`; 1 heißt: der Raum passt). Der Schritt `space <Typ>,<entlang>,<quer>,<Wand> <Deck>:<x>,<y>=<0|1>;...` fragt bis zu 32 Plätze ab und scheitert, wenn eine Antwort abweicht.
+
+```powershell
+pwsh -File tools/oracle/run.ps1 tools/oracle/scenarios/space.txt -Seconds 150
+```
+
+Belegt am 20.12.2026: `space.txt` stellt in Mission 1 35 Fragen, das Ergebnis steht unter „Bauplatz" in [architecture.md](architecture.md). Kisten ließen sich so nicht prüfen: Im stummen Lauf setzt das Skript sie nicht ab.
+
 ## Takt der Spiellogik
 
 **Fest, nicht an die Bildrate gekoppelt:** eine Runde alle 166 ms (6 je Sekunde).

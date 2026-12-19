@@ -1,0 +1,34 @@
+# The original's own answer to "does this room fit here" (0x46D520, docs/oracle.md), in mission 1 with its collector at
+# 2..9 x 13..18, the collector node at 12..13 x 15..16 and the lifts at 0..2 x 0..1 and 13..15 x 30..31 (lower deck).
+# Case: <deck>:<x>,<y>=<fits>. The engine's World::can_place answers the same list (tests/world_test.cpp).
+shot loading
+wait 25
+move 620 460
+wait 1
+click 262 144
+wait 3
+key a
+key b
+wait 1
+click 357 265
+wait 3
+click 367 382
+wait 4
+click 325 143
+wait 6
+click 316 214
+wait 1
+click 367 389
+wait 40
+# vending machine, 3 x 3: a room of this kind keeps one cell to the walls of its segment and to the ends of the deck
+space 13,3,3,0 0:6,5=1;0:0,8=0;0:1,8=1;0:12,8=1;0:13,8=0;0:6,0=0;0:6,1=1;0:6,28=1;0:6,29=0;0:6,30=0
+# around the collector: two cells apart fit (the red outlines must not share a cell), one does not, a corner counts
+space 13,3,3,0 0:4,8=1;0:4,9=0;0:4,20=0;0:4,21=1;0:12,8=1;0:11,9=0
+# around the node and the lifts
+space 13,3,3,0 0:12,18=0;0:12,19=1;0:4,1=0;0:5,1=1;0:1,3=0;0:1,4=1
+# port 4 x 4 (lower deck only), lavotron 2 x 3, charger 1 x 1
+space 1,4,4,0 0:5,5=1;0:11,5=1;0:12,5=0;1:5,5=0
+space 24,2,3,0 0:13,5=1;0:14,5=0;0:5,28=1;0:5,29=0
+space 12,1,1,0 0:14,8=1;0:15,8=0;0:10,11=0;0:11,11=0;0:11,10=1
+dump sections
+shot level

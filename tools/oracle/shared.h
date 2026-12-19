@@ -27,5 +27,11 @@ struct Shared {
     unsigned long random_seed, random_mask;
     long random_count;  // at most kRandomMax
     unsigned long random_out[8];
+    volatile long space_request;  // and for the game's check whether a room fits, also on the game's thread
+    volatile long space_done;
+    int space_type, space_along, space_across, space_wall;
+    long space_count;  // at most kSpaceMax
+    int space_x[32], space_y[32], space_deck[32], space_out[32];
 };
 static const int kRandomMax = 8;
+static const int kSpaceMax = 32;

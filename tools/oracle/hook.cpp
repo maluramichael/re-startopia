@@ -95,6 +95,23 @@ void call_random() {
     InterlockedExchange(&g->random_done, g->random_request);
 }
 
+// 0x46D520 answers whether a room of one type fits: along in ecx, across in edx, then the cell (x | y << 8 | deck << 13),
+// whether the type must touch a long wall, the type and the player at 0x9B4CD4. 1 = it fits.
+void call_space() {
+    if (g->space_request == g->space_done) return;
+    static const BYTE start[] = {0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x2C, 0x8B, 0x45, 0x10};
+    if (std::memcmp(reinterpret_cast<void*>(0x46D520), start, sizeof(start)) != 0) return;
+    typedef int(__fastcall * Fn)(int along, int across, unsigned cell, int wall, int type, void* player);
+    const Fn fits = reinterpret_cast<Fn>(0x46D520);
+    void* player = *reinterpret_cast<void**>(0x9B4CD4);
+    for (int i = 0; i < g->space_count && i < kSpaceMax; ++i)
+        g->space_out[i] = fits(g->space_along, g->space_across,
+                               static_cast<unsigned>(g->space_x[i] | g->space_y[i] << 8 | g->space_deck[i] << 13),
+                               g->space_wall, g->space_type, player) &
+                          0xFF;
+    InterlockedExchange(&g->space_done, g->space_request);
+}
+
 int answer(UINT type) {
     switch (type & 0xF) {
         case MB_OK:
@@ -408,6 +425,7 @@ bool patch_import(BYTE* base, void* target, void* replacement) {
 LRESULT CALLBACK on_message(int code, WPARAM wp, LPARAM lp) {
     if (code >= 0 && wp == PM_REMOVE && reinterpret_cast<const MSG*>(lp)->message == kShotMessage) {
         call_random();
+        call_space();
         if (g_primary_count)
             presented(static_cast<IDirectDrawSurface7*>(g_primaries[g_primary_count - 1]));
         else
