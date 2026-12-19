@@ -53,6 +53,16 @@ Schritt 4 ist für eine Sitzung zu groß und in STP-5305 zerlegt, wieder nachein
 | STP-5363 | Menühimmel und Station in 3D |
 | STP-5342 | Abschluss: Bildvergleich gegen das Orakel an festen Kamerapunkten |
 
+Schritt 5 (STP-5343) ist ebenso zerlegt, nacheinander gesperrt. Danach prüft STP-5343 seine Abnahmekriterien selbst, erst dann ist Schritt 6 frei:
+
+| Karte | Inhalt |
+| --- | --- |
+| STP-5412 | Spielrunden, Weltzustand, Energie (kopflos) |
+| STP-5413 | Kisten, Puffer, feste Räume mit Blaupause |
+| STP-5414 | skalierbare Räume und Möbel (Koje mit fünf Betten) |
+| STP-5415 | Scuzzer: bauen, tragen, reparieren, putzen |
+| STP-5416 | Besucher und Bewohner mit Bedürfnissen, einstellen und entlassen |
+
 Angelegt sind drei weitere Kinder in STP-5309 (STP-5349: Missionen 3 bis 5, STP-5350: Missionen 6 und 7, STP-5351: Missionen 8 bis 10), nacheinander gesperrt hinter STP-5346, sowie die Epics für M3 (STP-5352) und M4 (STP-5353). Epics lassen sich nicht sperren, die Reihenfolge ergibt sich aus ihren Kindkarten.
 
 ## Offen
