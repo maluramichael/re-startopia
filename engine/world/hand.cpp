@@ -1,6 +1,8 @@
 #include "world/hand.h"
 
+#include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 #include "core/bytes.h"
 #include "formats/dds.h"
@@ -14,9 +16,9 @@ constexpr int kFontCell = 12;
 // A crate is this high; a click on its upper half still means it.
 constexpr float kCrateMiddle = 58;
 
-const char* button_label(Hand::Button which) {
-    return which == Hand::kUnpack ? "Unpack" : which == Hand::kRotate ? "Rotate" : "Cancel";
-}
+constexpr const char* kLabels[] = {"Unpack", "Rotate", "Cancel", "Bunk", "Door", "Accept"};
+constexpr Hand::Button kButtons[] = {Hand::kUnpack, Hand::kRotate, Hand::kCancel,
+                                     Hand::kBunk,   Hand::kDoor,   Hand::kAccept};
 
 int cell_of(float v) {
     return static_cast<int>(std::floor(v / kCellSize));
@@ -60,16 +62,61 @@ bool Hand::plan_selected(const World& world) const {
            room_known(world.buffer[static_cast<size_t>(selected_)].content);
 }
 
+bool Hand::drawing_plan(const World& world) const {
+    return unpacking_ && plan_selected(world) && room_scalable(world.buffer[static_cast<size_t>(selected_)].content);
+}
+
 bool Hand::shown(const World& world, Button which) const {
-    if (which == kUnpack) return !unpacking_ && plan_selected(world);
-    if (which == kRotate) return unpacking_;
-    return selected_ >= 0;
+    if (which == kUnpack) return !unpacking_ && !draft_ && plan_selected(world);
+    if (which == kRotate) return draft_ || (unpacking_ && !drawing_plan(world));
+    if (which == kCancel) return draft_ || selected_ >= 0;
+    return draft_.has_value();
 }
 
 void Hand::cancel() {
     selected_ = -1;
     unpacking_ = false;
     turns_ = 0;
+    corner_.reset();
+    draft_.reset();
+    before_.clear();
+    editing_ = -1;
+    tool_ = "bunk";
+}
+
+std::vector<RoomPlacement> Hand::rooms(const World& world) const {
+    std::vector<RoomPlacement> out;
+    for (size_t i = 0; i < world.rooms().size(); ++i)
+        if (static_cast<int>(i) != editing_) out.push_back(world.rooms()[i].at);
+    if (draft_) out.push_back(*draft_);
+    return out;
+}
+
+// What would be set down at the pointer. A door turns to a wall its cell lies on, the chosen one if it can.
+std::optional<Fitting> Hand::piece(const Camera& camera) const {
+    if (!draft_) return std::nullopt;
+    const std::optional<Vec3> at = pick(camera, x_, y_, kBlueprintHeight);
+    if (!at) return std::nullopt;
+    Fitting piece{tool_, cell_of(at->x), cell_of(at->y), turns_};
+    for (int i = 0; piece.type == "door" && i < 4 && !can_fit(*draft_, piece); ++i)
+        piece.quarter_turns = (piece.quarter_turns + 1) % 4;
+    return piece;
+}
+
+bool Hand::furnish(const Camera& camera) {
+    const std::optional<Fitting> next = piece(camera);
+    if (!next || !draft_) return false;
+    std::vector<Fitting>& fittings = draft_->fittings;
+    const std::array<int, 2> at{next->x, next->y};
+    for (auto it = fittings.begin(); it != fittings.end(); ++it) {
+        const auto cells = fitting_cells(*it);
+        if (std::find(cells.begin(), cells.end(), at) == cells.end()) continue;
+        fittings.erase(it);
+        return true;
+    }
+    if (!can_fit(*draft_, *next)) return false;
+    fittings.push_back(*next);
+    return true;
 }
 
 void Hand::unpack(const World& world) {
@@ -82,6 +129,14 @@ std::optional<RoomPlacement> Hand::target(const Camera& camera, const World& wor
     const std::optional<Vec3> at = pick(camera, x_, y_, kBlueprintHeight);
     if (!at) return std::nullopt;
     RoomPlacement room{world.buffer[static_cast<size_t>(selected_)].content, 0, 0, Deck::kSub, turns_};
+    if (drawing_plan(world)) {
+        // From the first corner to the pointer; before that, the one cell under it.
+        const std::array<int, 2> here{cell_of(at->x), cell_of(at->y)}, from = corner_.value_or(here);
+        room.x = std::min(from[0], here[0]), room.y = std::min(from[1], here[1]);
+        room.along = std::abs(here[0] - from[0]) + 1, room.across = std::abs(here[1] - from[1]) + 1;
+        room.quarter_turns = 0;
+        return room;
+    }
     const Footprint f = room_footprint(room);
     room.x = cell_of(at->x - (f.along - 1) * kCellSize / 2);
     room.y = cell_of(at->y - (f.across - 1) * kCellSize / 2);
@@ -89,23 +144,44 @@ std::optional<RoomPlacement> Hand::target(const Camera& camera, const World& wor
 }
 
 std::optional<Ghost> Hand::ghost(const Camera& camera, const World& world) const {
+    if (draft_) {
+        const std::optional<Fitting> next = piece(camera);
+        if (!next) return std::nullopt;
+        const auto cells = fitting_cells(*next);
+        const auto [x0, x1] = std::minmax(cells.front()[0], cells.back()[0]);
+        const auto [y0, y1] = std::minmax(cells.front()[1], cells.back()[1]);
+        return Ghost{x0, y0, x1 - x0 + 1, y1 - y0 + 1, can_fit(*draft_, *next)};
+    }
     const std::optional<RoomPlacement> room = target(camera, world);
     if (!room) return std::nullopt;
     const Footprint f = room_footprint(*room);
-    return Ghost{room->x, room->y, f.along, f.across, world.can_place(*room)};
+    const bool first = drawing_plan(world) && !corner_;
+    return Ghost{room->x, room->y, f.along, f.across,
+                 first ? world.free_cell(room->deck, room->x, room->y) : world.can_place(*room)};
 }
 
 bool Hand::press(const Camera& camera, World& world, bool crates) {
-    for (const Button which : {kUnpack, kRotate, kCancel}) {
+    for (const Button which : kButtons) {
         if (!shown(world, which) || !button(which).contains(x_, y_)) continue;
-        if (which == kUnpack)
+        if (which == kUnpack) {
             unpack(world);
-        else if (which == kRotate)
+        } else if (which == kRotate) {
             rotate();
-        else
+        } else if (which == kBunk || which == kDoor) {
+            tool_ = which == kBunk ? "bunk" : "door";
+        } else if (which == kAccept && draft_) {
+            const bool built = editing_ < 0 ? world.build(static_cast<size_t>(selected_), *draft_)
+                                            : world.refit(static_cast<size_t>(editing_), draft_->fittings);
+            if (built) cancel();
+            return built;
+        } else {
+            const bool planned = draft_.has_value();
             cancel();
+            return planned;
+        }
         return false;
     }
+    if (draft_) return furnish(camera);
     for (int i = 0; i < kBufferSlots && !world.buffer.empty(); ++i) {
         if (!slot(i).contains(x_, y_)) continue;
         // A second click on a plan crate unpacks it.
@@ -118,6 +194,19 @@ bool Hand::press(const Camera& camera, World& world, bool crates) {
         return false;
     }
 
+    if (drawing_plan(world)) {
+        const std::optional<RoomPlacement> room = target(camera, world);
+        if (!room) return false;
+        if (!corner_) {
+            corner_ = {room->x, room->y};
+            return false;
+        }
+        if (!world.can_place(*room)) return false;  // the other corner is still to be found
+        unpacking_ = false;
+        corner_.reset();
+        draft_ = room;
+        return true;
+    }
     if (unpacking_) {
         const std::optional<RoomPlacement> room = target(camera, world);
         if (!room || !world.unpack(static_cast<size_t>(selected_), room->x, room->y, room->deck, room->quarter_turns))
@@ -132,14 +221,21 @@ bool Hand::press(const Camera& camera, World& world, bool crates) {
         cancel();
         return true;
     }
-    if (!crates) return false;
     for (const float height : {kCrateMiddle, 0.0f}) {
         const std::optional<Vec3> at = pick(camera, x_, y_, height);
         if (!at) continue;
-        for (size_t i = 0; i < world.portables.size(); ++i) {
+        for (size_t i = 0; crates && i < world.portables.size(); ++i) {
             const PortablePlacement& p = world.portables[i];
             if (p.deck == Deck::kSub && p.x == cell_of(at->x) && p.y == cell_of(at->y)) return world.beam_in(i);
         }
+    }
+    const std::optional<Vec3> at = pick(camera, x_, y_);
+    const Room* room = at ? world.room_at(Deck::kSub, cell_of(at->x), cell_of(at->y)) : nullptr;
+    if (room && room_scalable(room->at.type)) {
+        cancel();
+        editing_ = static_cast<int>(room - world.rooms().data());
+        draft_ = room->at;
+        before_ = room->at.fittings;
     }
     return false;
 }
@@ -190,10 +286,19 @@ void Hand::draw(const World& world, std::vector<Triangle>& out) {
         }
         add(slot(i), picture((marked ? "*" : " ") + label, slot(i), label, icon, marked));
     }
-    for (const Button which : {kUnpack, kRotate, kCancel})
-        if (shown(world, which))
-            add(button(which), picture(std::string("button ") + button_label(which), button(which), button_label(which),
-                                       nullptr, false));
+    for (const Button which : kButtons) {
+        if (!shown(world, which)) continue;
+        const bool marked =
+            draft_ && (which == kBunk || which == kDoor) && std::string(tool_) == (which == kBunk ? "bunk" : "door");
+        add(button(which),
+            picture(std::string(marked ? "*" : " ") + kLabels[which], button(which), kLabels[which], nullptr, marked));
+    }
+    // What Accept takes from the store.
+    if (draft_) {
+        const std::string cost = std::to_string(world.price(draft_->fittings, before_)) + " E";
+        const Rect at = button(static_cast<Button>(kAccept + 1));
+        add(at, picture("cost " + cost, at, cost, nullptr, false));
+    }
 }
 
 }  // namespace startopia

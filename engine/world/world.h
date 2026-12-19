@@ -13,6 +13,13 @@ namespace startopia {
 constexpr int kRingCells = 16 * kSegmentCellsAlong;
 constexpr int kBufferSlots = 10;  // of the pattern buffer
 
+// The cells a door or a piece of furniture takes: one, or two for a bunk (the pod, then its entrance).
+std::vector<std::array<int, 2>> fitting_cells(const Fitting& piece);
+// Whether the piece has a place in the plan beside what is in it: every cell inside and free, a door on its wall.
+bool can_fit(const RoomPlacement& room, const Fitting& piece);
+// A door and a bunk at least.
+bool furnished(const RoomPlacement& room);
+
 struct Room {
     RoomPlacement at;
     Footprint size;        // after its rotation
@@ -53,8 +60,18 @@ public:
     bool put_down(size_t slot, Deck deck, int x, int y);
     // The hard plan crate in buffer[slot] becomes its room, at no cost. false if it is none or the room does not fit.
     bool unpack(size_t slot, int x, int y, Deck deck, int quarter_turns);
-    // Rooms of one type: the mission's port_count, lavotron_count, vendor_count, charger_count.
+    // Rooms of one type: the mission's port_count, berth_count, lavotron_count, vendor_count, charger_count.
     int count(const std::string& type) const;
+    // Doors or bunks in all rooms: the mission's bunk_count.
+    int fitted(const std::string& type) const;
+
+    // Rooms of free size. The energy their contents cost beyond what is in before; what goes brings its recycle value.
+    int price(const std::vector<Fitting>& after, const std::vector<Fitting>& before = {}) const;
+    // The hard plan crate in buffer[slot] becomes the room `plan`, for the price of its contents. false if the crate is
+    // none for it, the room does not fit, is not furnished, or the energy is not there.
+    bool build(size_t slot, const RoomPlacement& plan);
+    // New contents for the standing room rooms()[room]. false under the same conditions.
+    bool refit(size_t room, const std::vector<Fitting>& fittings);
 
     const std::vector<Room>& rooms() const { return rooms_; }  // in the order they were added
     // x counts along the whole ring, y across the tube; nullptr if the cell is free.
@@ -67,10 +84,13 @@ public:
 
 private:
     void run(Room& room);
+    bool afford(int cost);
+    void next_plan();
 
     ClassData data_;
     std::vector<Deck> locked_;
     std::vector<PortablePlacement> later_plans_;
+    bool bunks_wanted_ = false;  // the script waits for five bunks before it sets the next plan down
     std::vector<Room> rooms_;
     std::vector<int> served_;  // indices into rooms_, in the order they get energy
     // One cell per deck, along the ring and across: the index into rooms_, -1 if free.

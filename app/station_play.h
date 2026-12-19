@@ -26,7 +26,7 @@ struct StationPlay {
     // The mouse in pixels of the 640x480 picture, and what is done with it. The station from outside takes nothing.
     void point(int x, int y) { hand.point(x, y); }
     void press();
-    void cancel() { hand.cancel(); }
+    void cancel();
     void key(char c);
 
     // Runs the rounds and ticks that are due; true if there were any, the models move then. view is where the picture

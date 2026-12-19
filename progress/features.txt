@@ -31,7 +31,7 @@ Interface | Mission selection | front_end_click_to_mission_1
 Interface | Game interface and panels | -
 Interface | Unpack a crate and place its blueprint | station_mission_1_crates_become_rooms
 Interface | Build menu and blueprints | -
-Interface | Room editing and furniture placement | -
+Interface | Room editing and furniture placement | world_berth_with_five_bunks,station_mission_1_crates_become_rooms
 Interface | Alien information window | -
 Interface | Messages and VAL the advisor | -
 Interface | Station overview and statistics | -

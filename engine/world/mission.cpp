@@ -133,11 +133,12 @@ namespace {
 // bit 1 mid, bit 2 bio.
 struct RoomType {
     const char* name;
-    Footprint size;
+    Footprint size;  // 0 x 0: of free size
     int decks;
 };
 constexpr RoomType kRoomTypes[] = {{"port", {4, 4}, 1},    {"collector", {6, 8}, 1}, {"collector_node", {2, 2}, 3},
-                                   {"charger", {1, 1}, 3}, {"vendor", {3, 3}, 3},    {"lavotron", {2, 3}, 3}};
+                                   {"charger", {1, 1}, 3}, {"vendor", {3, 3}, 3},    {"lavotron", {2, 3}, 3},
+                                   {"berth", {0, 0}, 1}};
 
 const RoomType* room_type(const std::string& name) {
     for (const RoomType& type : kRoomTypes)
@@ -151,6 +152,11 @@ bool room_known(const std::string& type) {
     return room_type(type) != nullptr;
 }
 
+bool room_scalable(const std::string& type) {
+    const RoomType* found = room_type(type);
+    return found && !found->size.along;
+}
+
 bool room_allowed(const std::string& type, Deck deck) {
     const RoomType* found = room_type(type);
     return found && (found->decks >> static_cast<int>(deck) & 1);
@@ -159,6 +165,7 @@ bool room_allowed(const std::string& type, Deck deck) {
 Footprint room_footprint(const RoomPlacement& room) {
     const RoomType* type = room_type(room.type);
     if (!type) throw std::runtime_error("unknown room type " + room.type);
+    if (!type->size.along) return {room.along, room.across};
     Footprint f = type->size;
     if (room.quarter_turns % 2) std::swap(f.along, f.across);
     return f;

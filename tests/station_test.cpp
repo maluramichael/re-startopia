@@ -320,11 +320,7 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
         hand.point(r.x + r.w / 2, r.y + r.h / 2);
         return hand.press(camera, world);
     };
-    const auto redraw = [&] {
-        std::vector<RoomPlacement> rooms;
-        for (const Room& room : world.rooms()) rooms.push_back(room.at);
-        scene.place(rooms, world.portables);
-    };
+    const auto redraw = [&] { scene.place(hand.rooms(world), world.portables); };
     const auto shot = [&](const char* name) {
         std::vector<Triangle> view = scene.view(camera, 0, true, hand.ghost(camera, world));
         hand.draw(world, view);
@@ -333,6 +329,61 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
         if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
             check(write_bmp(std::string(folder) + "/" + name + ".bmp", picture), std::string("write ") + name);
         return view;
+    };
+
+    // Five by five cells, five bunks along the near side and the door in the far wall.
+    const auto berth = [&] {
+        const auto cell = [&](int x, int y) {
+            point_at(x + 0.5f, y + 0.5f, kBlueprintHeight);
+            const bool changed = hand.press(camera, world);
+            if (changed) redraw();
+            return changed;
+        };
+        const PortablePlacement crate = world.portables.at(0);
+        check(crate.content == "berth", "the next plan is the berth");
+        point_at(crate.x + 0.5f, crate.y + 0.5f, 0);
+        check(hand.press(camera, world), "crate beamed in");
+        const int slot =
+            static_cast<int>(std::find_if(world.buffer.begin(), world.buffer.end(),
+                                          [](const PortablePlacement& p) { return p.content == "berth"; }) -
+                             world.buffer.begin());
+        click(Hand::slot(slot));
+        click(Hand::button(Hand::kUnpack));
+        check(!cell(1, 6) && !cell(2, 7) && hand.unpacking() && !hand.draft(), "a plan of 2 x 2 is too small");
+        click(Hand::button(Hand::kCancel));
+        click(Hand::slot(slot));
+        click(Hand::button(Hand::kUnpack));
+        check(!cell(1, 9) && !cell(5, 13) && !hand.draft(), "nor over the collector");
+        click(Hand::button(Hand::kCancel));
+        click(Hand::slot(slot));
+        click(Hand::button(Hand::kUnpack));
+        check(!cell(1, 6), "the first corner");
+        point_at(5.5f, 10.5f, kBlueprintHeight);
+        const std::optional<Ghost> plan = hand.ghost(camera, world);
+        check(plan && plan->fits && plan->x == 1 && plan->y == 6 && plan->along == 5 && plan->across == 5,
+              "blue, five by five");
+        shot("berth_plan");
+        check(cell(5, 10) && hand.draft(), "the plan is drawn");
+
+        for (int x = 1; x <= 5; ++x) check(cell(x, 6), "bunk " + std::to_string(x));
+        check(cell(3, 6) && hand.draft()->fittings.size() == 4 && cell(3, 6), "taken out and put back");
+        click(Hand::button(Hand::kDoor));
+        check(!cell(3, 8), "a door needs a wall");
+        check(cell(3, 10), "the door");
+        const int stored = world.energy.stored;
+        shot("berth_furnishing");
+        check(click(Hand::button(Hand::kAccept)), "accepted");
+        redraw();
+        check(world.count("berth") == 1 && world.fitted("bunk") == 5 && !hand.draft(), "berth_count and bunk_count");
+        check(world.energy.stored == stored - 3000, "five bunks and a door");
+        shot("berth_built");
+
+        // Opened again: a bunk less, then left as it was.
+        check(!cell(3, 8) && hand.draft(), "the berth opens");
+        check(cell(1, 6) && hand.draft()->fittings.size() == 5, "a bunk out");
+        click(Hand::button(Hand::kCancel));
+        redraw();
+        check(world.fitted("bunk") == 5 && !hand.draft(), "cancelled");
     };
 
     std::vector<Triangle> view;
@@ -348,6 +399,7 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
     }
     check(world.buffer.size() == 3, "two scuzzer crates and the plan of the port");
     redraw();
+    shot("empty_station");
 
     // Where each room goes: corner and size, in the order the mission hands out the plans.
     struct Spot {
@@ -355,7 +407,7 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
         int x, y, along, across;
     };
     const Spot spots[] = {
-        {"port", 6, 7, 4, 4}, {"lavotron", 1, 7, 3, 2}, {"vendor", 12, 7, 3, 3}, {"charger", 12, 12, 1, 1}};
+        {"port", 8, 7, 4, 4}, {"lavotron", 5, 2, 3, 2}, {"vendor", 10, 2, 3, 3}, {"charger", 14, 12, 1, 1}};
     for (const Spot& spot : spots) {
         if (spot.type != std::string("port")) {
             const PortablePlacement crate = world.portables.at(0);
@@ -396,6 +448,8 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
         check(hand.press(camera, world), "placed " + std::string(spot.type));
         check(world.count(spot.type) == 1 && !hand.unpacking(), std::string(spot.type) + "_count");
         redraw();
+        // The mission's second task follows the port.
+        if (spot.type == std::string("port")) berth();
     }
     view = shot("rooms_built");
     same_on_the_card(

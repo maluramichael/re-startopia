@@ -6,7 +6,8 @@
 // game folder) shows that texture instead of the menus, -station the first segment of a mission, with -outside the
 // whole station from outside. In the station: cursor keys or the mouse at an edge move, Insert, Delete and the wheel
 // change the height, the middle button or right Ctrl held looks around. A click beams a crate into the pattern buffer,
-// puts it down or unpacks it; r turns the blueprint, the right button drops it.
+// puts it down or unpacks it; r turns the blueprint, the right button drops it. A plan of free size takes two corners,
+// then bunks and a door and Accept; a click on the finished room furnishes it anew.
 #include <windows.h>
 
 #include <cstdio>

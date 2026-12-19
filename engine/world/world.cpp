@@ -31,7 +31,52 @@ int pull(const Room& room, const Room& source) {
     return (strength << 16) / std::max(distance, 1);
 }
 
+bool sound(const RoomPlacement& room, const std::vector<Fitting>& fittings) {
+    RoomPlacement built = room;
+    built.fittings.clear();
+    for (const Fitting& piece : fittings) {
+        if (!can_fit(built, piece)) return false;
+        built.fittings.push_back(piece);
+    }
+    return furnished(built);
+}
+
 }  // namespace
+
+// The bunk model has its floor over two cells, the second one the ramp into the pod.
+std::vector<std::array<int, 2>> fitting_cells(const Fitting& piece) {
+    std::vector<std::array<int, 2>> cells{{piece.x, piece.y}};
+    constexpr int kEntrance[4][2] = {{0, 1}, {-1, 0}, {0, -1}, {1, 0}};
+    const int q = piece.quarter_turns & 3;
+    if (piece.type == "bunk") cells.push_back({piece.x + kEntrance[q][0], piece.y + kEntrance[q][1]});
+    return cells;
+}
+
+// ponytail: without the original's check that the door can reach every piece; it matters once anybody walks.
+bool can_fit(const RoomPlacement& room, const Fitting& piece) {
+    const Footprint f = room_footprint(room);
+    for (const auto& cell : fitting_cells(piece)) {
+        if (cell[0] < room.x || cell[0] >= room.x + f.along || cell[1] < room.y || cell[1] >= room.y + f.across)
+            return false;
+        for (const Fitting& other : room.fittings)
+            for (const auto& taken : fitting_cells(other))
+                if (taken == cell) return false;
+    }
+    if (piece.type != "door") return piece.type == "bunk";
+    const int q = piece.quarter_turns & 3;
+    return q == 0   ? piece.y == room.y
+           : q == 1 ? piece.x == room.x + f.along - 1
+           : q == 2 ? piece.y == room.y + f.across - 1
+                    : piece.x == room.x;
+}
+
+bool furnished(const RoomPlacement& room) {
+    const auto has = [&](const char* type) {
+        return std::any_of(room.fittings.begin(), room.fittings.end(),
+                           [&](const Fitting& f) { return f.type == type; });
+    };
+    return has("door") && has("bunk");
+}
 
 World::World(const std::string& game_dir, int mission, const MissionStart& start)
     : portables(start.portables),
@@ -81,6 +126,10 @@ bool World::can_place(const RoomPlacement& at) const {
     if (!room_allowed(at.type, at.deck) || std::find(locked_.begin(), locked_.end(), at.deck) != locked_.end())
         return false;
     const Footprint f = room_footprint(at);
+    if (room_scalable(at.type)) {
+        const int least = data_.number("ROOM_MIN_SIZE"), most = data_.number("ROOM_MAX_SIZE");
+        if (f.along < least || f.across < least || f.along * f.across > most * most) return false;
+    }
     if (at.x < 1 || at.x + f.along > kSegmentCellsAlong - 1 || at.y < 1 || at.y + f.across > kSegmentCellsAcross - 1)
         return false;
 
@@ -132,8 +181,13 @@ bool World::unpack(size_t slot, int x, int y, Deck deck, int quarter_turns) {
     if (!can_place(at)) return false;
     add_room(at, room_footprint(at));
     buffer.erase(buffer.begin() + static_cast<std::ptrdiff_t>(slot));
-    // ponytail: the script sets the next plan crate down once the room it asked for stands. Until the script runs the
-    // world does that, leaving out the rooms it cannot build yet (the berth, a room of free size).
+    next_plan();
+    return true;
+}
+
+// ponytail: the script sets the next plan crate down once the room it asked for stands. Until the script runs the
+// world does that, leaving out the rooms it cannot build yet.
+void World::next_plan() {
     while (!later_plans_.empty()) {
         const PortablePlacement next = later_plans_.front();
         later_plans_.erase(later_plans_.begin());
@@ -141,7 +195,58 @@ bool World::unpack(size_t slot, int x, int y, Deck deck, int quarter_turns) {
         portables.push_back(next);
         break;
     }
+}
+
+int World::price(const std::vector<Fitting>& after, const std::vector<Fitting>& before) const {
+    int total = 0;
+    for (const char* type : {"door", "bunk"}) {
+        const auto of = [&](const std::vector<Fitting>& list) {
+            return static_cast<int>(
+                std::count_if(list.begin(), list.end(), [&](const Fitting& f) { return f.type == type; }));
+        };
+        const int more = of(after) - of(before);
+        if (!more) continue;
+        const bool door = type[0] == 'd';
+        // A door is priced by its room, and none of its cost comes back.
+        const int each = door       ? data_.room("berth").cost_to_add_door
+                         : more > 0 ? data_.furniture(type).cost_to_buy_furniture
+                                    : data_.furniture(type).recycle_value;
+        total += door && more < 0 ? 0 : more * each;
+    }
+    return total;
+}
+
+bool World::afford(int cost) {
+    if (cost > energy.stored) return false;
+    energy.stored -= cost;
     return true;
+}
+
+bool World::build(size_t slot, const RoomPlacement& plan) {
+    if (slot >= buffer.size() || buffer[slot].type != "hard_plan_crate" || buffer[slot].content != plan.type ||
+        !room_scalable(plan.type) || !can_place(plan) || !sound(plan, plan.fittings) || !afford(price(plan.fittings)))
+        return false;
+    add_room(plan, room_footprint(plan));
+    buffer.erase(buffer.begin() + static_cast<std::ptrdiff_t>(slot));
+    bunks_wanted_ = true;
+    if (fitted("bunk") > 4) next_plan(), bunks_wanted_ = false;
+    return true;
+}
+
+bool World::refit(size_t room, const std::vector<Fitting>& fittings) {
+    if (room >= rooms_.size() || !room_scalable(rooms_[room].at.type) || !sound(rooms_[room].at, fittings) ||
+        !afford(price(fittings, rooms_[room].at.fittings)))
+        return false;
+    rooms_[room].at.fittings = fittings;
+    if (bunks_wanted_ && fitted("bunk") > 4) next_plan(), bunks_wanted_ = false;
+    return true;
+}
+
+int World::fitted(const std::string& type) const {
+    int total = 0;
+    for (const Room& room : rooms_)
+        for (const Fitting& piece : room.at.fittings) total += piece.type == type;
+    return total;
 }
 
 int World::count(const std::string& type) const {

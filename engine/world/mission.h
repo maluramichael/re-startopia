@@ -14,11 +14,22 @@ enum class Deck { kSub, kMid, kBio };
 // A segment of a deck: 16 cells along the ring, 32 across the tube.
 constexpr int kSegmentCellsAlong = 16, kSegmentCellsAcross = 32;
 
+// A door or a piece of furniture in a room of free size. quarter_turns: a door's wall (north 0, east 1, south 2,
+// west 3); for a bunk at 0 its entrance lies south of the pod, and each turn goes on clockwise.
+struct Fitting {
+    std::string type;  // "door" or "bunk"
+    int x = 0, y = 0;  // cell of the deck
+    int quarter_turns = 0;
+};
+
 struct RoomPlacement {
     std::string type;
     int x = 0, y = 0;  // grid cell of the corner with the smallest numbers
     Deck deck = Deck::kSub;
     int quarter_turns = 0;  // north 0, east 1, south 2, west 3
+    // Only for a room of free size: the floor plan as drawn, and what is in it.
+    int along = 0, across = 0;
+    std::vector<Fitting> fittings;
 };
 
 struct PortablePlacement {
@@ -46,6 +57,8 @@ struct Footprint {
 // Cells a room covers, after its rotation. Throws for a room type that is not known yet.
 Footprint room_footprint(const RoomPlacement& room);
 bool room_known(const std::string& type);
+// The player draws its floor plan and furnishes it.
+bool room_scalable(const std::string& type);
 // Whether the type may be built on that deck.
 bool room_allowed(const std::string& type, Deck deck);
 

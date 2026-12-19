@@ -23,12 +23,18 @@ public:
 
     void point(int x, int y) { x_ = x, y_ = y; }
     // The left button at the pointer: a button or slot of the panel, else the floor. crates: whether the crates on the
-    // floor are there to be seen. true if the world changed.
+    // floor are there to be seen. true if what rooms() or the world's crates show changed.
+    //
+    // A plan of free size takes two clicks on two corners. In the plan the chosen piece is set down with a click, a
+    // click on a piece takes it out, and Accept builds the room. A click on a standing room of free size opens it
+    // again.
     bool press(const Camera& camera, World& world, bool crates = true);
     // Drops the blueprint and lets go of the slot; nothing is paid.
     void cancel();
     void rotate() { turns_ = (turns_ + 1) % 4; }
     void unpack(const World& world);  // shows the blueprint of the selected plan crate
+    // The rooms there are to draw: those of the world, the one being furnished as planned.
+    std::vector<RoomPlacement> rooms(const World& world) const;
     // The blueprint under the pointer while one is shown.
     std::optional<Ghost> ghost(const Camera& camera, const World& world) const;
     // Slots and buttons, over the picture; nothing while the buffer is empty.
@@ -36,20 +42,29 @@ public:
 
     int selected() const { return selected_; }  // slot, -1: none
     bool unpacking() const { return unpacking_; }
+    const std::optional<RoomPlacement>& draft() const { return draft_; }  // the room being furnished
 
-    enum Button { kUnpack, kRotate, kCancel };
+    enum Button { kUnpack, kRotate, kCancel, kBunk, kDoor, kAccept };
     static Rect slot(int index);
     static Rect button(Button which);
 
 private:
     bool shown(const World& world, Button which) const;
     bool plan_selected(const World& world) const;
+    bool drawing_plan(const World& world) const;
     std::optional<RoomPlacement> target(const Camera& camera, const World& world) const;
+    std::optional<Fitting> piece(const Camera& camera) const;
+    bool furnish(const Camera& camera);
     const Image& picture(const std::string& key, const Rect& size, const std::string& label, const Image* icon,
                          bool marked);
 
     int x_ = 0, y_ = 0, selected_ = -1, turns_ = 0;
     bool unpacking_ = false;
+    std::optional<std::array<int, 2>> corner_;  // the first one of a plan of free size
+    std::optional<RoomPlacement> draft_;
+    std::vector<Fitting> before_;  // what a standing room holds while draft_ changes it
+    int editing_ = -1;             // index of that room, -1: draft_ is a new one
+    const char* tool_ = "bunk";
     Font font_;
     Image plan_icon_, crate_icon_;
     // Every picture is drawn once and never changes: a renderer may keep it by its address.

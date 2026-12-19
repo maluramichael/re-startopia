@@ -24,17 +24,21 @@ std::string made_up_game() {
     check(GetTempPathA(MAX_PATH, temp) > 0, "temp folder");
     const std::string dir = std::string(temp) + "startopia_world";
     for (const char* sub : {"", "/missions", "/missions/00", "/missions/01"}) CreateDirectoryA((dir + sub).c_str(), 0);
-    write(dir + "/missions/00/Class Data In00.txt",
-          "// comment\r\n[ROOM Collector]\r\nRunningCostPerMapSquare = -100\r\nCostToBuild = 50000\r\n"
-          "[ROOM Collector Node]\r\nRunningCostPerMapSquare = -5000\r\n"
-          "[ROOM Cargo Bay]\r\nRunningCostPerMapSquare = 100\r\n"
-          "[ROOM Port]\r\nRunningCostPerMapSquare = 1\r\n[ROOM Charger]\r\nRunningCostPerMapSquare = 0\r\n"
-          "[ROOM Vendor]\r\nRunningCostPerMapSquare = 50\r\n[ROOM Lavotron]\r\nRunningCostPerMapSquare = 50\r\n"
-          "[FURN Bunk]\r\nCostToBuyFurniture = 500\r\n[DISEASE Cold]\r\nContagion = 5.000000\r\n");
+    write(
+        dir + "/missions/00/Class Data In00.txt",
+        "// comment\r\n[ROOM Collector]\r\nRunningCostPerMapSquare = -100\r\nCostToBuild = 50000\r\n"
+        "[ROOM Collector Node]\r\nRunningCostPerMapSquare = -5000\r\n"
+        "[ROOM Cargo Bay]\r\nRunningCostPerMapSquare = 100\r\n"
+        "[ROOM Port]\r\nRunningCostPerMapSquare = 1\r\n[ROOM Charger]\r\nRunningCostPerMapSquare = 0\r\n"
+        "[ROOM Vendor]\r\nRunningCostPerMapSquare = 50\r\n[ROOM Lavotron]\r\nRunningCostPerMapSquare = 50\r\n"
+        "[ROOM Berth]\r\nRunningCostPerMapSquare = 50\r\nCostToAddDoor = 400\r\n"
+        "[FURN Bunk]\r\nCostToBuyFurniture = 500\r\nRecycleValue = 125\r\n[DISEASE Cold]\r\nContagion = 5.000000\r\n");
     write(dir + "/missions/00/build changers in00.txt",
           "BUILD MODIFIER DATA\r\nBUILD SLONGS:\r\n"
           "COLLECTOR_NODE_SPEND          What a node takes: each time.          25\r\n"
-          "COLLECTOR_NODE_STORE                                                 30\r\n");
+          "COLLECTOR_NODE_STORE                                                 30\r\n"
+          "ROOM_MIN_SIZE     Smallest a room is allowed to be                    3\r\n"
+          "ROOM_MAX_SIZE     Largest a room is allowed to be                    16\r\n");
     write(dir + "/missions/01/build changers in01.txt", "COLLECTOR_NODE_SPEND   40\r\n");
     return dir;
 }
@@ -207,8 +211,7 @@ RE_TEST(world_crates_go_through_the_buffer) {
     check(!world.unpack(0, 4, 4, Deck::kSub, 0), "over the crate that was put down");
     check(world.unpack(0, 8, 4, Deck::kSub, 0), "the port");
     check(world.count("port") == 1 && world.buffer.empty() && world.energy.stored == 1000, "built at no cost");
-    check(world.portables.size() == 2 && world.portables.back().content == "vendor",
-          "the next plan crate, leaving the berth out");
+    check(world.portables.size() == 2 && world.portables.back().content == "berth", "the next plan crate, the berth");
 
     for (int i = 0; i < kBufferSlots; ++i) world.buffer.push_back(world.portables.front());
     check(!world.beam_in(0), "the buffer holds ten");
@@ -237,4 +240,46 @@ RE_TEST_DATA(world_mission_1_energy) {
 
     steps(again, 211);
     check(same(world, again), "two runs give the same state");
+}
+
+RE_TEST(world_berth_with_five_bunks) {
+    MissionStart start = two_rooms(5000);
+    start.portables = {{"hard_plan_crate", "berth", 6, 6, Deck::kSub, 0}};
+    start.later_plans = {{"hard_plan_crate", "lavotron", 12, 18, Deck::kSub, 0}};
+    World world(made_up_game(), 1, start);
+    check(world.beam_in(0), "beamed in");
+
+    RoomPlacement plan{"berth", 1, 21, Deck::kSub, 0, 2, 5};
+    check(!world.can_place(plan), "two cells are too narrow");
+    plan.along = 5;
+    check(world.can_place(plan), "five by five");
+    check(!world.can_place({"berth", 1, 15, Deck::kSub, 0, 5, 5}), "over the collector");
+    check(!world.unpack(0, 1, 21, Deck::kSub, 0), "a plan of free size is built from its drawing");
+
+    const Fitting door{"door", 3, 25, 2};
+    plan.fittings = {door};
+    check(!can_fit(plan, {"door", 3, 24, 2}), "a door stands on its wall");
+    check(!can_fit(plan, {"bunk", 1, 25, 0}), "the entrance of a bunk is inside");
+    check(!world.build(0, plan), "no bunk yet");
+    for (int i = 0; i < 4; ++i) {
+        const Fitting bunk{"bunk", 1 + i, 21, 0};
+        check(can_fit(plan, bunk), "a bunk");
+        plan.fittings.push_back(bunk);
+    }
+    check(!can_fit(plan, {"bunk", 1, 22, 0}), "on the entrance of another");
+    check(world.price(plan.fittings) == 2400, "four bunks and the door");
+    check(world.build(0, plan) && world.energy.stored == 2600 && world.buffer.empty(), "built");
+    check(world.count("berth") == 1 && world.fitted("bunk") == 4 && world.room_at(Deck::kSub, 5, 25), "it stands");
+    check(world.portables.empty(), "the script waits for a fifth bunk");
+
+    std::vector<Fitting> more = plan.fittings;
+    more.push_back({"bunk", 5, 21, 0});
+    check(world.refit(2, more) && world.energy.stored == 2100 && world.fitted("bunk") == 5, "the fifth bunk");
+    check(world.portables.size() == 1 && world.portables[0].content == "lavotron", "the next plan");
+    more.pop_back();
+    check(world.refit(2, more) && world.energy.stored == 2225, "recycled");
+    check(!world.refit(2, {door}) && !world.refit(0, more), "not without a bunk, and no fixed room");
+    world.energy.stored = 499;
+    more.push_back({"bunk", 5, 21, 0});
+    check(!world.refit(2, more) && world.energy.stored == 499 && world.fitted("bunk") == 4, "too dear");
 }

@@ -30,6 +30,7 @@
   "tfa_menu_sounds",
   "tfa_predicts_from_the_last_two_samples",
   "tfa_rejects_a_short_stream",
+  "world_berth_with_five_bunks",
   "world_crates_go_through_the_buffer",
   "world_energy_runs_out",
   "world_mission_1_energy",

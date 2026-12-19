@@ -117,7 +117,7 @@ Not built: what the mission script adds and takes (segment upkeep, energy from c
 
 ## Building
 
-Kisten, Musterspeicher und Räume fester Größe (`world/world`, `world/hand`).
+Kisten, Musterspeicher und Räume (`world/world`, `world/hand`).
 
 | Raum | Typnummer der Exe | Grundriss nach Norden (längs x quer) | Deck | Modell |
 | --- | --- | --- | --- | --- |
@@ -128,15 +128,30 @@ Kisten, Musterspeicher und Räume fester Größe (`world/world`, `world/hand`).
 | Dine-o-Mat | 13 | 3 x 3 | Technik, Vergnügung | `data/Vending/vending.SSM` |
 | Lavotron | 24 | 2 x 3 | Technik, Vergnügung | `data/refresh/refresh.SSM` |
 
+| Koje | 5 | frei, je Seite ab 3, Fläche höchstens 256 | Technik | `data/bunk/bunk double.SSM` |
+
 Die Grundrisse stehen in der Raumtabelle der Exe (Einträge zu 0x41 Byte, der Name von Typ 1 bei `0x785F89`), die Grundflächen der Modelle (Mesh `below`) passen dazu. Eine Viertel- oder Dreivierteldrehung tauscht längs und quer. Die Maße in [mechanik.md](mechanik.md) sind größer, weil sie den Rand mitzählen.
 
 **Bauplatz** (`World::can_place`, Vorbild `0x46D520`): das Deck ist für den Raum erlaubt und nicht gesperrt; 1 <= x, x + längs <= 15, 1 <= y, y + quer <= 31; Grundriss samt einem Feld Rand teilt kein Feld mit dem Rand eines anderen Raums oder Lifts, der Grundriss liegt auf keinem anderen; keine Kiste darunter. Mit dem Original verglichen (`tools/oracle/scenarios/space.txt`, Orakel-Schritt `space`, 35 Fälle in Mission 1: Segmentwände, Deckenden, Sammler, Booster, Lifte, Deckerlaubnis).
 
 Offen: ob das Original eine Kiste als Hindernis zählt, ließ sich nicht prüfen (im stummen Lauf legt es keine ab, und im Dekompilat von `0x46D520` steht keine Kistenprüfung). Nicht gebaut: die Prüfungen auf Personen, Wegpunkte und freie Seiten, und die Räume, die an eine Längswand müssen.
 
+**Freier Grundriss (Koje):** zwei Klicks auf zwei Ecken, blau oder rot. Die Grenzen sind `ROOM_MIN_SIZE` (3) und `ROOM_MAX_SIZE` (16, als Fläche 16 x 16) aus `build changers`, geprüft wie in der Exe bei `0x472CF0`. Mit dem Rand ist das Minimum das bekannte 5 x 5. In der Raumtabelle stehen für die Koje außerdem 3 und 4; vermutlich sind das die Maße für den Computerspieler, sie werden nicht benutzt. Das Original lässt den gezeichneten Grundriss noch an Ecken und Kanten ändern, das ist nicht gebaut (Abbrechen und neu zeichnen).
+
+**Einrichten:** Danach setzt man Kojen und Türen in den Plan, ein Klick auf ein Stück nimmt es wieder heraus, Accept baut, Cancel verwirft ohne Kosten. Ein Klick auf eine fertige Koje öffnet sie wieder.
+
+| Regel | Beleg |
+| --- | --- |
+| Koje 500 (`CostToBuyFurniture`), Tür 500 (`CostToAddDoor` des Raums), Unterhalt 50 je Feld | Klassendaten |
+| Mindestens eine Tür und eine Koje, Türen an einer Wand | Tutorial des Originals |
+| Eine Koje belegt zwei Felder: Kapsel und davor die Rampe | Boden im Modell, vermutet |
+| Auch die erste Tür kostet; eine entfernte Koje bringt `RecycleValue`, eine entfernte Tür nichts | vermutet |
+
+Die Koje wird Feld für Feld aus den Teilen des Modells gesetzt: `floor` je Feld (liegt 64 unter dem Stationsboden), `wall in` und `wall out` je Außenkante, `corner` an den vier Ecken, an einer Türkante stattdessen `doorframe`, `door left`, `door right`; je Koje `bunk base` samt Rampe, `bunk pod`, `bunk door`, `bunk inner`. Die Teilenamen sucht auch die Exe (`0x615910`). Nicht gebaut: Erreichbarkeit der Stücke von der Tür aus, laufende Kosten der Möbel.
+
 **Kisten und Musterspeicher:** zehn Plätze. Ein Klick auf eine Kiste beamt sie hinein, ein gewählter Platz und ein Klick auf ein freies Feld setzt sie ab. Nur eine `hard_plan_crate` lässt sich auspacken: die Blaupause liegt mittig unter dem Zeiger, blau auf gültigem, rot auf ungültigem Grund, der Klick baut den Raum ohne Kosten und verbraucht die Kiste, Abbrechen (Knopf oder rechte Maustaste) kostet nichts. Räume stehen sofort fertig, Baustufen kommen mit den Scuzzers. Die Zähler (`port_count`, `vendor_count` usw. der Missionsskripte) liefert `World::count`.
 
-**Spätere Bauplankisten:** Mission 1 legt die Pläne für Lavotron, Dine-o-Mat und Recharger erst nach Zielen ab. Ohne Skript-VM sammelt `load_mission` den ersten solchen Befehl je Raumart, und nach jedem gebauten Raum fällt die nächste bekannte Kiste in die Station (die Koje fehlt, sie hat keine feste Größe).
+**Spätere Bauplankisten:** Mission 1 legt die Pläne für Lavotron, Dine-o-Mat und Recharger erst nach Zielen ab. Ohne Skript-VM sammelt `load_mission` den ersten solchen Befehl je Raumart, und nach jedem gebauten Raum fällt die nächste bekannte Kiste in die Station, nach der Koje erst ab fünf Schlafplätzen (`berth_count > 0`, `bunk_count > 4` im Skript).
 
 **Zeigen:** `pick` schneidet den Sehstrahl durch den Bildpunkt mit dem Zylinder des Bodens (oder einer Höhe darüber) und liefert Gitterkoordinaten. Die Blaupause liegt 137 Einheiten über dem Boden und besteht aus `blueprintbknd`, `blueprintedge`, `blueprintcornerin` und `blueprintblock`; die rote Fassung tauscht Rot und Blau (Annahme, das Original zeichnet vermutlich auch Wände). Die Leiste mit den zehn Plätzen erscheint, sobald etwas im Speicher ist, und ist eine eigene, einfache Fläche, noch nicht die Oberfläche des Spiels.
 

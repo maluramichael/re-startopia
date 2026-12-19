@@ -34,10 +34,13 @@ std::vector<Triangle> StationPlay::view(double seconds, bool opening) {
 }
 
 void StationPlay::press() {
-    if (exterior || !hand.press(camera, world, opened())) return;
-    std::vector<RoomPlacement> rooms;
-    for (const Room& room : world.rooms()) rooms.push_back(room.at);
-    scene.place(rooms, world.portables);
+    if (!exterior && hand.press(camera, world, opened())) scene.place(hand.rooms(world), world.portables);
+}
+
+void StationPlay::cancel() {
+    const bool planned = hand.draft().has_value();
+    hand.cancel();
+    if (planned) scene.place(hand.rooms(world), world.portables);
 }
 
 void StationPlay::key(char c) {

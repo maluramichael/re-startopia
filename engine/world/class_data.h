@@ -17,8 +17,9 @@ struct ClassData {
     std::map<std::string, ClassValues> classes;
     std::map<std::string, std::string> tuning;  // "COLLECTOR_NODE_SPEND" to "25"
 
-    // Both throw if the files do not name it.
+    // All throw if the files do not name it.
     const ClassValues& room(const std::string& type) const;
+    const ClassValues& furniture(const std::string& type) const;
     int number(const std::string& tuning_name) const;
 };
 

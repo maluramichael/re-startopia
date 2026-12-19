@@ -11,6 +11,7 @@
 #include "formats/pose.h"
 #include "world/effects.h"
 #include "world/projection.h"
+#include "world/world.h"
 
 namespace startopia {
 namespace {
@@ -201,7 +202,11 @@ public:
             if (blinks && !blinkers) continue;
             // A blinking light goes by the mesh it hangs on.
             const std::string& part = blinks ? mesh.parent : mesh.name;
-            if (!only.empty() && std::find(only.begin(), only.end(), part) == only.end()) continue;
+            // "parent/name" where a model has two meshes of one name.
+            if (!only.empty() && std::none_of(only.begin(), only.end(), [&](const std::string& wanted) {
+                    return wanted == part || wanted == mesh.parent + "/" + mesh.name;
+                }))
+                continue;
             if (blinks) {
                 Blink light = blink(mesh.name, at.offset);
                 for (size_t k = 0; k < mesh.submeshes.size(); ++k) {
@@ -273,6 +278,44 @@ const RoomModel& room_model(const std::string& type) {
     for (const RoomModel& model : models)
         if (type == model.type) return model;
     throw std::runtime_error("no model for the room " + type);
+}
+
+// A room of free size is put together cell by cell from the pieces of one model, each made for one cell and the side
+// towards -y. Its floor lies lower than the station's.
+void build_berth(Builder& scene, const std::string& data, const RoomPlacement& room) {
+    const std::string folder = data + "bunk/", file = "bunk double.SSM";
+    const Footprint f = room_footprint(room);
+    const auto at = [](int x, int y, int quarter_turns) {
+        return Transform{{(x + 0.5f) * kCellSize, (y + 0.5f) * kCellSize, 0}, quarter_turns * 512};
+    };
+
+    std::vector<bool> bunked(static_cast<size_t>(f.along) * static_cast<size_t>(f.across));
+    for (const Fitting& piece : room.fittings) {
+        if (piece.type != "bunk") continue;
+        for (const auto& cell : fitting_cells(piece))
+            bunked.at(static_cast<size_t>((cell[1] - room.y) * f.along + cell[0] - room.x)) = true;
+        scene.model(folder, file, at(piece.x, piece.y, piece.quarter_turns),
+                    {"bunk base", "bunk base/floor", "bunk pod", "bunk door", "bunk inner"});
+    }
+    for (int j = 0; j < f.across; ++j)
+        for (int i = 0; i < f.along; ++i) {
+            const int x = room.x + i, y = room.y + j;
+            if (!bunked[static_cast<size_t>(j * f.along + i)])
+                scene.model(folder, file, at(x, y, 0), {"Scene Root/floor"});
+            // The sides of the cell that are sides of the room: north, east, south, west.
+            const bool edge[4] = {j == 0, i == f.along - 1, j == f.across - 1, i == 0};
+            for (int side = 0; side < 4; ++side) {
+                if (!edge[side]) continue;
+                const bool door = std::any_of(room.fittings.begin(), room.fittings.end(), [&](const Fitting& p) {
+                    return p.type == "door" && p.x == x && p.y == y && p.quarter_turns % 4 == side;
+                });
+                scene.model(folder, file, at(x, y, side),
+                            door ? std::vector<std::string>{"doorframe", "door left", "door right"}
+                                 : std::vector<std::string>{"wall in", "wall out"});
+                // The corner piece is made for north west; it closes the gap where this side meets the one before it.
+                if (edge[(side + 3) % 4]) scene.model(folder, file, at(x, y, side), {"corner"});
+            }
+        }
 }
 
 // The pieces of the blueprint model's flat sheet: inside, one line, a corner of two, a single cell.
@@ -393,6 +436,12 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
         if (room.deck != Deck::kSub) continue;
         const Footprint f = room_footprint(room);
         outlined.push_back({room.x, room.y, f.along, f.across});
+        if (room_scalable(room.type)) {
+            for (int cy = room.y; cy < room.y + f.across; ++cy)
+                for (int cx = room.x; cx < room.x + f.along; ++cx) covered.at(cy * kSegmentCellsAlong + cx) = true;
+            build_berth(scene, data, room);
+            continue;
+        }
         const RoomModel& model = room_model(room.type);
         const std::string folder = data + model.folder;
         Transform at;

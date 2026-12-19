@@ -50,6 +50,12 @@ const ClassValues& ClassData::room(const std::string& type) const {
     return found->second;
 }
 
+const ClassValues& ClassData::furniture(const std::string& type) const {
+    const auto found = classes.find("furn " + type);
+    if (found == classes.end()) throw std::runtime_error("no class data for furniture " + type);
+    return found->second;
+}
+
 int ClassData::number(const std::string& tuning_name) const {
     const auto found = tuning.find(tuning_name);
     if (found == tuning.end()) throw std::runtime_error("no tuning value " + tuning_name);
