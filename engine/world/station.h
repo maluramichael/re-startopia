@@ -4,6 +4,7 @@
 #pragma once
 #include <array>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -29,7 +30,15 @@ struct Lamp {
     float range;
 };
 
-// The first segment with what the mission puts on it. Models and textures are read once.
+// The blueprint of a room about to be built: blue where it fits, red where not.
+struct Ghost {
+    int x, y, along, across;  // cells
+    bool fits;
+};
+// The height of the blueprint model's sheet above the floor.
+constexpr float kBlueprintHeight = 137;
+
+// The first segment with the rooms and crates on it. Models and textures are read once.
 class StationScene {
 public:
     // level_seed: what turns the floor tiles and sprinkles decals in.
@@ -38,16 +47,20 @@ public:
     StationScene(const StationScene&) = delete;
     StationScene& operator=(const StationScene&) = delete;
 
+    // The rooms and crates changed: the picture is built again from them.
+    void place(const std::vector<RoomPlacement>& rooms, const std::vector<PortablePlacement>& portables);
+
     // What the camera sees so many seconds into the mission, projected for a kSceneWidth x kSceneHeight picture.
     // opening: the script has run its opening block, which puts the crates down. The textures live as long as the
     // scene.
-    std::vector<Triangle> view(const Camera& camera, double seconds = 0, bool opening = false) const;
+    std::vector<Triangle> view(const Camera& camera, double seconds = 0, bool opening = false,
+                               const std::optional<Ghost>& ghost = std::nullopt) const;
 
     const std::vector<Lamp>& lamps() const;
 
 private:
     struct Parts;
-    std::unique_ptr<const Parts> parts_;
+    std::unique_ptr<Parts> parts_;
 };
 
 // The picture of the start camera, drawn in software.

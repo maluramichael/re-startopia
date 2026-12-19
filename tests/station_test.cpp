@@ -13,6 +13,8 @@
 #include "platform/window.h"
 #include "world/exterior.h"
 #include "world/floor.h"
+#include "world/hand.h"
+#include "world/projection.h"
 #include "world/station.h"
 
 using namespace startopia;
@@ -290,4 +292,118 @@ RE_TEST_DATA(station_exterior) {
     same_on_the_card(outside.view(camera, kAsPictured), first, "d3d9-exterior");
     if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
         check(write_bmp(std::string(folder) + "/exterior.bmp", first), "write exterior");
+}
+
+// The player's first actions in mission 1, clicked through the station camera: beam a crate into the pattern buffer,
+// unpack it, place the room, and so on to the charger.
+RE_TEST_DATA(station_mission_1_crates_become_rooms) {
+    const std::string dir = game_dir + "/app";
+    const MissionStart start = load_mission(dir, 1);
+    World world(dir, 1, start);
+    StationScene scene(dir, start);
+    Hand hand(dir);
+    const Camera camera;
+
+    // The pixel a point of the grid is drawn at.
+    const auto point_at = [&](float x, float y, float height) {
+        const Vec3 b = bend({x * kCellSize, y * kCellSize, -height}, camera.position.x);
+        const Vec3 d{b.x, b.y - camera.position.y, b.z - camera.position.z};
+        const int sx = static_cast<int>(
+            std::lround(kSceneWidth / 2.0f + Camera::kFocal * dot(d, camera.right()) / dot(d, camera.forward())));
+        const int sy = static_cast<int>(
+            std::lround(kSceneHeight / 2.0f + Camera::kFocal * dot(d, camera.down()) / dot(d, camera.forward())));
+        check(sx >= 0 && sx < kSceneWidth && sy >= 0 && sy < Hand::button(Hand::kCancel).y,
+              "in the picture: " + std::to_string(sx) + "," + std::to_string(sy));
+        hand.point(sx, sy);
+    };
+    const auto click = [&](const Rect& r) {
+        hand.point(r.x + r.w / 2, r.y + r.h / 2);
+        return hand.press(camera, world);
+    };
+    const auto redraw = [&] {
+        std::vector<RoomPlacement> rooms;
+        for (const Room& room : world.rooms()) rooms.push_back(room.at);
+        scene.place(rooms, world.portables);
+    };
+    const auto shot = [&](const char* name) {
+        std::vector<Triangle> view = scene.view(camera, 0, true, hand.ghost(camera, world));
+        hand.draw(world, view);
+        Image picture(kSceneWidth, kSceneHeight);
+        draw_scene(view, picture);
+        if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
+            check(write_bmp(std::string(folder) + "/" + name + ".bmp", picture), std::string("write ") + name);
+        return view;
+    };
+
+    std::vector<Triangle> view;
+    hand.draw(world, view);
+    check(view.empty(), "no bar while the buffer is empty");
+
+    // Every crate of the opening goes into the buffer.
+    while (!world.portables.empty()) {
+        const PortablePlacement crate = world.portables.front();
+        const size_t before = world.buffer.size();
+        point_at(crate.x + 0.5f, crate.y + 0.5f, 0);
+        check(hand.press(camera, world) && world.buffer.size() == before + 1, "crate beamed in");
+    }
+    check(world.buffer.size() == 3, "two scuzzer crates and the plan of the port");
+    redraw();
+
+    // Where each room goes: corner and size, in the order the mission hands out the plans.
+    struct Spot {
+        const char* type;
+        int x, y, along, across;
+    };
+    const Spot spots[] = {
+        {"port", 6, 7, 4, 4}, {"lavotron", 1, 7, 3, 2}, {"vendor", 12, 7, 3, 3}, {"charger", 12, 12, 1, 1}};
+    for (const Spot& spot : spots) {
+        if (spot.type != std::string("port")) {
+            const PortablePlacement crate = world.portables.at(0);
+            check(crate.content == spot.type, "the next plan is " + std::string(spot.type));
+            point_at(crate.x + 0.5f, crate.y + 0.5f, 0);
+            check(hand.press(camera, world), "crate beamed in");
+        }
+        const int plan = static_cast<int>(world.buffer.size()) - 1;
+        const auto slot = std::find_if(world.buffer.begin(), world.buffer.end(),
+                                       [](const PortablePlacement& p) { return p.type == "hard_plan_crate"; });
+        check(slot != world.buffer.end() && plan >= 0, "a plan in the buffer");
+        check(!click(Hand::slot(static_cast<int>(slot - world.buffer.begin()))), "selecting changes nothing");
+        click(Hand::button(Hand::kUnpack));
+        check(hand.unpacking(), "the blueprint is out");
+        // The lavotron goes in a quarter turned: 3 cells along the ring instead of 2.
+        if (spot.type == std::string("lavotron")) click(Hand::button(Hand::kRotate));
+
+        // Over the collector: red, and the click places nothing.
+        point_at(5.5f, 15.5f, kBlueprintHeight);
+        const std::optional<Ghost> bad = hand.ghost(camera, world);
+        check(bad && !bad->fits && !hand.press(camera, world) && hand.unpacking(), "an occupied spot is refused");
+        if (spot.type == std::string("port")) view = shot("blueprint_invalid");
+
+        point_at(spot.x + spot.along / 2.0f, spot.y + spot.across / 2.0f, kBlueprintHeight);
+        const std::optional<Ghost> good = hand.ghost(camera, world);
+        check(good && good->fits && good->x == spot.x && good->y == spot.y, "blue at " + std::string(spot.type));
+        if (spot.type == std::string("port")) {
+            check(shot("blueprint_valid").size() > view.size() / 2, "drawn");
+            // Cancelled, nothing is built and the crate stays.
+            const size_t crates = world.buffer.size();
+            click(Hand::button(Hand::kCancel));
+            check(!hand.unpacking() && world.buffer.size() == crates && world.count("port") == 0, "cancelled");
+            click(Hand::slot(static_cast<int>(slot - world.buffer.begin())));
+            click(Hand::slot(static_cast<int>(slot - world.buffer.begin())));
+            check(hand.unpacking(), "a second click unpacks as well");
+            point_at(spot.x + spot.along / 2.0f, spot.y + spot.across / 2.0f, kBlueprintHeight);
+        }
+        check(hand.press(camera, world), "placed " + std::string(spot.type));
+        check(world.count(spot.type) == 1 && !hand.unpacking(), std::string(spot.type) + "_count");
+        redraw();
+    }
+    view = shot("rooms_built");
+    same_on_the_card(
+        view,
+        [&] {
+            Image soft(kSceneWidth, kSceneHeight);
+            draw_scene(view, soft);
+            return soft;
+        }(),
+        "rooms_built_d3d9");
 }

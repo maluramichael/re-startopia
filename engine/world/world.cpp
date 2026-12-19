@@ -34,7 +34,10 @@ int pull(const Room& room, const Room& source) {
 }  // namespace
 
 World::World(const std::string& game_dir, int mission, const MissionStart& start)
-    : portables(start.portables), data_(load_class_data(game_dir, mission)) {
+    : portables(start.portables),
+      data_(load_class_data(game_dir, mission)),
+      locked_(start.locked_decks),
+      later_plans_(start.later_plans) {
     for (auto& deck : cells_) deck.assign(static_cast<size_t>(kRingCells) * kSegmentCellsAcross, -1);
     node_spend_ = data_.number("COLLECTOR_NODE_SPEND");
     node_seconds_ = data_.number("COLLECTOR_NODE_STORE");
@@ -69,6 +72,81 @@ void World::add_room(const RoomPlacement& at, Footprint size) {
     std::stable_sort(served_.begin(), served_.end(), [this](int a, int b) {
         return rooms_[static_cast<size_t>(a)].priority > rooms_[static_cast<size_t>(b)].priority;
     });
+}
+
+// The original's check, 0x46D520, for a segment whose doors to the neighbours are shut: the room keeps a cell to the
+// walls and the ends of the deck, and its cells and the red outline around it share none with another outline.
+// ponytail: without the original's checks for people, their paths and a free side; they matter once anybody walks.
+bool World::can_place(const RoomPlacement& at) const {
+    if (!room_allowed(at.type, at.deck) || std::find(locked_.begin(), locked_.end(), at.deck) != locked_.end())
+        return false;
+    const Footprint f = room_footprint(at);
+    if (at.x < 1 || at.x + f.along > kSegmentCellsAlong - 1 || at.y < 1 || at.y + f.across > kSegmentCellsAcross - 1)
+        return false;
+
+    std::vector<Area> taken(std::begin(kLifts), std::end(kLifts));
+    for (const Room& room : rooms_)
+        if (room.at.deck == at.deck) taken.push_back({room.at.x, room.at.y, room.size.along, room.size.across});
+    const auto inside = [](const Area& a, int x, int y, int margin) {
+        return x >= a.x - margin && x < a.x + a.along + margin && y >= a.y - margin && y < a.y + a.across + margin;
+    };
+    const Area own{at.x, at.y, f.along, f.across};
+    for (const Area& other : taken)
+        for (int y = at.y - 1; y <= at.y + f.across; ++y)
+            for (int x = at.x - 1; x <= at.x + f.along; ++x) {
+                const bool filled = inside(other, x, y, 0);
+                if (filled ? inside(own, x, y, 0) : inside(other, x, y, 1)) return false;
+            }
+    // A crate would vanish under the room.
+    return std::none_of(portables.begin(), portables.end(),
+                        [&](const PortablePlacement& p) { return p.deck == at.deck && inside(own, p.x, p.y, 0); });
+}
+
+bool World::free_cell(Deck deck, int x, int y) const {
+    if (x < 0 || x >= kSegmentCellsAlong || y < 0 || y >= kSegmentCellsAcross || room_at(deck, x, y)) return false;
+    for (const Area& lift : kLifts)
+        if (x >= lift.x && x < lift.x + lift.along && y >= lift.y && y < lift.y + lift.across) return false;
+    return std::none_of(portables.begin(), portables.end(),
+                        [&](const PortablePlacement& p) { return p.deck == deck && p.x == x && p.y == y; });
+}
+
+bool World::beam_in(size_t portable) {
+    if (portable >= portables.size() || buffer.size() >= kBufferSlots) return false;
+    buffer.push_back(portables[portable]);
+    portables.erase(portables.begin() + static_cast<std::ptrdiff_t>(portable));
+    return true;
+}
+
+bool World::put_down(size_t slot, Deck deck, int x, int y) {
+    if (slot >= buffer.size() || !free_cell(deck, x, y)) return false;
+    PortablePlacement crate = buffer[slot];
+    crate.deck = deck, crate.x = x, crate.y = y;
+    portables.push_back(crate);
+    buffer.erase(buffer.begin() + static_cast<std::ptrdiff_t>(slot));
+    return true;
+}
+
+bool World::unpack(size_t slot, int x, int y, Deck deck, int quarter_turns) {
+    if (slot >= buffer.size() || buffer[slot].type != "hard_plan_crate") return false;
+    const RoomPlacement at{buffer[slot].content, x, y, deck, quarter_turns};
+    if (!can_place(at)) return false;
+    add_room(at, room_footprint(at));
+    buffer.erase(buffer.begin() + static_cast<std::ptrdiff_t>(slot));
+    // ponytail: the script sets the next plan crate down once the room it asked for stands. Until the script runs the
+    // world does that, leaving out the rooms it cannot build yet (the berth, a room of free size).
+    while (!later_plans_.empty()) {
+        const PortablePlacement next = later_plans_.front();
+        later_plans_.erase(later_plans_.begin());
+        if (!room_known(next.content)) continue;
+        portables.push_back(next);
+        break;
+    }
+    return true;
+}
+
+int World::count(const std::string& type) const {
+    return static_cast<int>(
+        std::count_if(rooms_.begin(), rooms_.end(), [&](const Room& r) { return r.at.type == type; }));
 }
 
 const Room* World::room_at(Deck deck, int x, int y) const {

@@ -25,13 +25,16 @@
   "station_floor_like_the_original",
   "station_from_the_menu",
   "station_mission_1",
+  "station_mission_1_crates_become_rooms",
   "station_reads_the_start_of_a_script",
   "tfa_menu_sounds",
   "tfa_predicts_from_the_last_two_samples",
   "tfa_rejects_a_short_stream",
+  "world_crates_go_through_the_buffer",
   "world_energy_runs_out",
   "world_mission_1_energy",
   "world_reads_class_data_and_tuning",
+  "world_room_fits_like_the_original",
   "world_rooms_take_their_cells"
  ],
  "progress": {

@@ -16,15 +16,33 @@ bool held(int key) {
 }  // namespace
 
 StationPlay::StationPlay(const std::string& game_dir, int mission, bool outside)
-    : start(load_mission(game_dir, mission)), world(game_dir, mission, start), scene(game_dir, start, GetTickCount()) {
+    : start(load_mission(game_dir, mission)),
+      world(game_dir, mission, start),
+      scene(game_dir, start, GetTickCount()),
+      hand(game_dir) {
     if (!outside) return;
     exterior = std::make_unique<Exterior>(game_dir, start);
     camera.go_outside();
     start.cam_pos.reset();  // a point of the sub deck
 }
 
-std::vector<Triangle> StationPlay::view(double seconds, bool opening) const {
-    return exterior ? exterior->view(camera, seconds) : scene.view(camera, seconds, opening);
+std::vector<Triangle> StationPlay::view(double seconds, bool opening) {
+    if (exterior) return exterior->view(camera, seconds);
+    std::vector<Triangle> out = scene.view(camera, seconds, opening, hand.ghost(camera, world));
+    hand.draw(world, out);
+    return out;
+}
+
+void StationPlay::press() {
+    if (exterior || !hand.press(camera, world, opened())) return;
+    std::vector<RoomPlacement> rooms;
+    for (const Room& room : world.rooms()) rooms.push_back(room.at);
+    scene.place(rooms, world.portables);
+}
+
+void StationPlay::key(char c) {
+    if (c == 'r') hand.rotate();
+    if (c == 'u') hand.unpack(world);
 }
 
 CameraInput StationPlay::read(HWND hwnd, const re::ViewRect& view) {

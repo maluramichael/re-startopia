@@ -20,6 +20,7 @@ add_library(startopia_engine STATIC
   world/effects.cpp
   world/exterior.cpp
   world/floor.cpp
+  world/hand.cpp
   world/projection.cpp
   world/mission.cpp
   world/station.cpp

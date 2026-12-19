@@ -29,6 +29,7 @@ Interface | Main menu | front_end_click_to_mission_1
 Interface | Player profiles | front_end_click_to_mission_1
 Interface | Mission selection | front_end_click_to_mission_1
 Interface | Game interface and panels | -
+Interface | Unpack a crate and place its blueprint | station_mission_1_crates_become_rooms
 Interface | Build menu and blueprints | -
 Interface | Room editing and furniture placement | -
 Interface | Alien information window | -
@@ -50,7 +51,8 @@ Station | Game rounds and world state | world_rooms_take_their_cells,world_missi
 Station | Energy and power supply | world_energy_runs_out,world_mission_1_energy
 Station | Segment upkeep and energy from content visitors | -
 Station | Scuzzers build, carry, repair and clean | -
-Station | Crates and the pattern buffer | -
+Station | Crates and the pattern buffer | world_crates_go_through_the_buffer,station_mission_1_crates_become_rooms
+Station | Fixed rooms of mission 1 placed like the original | world_room_fits_like_the_original,station_mission_1_crates_become_rooms
 Station | Cargo hold and spoilage | -
 Station | Engineering deck facilities | -
 Station | Entertainment deck facilities | -

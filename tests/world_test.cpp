@@ -18,7 +18,7 @@ void write(const std::string& path, const char* text) {
     std::ofstream(path, std::ios::binary) << text;
 }
 
-// A game folder with made-up class data for four rooms; mission 1 makes the node's energy dearer.
+// A game folder with made-up class data for eight rooms; mission 1 makes the node's energy dearer.
 std::string made_up_game() {
     char temp[MAX_PATH];
     check(GetTempPathA(MAX_PATH, temp) > 0, "temp folder");
@@ -28,6 +28,8 @@ std::string made_up_game() {
           "// comment\r\n[ROOM Collector]\r\nRunningCostPerMapSquare = -100\r\nCostToBuild = 50000\r\n"
           "[ROOM Collector Node]\r\nRunningCostPerMapSquare = -5000\r\n"
           "[ROOM Cargo Bay]\r\nRunningCostPerMapSquare = 100\r\n"
+          "[ROOM Port]\r\nRunningCostPerMapSquare = 1\r\n[ROOM Charger]\r\nRunningCostPerMapSquare = 0\r\n"
+          "[ROOM Vendor]\r\nRunningCostPerMapSquare = 50\r\n[ROOM Lavotron]\r\nRunningCostPerMapSquare = 50\r\n"
           "[FURN Bunk]\r\nCostToBuyFurniture = 500\r\n[DISEASE Cold]\r\nContagion = 5.000000\r\n");
     write(dir + "/missions/00/build changers in00.txt",
           "BUILD MODIFIER DATA\r\nBUILD SLONGS:\r\n"
@@ -123,6 +125,93 @@ RE_TEST(world_rooms_take_their_cells) {
     check(world.rooms().size() == 2 && !world.room_at(Deck::kSub, 12, 14), "a refused room leaves nothing behind");
     world.add_room({"cargo_bay", 252, 1, Deck::kSub, 0}, {6, 6});
     check(world.room_at(Deck::kSub, 1, 1) != nullptr, "the ring closes");
+}
+
+// The answers of the original in mission 1 (tools/oracle, space.txt), with its collector and node where they are here.
+RE_TEST(world_room_fits_like_the_original) {
+    const World world(made_up_game(), 1, two_rooms(1000));
+    struct Case {
+        const char* type;
+        Deck deck;
+        int x, y;
+        bool fits;
+    };
+    constexpr Deck sub = Deck::kSub, mid = Deck::kMid;
+    const Case cases[] = {
+        // walls of the segment and ends of the deck
+        {"vendor", sub, 6, 5, true},
+        {"vendor", sub, 0, 8, false},
+        {"vendor", sub, 1, 8, true},
+        {"vendor", sub, 12, 8, true},
+        {"vendor", sub, 13, 8, false},
+        {"vendor", sub, 6, 0, false},
+        {"vendor", sub, 6, 1, true},
+        {"vendor", sub, 6, 28, true},
+        {"vendor", sub, 6, 29, false},
+        {"vendor", sub, 6, 30, false},
+        // around the collector
+        {"vendor", sub, 4, 8, true},
+        {"vendor", sub, 4, 9, false},
+        {"vendor", sub, 4, 20, false},
+        {"vendor", sub, 4, 21, true},
+        {"vendor", sub, 11, 9, false},
+        // around the node and the lifts
+        {"vendor", sub, 12, 18, false},
+        {"vendor", sub, 12, 19, true},
+        {"vendor", sub, 4, 1, false},
+        {"vendor", sub, 5, 1, true},
+        {"vendor", sub, 1, 3, false},
+        {"vendor", sub, 1, 4, true},
+        {"port", sub, 5, 5, true},
+        {"port", sub, 11, 5, true},
+        {"port", sub, 12, 5, false},
+        {"port", mid, 5, 5, false},
+        {"lavotron", sub, 13, 5, true},
+        {"lavotron", sub, 14, 5, false},
+        {"lavotron", sub, 5, 28, true},
+        {"lavotron", sub, 5, 29, false},
+        {"charger", sub, 14, 8, true},
+        {"charger", sub, 15, 8, false},
+        {"charger", sub, 10, 11, false},
+        {"charger", sub, 11, 11, false},
+        {"charger", sub, 11, 10, true},
+    };
+    for (const Case& c : cases)
+        check(world.can_place({c.type, c.x, c.y, c.deck, 0}) == c.fits,
+              std::string(c.type) + " at " + std::to_string(c.x) + "," + std::to_string(c.y));
+    check(
+        room_footprint({"lavotron", 0, 0, sub, 1}).along == 3 && room_footprint({"lavotron", 0, 0, sub, 1}).across == 2,
+        "a quarter turn swaps the sides");
+    check(!world.can_place({"disco", 5, 5, sub, 0}), "an unknown room");
+}
+
+RE_TEST(world_crates_go_through_the_buffer) {
+    MissionStart start = two_rooms(1000);
+    start.locked_decks = {Deck::kMid};
+    start.portables = {{"scutter_crate", "1", 6, 6, Deck::kSub, 0}, {"hard_plan_crate", "port", 12, 19, Deck::kSub, 0}};
+    start.later_plans = {{"hard_plan_crate", "berth", 12, 18, Deck::kSub, 0},
+                         {"hard_plan_crate", "vendor", 12, 18, Deck::kSub, 0}};
+    World world(made_up_game(), 1, start);
+    check(!world.can_place({"vendor", 5, 5, Deck::kSub, 0}), "a crate is in the way");
+    check(!world.can_place({"vendor", 5, 5, Deck::kMid, 0}), "a deck the mission keeps shut");
+    check(!world.unpack(0, 5, 5, Deck::kSub, 0), "nothing in the buffer yet");
+
+    check(world.beam_in(0) && world.beam_in(0) && world.portables.empty() && world.buffer.size() == 2, "beamed in");
+    check(!world.unpack(0, 5, 5, Deck::kSub, 0), "a scuzzer crate holds no room");
+    check(!world.put_down(0, Deck::kSub, 2, 13) && !world.put_down(0, Deck::kSub, 0, 0) &&
+              !world.put_down(0, Deck::kSub, 16, 5),
+          "not on a room, a lift or outside the segment");
+    check(world.put_down(0, Deck::kSub, 6, 6) && world.buffer.size() == 1, "put down");
+    check(!world.free_cell(Deck::kSub, 6, 6), "one crate a cell");
+
+    check(!world.unpack(0, 4, 4, Deck::kSub, 0), "over the crate that was put down");
+    check(world.unpack(0, 8, 4, Deck::kSub, 0), "the port");
+    check(world.count("port") == 1 && world.buffer.empty() && world.energy.stored == 1000, "built at no cost");
+    check(world.portables.size() == 2 && world.portables.back().content == "vendor",
+          "the next plan crate, leaving the berth out");
+
+    for (int i = 0; i < kBufferSlots; ++i) world.buffer.push_back(world.portables.front());
+    check(!world.beam_in(0), "the buffer holds ten");
 }
 
 // The numbers of the last line of each block are those read from the running original (tools/oracle, energy.txt).

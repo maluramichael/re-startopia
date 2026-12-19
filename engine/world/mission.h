@@ -32,17 +32,29 @@ struct MissionStart {
     std::vector<Deck> locked_decks;
     std::vector<RoomPlacement> rooms;
     std::vector<PortablePlacement> portables;
+    // The hard plan crates the script sets down later, one after each room it asks for, first order only.
+    std::vector<PortablePlacement> later_plans;
     int energy = 0;                             // "set energy"
     std::optional<std::array<int, 5>> cam_pos;  // the numbers as written; their meaning comes with the camera
     // Exterior model folders below the game folder; these are the original's own defaults.
     std::string torus = "data/exteriors/torus1", hub = "data/exteriors/hub1", space = "data/exteriors/space/1";
 };
 
-// Cells a room covers, after its rotation. Throws for a room type that is not known yet.
 struct Footprint {
     int along = 0, across = 0;
 };
+// Cells a room covers, after its rotation. Throws for a room type that is not known yet.
 Footprint room_footprint(const RoomPlacement& room);
+bool room_known(const std::string& type);
+// Whether the type may be built on that deck.
+bool room_allowed(const std::string& type, Deck deck);
+
+// Cells x to x + along - 1 and y to y + across - 1.
+struct Area {
+    int x, y, along, across;
+};
+// The two lifts, which every segment has in these places.
+constexpr Area kLifts[] = {{0, 0, 3, 2}, {13, 30, 3, 2}};
 
 // Throws if a file is missing or one of the commands above is malformed.
 MissionStart load_mission(const std::string& game_dir, int number);

@@ -115,6 +115,31 @@ Read from the exe (`0x4A2180`, `0x46F4B0`, `0x4A1410`, `0x455A80`, `0x4B0F10`, `
 
 Not built: what the mission script adds and takes (segment upkeep, energy from content visitors: script VM), the running cost of furniture, the cost per use of a room, the debt the original keeps when more is taken than is stored. Not read: in which order the original sorts rooms of equal priority.
 
+## Building
+
+Kisten, Musterspeicher und Räume fester Größe (`world/world`, `world/hand`).
+
+| Raum | Typnummer der Exe | Grundriss nach Norden (längs x quer) | Deck | Modell |
+| --- | --- | --- | --- | --- |
+| Port | 1 | 4 x 4 | Technik | `data/Portal/portal.SSM` |
+| Energiesammler | 3 | 6 x 8 | Technik | `data/Collector/collector.SSM` |
+| Power Booster | 4 | 2 x 2 | Technik, Vergnügung | `data/flag/flag.SSM` |
+| Recharger | 12 | 1 x 1 | Technik, Vergnügung | `data/Charger/charger.ssm` |
+| Dine-o-Mat | 13 | 3 x 3 | Technik, Vergnügung | `data/Vending/vending.SSM` |
+| Lavotron | 24 | 2 x 3 | Technik, Vergnügung | `data/refresh/refresh.SSM` |
+
+Die Grundrisse stehen in der Raumtabelle der Exe (Einträge zu 0x41 Byte, der Name von Typ 1 bei `0x785F89`), die Grundflächen der Modelle (Mesh `below`) passen dazu. Eine Viertel- oder Dreivierteldrehung tauscht längs und quer. Die Maße in [mechanik.md](mechanik.md) sind größer, weil sie den Rand mitzählen.
+
+**Bauplatz** (`World::can_place`, Vorbild `0x46D520`): das Deck ist für den Raum erlaubt und nicht gesperrt; 1 <= x, x + längs <= 15, 1 <= y, y + quer <= 31; Grundriss samt einem Feld Rand teilt kein Feld mit dem Rand eines anderen Raums oder Lifts, der Grundriss liegt auf keinem anderen; keine Kiste darunter. Mit dem Original verglichen (`tools/oracle/scenarios/space.txt`, Orakel-Schritt `space`, 35 Fälle in Mission 1: Segmentwände, Deckenden, Sammler, Booster, Lifte, Deckerlaubnis).
+
+Offen: ob das Original eine Kiste als Hindernis zählt, ließ sich nicht prüfen (im stummen Lauf legt es keine ab, und im Dekompilat von `0x46D520` steht keine Kistenprüfung). Nicht gebaut: die Prüfungen auf Personen, Wegpunkte und freie Seiten, und die Räume, die an eine Längswand müssen.
+
+**Kisten und Musterspeicher:** zehn Plätze. Ein Klick auf eine Kiste beamt sie hinein, ein gewählter Platz und ein Klick auf ein freies Feld setzt sie ab. Nur eine `hard_plan_crate` lässt sich auspacken: die Blaupause liegt mittig unter dem Zeiger, blau auf gültigem, rot auf ungültigem Grund, der Klick baut den Raum ohne Kosten und verbraucht die Kiste, Abbrechen (Knopf oder rechte Maustaste) kostet nichts. Räume stehen sofort fertig, Baustufen kommen mit den Scuzzers. Die Zähler (`port_count`, `vendor_count` usw. der Missionsskripte) liefert `World::count`.
+
+**Spätere Bauplankisten:** Mission 1 legt die Pläne für Lavotron, Dine-o-Mat und Recharger erst nach Zielen ab. Ohne Skript-VM sammelt `load_mission` den ersten solchen Befehl je Raumart, und nach jedem gebauten Raum fällt die nächste bekannte Kiste in die Station (die Koje fehlt, sie hat keine feste Größe).
+
+**Zeigen:** `pick` schneidet den Sehstrahl durch den Bildpunkt mit dem Zylinder des Bodens (oder einer Höhe darüber) und liefert Gitterkoordinaten. Die Blaupause liegt 137 Einheiten über dem Boden und besteht aus `blueprintbknd`, `blueprintedge`, `blueprintcornerin` und `blueprintblock`; die rote Fassung tauscht Rot und Blau (Annahme, das Original zeichnet vermutlich auch Wände). Die Leiste mit den zehn Plätzen erscheint, sobald etwas im Speicher ist, und ist eine eigene, einfache Fläche, noch nicht die Oberfläche des Spiels.
+
 ## Station geometry
 
 One grid cell is 256 model units. x runs along the ring, 16 cells per segment; y runs across the tube, 32 cells. The floor is at z = 0 and z points down. `place_room` names the cell of a room's smallest corner; the collector covers 6x8 cells before rotation, the collector node 2x2.
@@ -127,7 +152,7 @@ One grid cell is 256 model units. x runs along the ring, 16 cells per segment; y
 | outline of rooms and lifts, rail along the long walls | `deck13` and `deck09` of the red player tiles, `flooring/door track alpha` |
 | the two lifts | `data/Lift/lift.ssm`, the platform only (`lifthood` shows while the lift runs, assumed) |
 | flag on the long wall | `data/wallflag/wallflag.SSM` |
-| collector, collector node, crate | `data/Collector/collector.SSM`, `data/flag/flag.SSM`, `data/Cargo/crate.SSM` |
+| collector, collector node, crate | `data/Collector/collector.SSM`, `data/flag/flag.SSM`, `data/Cargo/crate.SSM`; the other rooms in [Building](#building) |
 
 A model's texture lies in its folder or in `data/`.
 

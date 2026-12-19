@@ -101,6 +101,9 @@ LRESULT CALLBACK Window::proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 self->input_({kind, static_cast<short>(LOWORD(lp)), static_cast<short>(HIWORD(lp))});
             }
             return 0;
+        case WM_RBUTTONDOWN:
+            if (self && self->input_) self->input_({Input::Kind::kCancel});
+            return 0;
         case WM_MOUSEWHEEL:
             if (self && self->input_) {
                 // Precision touchpads send fractions of a notch.

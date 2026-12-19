@@ -9,7 +9,7 @@ namespace startopia {
 
 // What the player does with mouse and keyboard; x and y in client pixels.
 struct Input {
-    enum class Kind { kMove, kPress, kRelease, kChar, kWheel, kTick };
+    enum class Kind { kMove, kPress, kRelease, kChar, kWheel, kTick, kCancel };  // kCancel: right button
     Kind kind;
     int x = 0, y = 0;
     char c = 0;     // kChar: in the system's code page, '\b' and '\r' included

@@ -10,6 +10,7 @@
 #include <re/viewport.h>
 
 #include "world/exterior.h"
+#include "world/hand.h"
 #include "world/station.h"
 #include "world/world.h"
 
@@ -19,8 +20,14 @@ struct StationPlay {
     // outside: the station from outside instead of the first segment, as the original shows it from the bio deck.
     StationPlay(const std::string& game_dir, int mission, bool outside = false);
 
-    // What the camera sees; seconds since the mission began.
-    std::vector<Triangle> view(double seconds, bool opening) const;
+    // What the camera sees, with the panel over it; seconds since the mission began.
+    std::vector<Triangle> view(double seconds, bool opening);
+
+    // The mouse in pixels of the 640x480 picture, and what is done with it. The station from outside takes nothing.
+    void point(int x, int y) { hand.point(x, y); }
+    void press();
+    void cancel() { hand.cancel(); }
+    void key(char c);
 
     // Runs the rounds and ticks that are due; true if there were any, the models move then. view is where the picture
     // lies in the window. Keys and mouse count only while the window is in front.
@@ -33,6 +40,7 @@ struct StationPlay {
     MissionStart start;
     World world;
     StationScene scene;
+    Hand hand;
     std::unique_ptr<Exterior> exterior;
     Camera camera;
     int wheel = 0;  // notches turned since the last tick

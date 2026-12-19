@@ -139,12 +139,47 @@ void emit(const Mesh& mesh, const std::vector<const Image*>& pictures, const Tra
     }
 }
 
+// A picture over one cell at height z, in its own colours. turn: see Builder::floor_cell.
+std::array<WorldTriangle, 2> tile(int x, int y, float z, int turn, const Image& picture) {
+    WorldCorner c[4];
+    for (int i = 0; i < 4; ++i) {
+        const int cx = i == 1 || i == 2, cy = i >= 2;
+        const int u = (turn & 4 ? cy : cx) ^ (turn & 1), v = (turn & 4 ? cx : cy) ^ (turn >> 1 & 1);
+        const Vec3 p{static_cast<float>(x + cx) * kCellSize, static_cast<float>(y + cy) * kCellSize, z};
+        c[i] = {p, static_cast<float>(u), static_cast<float>(v), {1, 1, 1}};
+    }
+    // Clockwise seen from above, the front side.
+    return {{{{c[0], c[2], c[1]}, &picture, picture.translucent}, {{c[0], c[3], c[2]}, &picture, picture.translucent}}};
+}
+
 // Collects the triangles of the segment in world coordinates.
 class Builder {
 public:
-    Builder(const std::string& data, std::map<std::string, Image>& textures, std::vector<Lamp>& lamps,
-            std::vector<WorldTriangle>& out, std::vector<Moving>& moving, std::vector<Blink>& blinking)
-        : data_(data), textures_(textures), lamps_(lamps), out_(out), moving_(moving), blinking_(blinking) {}
+    Builder(const std::string& data, std::map<std::string, Image>& textures, std::map<std::string, Model>& models,
+            std::vector<Lamp>& lamps, std::vector<WorldTriangle>& out, std::vector<Moving>& moving,
+            std::vector<Blink>& blinking)
+        : data_(data),
+          textures_(textures),
+          models_(models),
+          lamps_(lamps),
+          out_(out),
+          moving_(moving),
+          blinking_(blinking) {}
+
+    // A model with a mesh "below" sits in a pit: centre gets the middle of it, seen from the model's origin.
+    bool pit(const std::string& folder, const std::string& file, Vec3& centre) {
+        for (const Mesh& mesh : load(folder + file).meshes) {
+            if (mesh.name != "below" || mesh.points.empty()) continue;
+            Vec3 low = mesh.points[0], high = low;
+            for (const Vec3& p : mesh.points) {
+                low = {std::min(low.x, p.x), std::min(low.y, p.y), 0};
+                high = {std::max(high.x, p.x), std::max(high.y, p.y), 0};
+            }
+            centre = {(low.x + high.x) / 2, (low.y + high.y) / 2, 0};
+            return true;
+        }
+        return false;
+    }
 
     // The lamps of a model; all of them have to be known before the first surface is lit. ceiling: also the one that
     // hangs on the ceiling, of which a segment has only one though its model comes twice.
@@ -198,16 +233,10 @@ public:
     // One floor tile over a cell. turn: bit 0 mirrors the picture's u, bit 1 its v, bit 2 swaps the two.
     void floor_cell(int x, int y, const std::string& folder, const std::string& name, int turn = 0) {
         const Image& picture = load_texture(textures_, data_, folder, name);
-        WorldCorner c[4];
-        for (int i = 0; i < 4; ++i) {
-            const int cx = i == 1 || i == 2, cy = i >= 2;
-            const int u = (turn & 4 ? cy : cx) ^ (turn & 1), v = (turn & 4 ? cx : cy) ^ (turn >> 1 & 1);
-            const Vec3 p{static_cast<float>(x + cx) * kCellSize, static_cast<float>(y + cy) * kCellSize, 0};
-            c[i] = {p, static_cast<float>(u), static_cast<float>(v), floor_light(p, lamps_)};
-        }
-        // Clockwise seen from above, the front side.
-        out_.push_back({{c[0], c[2], c[1]}, &picture, picture.translucent});
-        out_.push_back({{c[0], c[3], c[2]}, &picture, picture.translucent});
+        auto quad = tile(x, y, 0, turn, picture);
+        for (WorldTriangle& t : quad)
+            for (WorldCorner& c : t.c) c.light = floor_light(c.p, lamps_);
+        out_.insert(out_.end(), quad.begin(), quad.end());
     }
 
 private:
@@ -223,8 +252,32 @@ private:
     std::vector<WorldTriangle>& out_;
     std::vector<Moving>& moving_;
     std::vector<Blink>& blinking_;
-    std::map<std::string, Model> models_;
+    std::map<std::string, Model>& models_;
 };
+
+// Where each room's model lies. only: the meshes to draw, empty for all.
+struct RoomModel {
+    const char *type, *folder, *file;
+    std::vector<std::string> only;
+};
+const RoomModel& room_model(const std::string& type) {
+    static const RoomModel models[] = {
+        {"collector", "Collector/", "collector.SSM", {}},
+        {"collector_node", "flag/", "flag.SSM", {}},
+        {"port", "Portal/", "portal.SSM", {}},
+        {"charger", "Charger/", "charger.ssm", {}},
+        {"vendor", "Vending/", "vending.SSM", {}},
+        // "refresh engaged" is the lamp that shows somebody is in.
+        {"lavotron", "refresh/", "refresh.SSM", {"refresh door", "refresh", "refresh fan", "refresh vacant", "below"}},
+    };
+    for (const RoomModel& model : models)
+        if (type == model.type) return model;
+    throw std::runtime_error("no model for the room " + type);
+}
+
+// The pieces of the blueprint model's flat sheet: inside, one line, a corner of two, a single cell.
+constexpr const char* kBlueprintPieces[] = {"blueprintbknd.tga", "blueprintedge.tga", "blueprintcornerin.tga",
+                                            "blueprintblock.tga"};
 
 struct FloorPiece {
     const char* name = nullptr;
@@ -259,7 +312,11 @@ Vec3 portable_position(const PortablePlacement& portable) {
 }
 
 struct StationScene::Parts {
+    std::string data;
+    std::vector<FloorCell> floor;
     std::map<std::string, Image> textures;
+    std::map<std::string, Model> models;
+    std::array<std::array<const Image*, 4>, 2> blueprint{};  // red and blue
     std::vector<Lamp> lamps;
     std::vector<WorldTriangle> triangles, opening;
     std::vector<Moving> moving;
@@ -269,10 +326,35 @@ struct StationScene::Parts {
 
 StationScene::~StationScene() = default;
 
-StationScene::StationScene(const std::string& game_dir, const MissionStart& start, uint32_t level_seed) {
-    auto parts = std::make_unique<Parts>();
-    const std::string data = game_dir + "/data/";
-    Builder scene(data, parts->textures, parts->lamps, parts->triangles, parts->moving, parts->blinking);
+StationScene::StationScene(const std::string& game_dir, const MissionStart& start, uint32_t level_seed)
+    : parts_(std::make_unique<Parts>()) {
+    parts_->data = game_dir + "/data/";
+    parts_->floor = lay_floor(level_seed);
+    for (int i = 0; i < 4; ++i) {
+        const Image& blue =
+            load_texture(parts_->textures, parts_->data, parts_->data + "blueprint/", kBlueprintPieces[i]);
+        // The same sheet in red: red and blue change places.
+        Image& red = parts_->textures["red:" + std::string(kBlueprintPieces[i])] = blue;
+        const auto swap = [](Image& image) {
+            for (uint32_t& p : image.px) p = (p & 0xFF00FF00) | (p >> 16 & 0xFF) | (p & 0xFF) << 16;
+        };
+        swap(red);
+        for (Image& level : red.smaller) swap(level);
+        parts_->blueprint[0][i] = &red;
+        parts_->blueprint[1][i] = &blue;
+    }
+    place(start.rooms, start.portables);
+}
+
+void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vector<PortablePlacement>& portables) {
+    Parts* const parts = parts_.get();
+    const std::string& data = parts->data;
+    parts->lamps.clear();
+    parts->triangles.clear();
+    parts->opening.clear();
+    parts->moving.clear();
+    parts->blinking.clear();
+    Builder scene(data, parts->textures, parts->models, parts->lamps, parts->triangles, parts->moving, parts->blinking);
     std::vector<Vec3> collectors, nodes;
 
     // The inside of a segment is one model, centred on the middle of the floor, with the long wall on the -y side and
@@ -285,8 +367,10 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
 
     for (const Transform& at : halves) scene.lamps(hull, hull_file, at, at.turn == 0);
     for (const Transform& at : lifts) scene.lamps(data + "Lift/", "lift.ssm", at);
-    for (const RoomPlacement& room : start.rooms)
-        if (room.deck == Deck::kSub) parts->lamps.push_back(room_lamp(room));
+    // ponytail: the lamps of the other rooms are not known; they are lit by the station's.
+    for (const RoomPlacement& room : rooms)
+        if (room.deck == Deck::kSub && (room.type == "collector" || room.type == "collector_node"))
+            parts->lamps.push_back(room_lamp(room));
 
     for (const Transform& at : halves) {
         // The doors are shut and locked: the neighbouring segments are not the player's yet. The blinking windows are
@@ -303,31 +387,31 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
     scene.model(data + "wallflag/", "wallflag.SSM", flag, {"pod", "flag"}, "flagflap", kFlagFrameRate);
 
     std::vector<bool> covered(kSegmentCellsAlong * kSegmentCellsAcross);
-    // What gets a red line around it: every room and the two lifts, which every segment has in these places.
-    struct Area {
-        int x, y, along, across;
-    };
-    std::vector<Area> outlined{{0, 0, 3, 2}, {13, 30, 3, 2}};
-    for (const RoomPlacement& room : start.rooms) {
+    // What gets a red line around it: every room and the two lifts.
+    std::vector<Area> outlined(std::begin(kLifts), std::end(kLifts));
+    for (const RoomPlacement& room : rooms) {
         if (room.deck != Deck::kSub) continue;
         const Footprint f = room_footprint(room);
         outlined.push_back({room.x, room.y, f.along, f.across});
-        for (int y = room.y; y < room.y + f.across && y < kSegmentCellsAcross; ++y)
-            for (int x = room.x; x < room.x + f.along && x < kSegmentCellsAlong; ++x)
-                covered.at(y * kSegmentCellsAlong + x) = true;
+        const RoomModel& model = room_model(room.type);
+        const std::string folder = data + model.folder;
         Transform at;
         at.turn = room.quarter_turns * 512;
         at.offset = room_position(room);
-        if (room.type == "collector") {
-            scene.model(data + "Collector/", "collector.SSM", at);
-            collectors.push_back(at.offset);
-        } else {
-            scene.model(data + "flag/", "flag.SSM", at);
-            nodes.push_back(at.offset);
-        }
+        // The floor is left out under a room that has a pit, and the pit says where the model's origin belongs.
+        Vec3 pit_centre{};
+        const bool pit = scene.pit(folder, model.file, pit_centre);
+        const Vec3 shift = at.rotate(pit_centre);
+        at.offset = {at.offset.x - shift.x, at.offset.y - shift.y, 0};
+        for (int cy = room.y; pit && cy < room.y + f.across && cy < kSegmentCellsAcross; ++cy)
+            for (int cx = room.x; cx < room.x + f.along && cx < kSegmentCellsAlong; ++cx)
+                covered.at(cy * kSegmentCellsAlong + cx) = true;
+        scene.model(folder, model.file, at, model.only);
+        if (room.type == "collector") collectors.push_back(at.offset);
+        if (room.type == "collector_node") nodes.push_back(at.offset);
     }
     parts->effects = std::make_unique<Effects>(data, parts->textures, std::move(collectors), std::move(nodes));
-    const std::vector<FloorCell> floor = lay_floor(level_seed);
+    const std::vector<FloorCell>& floor = parts->floor;
     const std::string flooring = data + "flooring/", red = flooring + "multiplayer/player1/lower deck/";
     for (int y = 0; y < kSegmentCellsAcross; ++y)
         for (int x = 0; x < kSegmentCellsAlong; ++x) {
@@ -347,22 +431,22 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
             if (x == kSegmentCellsAlong - 1) scene.floor_cell(x, y, flooring, "door track alpha.tga", 6);
         }
 
-    Builder crates(data, parts->textures, parts->lamps, parts->opening, parts->moving, parts->blinking);
-    for (const PortablePlacement& portable : start.portables) {
+    Builder crates(data, parts->textures, parts->models, parts->lamps, parts->opening, parts->moving, parts->blinking);
+    for (const PortablePlacement& portable : portables) {
         if (portable.deck != Deck::kSub) continue;
         Transform at;
         at.turn = portable.angle;
         at.offset = portable_position(portable);
         crates.model(data + "Cargo/", "crate.SSM", at);
     }
-    parts_ = std::move(parts);
 }
 
 const std::vector<Lamp>& StationScene::lamps() const {
     return parts_->lamps;
 }
 
-std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, bool opening) const {
+std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, bool opening,
+                                         const std::optional<Ghost>& ghost) const {
     const Vec3 right = camera.right(), down = camera.down(), forward = camera.forward(), eye = camera.position;
     std::vector<Triangle> out;
     out.reserve(parts_->triangles.size());
@@ -386,6 +470,25 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
         emit(m.mesh, m.pictures, m.at, &joints, parts_->lamps, posed);
     }
     for (const WorldTriangle& t : posed) add(t);
+    if (ghost)
+        for (int j = 0; j < ghost->across; ++j)
+            for (int i = 0; i < ghost->along; ++i) {
+                const bool west = i == 0, east = i == ghost->along - 1, north = j == 0, south = j == ghost->across - 1;
+                // Pictures with their line on top, or on top and on the left; turned to the side they belong to.
+                const bool sideways = west || east, endways = north || south;
+                int piece = 0, turn = 0;
+                if (ghost->along == 1 && ghost->across == 1)
+                    piece = 3;
+                else if (sideways && endways)
+                    piece = 2, turn = (east ? 1 : 0) | (south ? 2 : 0);
+                else if (endways)
+                    piece = 1, turn = south ? 2 : 0;
+                else if (sideways)
+                    piece = 1, turn = east ? 6 : 4;
+                for (const WorldTriangle& t : tile(ghost->x + i, ghost->y + j, -kBlueprintHeight, turn,
+                                                   *parts_->blueprint[ghost->fits ? 1 : 0][piece]))
+                    add(t);
+            }
     // See-through surfaces write no depth: they go over everything solid.
     std::stable_partition(out.begin(), out.end(), [](const Triangle& t) { return !t.blend; });
     // Lights last: added colour goes over what is already there.

@@ -11,6 +11,7 @@
 namespace startopia {
 
 constexpr int kRingCells = 16 * kSegmentCellsAlong;
+constexpr int kBufferSlots = 10;  // of the pattern buffer
 
 struct Room {
     RoomPlacement at;
@@ -42,18 +43,34 @@ public:
     // A finished room that is switched on. Throws if its type has no class data or its cells are not free.
     void add_room(const RoomPlacement& at, Footprint size);
 
+    // Whether the player may build there (docs/architecture.md, "Building").
+    bool can_place(const RoomPlacement& at) const;
+    // A floor cell of the segment with no room, lift or crate on it: a crate can be put down there.
+    bool free_cell(Deck deck, int x, int y) const;
+    // The crate portables[portable] goes into the pattern buffer. false if that is full.
+    bool beam_in(size_t portable);
+    // The crate in buffer[slot] goes back onto the floor. false if the cell is not free.
+    bool put_down(size_t slot, Deck deck, int x, int y);
+    // The hard plan crate in buffer[slot] becomes its room, at no cost. false if it is none or the room does not fit.
+    bool unpack(size_t slot, int x, int y, Deck deck, int quarter_turns);
+    // Rooms of one type: the mission's port_count, lavotron_count, vendor_count, charger_count.
+    int count(const std::string& type) const;
+
     const std::vector<Room>& rooms() const { return rooms_; }  // in the order they were added
     // x counts along the whole ring, y across the tube; nullptr if the cell is free.
     const Room* room_at(Deck deck, int x, int y) const;
     int round() const { return round_; }
 
     Energy energy;
-    std::vector<PortablePlacement> portables;
+    std::vector<PortablePlacement> portables;  // the crates on the floor
+    std::vector<PortablePlacement> buffer;     // and those in the pattern buffer
 
 private:
     void run(Room& room);
 
     ClassData data_;
+    std::vector<Deck> locked_;
+    std::vector<PortablePlacement> later_plans_;
     std::vector<Room> rooms_;
     std::vector<int> served_;  // indices into rooms_, in the order they get energy
     // One cell per deck, along the ring and across: the index into rooms_, -1 if free.

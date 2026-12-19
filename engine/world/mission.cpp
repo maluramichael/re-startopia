@@ -127,14 +127,39 @@ void read_blocks(const std::string& game_dir, const std::string& file, std::vect
 
 }  // namespace
 
+namespace {
+
+// The exe's table of room types (entries of 0x41 bytes from 0x785F89): the size facing north and the decks, bit 0 sub,
+// bit 1 mid, bit 2 bio.
+struct RoomType {
+    const char* name;
+    Footprint size;
+    int decks;
+};
+constexpr RoomType kRoomTypes[] = {{"port", {4, 4}, 1},    {"collector", {6, 8}, 1}, {"collector_node", {2, 2}, 3},
+                                   {"charger", {1, 1}, 3}, {"vendor", {3, 3}, 3},    {"lavotron", {2, 3}, 3}};
+
+const RoomType* room_type(const std::string& name) {
+    for (const RoomType& type : kRoomTypes)
+        if (name == type.name) return &type;
+    return nullptr;
+}
+
+}  // namespace
+
+bool room_known(const std::string& type) {
+    return room_type(type) != nullptr;
+}
+
+bool room_allowed(const std::string& type, Deck deck) {
+    const RoomType* found = room_type(type);
+    return found && (found->decks >> static_cast<int>(deck) & 1);
+}
+
 Footprint room_footprint(const RoomPlacement& room) {
-    Footprint f;
-    if (room.type == "collector")
-        f = {6, 8};
-    else if (room.type == "collector_node")
-        f = {2, 2};
-    else
-        throw std::runtime_error("unknown room type " + room.type);
+    const RoomType* type = room_type(room.type);
+    if (!type) throw std::runtime_error("unknown room type " + room.type);
+    Footprint f = type->size;
     if (room.quarter_turns % 2) std::swap(f.along, f.across);
     return f;
 }
@@ -150,7 +175,18 @@ MissionStart load_mission(const std::string& game_dir, int number_of_mission) {
     for (const Block& block : blocks) {
         const bool camera = std::any_of(block.commands.begin(), block.commands.end(),
                                         [](const Words& w) { return lower(w[0]) == "cam_pos"; });
-        if (block.label != ":autorun" && (opened || !camera)) continue;
+        if (block.label != ":autorun" && (opened || !camera)) {
+            for (const Words& w : block.commands) {
+                if (lower(w[0]) != "placeportable" || w.size() <= 6 || lower(w[1]) != "hard_plan_crate") continue;
+                const std::string content = lower(w[6]);
+                const auto same = [&](const PortablePlacement& p) { return p.content == content; };
+                if (std::none_of(start.portables.begin(), start.portables.end(), same) &&
+                    std::none_of(start.later_plans.begin(), start.later_plans.end(), same))
+                    start.later_plans.push_back(
+                        {"hard_plan_crate", content, number(w, 2), number(w, 3), deck(w, 4), number(w, 5)});
+            }
+            continue;
+        }
         if (block.label != ":autorun") opened = true;
         for (const Words& w : block.commands) apply(start, w);
     }

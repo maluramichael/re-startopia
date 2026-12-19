@@ -5,7 +5,8 @@
 // -shot and -quit draw one frame and end; both imply background mode, which is silent. A texture path (relative to the
 // game folder) shows that texture instead of the menus, -station the first segment of a mission, with -outside the
 // whole station from outside. In the station: cursor keys or the mouse at an edge move, Insert, Delete and the wheel
-// change the height, the middle button or right Ctrl held looks around.
+// change the height, the middle button or right Ctrl held looks around. A click beams a crate into the pattern buffer,
+// puts it down or unpacks it; r turns the blueprint, the right button drops it.
 #include <windows.h>
 
 #include <cstdio>
@@ -168,10 +169,32 @@ int run(const Options& o) {
         if (!o.shot.empty() && !write_bmp(o.shot, shot)) throw std::runtime_error("cannot write " + o.shot);
         return 0;
     }
+    // A mouse position in pixels of the game's 640x480 picture.
+    const auto in_picture = [&](const Input& input) {
+        const re::ViewRect v = view();
+        return POINT{v.w ? (input.x - v.x) * kScreenWidth / v.w : 0, v.h ? (input.y - v.y) * kScreenHeight / v.h : 0};
+    };
     const auto play = [&](const Input& input) {
-        if (input.kind == Input::Kind::kWheel) station->wheel += input.wheel;
-        if (input.kind == Input::Kind::kTick && station->run(window.hwnd(), view()))
-            InvalidateRect(window.hwnd(), nullptr, FALSE);
+        switch (input.kind) {
+            case Input::Kind::kTick:
+                if (!station->run(window.hwnd(), view())) return;
+                break;
+            case Input::Kind::kWheel:
+                station->wheel += input.wheel;
+                return;
+            case Input::Kind::kChar:
+                station->key(input.c);
+                break;
+            case Input::Kind::kCancel:
+                station->cancel();
+                break;
+            default: {
+                const POINT p = in_picture(input);
+                station->point(p.x, p.y);
+                if (input.kind == Input::Kind::kPress) station->press();
+            }
+        }
+        InvalidateRect(window.hwnd(), nullptr, FALSE);
     };
     if (station) {
         enter_station();
@@ -198,9 +221,8 @@ int run(const Options& o) {
                    if (station) return play(input);
                    // Ticks and the wheel are for the station; a mission that did not load ignores everything.
                    if (front->started_mission() >= 0 || input.kind >= Input::Kind::kWheel) return;
-                   const re::ViewRect v = view();
-                   const int x = v.w ? (input.x - v.x) * kScreenWidth / v.w : 0,
-                             y = v.h ? (input.y - v.y) * kScreenHeight / v.h : 0;
+                   const POINT p = in_picture(input);
+                   const int x = p.x, y = p.y;
                    switch (input.kind) {
                        case Input::Kind::kMove:
                            front->move(x, y);
