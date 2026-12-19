@@ -37,4 +37,11 @@ void clip_and_project(const ViewCorner (&c)[3], const Image* picture, std::vecto
 const Image& load_texture(std::map<std::string, Image>& textures, const std::string& data, const std::string& folder,
                           const std::string& name);
 
+// With no alpha left, laying over (Triangle::blend) adds the colour: how the original draws its lights.
+void make_glow(Image& image);
+
+// The same picture as load_texture's, made to be added.
+const Image& load_glow(std::map<std::string, Image>& textures, const std::string& data, const std::string& folder,
+                       const std::string& name);
+
 }  // namespace startopia

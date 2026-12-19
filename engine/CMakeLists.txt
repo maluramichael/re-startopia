@@ -16,6 +16,7 @@ add_library(startopia_engine STATIC
   platform/audio.cpp
   platform/window.cpp
   world/camera.cpp
+  world/effects.cpp
   world/exterior.cpp
   world/projection.cpp
   world/mission.cpp

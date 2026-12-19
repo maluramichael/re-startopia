@@ -38,6 +38,27 @@ void trace_matrix(IDirect3DDevice7* d, D3DTRANSFORMSTATETYPE which, const char* 
             m._21, m._22, m._23, m._24, m._31, m._32, m._33, m._34, m._41, m._42, m._43, m._44);
 }
 
+// Each texture of the frame once, as <trace>.<address>.raw: the surface's bytes, to be matched with the game's files.
+void trace_texture(IDirectDrawSurface7* texture) {
+    char path[300];
+    snprintf(path, sizeof(path), "%s.%p.raw", g->trace_path, static_cast<void*>(texture));
+    if (GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES) return;
+    DDSURFACEDESC2 desc = {};
+    desc.dwSize = sizeof(desc);
+    if (FAILED(texture->Lock(nullptr, &desc, DDLOCK_READONLY | DDLOCK_WAIT, nullptr))) return;
+    if (FILE* f = fopen(path, "wb")) {
+        const DWORD four = desc.ddpfPixelFormat.dwFourCC;
+        // A compressed surface reports its whole size, any other one the bytes of a row.
+        const size_t size = desc.ddpfPixelFormat.dwFlags & DDPF_FOURCC
+                                ? desc.dwLinearSize
+                                : static_cast<size_t>(desc.lPitch) * desc.dwHeight;
+        fprintf(f, "%lu %lu %lu %lu\n", desc.dwWidth, desc.dwHeight, four, desc.ddpfPixelFormat.dwRGBBitCount);
+        fwrite(desc.lpSurface, 1, size, f);
+        fclose(f);
+    }
+    texture->Unlock(nullptr);
+}
+
 // vertices may be null (strided or locked away); count is the number of vertices.
 void trace_draw(IDirect3DDevice7* d, const char* call, DWORD type, DWORD fvf, const void* vertices, DWORD count) {
     if (!g_trace) return;
@@ -69,6 +90,7 @@ void trace_draw(IDirect3DDevice7* d, const char* call, DWORD type, DWORD fvf, co
         texture->GetSurfaceDesc(&desc);
         fprintf(g_trace, "  texture %p %lux%lu mips %lu\n", static_cast<void*>(texture), desc.dwWidth, desc.dwHeight,
                 desc.dwMipMapCount);
+        trace_texture(texture);
         texture->Release();
     }
     trace_matrix(d, D3DTRANSFORMSTATE_WORLD, "world");

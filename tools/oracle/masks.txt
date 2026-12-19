@@ -38,8 +38,8 @@ missions-selected 25 100 100 120
 name 185 0 370 90
 # The station at the camera points of scenarios/camera.txt, engine against original.
 # Not built in the engine: the panels top left and bottom left, the mouse pointer and the label under it, the green
-# marks around the cell under the pointer, the collector's crystal and lightning, the node's glowing ring.
-# Other animation phase: the banner on the end wall.
+# marks around the cell under the pointer.
+# Other animation phase: the banner on the end wall, the collector's plasma ball with its bolts, the node's ring.
 # "blocks": the original turns every floor tile at random (same way every run, the hook fixes the seed), the engine
 # does not yet; only the light is compared there.
 start 0 0 90 110

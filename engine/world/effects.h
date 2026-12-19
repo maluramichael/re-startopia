@@ -1,0 +1,56 @@
+// The sub deck's light effects that have no model: the energy collector's plasma ball with its lightning, and the ring
+// over the collector node. Shapes, numbers and blending are read from the running original (docs/architecture.md);
+// what the original leaves to chance is here the same for the same moment.
+#pragma once
+#include <cstdint>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "formats/ssm.h"
+#include "gfx/image.h"
+#include "gfx/raster.h"
+#include "world/camera.h"
+
+namespace startopia {
+
+// The original's random numbers.
+struct Random {
+    uint32_t state = 0;
+    int next(int mask) {
+        state = state * 214013 + 2531011;
+        return static_cast<int>(state >> 16) & mask;
+    }
+};
+
+class Effects {
+public:
+    // collectors and nodes: where the rooms' models stand. textures: keeps the pictures, and must outlive this.
+    Effects(const std::string& data, std::map<std::string, Image>& textures, std::vector<Vec3> collectors,
+            std::vector<Vec3> nodes);
+
+    // Appends what the camera sees of them so many seconds into the mission; goes after the solid triangles.
+    void add(const Camera& camera, double seconds, std::vector<Triangle>& out) const;
+
+private:
+    // Swings between 0 and 1: two of them draw the ring.
+    struct Swing {
+        float value = 0.5f, speed = 0.003f, pull = 0.003f;
+        void step(Random& random);
+    };
+    struct Ring {
+        Swing along, up;
+        Random random;
+        int64_t frames = 0;
+    };
+
+    std::vector<Vec3> collectors_, nodes_;
+    const Image *plasma_, *shine_, *bolt_, *spark_, *dot_;
+    // The base shape of the ball, on the unit sphere and in the original's axes (y down, z across).
+    std::vector<Vec3> sphere_;
+    std::vector<std::array<int, 3>> faces_;
+    // ponytail: where the swings stood at the last picture; a jump back in time starts over from the beginning.
+    mutable Ring ring_;
+};
+
+}  // namespace startopia

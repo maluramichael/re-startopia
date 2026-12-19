@@ -119,16 +119,43 @@ RE_TEST_DATA(station_mission_1) {
 
     const Image first = render_station(dir, start);
     check(first.px == render_station(dir, start).px, "two runs draw the same picture");
-    // Two seconds later the wall flag has moved, and nothing else.
+    // Later on the wall flag and the lights have moved, and nothing else: the plasma ball with its bolts, the ring over
+    // the node and the window strip in the ceiling above the flag.
     const StationScene scene(dir, start);
-    Image moved(kSceneWidth, kSceneHeight);
-    draw_scene(scene.view(Camera(), 2), moved);
-    size_t changed = 0, elsewhere = 0;
-    for (int y = 0; y < moved.h; ++y)
-        for (int x = 0; x < moved.w; ++x)
-            if (moved.at(x, y) != first.px[static_cast<size_t>(y) * moved.w + x])
-                ++(x >= 290 && x < 350 && y < 160 ? changed : elsewhere);
-    check(changed > 100 && elsewhere == 0, "only the flag moves");
+    const auto picture = [&](double seconds) {
+        Image out(kSceneWidth, kSceneHeight);
+        draw_scene(scene.view(Camera(), seconds), out);
+        return out;
+    };
+    struct Spot {
+        const char* what;
+        int x0, y0, x1, y1;
+        size_t least;
+    };
+    constexpr Spot spots[] = {{"the ceiling window", 265, 0, 350, 14, 100},
+                              {"the flag", 290, 14, 350, 160, 100},
+                              {"the collector's ball and bolts", 170, 190, 345, 330, 500},
+                              {"the node's ring", 460, 260, 510, 315, 80}};
+    for (const double seconds : {2.0, 137.92}) {
+        const Image later = picture(seconds);
+        size_t changed[std::size(spots)] = {}, elsewhere = 0;
+        for (int y = 0; y < later.h; ++y)
+            for (int x = 0; x < later.w; ++x) {
+                if (later.px[static_cast<size_t>(y) * later.w + x] == first.px[static_cast<size_t>(y) * later.w + x])
+                    continue;
+                const auto spot = std::find_if(std::begin(spots), std::end(spots), [&](const Spot& s) {
+                    return x >= s.x0 && x < s.x1 && y >= s.y0 && y < s.y1;
+                });
+                ++(spot == std::end(spots) ? elsewhere : changed[spot - spots]);
+            }
+        // At 137.92 s the ceiling window is in the same state as at the start.
+        for (size_t i = seconds == 2.0 ? 0 : 1; i < std::size(spots); ++i)
+            check(changed[i] > spots[i].least, std::string(spots[i].what) + " moves");
+        check(elsewhere == 0, "nothing else moves");
+    }
+    // Looking back in time gives the same picture again, the ring included.
+    check(picture(0).px == first.px, "back to the start");
+    same_on_the_card(scene.view(Camera(), 137.92), picture(137.92), "mission 1 with lightning");
     // Floor, collector pit, the far wall and both bulkheads are all there: little of the picture stays black.
     const size_t black = static_cast<size_t>(std::count(first.px.begin(), first.px.end(), 0xFF000000u));
     check(black < first.px.size() / 20, "the segment fills the picture");

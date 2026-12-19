@@ -114,9 +114,21 @@ A model's texture lies in its folder or in `data/`.
 
 ### What moves
 
-Of the models placed at the start of mission 1 only the wall flag has joints; collector, collector node and crate are static. The flag plays its take `flagflap` in a loop. The file says 30 frames a second, the original plays it at 7.65: measured with 40 pictures over 9 and 52 seconds, matched against every frame of the engine (the height of the emblem on screen agrees within 0.2 pixels). The speed hangs on time, not on the frame rate. The crystal and the lightning of the collector and the ring of the node also move in the original; the exe draws them itself, they are not part of any model. Meshes named like `name*50/100+33` are blinking lights.
+Of the models placed at the start of mission 1 only the wall flag has joints; collector, collector node and crate are static. The flag plays its take `flagflap` in a loop. The file says 30 frames a second, the original plays it at 7.65: measured with 40 pictures over 9 and 52 seconds, matched against every frame of the engine (the height of the emblem on screen agrees within 0.2 pixels). The speed hangs on time, not on the frame rate.
 
-`StationScene` holds the segment and turns it into screen triangles for a camera: it bends the grid around the ring, clips at the near plane and drops back faces. The camera is described in [camera.md](camera.md). Not drawn yet: the crystal and glow effects, the blinking lights, the interface.
+**Blinking lights** are meshes named `name*A/B+C`, hung on the mesh they belong to: the two halves of the ceiling windows (`ceiling01*50/100+0`, `ceiling02*50/100+33`) and the lamps of the lifts. Lit while `(place + 4 x rounds of the game + C) % B` is at most `A`, with 6 rounds a second (see [oracle.md](oracle.md)), so one period of 100 takes 4.2 s. `place` shifts by the model's x along the ring: `((x / 2 + x) & 0xFFF) x B >> 12`. They are drawn without lamps in the picture's own colours; the `si0N` pictures of the windows are added to what is behind them, the lift lamps cover it (`0x6560A0` onwards).
+
+**Effects the exe draws itself** (`world/effects.cpp`), no model holds them:
+
+| Effect | What is drawn | Original |
+| --- | --- | --- |
+| plasma ball, 512 above the collector | a sphere of 162 corners, pushed out by 16 wandering blobs: first `eplasma.tga` with a colour per corner from its normal, then `eplasmaenvmap.tga` added | `0x606150` |
+| lightning | every 11th corner that comes within 530 of one of the pit's four posts throws a bolt there: a jagged strip of `litebolt.tga` and 30 sparks of `glowbright.tga` or `border.tga` | `0x606410` |
+| ring over the node | 255 squares of `border.tga`, the path of two swings that turn around at random strengths | `0x5D2730` |
+
+The ball is a pure function of the clock: fitted to two traced pictures, the recomputed corners are off by 0.003 model units. Its size follows the collector's energy (200 at full, the mission starts with three quarters). Lightning and ring live on chance and the original advances them per drawn picture; the engine takes new chances 30 times a second, seeded, so the same moment gives the same picture. The point lights of collector and node belong to the lamps in [Light](#light).
+
+`StationScene` holds the segment and turns it into screen triangles for a camera: it bends the grid around the ring, clips at the near plane and drops back faces. The camera is described in [camera.md](camera.md). Not drawn yet: the interface.
 
 The original turns every plain floor tile at random and sprinkles other `deckNN` tiles in, from a level seed taken from the clock when a game starts (`0x4B7570`; the oracle fixes it, see [oracle.md](oracle.md)). The engine draws every free tile unturned.
 

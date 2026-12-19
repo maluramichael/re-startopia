@@ -61,4 +61,20 @@ const Image& load_texture(std::map<std::string, Image>& textures, const std::str
     return it->second;
 }
 
+void make_glow(Image& image) {
+    for (uint32_t& p : image.px) p &= 0x00FFFFFF;
+    for (Image& level : image.smaller) make_glow(level);
+}
+
+const Image& load_glow(std::map<std::string, Image>& textures, const std::string& data, const std::string& folder,
+                       const std::string& name) {
+    const std::string key = "glow:" + folder + name;
+    auto it = textures.find(key);
+    if (it == textures.end()) {
+        it = textures.emplace(key, load_texture(textures, data, folder, name)).first;
+        make_glow(it->second);
+    }
+    return it->second;
+}
+
 }  // namespace startopia

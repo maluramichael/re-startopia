@@ -34,10 +34,10 @@ uv run --no-project python -I tools/oracle_compare.py .local/shots/camera .local
 ```
 
 - Stand 19.12.2026: `start`, `wheel`, `right`, `left`, `highest`, `far`, `near` und `lowest` liegen bei 0,00 bis 0,89 % abweichenden Pixeln. Die Bilder des Laufs ohne Gegenstück (Menüs, `edge`) meldet der Vergleich als `missing`.
-- Maskiert ist, was die Engine noch nicht baut (Oberfläche, Mauszeiger, Beschriftung, Marken unter dem Zeiger, Kristall, Blitz, Leuchtring) und das Banner, das in anderer Phase weht.
+- Maskiert ist, was die Engine noch nicht baut (Oberfläche, Mauszeiger, Beschriftung, Marken unter dem Zeiger) und was in anderer Phase ist: das Banner, die Plasmakugel mit ihren Blitzen und der Ring am Knoten.
 - Der Boden ist nicht ausgenommen, sondern mit `blocks` markiert: Das Original dreht jede Kachel, die Engine noch nicht, also werden dort die Mittelwerte von 16-px-Blöcken verglichen. So fällt falsches Licht weiter auf.
 
-`trace <name>` schreibt alle Direct3D-7-Aufrufe eines Bildes als Text (Lichter, Zustände, Matrizen, Ecken mit Farbe und Texturkoordinaten). Daher stammen die Lichtregeln in [architecture.md](architecture.md) und die Startposition in [camera.md](camera.md).
+`trace <name>` schreibt alle Direct3D-7-Aufrufe eines Bildes als Text (Lichter, Zustände, Matrizen, Ecken mit Farbe und Texturkoordinaten). Jede benutzte Textur liegt einmal als `<Datei>.<Adresse>.raw` daneben (Kopfzeile `Breite Höhe FourCC Bits`, dann die Bytes der Oberfläche), so lässt sich ihr Name über den Vergleich mit den DDS-Dateien bestimmen. Daher stammen die Lichtregeln und die Effekte in [architecture.md](architecture.md) und die Startposition in [camera.md](camera.md).
 
 Station von außen: Mission 1 sperrt das Biodeck. In einer **Kopie** der Installation die Zeile `disallow decks bio_deck` aus `missions/01/mish01.txt` streichen, dann führt im Szenario `click 64 45` (Knopf "Jump to Biodeck") dorthin. Zurück und hoch gehalten, zeigt die Kamera die Station von außen. Die Kopie aus der sauberen Installation ziehen, nicht aus der des Orakels: deren Profil fragt nach dem Überschreiben.
 

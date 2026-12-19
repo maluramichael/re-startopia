@@ -47,12 +47,6 @@ struct Planet {
     std::vector<Face3> faces;  // counted from the centre
 };
 
-// With no alpha left, laying over (Triangle::blend) adds the colour: how the original draws the window lights.
-void make_glow(Image& image) {
-    for (uint32_t& p : image.px) p &= 0x00FFFFFF;
-    for (Image& level : image.smaller) make_glow(level);
-}
-
 std::array<float, 3> sun_light(const Vec3& n, const Vec3& sun, const std::array<float, 3>& ambient) {
     const float length = std::sqrt(dot(n, n));
     const float facing = length > 0 ? std::max(0.0f, dot(n, sun) / length) : 0;
