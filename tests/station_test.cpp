@@ -11,6 +11,7 @@
 #include "gfx/renderer.h"
 #include "menu/front_end.h"
 #include "platform/window.h"
+#include "world/exterior.h"
 #include "world/station.h"
 
 using namespace startopia;
@@ -35,6 +36,37 @@ bool lit(const Image& picture, int x0, int y0, int x1, int y1, int red, int gree
 
 void script(const std::string& path, const char* text) {
     std::ofstream(path, std::ios::binary) << text;
+}
+
+// Direct3D 9 draws what the software drew. Edges and texel borders fall differently on a graphics card; the picture as
+// a whole must not.
+void same_on_the_card(const std::vector<Triangle>& triangles, const Image& soft, const char* name) {
+    Window window("test", kSceneWidth, kSceneHeight, true);
+    std::string why;
+    const auto d3d9 = make_d3d9_renderer(window.hwnd(), &why);
+    if (!d3d9) {
+        check(std::getenv("CI") != nullptr, "Direct3D 9 device (" + why + ")");
+        return;
+    }
+    window.pump();
+    RECT rc = {};
+    GetClientRect(window.hwnd(), &rc);
+    check(rc.right == kSceneWidth && rc.bottom == kSceneHeight, "a window of the scene's size");
+    Image drawn;
+    check(d3d9->draw_3d(triangles, {0, 0, kSceneWidth, kSceneHeight}, &drawn), "drawn");
+    size_t off = 0;
+    for (size_t i = 0; i < drawn.px.size() && i < soft.px.size(); ++i)
+        for (int shift = 0; shift < 24; shift += 8)
+            if (std::abs(static_cast<int>(drawn.px[i] >> shift & 255) - static_cast<int>(soft.px[i] >> shift & 255)) >
+                24) {
+                ++off;
+                break;
+            }
+    const double percent = 100.0 * off / soft.px.size();
+    check(drawn.px.size() == soft.px.size() && percent < 3,
+          std::to_string(percent) + " percent of the Direct3D 9 pixels differ from the software picture");
+    if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
+        check(write_bmp(std::string(folder) + "/" + name + ".bmp", drawn), std::string("write ") + name);
 }
 
 }  // namespace
@@ -165,35 +197,30 @@ RE_TEST_DATA(station_from_the_menu) {
         check(write_bmp(std::string(folder) + "/station-campos.bmp", later), "write station-campos");
 
     // Direct3D 9 against software, the same scene and camera.
-    Window window("test", kSceneWidth, kSceneHeight, true);
-    std::string why;
-    const auto d3d9 = make_d3d9_renderer(window.hwnd(), &why);
-    if (!d3d9) {
-        check(std::getenv("CI") != nullptr, "Direct3D 9 device (" + why + ")");
-        return;
-    }
-    window.pump();
-    RECT rc = {};
-    GetClientRect(window.hwnd(), &rc);
-    check(rc.right == kSceneWidth && rc.bottom == kSceneHeight, "a window of the scene's size");
-    for (const Image* soft : {&later, &start}) {
-        const Camera from = soft == &start ? Camera() : camera;
-        Image drawn;
-        check(d3d9->draw_3d(scene.view(from), {0, 0, kSceneWidth, kSceneHeight}, &drawn), "drawn");
-        // Edges and texel borders fall differently on a graphics card; the picture as a whole must not.
-        size_t off = 0;
-        for (size_t i = 0; i < drawn.px.size() && i < soft->px.size(); ++i)
-            for (int shift = 0; shift < 24; shift += 8)
-                if (std::abs(static_cast<int>(drawn.px[i] >> shift & 255) -
-                             static_cast<int>(soft->px[i] >> shift & 255)) > 24) {
-                    ++off;
-                    break;
-                }
-        const double percent = 100.0 * off / soft->px.size();
-        check(drawn.px.size() == soft->px.size() && percent < 3,
-              std::to_string(percent) + " percent of the Direct3D 9 pixels differ from the software picture");
-        if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
-            check(write_bmp(std::string(folder) + (soft == &start ? "/d3d9-start.bmp" : "/d3d9-campos.bmp"), drawn),
-                  "write d3d9");
-    }
+    same_on_the_card(scene.view(camera), later, "d3d9-campos");
+    same_on_the_card(scene.view(Camera()), start, "d3d9-start");
+}
+
+// The station from outside, about where the original stands after holding "back" and "up" on the bio deck.
+RE_TEST_DATA(station_exterior) {
+    const std::string dir = game_dir + "/app";
+    const Exterior outside(dir, load_mission(dir, 1));
+    Camera camera;
+    camera.go_outside();
+    // Space, the planet and the sun as in the original's picture (docs/architecture.md, Exterior).
+    constexpr double kAsPictured = 100.67 / kSpaceDegreesPerSecond;
+    Image first(kSceneWidth, kSceneHeight), second(kSceneWidth, kSceneHeight), turned(kSceneWidth, kSceneHeight);
+    draw_scene(outside.view(camera, kAsPictured), first);
+    draw_scene(Exterior(dir, load_mission(dir, 1)).view(camera, kAsPictured), second);
+    check(first.px == second.px, "two runs draw the same picture");
+    draw_scene(outside.view(camera, kAsPictured + 20), turned);
+    check(first.px != turned.px, "space and sun turn");
+    check(lit(first, 280, 195, 370, 245, 31, 12, 18), "the hull is lit like the original's");
+    check(lit(first, 560, 60, 620, 140, 26, 11, 16), "the other segments are derelict like the original's");
+    check(lit(first, 265, 168, 378, 195, 35, 18, 21), "the window lights of the player's segment");
+    check(lit(first, 420, 25, 480, 100, 32, 30, 35), "the window glass lets through like the original's");
+    check(lit(first, 560, 190, 635, 245, 15, 2, 4), "the planet stands where the original's does");
+    same_on_the_card(outside.view(camera, kAsPictured), first, "d3d9-exterior");
+    if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
+        check(write_bmp(std::string(folder) + "/exterior.bmp", first), "write exterior");
 }

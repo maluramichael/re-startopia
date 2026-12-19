@@ -1,0 +1,289 @@
+// Placement, light and blending are read from the Direct3D 7 calls of the running original on the bio deck (`trace` in
+// docs/oracle.md). Coordinates are those of the station grid: x along the ring, y across the tube, z pointing down.
+#include "world/exterior.h"
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <stdexcept>
+
+#include "formats/ssm.h"
+#include "world/projection.h"
+
+namespace startopia {
+namespace {
+
+constexpr int kSegments = 16;
+constexpr float kSegmentLength = 4096;
+// The hull is scaled across by 1.02 and moved back by 95.
+constexpr float kAcross = 1.02f, kHullShift = 95;
+// The bio doors stand this far behind a segment boundary, on the middle of the tube.
+constexpr float kDoorAlong = 125, kMiddle = 4096;
+constexpr float kHubAcross = 4001;
+// The sky is drawn this much further out than the model says, so that it is behind everything. Seen from the camera in
+// its middle that changes nothing.
+constexpr float kSkyScale = 10;
+
+// Where the light comes from before space has turned, and the light that is everywhere: reddish outside, grey inside
+// the player's segment.
+constexpr Vec3 kSun{0.58258f, -0.58258f, 0.58258f};
+constexpr std::array<float, 3> kOutside{76 / 255.0f, 25 / 255.0f, 35 / 255.0f};
+constexpr std::array<float, 3> kInside{76 / 255.0f, 76 / 255.0f, 76 / 255.0f};
+
+struct Corner {
+    Vec3 p, n;
+    float u, v;
+};
+
+struct Face3 {
+    Corner c[3];
+    const Image* texture;
+    bool blend;
+    const std::array<float, 3>* ambient;  // nullptr: not lit
+};
+
+struct Planet {
+    Vec3 centre;
+    std::vector<Face3> faces;  // counted from the centre
+};
+
+// With no alpha left, laying over (Triangle::blend) adds the colour: how the original draws the window lights.
+void make_glow(Image& image) {
+    for (uint32_t& p : image.px) p &= 0x00FFFFFF;
+    for (Image& level : image.smaller) make_glow(level);
+}
+
+std::array<float, 3> sun_light(const Vec3& n, const Vec3& sun, const std::array<float, 3>& ambient) {
+    const float length = std::sqrt(dot(n, n));
+    const float facing = length > 0 ? std::max(0.0f, dot(n, sun) / length) : 0;
+    std::array<float, 3> light;
+    for (int i = 0; i < 3; ++i) light[i] = std::min(ambient[i] + facing, 1.0f);
+    return light;
+}
+
+// A normal of the flat grid at x, turned onto the ring.
+Vec3 bent_normal(const Vec3& n, float x) {
+    const float a = x / kRingRadius, c = std::cos(a), s = std::sin(a);
+    return {n.x * c + n.z * s, n.y, n.z * c - n.x * s};
+}
+
+// Turns a point around the ring's axis; x and z count from the ring's centre.
+Vec3 turn(const Vec3& p, float angle) {
+    const float c = std::cos(angle), s = std::sin(angle);
+    return {p.x * c - p.z * s, p.y, p.x * s + p.z * c};
+}
+
+// Every face of a mesh, its corners placed by place(point) and its normals by turned(normal, placed point).
+template <class Place, class Normal>
+void emit(const Mesh& mesh, const std::vector<const Image*>& pictures, const std::vector<bool>& blend,
+          const std::array<float, 3>* ambient, Place place, Normal turned, std::vector<Face3>& solid,
+          std::vector<Face3>& glass) {
+    for (size_t k = 0; k < mesh.submeshes.size(); ++k) {
+        if (!pictures[k]) continue;
+        const Submesh& s = mesh.submeshes[k];
+        for (const Face& f : s.faces) {
+            Face3 t{{}, pictures[k], blend[k], ambient};
+            for (int i = 0; i < 3; ++i) {
+                const Vertex& in = s.vertices[f.vertex[i]];
+                const Vec3 p = place(mesh.points[in.point]);
+                t.c[i] = {p, turned(in.normal, p), in.u, in.v};
+            }
+            (blend[k] ? glass : solid).push_back(t);
+        }
+    }
+}
+
+}  // namespace
+
+struct Exterior::Parts {
+    std::map<std::string, Image> textures;
+    std::vector<Face3> hull, hull_glass;  // on the flat grid, bent for every picture
+    std::vector<Face3> hub;               // counted from the ring's centre
+    std::vector<Face3> stars;             // counted from the camera, the far ones first
+    std::vector<Planet> planets;          // in front of the stars
+};
+
+Exterior::~Exterior() = default;
+
+Exterior::Exterior(const std::string& game_dir, const MissionStart& start) {
+    auto parts = std::make_unique<Parts>();
+    const std::string data = game_dir + "/data/";
+    const std::string torus = game_dir + "/" + start.torus + "/", hub = game_dir + "/" + start.hub + "/",
+                      space = game_dir + "/" + start.space + "/";
+
+    const auto pictures = [&](const std::string& folder, const Mesh& mesh, std::vector<bool>& blend) {
+        std::vector<const Image*> out;
+        for (const Submesh& s : mesh.submeshes) {
+            out.push_back(s.texture.empty() ? nullptr : &load_texture(parts->textures, data, folder, s.texture));
+            // Window glass, the holed plating of the other segments, atmosphere and the near stars let through what
+            // is behind them.
+            bool through = false;
+            for (const char* part : {"glass", "greeble messed", "atmos", "32stars"})
+                through = through || s.texture.find(part) != std::string::npos;
+            blend.push_back(through);
+        }
+        return out;
+    };
+    // "name*50/100+33" are window lights that blink; they need their clock, only "*100/100" is always on.
+    const auto blinking = [](const Mesh& mesh) { return mesh.name.find('*') != std::string::npos; };
+
+    // The hull is moved and stretched so that "outer lower" is one segment long.
+    const Model shell = load_ssm(read_file(torus + "singlehull inout.SSM"));
+    float low = 0, high = 0;
+    for (const Mesh& mesh : shell.meshes)
+        if (mesh.name == "outer lower" && !mesh.points.empty()) {
+            low = high = mesh.points[0].x;
+            for (const Vec3& p : mesh.points) low = std::min(low, p.x), high = std::max(high, p.x);
+        }
+    if (high <= low) throw std::runtime_error("no hull part \"outer lower\" in " + torus);
+    const float stretch = kSegmentLength / (high - low);
+
+    // The player's segment is whole, the others are the derelict model.
+    // ponytail: the first segment is the player's, as in every mission at its start; follow the owned ones once
+    // segments can be bought.
+    const Model derelict = load_ssm(read_file(torus + "singlehull inout messed.SSM"));
+    for (int segment = 0; segment < kSegments; ++segment) {
+        const float along = segment * kSegmentLength;
+        for (const Mesh& mesh : (segment == 0 ? shell : derelict).meshes) {
+            const bool lamp = mesh.name.find("*100/100") != std::string::npos;
+            if (blinking(mesh) && !lamp) continue;
+            std::vector<bool> blend;
+            auto seen = pictures(torus, mesh, blend);
+            if (lamp)
+                for (size_t k = 0; k < seen.size(); ++k) {
+                    Image& glow = parts->textures["+" + mesh.submeshes[k].texture];
+                    if (glow.px.empty()) glow = *seen[k], make_glow(glow);
+                    seen[k] = &glow;
+                    blend[k] = true;
+                }
+            const bool indoors = segment == 0 && (mesh.name == "inner" || mesh.name == "floor");
+            emit(
+                mesh, seen, blend,
+                lamp      ? nullptr
+                : indoors ? &kInside
+                          : &kOutside,
+                [&](const Vec3& p) { return Vec3{(p.x - low) * stretch + along, p.y * kAcross - kHullShift, p.z}; },
+                [](const Vec3& n, const Vec3& p) { return bent_normal(n, p.x); }, parts->hull, parts->hull_glass);
+        }
+    }
+
+    for (const Mesh& mesh : load_ssm(read_file(torus + "biodoorsJOHNS NEW.SSM")).meshes) {
+        // The doors to the neighbours are locked: "green" is for an open one.
+        if (mesh.name == "green") continue;
+        std::vector<bool> blend;
+        const auto seen = pictures(torus, mesh, blend);
+        const bool lock = mesh.name == "lock" || mesh.name == "red", lamp = mesh.name == "red";
+        // side 1 is the same door turned half around.
+        const auto door = [&](float boundary, float side) {
+            emit(
+                mesh, seen, blend, lamp ? nullptr : &kOutside,
+                [&](const Vec3& p) {
+                    return Vec3{boundary + side * ((p.x - low) * stretch + kDoorAlong), side * p.y * kAcross + kMiddle,
+                                p.z};
+                },
+                [&](const Vec3& n, const Vec3& p) { return bent_normal({side * n.x, side * n.y, n.z}, p.x); },
+                parts->hull, parts->hull_glass);
+        };
+        if (lock) {
+            // The two lock panels of the player's segment.
+            door(kSegmentLength, 1);
+            door(0, -1);
+        } else {
+            for (int segment = 0; segment < kSegments; ++segment) door(segment * kSegmentLength, 1);
+        }
+    }
+
+    for (const Mesh& mesh : load_ssm(read_file(hub + "hub.SSM")).meshes) {
+        if (blinking(mesh)) continue;
+        std::vector<bool> blend;
+        const auto seen = pictures(hub, mesh, blend);
+        emit(
+            mesh, seen, blend, &kOutside, [](const Vec3& p) { return Vec3{p.x, p.y + kHubAcross, p.z}; },
+            [](const Vec3& n, const Vec3&) { return n; }, parts->hub, parts->hull_glass);
+    }
+
+    // The sky around the camera: the far stars, the near ones, and the planets in front of both.
+    const Model sky = load_ssm(read_file(space + "space.SSM"));
+    const auto plain = [](const Vec3& n, const Vec3&) { return n; };
+    for (const char* name : {"space", "space01"})
+        for (const Mesh& mesh : sky.meshes) {
+            if (mesh.name != name) continue;
+            std::vector<bool> blend;
+            const auto seen = pictures(space, mesh, blend);
+            // A little nearer for the near stars, so that they lie on the far ones.
+            const float scale = mesh.name == "space" ? kSkyScale : kSkyScale * 0.9f;
+            emit(
+                mesh, seen, blend, nullptr, [&](const Vec3& p) { return Vec3{p.x * scale, p.y * scale, p.z * scale}; },
+                plain, parts->stars, parts->stars);
+        }
+    for (const Mesh& mesh : sky.meshes) {
+        if (mesh.name.rfind("planet", 0) != 0 || mesh.points.empty()) continue;
+        Vec3 lo = mesh.points[0], hi = lo;
+        for (const Vec3& p : mesh.points) {
+            lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)};
+            hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)};
+        }
+        Planet planet{{(lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2}, {}};
+        const Vec3 c = planet.centre;
+        std::vector<bool> blend;
+        const auto seen = pictures(space, mesh, blend);
+        std::vector<Face3> atmosphere;
+        emit(
+            mesh, seen, blend, &kOutside, [&](const Vec3& p) { return Vec3{p.x - c.x, p.y - c.y, p.z - c.z}; }, plain,
+            planet.faces, atmosphere);
+        planet.faces.insert(planet.faces.end(), atmosphere.begin(), atmosphere.end());
+        parts->planets.push_back(std::move(planet));
+    }
+    parts_ = std::move(parts);
+}
+
+std::vector<Triangle> Exterior::view(const Camera& camera, double seconds) const {
+    const Vec3 right = camera.right(), down = camera.down(), forward = camera.forward(), eye = camera.position;
+    const auto radians = [](double degrees) { return static_cast<float>(std::fmod(degrees, 360.0)) * kPi / 180; };
+    const float space = radians(seconds * kSpaceDegreesPerSecond);
+    const float spin = radians(seconds * kSpaceDegreesPerSecond * kPlanetSpin);
+    const Vec3 sun = turn(kSun, space);
+    std::vector<Triangle> out;
+    // place puts a corner relative to the eye, normal turns its normal to where the sun is counted.
+    const auto add = [&](const std::vector<Face3>& faces, auto place, auto normal) {
+        for (const Face3& t : faces) {
+            ViewCorner c[3];
+            for (int i = 0; i < 3; ++i) {
+                const Vec3 d = place(t.c[i].p);
+                c[i] = {{dot(d, right), dot(d, down), dot(d, forward)}, t.c[i].u, t.c[i].v, {1, 1, 1}};
+                if (t.ambient) c[i].light = sun_light(normal(t.c[i].n), sun, *t.ambient);
+            }
+            clip_and_project(c, t.texture, out, t.blend);
+        }
+    };
+    // The camera's frame is turned by its place on the ring; hub and sky do not take part in that.
+    const float place = eye.x / kRingRadius;
+    const auto as_is = [](const Vec3& n) { return n; };
+    const auto from_eye = [&](const Vec3& b) { return Vec3{b.x, b.y - eye.y, b.z - eye.z}; };
+
+    add(parts_->stars, [&](const Vec3& p) { return turn(p, space + place); }, as_is);
+    for (const Planet& planet : parts_->planets) {
+        const Vec3 c = turn(planet.centre, space);
+        add(
+            planet.faces,
+            [&](const Vec3& p) {
+                const Vec3 s = turn(p, spin);
+                const Vec3 at = turn({c.x + s.x, c.y + s.y, c.z + s.z}, place);
+                return Vec3{at.x * kSkyScale * 0.8f, at.y * kSkyScale * 0.8f, at.z * kSkyScale * 0.8f};
+            },
+            [&](const Vec3& n) { return turn(n, spin); });
+    }
+    add(
+        parts_->hub,
+        [&](const Vec3& p) {
+            const Vec3 t = turn(p, place);
+            return from_eye({t.x, t.y, t.z - kRingRadius});
+        },
+        as_is);
+    const auto ring = [&](const Vec3& p) { return from_eye(bend(p, eye.x)); };
+    add(parts_->hull, ring, as_is);
+    add(parts_->hull_glass, ring, as_is);
+    return out;
+}
+
+}  // namespace startopia

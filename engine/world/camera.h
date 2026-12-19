@@ -22,6 +22,15 @@ public:
 
     Vec3 position{2056, 7972, -2000};  // the original starts 8 right of the middle
     int yaw = 0, pitch = 107;          // yaw 0 looks towards smaller y, a positive pitch looks down
+    // How far across and how high it may go: the sub deck's limits.
+    float max_y = 7972, max_height = 2350;
+
+    // Where the original stands on the bio deck after holding "back" and "up", outside the tube, with room to move
+    // between there and the station.
+    void go_outside() {
+        max_y = 25808, max_height = 3800;
+        position = {2056, max_y, -max_height};
+    }
 
     void tick(const CameraInput& in);
     // The script command cam_pos: glides there, five numbers as written.

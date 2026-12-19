@@ -30,7 +30,7 @@ The programs end up in `.local/bin`. The tests use an installation under `.local
 .local\bin\startopia.exe -game "C:\path\to\StarTopia"
 ```
 
-`-language German` picks another language of your installation, `-renderer gdi` the software renderer, `-shot picture.bmp` draws one frame without showing a window, Esc closes. `-station 1` shows the first station segment of mission 1, and a texture path as argument shows that texture, instead of the menus.
+`-language German` picks another language of your installation, `-renderer gdi` the software renderer, `-shot picture.bmp` draws one frame without showing a window, Esc closes. `-station 1` shows the first station segment of mission 1 (`-station 1 -outside` the station from outside, with the same camera keys), and a texture path as argument shows that texture, instead of the menus.
 
 ## Layout
 

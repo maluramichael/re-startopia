@@ -14,8 +14,8 @@ constexpr float kKeyMove = 25, kWheelMove = 150, kScrollDamping = 0.23f, kRotati
 constexpr float kLookYaw = -0.2f, kLookPitch = 0.2f;
 constexpr float kGlideSpeed = 80;
 constexpr int kGlideTurn = 10;
-constexpr float kLowest = 100, kHighest = 2350;  // height above the floor
-constexpr float kMinY = 220, kMaxY = 7972;
+constexpr float kLowest = 100;  // height above the floor
+constexpr float kMinY = 220;
 // ponytail: the first segment only (two cells in from its first, 100 short of its last); the range follows the player's
 // segments once those can open.
 constexpr float kMinX = 512, kMaxX = 3740;
@@ -44,7 +44,7 @@ Vec3 Camera::down() const {
 
 void Camera::glide_to(const std::array<int, 5>& cam_pos) {
     // x and y in tenths of a cell, the height in percent of the highest.
-    target_ = Target{{cam_pos[0] * 25.6f, cam_pos[2] * 25.6f, -kHighest * cam_pos[1] / 100}, cam_pos[3], cam_pos[4]};
+    target_ = Target{{cam_pos[0] * 25.6f, cam_pos[2] * 25.6f, -max_height * cam_pos[1] / 100}, cam_pos[3], cam_pos[4]};
 }
 
 bool Camera::glide(const Target& to) {
@@ -88,8 +88,8 @@ void Camera::tick(const CameraInput& in) {
 
 void Camera::keep_inside() {
     position.x = std::max(kMinX, std::min(kMaxX, position.x));
-    position.y = std::max(kMinY, std::min(kMaxY, position.y));
-    position.z = std::max(-kHighest, std::min(-kLowest, position.z));
+    position.y = std::max(kMinY, std::min(max_y, position.y));
+    position.z = std::max(-max_height, std::min(-kLowest, position.z));
 }
 
 }  // namespace startopia

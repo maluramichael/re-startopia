@@ -15,8 +15,17 @@ bool held(int key) {
 
 }  // namespace
 
-StationPlay::StationPlay(const std::string& game_dir, int mission)
-    : start(load_mission(game_dir, mission)), scene(game_dir, start) {}
+StationPlay::StationPlay(const std::string& game_dir, int mission, bool outside)
+    : start(load_mission(game_dir, mission)), scene(game_dir, start) {
+    if (!outside) return;
+    exterior = std::make_unique<Exterior>(game_dir, start);
+    camera.go_outside();
+    start.cam_pos.reset();  // a point of the sub deck
+}
+
+std::vector<Triangle> StationPlay::view(double seconds, bool opening) const {
+    return exterior ? exterior->view(camera, seconds) : scene.view(camera, seconds, opening);
+}
 
 CameraInput StationPlay::read(HWND hwnd, const re::ViewRect& view) {
     CameraInput in;

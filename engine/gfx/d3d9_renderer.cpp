@@ -83,7 +83,7 @@ public:
         const float sx = static_cast<float>(dst.w) / kSceneWidth, sy = static_cast<float>(dst.h) / kSceneHeight;
         std::vector<SceneVertex> batch;
         const Image* bound = nullptr;
-        bool ok = true;
+        bool blending = false, ok = true;
         const auto flush = [&] {
             if (!bound || batch.empty()) return;
             IDirect3DTexture9* texture = scene_texture(*bound);
@@ -95,8 +95,9 @@ public:
         };
         for (const Triangle& t : triangles) {
             // 16-bit index limits of old cards: a draw call stays below 64k vertices.
-            if (t.texture != bound || batch.size() > 60000) flush();
+            if (t.texture != bound || t.blend != blending || batch.size() > 60000) flush();
             bound = t.texture;
+            if (t.blend != blending) set_blending(blending = t.blend);
             for (const RasterVertex& v : t.v) {
                 const auto channel = [](float f) { return static_cast<int>(f < 1 ? f * 255 + 0.5f : 255.0f); };
                 batch.push_back({dst.x + v.x * sx - 0.5f, dst.y + v.y * sy - 0.5f, 1 - kNear * v.q, v.q,
@@ -182,12 +183,20 @@ private:
         device_->SetTexture(0, texture_);
     }
 
+    // Triangle::blend: colour over what is there, no depth written, no texel left out.
+    void set_blending(bool on) {
+        device_->SetRenderState(D3DRS_ALPHABLENDENABLE, on);
+        device_->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
+        device_->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+        device_->SetRenderState(D3DRS_ZWRITEENABLE, !on);
+        device_->SetRenderState(D3DRS_ALPHATESTENABLE, !on);
+    }
+
     void set_scene_states(const re::ViewRect& dst) {
         set_states();
         device_->SetRenderState(D3DRS_ZENABLE, D3DZB_TRUE);
-        device_->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
+        set_blending(false);
         device_->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
-        device_->SetRenderState(D3DRS_ALPHATESTENABLE, TRUE);
         device_->SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATEREQUAL);
         device_->SetRenderState(D3DRS_ALPHAREF, 128);
         const RECT inside = {dst.x, dst.y, dst.x + dst.w, dst.y + dst.h};

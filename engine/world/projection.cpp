@@ -1,0 +1,64 @@
+#include "world/projection.h"
+
+#include <cmath>
+#include <fstream>
+
+#include "core/bytes.h"
+#include "formats/dds.h"
+
+namespace startopia {
+namespace {
+
+RasterVertex project(const ViewCorner& c) {
+    RasterVertex out;
+    out.q = 1 / c.p.z;
+    // The original samples a pixel at its whole coordinates, Raster half a pixel further on.
+    out.x = kSceneWidth / 2.0f + 0.5f + Camera::kFocal * c.p.x * out.q;
+    out.y = kSceneHeight / 2.0f + 0.5f + Camera::kFocal * c.p.y * out.q;
+    out.depth = out.q;
+    out.u = c.u;
+    out.v = c.v;
+    for (int i = 0; i < 3; ++i) out.light[i] = c.light[i];
+    return out;
+}
+
+}  // namespace
+
+Vec3 bend(const Vec3& p, float origin) {
+    const float angle = (p.x - origin) / kRingRadius, radius = kRingRadius + p.z;
+    return {radius * std::sin(angle), p.y, radius * std::cos(angle) - kRingRadius};
+}
+
+void clip_and_project(const ViewCorner (&c)[3], const Image* picture, std::vector<Triangle>& out, bool blend) {
+    ViewCorner kept[4];
+    int count = 0;
+    for (int i = 0; i < 3; ++i) {
+        const ViewCorner &a = c[i], &b = c[(i + 1) % 3];
+        if (a.p.z >= kNear) kept[count++] = a;
+        if ((a.p.z >= kNear) != (b.p.z >= kNear)) {
+            const float t = (kNear - a.p.z) / (b.p.z - a.p.z);
+            const auto mix = [t](float x, float y) { return x + (y - x) * t; };
+            std::array<float, 3> light;
+            for (int k = 0; k < 3; ++k) light[k] = mix(a.light[k], b.light[k]);
+            kept[count++] = {{mix(a.p.x, b.p.x), mix(a.p.y, b.p.y), kNear}, mix(a.u, b.u), mix(a.v, b.v), light};
+        }
+    }
+    for (int i = 2; i < count; ++i) {
+        const Triangle t{{project(kept[0]), project(kept[i - 1]), project(kept[i])}, picture, blend};
+        // Only the front side of a face is seen: the near walls open the view into the segment.
+        const float area =
+            (t.v[1].x - t.v[0].x) * (t.v[2].y - t.v[0].y) - (t.v[2].x - t.v[0].x) * (t.v[1].y - t.v[0].y);
+        if (area < 0) out.push_back(t);
+    }
+}
+
+const Image& load_texture(std::map<std::string, Image>& textures, const std::string& data, const std::string& folder,
+                          const std::string& name) {
+    std::string path = folder + name + ".ddt";
+    if (!std::ifstream(path)) path = data + name + ".ddt";
+    auto it = textures.find(path);
+    if (it == textures.end()) it = textures.emplace(path, decode_dds(read_file(path))).first;
+    return it->second;
+}
+
+}  // namespace startopia

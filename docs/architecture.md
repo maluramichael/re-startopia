@@ -10,7 +10,7 @@ An own engine that reads the data of the player's StarTopia installation. No cod
 | `engine/formats` | one reader per file format, data only, no drawing | `core`, `gfx/image.h` |
 | `engine/gfx` | `Image`, the `Renderer` interface (Direct3D 9, software with GDI), sprites and bitmap fonts (`canvas`), a triangle rasteriser (`raster`), BMP writer | `formats`, anvil (`re/viewport.h`) |
 | `engine/menu` | the screens from start to mission choice, drawn into a 640x480 `Image` | `formats`, `gfx` |
-| `engine/world` | the start of a mission (`mission`), the first station segment as a 3D scene (`station`) and the game camera (`camera`) | `formats`, `gfx` |
+| `engine/world` | the start of a mission (`mission`), the first station segment (`station`) and the station from outside (`exterior`) as 3D scenes, the game camera (`camera`) | `formats`, `gfx` |
 | `engine/platform` | the window with mouse and keyboard, including background mode; sound output (waveOut) | anvil (`re/background.h`) |
 | `app` | `startopia.exe`: command line, wiring, the station while played (`station_play`) | `engine` |
 | `tests` | `startopia_test.exe` on anvil's test frame | `engine` |
@@ -103,14 +103,12 @@ One grid cell is 256 model units. x runs along the ring, 16 cells per segment; y
 | Seen | Model |
 | --- | --- |
 | inside of a segment: long wall, end wall with two doors, lock, ceiling | `data/hull double height/hull with lock.SSM`, centred on the floor: what the sub deck shows; `data/hull2` has the same parts |
-| the station from outside | `data/exteriors` (`torusN`, `hubN`, `space\N`), not loaded yet |
+| the station from outside | `data/exteriors` (`torusN`, `hubN`, `space\N`), see [Exterior](#exterior) |
 | floor | one `data/flooring/deck00` per cell, see below |
 | outline of rooms and lifts, rail along the long walls | `deck13` and `deck09` of the red player tiles, `flooring/door track alpha` |
 | the two lifts | `data/Lift/lift.ssm`, the platform only (`lifthood` shows while the lift runs, assumed) |
 | flag on the long wall | `data/wallflag/wallflag.SSM` |
 | collector, collector node, crate | `data/Collector/collector.SSM`, `data/flag/flag.SSM`, `data/Cargo/crate.SSM` |
-
-The exterior models do not use these coordinates as they are. `FUN_005e9190` moves the hull and the bio doors by minus the smallest x of the mesh `outer lower`, then scales x so that this mesh is 4096 wide (one segment), y by 1 and z by 1.02 (read in the decompiled code, not yet tried in the engine). `singlehull inout.SSM` holds the meshes `outer`, `inner`, `outer window`, `inner window`, `floor` and `outer lower`; the bio doors are thin in x, centred on y = 0 and belong at both ends of a segment (x = 0 and 4096, y + 4096).
 
 A model's texture lies in its folder or in `data/`.
 
@@ -133,11 +131,34 @@ Read from the Direct3D 7 calls of the running original (`trace` in [oracle.md](o
 
 Textures are filtered bilinearly, with the nearest mip level of the DDS file. Surfaces in one plane draw in order, the later one wins (the rail lies on the floor tile).
 
+## Exterior
+
+The original draws the whole station when the camera is on the bio deck. Placement, light and blending below are read from the Direct3D 7 calls of that view (`trace` in [oracle.md](oracle.md)); `world/exterior.cpp` follows them. All coordinates are the grid's (x along the ring, y across the tube, z down).
+
+| Seen | Model | Place |
+| --- | --- | --- |
+| hull of the player's segment | `torusN/singlehull inout.SSM` | x = (model x - smallest x of `outer lower`) x 4096 / its length, y = 1.02 x model y - 95, z = model z, then bent with the ring |
+| hull of the 15 other segments | `torusN/singlehull inout messed.SSM` | the same, 4096 further per segment |
+| bio doors | `torusN/biodoorsJOHNS NEW.SSM` | at every segment boundary: the same x, plus 125; y = 4096 + 1.02 x model y |
+| door locks (`lock`, `red`) | same file | only at the two doors of the player's segment, facing into it |
+| hub | `hubN/hub.SSM` | in the middle of the ring, not bent, not scaled: y = model y + 4001, z = model z - ring radius |
+| far and near stars | `space\N/space.SSM`, `space` and `space01` | around the camera, turning around the ring's axis |
+| planets | same file, `planetNN` with their atmospheres | around the camera, turning with the stars and spinning around their own vertical axis |
+
+The ring's radius is 65536 / 2 pi = 10430.
+
+- **Turning:** stars, planets and the sun turn 2.25 degrees a second, a planet spins 1.884 times as far. Where they stand when a mission starts is not known; the engine starts at 0.
+- **Light:** one directional light, towards (0.583, -0.583, 0.583) before the turn, plus ambient (76, 25, 35)/255 outside and (76, 76, 76)/255 on the floor and inner walls of the player's segment: colour = ambient + max(0, normal . light), clamped to 1. Stars, window lights and the red lamps of the locks are unlit.
+- **Blending:** window glass, the holed plating (`greeble messed`), atmospheres and the near stars lie over what is behind them (colour + rest x (1 - alpha)), the window lights are added to it. Neither writes depth.
+- **Camera:** holding "back" and "up" on the bio deck, the original's camera ends at y = 25808, 3800 above the floor, outside the tube (`Camera::go_outside`).
+
+`station_exterior` draws this view and compares patches of it with the colours of the original's picture. Beside the interface, 1.5 percent of the pixels differ by more than 24 levels from that picture, most of them in the window through which the original shows the terrain of the bio deck. Not drawn: that terrain, the blinking window lights (`name*50/100+0`, only `*100/100` is always on), the `messed` doors. `-station 1 -outside` shows the view in the program.
+
 ## Rendering
 
 `Renderer::draw` clears to black, puts a texture into a rectangle with nearest sampling and can return the drawn frame (`-shot`). Both implementations produce the same pixels; `gfx_d3d9_readback` checks it at integer and fractional scales. `d3d9.dll` is loaded at run time.
 
-`Renderer::draw_3d` draws projected triangles (640x480) with a depth buffer, textures and a light value per corner, texels below half opacity left out. Direct3D 9 does it on the card; the software path (`draw_scene` in `gfx/raster`) draws at 640x480 and scales the picture. Both filter bilinearly between mip levels chosen per pixel, pass a corner at equal depth, and interpolate light and texture in perspective. `station_from_the_menu` compares both: under 3 percent of the pixels may differ (seen: below 0.1).
+`Renderer::draw_3d` draws projected triangles (640x480) with a depth buffer, textures and a light value per corner, texels below half opacity left out. Direct3D 9 does it on the card; the software path (`draw_scene` in `gfx/raster`) draws at 640x480 and scales the picture. Both filter bilinearly between mip levels chosen per pixel, pass a corner at equal depth, and interpolate light and texture in perspective. A `blend` triangle is laid over the picture by its texel's alpha and writes no depth. `station_from_the_menu` and `station_exterior` compare both: under 3 percent of the pixels may differ (seen: below 0.1).
 
 ## Invariants
 

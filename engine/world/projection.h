@@ -1,0 +1,40 @@
+// What the sub deck and the exterior share: the ring the grid is bent around, the step from view space to the picture,
+// and where a model's textures lie.
+#pragma once
+#include <array>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "formats/ssm.h"
+#include "gfx/image.h"
+#include "gfx/raster.h"
+#include "world/camera.h"
+
+namespace startopia {
+
+constexpr float kPi = 3.14159265f;
+// Sixteen segments of sixteen cells of 256 units close the circle, and the floor rises along it.
+constexpr float kRingRadius = 16 * 16 * 256.0f / (2 * kPi);
+
+inline float dot(const Vec3& a, const Vec3& b) {
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+// A point of the flat grid on the ring, seen from the ring's middle plane at x = origin.
+Vec3 bend(const Vec3& p, float origin);
+
+struct ViewCorner {
+    Vec3 p;  // view space: right, down, forward
+    float u, v;
+    std::array<float, 3> light;
+};
+
+// Cuts off what is behind the camera, drops back faces and appends the rest.
+void clip_and_project(const ViewCorner (&c)[3], const Image* picture, std::vector<Triangle>& out, bool blend = false);
+
+// Beside the model, else one of the textures all models share in data/. Read once.
+const Image& load_texture(std::map<std::string, Image>& textures, const std::string& data, const std::string& folder,
+                          const std::string& name);
+
+}  // namespace startopia

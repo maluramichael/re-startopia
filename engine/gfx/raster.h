@@ -22,9 +22,12 @@ struct RasterVertex {
 struct Triangle {
     RasterVertex v[3];
     const Image* texture = nullptr;
+    // Laid over the picture by the texel's alpha, its colour already weighted with it; writes no depth.
+    bool blend = false;
 };
 
-// Black picture, then the triangles with depth buffer; texels that are more than half transparent are left out.
+// Black picture, then the triangles in order with depth buffer; on solid ones texels that are more than half
+// transparent are left out.
 void draw_scene(const std::vector<Triangle>& triangles, Image& target);
 
 class Raster {
@@ -32,6 +35,7 @@ public:
     explicit Raster(Image& target);
     void triangle(const RasterVertex (&v)[3], const Image& texture);
     bool cutout = false;  // leave out texels that are more than half transparent
+    bool blend = false;   // see Triangle::blend
     bool smooth = false;  // blend the four nearest texels instead of taking the nearest one
 
 private:

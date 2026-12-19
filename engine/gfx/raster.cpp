@@ -13,7 +13,7 @@ uint32_t sample(const Image& t, float u, float v) {
 }
 
 // The four texels around the point, weighted by distance, as a graphics card's linear filter does; wraps around.
-uint32_t blend(const Image& t, float u, float v) {
+uint32_t filtered(const Image& t, float u, float v) {
     const float x = (u - std::floor(u)) * t.w - 0.5f, y = (v - std::floor(v)) * t.h - 0.5f;
     const int x0 = static_cast<int>(std::floor(x)), y0 = static_cast<int>(std::floor(y));
     const float fx = x - x0, fy = y - y0;
@@ -74,16 +74,19 @@ void Raster::triangle(const RasterVertex (&v)[3], const Image& texture) {
                 const float rho = std::max(dux * dux + dvx * dvx, duy * duy + dvy * dvy) / (q * q);
                 const int level = rho > 2 ? static_cast<int>(std::lround(0.5f * std::log2(rho))) : 0;
                 const int last = static_cast<int>(texture.smaller.size());
-                t = blend(level && last ? texture.smaller[std::min(level, last) - 1] : texture, u, w);
+                t = filtered(level && last ? texture.smaller[std::min(level, last) - 1] : texture, u, w);
             } else {
                 t = sample(texture, u, w);
             }
-            if (cutout && (t >> 24) < 128) continue;
-            stored = depth;
+            if (cutout && !blend && (t >> 24) < 128) continue;
+            if (!blend) stored = depth;
+            // What is left of the picture underneath.
+            const float under = blend ? 1 - (t >> 24) / 255.0f : 0;
             uint32_t out = 0xFF000000u;
             for (int c = 0; c < 3; ++c) {
                 const int shift = 16 - 8 * c;
-                const float value = (t >> shift & 255) * seen(v[0].light[c], v[1].light[c], v[2].light[c]);
+                const float value = (t >> shift & 255) * seen(v[0].light[c], v[1].light[c], v[2].light[c]) +
+                                    (target_.at(x, y) >> shift & 255) * under;
                 out |= static_cast<uint32_t>(std::min(value, 255.0f)) << shift;
             }
             target_.at(x, y) = out;
@@ -96,7 +99,10 @@ void draw_scene(const std::vector<Triangle>& triangles, Image& target) {
     Raster raster(target);
     raster.cutout = true;
     raster.smooth = true;
-    for (const Triangle& t : triangles) raster.triangle(t.v, *t.texture);
+    for (const Triangle& t : triangles) {
+        raster.blend = t.blend;
+        raster.triangle(t.v, *t.texture);
+    }
 }
 
 }  // namespace startopia

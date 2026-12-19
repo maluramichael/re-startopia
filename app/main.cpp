@@ -1,10 +1,11 @@
 // startopia.exe: the game. Without a texture it starts into the menus, like the original.
 //   startopia [-game <dir>] [-renderer d3d9|gdi|auto] [-language <name>] [-profiles <file>] [-skipintro]
-//             [-background] [-quit] [-shot <file.bmp>] [-station <mission>] [texture]
+//             [-background] [-quit] [-shot <file.bmp>] [-station <mission> [-outside]]
+//             [texture]
 // -shot and -quit draw one frame and end; both imply background mode, which is silent. A texture path (relative to the
-// game folder) shows that texture instead of the menus, -station the first segment of a mission.
-// In the station: cursor keys or the mouse at an edge move, Insert, Delete and the wheel change the height, the middle
-// button or right Ctrl held looks around.
+// game folder) shows that texture instead of the menus, -station the first segment of a mission, with -outside the
+// whole station from outside. In the station: cursor keys or the mouse at an edge move, Insert, Delete and the wheel
+// change the height, the middle button or right Ctrl held looks around.
 #include <windows.h>
 
 #include <cstdio>
@@ -46,6 +47,7 @@ struct Options {
     std::string game, renderer = "auto", shot, texture, language = "English", profiles;
     bool background = false, quit = false;
     int station = 0;  // mission number, 0: none
+    bool outside = false;
 };
 
 Options parse(int argc, char** argv) {
@@ -65,6 +67,8 @@ Options parse(int argc, char** argv) {
             o.profiles = argv[++i];
         else if (a == "-station" && has_value)
             o.station = std::atoi(argv[++i]);
+        else if (a == "-outside")
+            o.outside = true;
         else if (a == "-skipintro")
             continue;  // there are no intro films yet; the switch of the original is accepted already
         else if (a == "-quit")
@@ -118,7 +122,7 @@ int run(const Options& o) {
     Image picture = decode_dds(read_file(dir + "/data/Screens/backdrop texture.tga.ddt"));
     std::unique_ptr<StationPlay> station;
     if (o.station)
-        station = std::make_unique<StationPlay>(dir, o.station);
+        station = std::make_unique<StationPlay>(dir, o.station, o.outside);
     else if (!menu)
         picture = decode_dds(read_file(dir + "/" + o.texture));
 
@@ -136,9 +140,8 @@ int run(const Options& o) {
     };
     const auto draw = [&](Image* out) {
         // A single picture shows the models at the start of their animation.
-        return station ? renderer->draw_3d(station->scene.view(station->camera, one_frame ? 0 : station->seconds(),
-                                                               station->opened()),
-                                           view(), out)
+        return station ? renderer->draw_3d(station->view(one_frame ? 0 : station->seconds(), station->opened()), view(),
+                                           out)
                        : renderer->draw(picture, view(), out);
     };
     const auto enter_station = [&] {

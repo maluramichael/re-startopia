@@ -2,16 +2,23 @@
 #pragma once
 #include <windows.h>
 
+#include <memory>
 #include <string>
+#include <vector>
 
 #include <re/viewport.h>
 
+#include "world/exterior.h"
 #include "world/station.h"
 
 namespace startopia {
 
 struct StationPlay {
-    StationPlay(const std::string& game_dir, int mission);
+    // outside: the station from outside instead of the first segment, as the original shows it from the bio deck.
+    StationPlay(const std::string& game_dir, int mission, bool outside = false);
+
+    // What the camera sees; seconds since the mission began.
+    std::vector<Triangle> view(double seconds, bool opening) const;
 
     // Runs the ticks that are due; true if there were any, the models move then. view is where the picture lies in the
     // window. Keys and mouse count only while the window is in front.
@@ -23,6 +30,7 @@ struct StationPlay {
 
     MissionStart start;
     StationScene scene;
+    std::unique_ptr<Exterior> exterior;
     Camera camera;
     int wheel = 0;  // notches turned since the last tick
 

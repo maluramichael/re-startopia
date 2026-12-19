@@ -39,6 +39,8 @@ uv run --no-project python -I tools/oracle_compare.py .local/shots/camera .local
 
 `trace <name>` schreibt alle Direct3D-7-Aufrufe eines Bildes als Text (Lichter, Zustände, Matrizen, Ecken mit Farbe und Texturkoordinaten). Daher stammen die Lichtregeln in [architecture.md](architecture.md) und die Startposition in [camera.md](camera.md).
 
+Station von außen: Mission 1 sperrt das Biodeck. In einer **Kopie** der Installation die Zeile `disallow decks bio_deck` aus `missions/01/mish01.txt` streichen, dann führt im Szenario `click 64 45` (Knopf "Jump to Biodeck") dorthin. Zurück und hoch gehalten, zeigt die Kamera die Station von außen. Die Kopie aus der sauberen Installation ziehen, nicht aus der des Orakels: deren Profil fragt nach dem Überschreiben.
+
 ## Schutz
 
 - Eigener, versteckter Desktop. Ein Wächter auf dem sichtbaren Desktop bricht ab, sobald das Spiel dort ein Fenster zeigt, den Vordergrund nimmt, den Bildmodus ändert, eine Audiositzung öffnet oder ein Tonmodul lädt.
