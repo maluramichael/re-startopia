@@ -10,9 +10,9 @@ An own engine that reads the data of the player's StarTopia installation. No cod
 | `engine/formats` | one reader per file format, data only, no drawing | `core`, `gfx/image.h` |
 | `engine/gfx` | `Image`, the `Renderer` interface (Direct3D 9, software with GDI), sprites and bitmap fonts (`canvas`), a triangle rasteriser (`raster`), BMP writer | `formats`, anvil (`re/viewport.h`) |
 | `engine/menu` | the screens from start to mission choice, drawn into a 640x480 `Image` | `formats`, `gfx` |
-| `engine/world` | the start of a mission (`mission`), the first station segment (`station`) and the station from outside (`exterior`) as 3D scenes, the game camera (`camera`) | `formats`, `gfx` |
+| `engine/world` | the simulation (`world`, `class_data`, see [Simulation](#simulation)), the start of a mission (`mission`), the first station segment (`station`) and the station from outside (`exterior`) as 3D scenes, the game camera (`camera`) | `formats`, `gfx` |
 | `engine/platform` | the window with mouse and keyboard, including background mode; sound output (waveOut) | anvil (`re/background.h`) |
-| `app` | `startopia.exe`: command line, wiring, the station while played (`station_play`) | `engine` |
+| `app` | `startopia.exe`: command line, wiring, the station while played (`station_play`: camera ticks and game rounds) | `engine` |
 | `tests` | `startopia_test.exe` on anvil's test frame | `engine` |
 
 Shared code of the sibling projects comes from [anvil](https://github.com/maluramichael/anvil), fetched by CMake on a fixed tag.
@@ -95,6 +95,25 @@ Fixed pixels of each screen are compared with the original in `front_end_click_t
 | `cam_pos` | x, height, y, yaw, pitch of a camera move, see [camera.md](camera.md) |
 
 The defaults of the exterior folders are `torus1`, `hub1` and `space\1`; mission 1 keeps them.
+
+## Simulation
+
+`world/world` holds the state of a played mission: rooms, portables, energy, a round counter and per deck an occupancy grid of the whole ring (256 x 32 cells, 16 per segment). It knows no window and no renderer, a test steps it directly. The original runs its logic in rounds, 6 a second (see [oracle.md](oracle.md)); the app catches up with the clock, at most ten rounds per picture, next to the 24 camera ticks. Nothing in a round depends on chance or time, so equal steps give equal states.
+
+`world/class_data` reads `missions/00/Class Data In00.txt` (`[ROOM x]`, `[PEEP x]`, `[FURN x]`) and `build changers in00.txt` (name, description, value), then the same files of the mission's folder, which hold what differs. The exe names only `Class Data In`; `Class Data Out.txt` beside it (other recycle values) is not read.
+
+### Energy
+
+Read from the exe (`0x4A2180`, `0x46F4B0`, `0x4A1410`, `0x455A80`, `0x4B0F10`, `0x4A2540`) and compared with the running original (`tools/oracle/scenarios/energy.txt`: mission 1 supplies 24800, what is available is that plus the store, the store drops by 25 each time).
+
+- **Running costs are a budget, not a consumption.** A round starts with what is stored as available. Each room costs cells x `RunningCostPerMapSquare`; below zero it adds to what is available (collector 6x8 x -100 = 4800, node 2x2 x -5000 = 20000). Nothing of this changes the store.
+- **Shortage:** rooms are served in the order of their priority. The first one whose cost is more than what is left gets nothing and leaves nothing for those behind it. A room's power level (0 to 255) moves by 8 a round, it works above 127: it fails after 16 rounds without energy.
+- **Priority:** the sum over the collectors (16) and nodes (4) of the same deck of strength x 65536 / whole cells between the middles, x around the ring. The furthest rooms fail first.
+- **Collector:** each working one holds 100000 (a sandbox 200000 or 50000 by difficulty, not built). What is stored beyond that drains by at most 40 a round.
+- **Node** (the power booster): takes `COLLECTOR_NODE_SPEND` (25) from the store every `COLLECTOR_NODE_STORE` (30) of its seconds, the first time at once. Its second is seven rounds (next = round + 6, due when the round is later), so every 210 rounds. If the store does not have it, the node switches off.
+- `COLLECTOR_CAN_STORE_THIS_MUCH` in the tuning file is not read by the exe, the 100000 are in the code.
+
+Not built: what the mission script adds and takes (segment upkeep, energy from content visitors: script VM), the running cost of furniture, the cost per use of a room, the debt the original keeps when more is taken than is stored. Not read: in which order the original sorts rooms of equal priority.
 
 ## Station geometry
 

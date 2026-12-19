@@ -16,7 +16,7 @@ bool held(int key) {
 }  // namespace
 
 StationPlay::StationPlay(const std::string& game_dir, int mission, bool outside)
-    : start(load_mission(game_dir, mission)), scene(game_dir, start, GetTickCount()) {
+    : start(load_mission(game_dir, mission)), world(game_dir, mission, start), scene(game_dir, start, GetTickCount()) {
     if (!outside) return;
     exterior = std::make_unique<Exterior>(game_dir, start);
     camera.go_outside();
@@ -76,6 +76,9 @@ bool StationPlay::opened() const {
 }
 
 bool StationPlay::run(HWND hwnd, const re::ViewRect& view) {
+    // As the original: it catches up with the clock, at most ten rounds per picture.
+    const long long rounds = static_cast<long long>(GetTickCount() - since_) * World::kRoundsPerSecond / 1000;
+    for (int n = 0; n < 10 && world.round() < rounds; ++n) world.step();
     const long long due = static_cast<long long>(GetTickCount() - since_) * Camera::kTicksPerSecond / 1000;
     // After a stall the camera does not race.
     ticks_ = std::max(ticks_, due - 10);

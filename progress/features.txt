@@ -9,6 +9,7 @@ Data | Decode every texture | formats_dds_dxt1,formats_dds_dxt3,formats_dds_argb
 Data | Read every model file | formats_ssm_mesh,data_models_all
 Data | Read every text file | formats_text_lines,data_texts_all
 Data | Read spreadsheet tables | -
+Data | Read class data and tuning values | world_reads_class_data_and_tuning
 Data | Read TGA images | front_end_click_to_mission_1
 Data | Decode sounds and speech | tfa_predicts_from_the_last_two_samples,tfa_rejects_a_short_stream,tfa_menu_sounds,data_sounds_all
 Data | Read fonts | front_end_click_to_mission_1
@@ -45,7 +46,9 @@ Station | Hull, bio doors, hub and space seen from outside | station_exterior
 Station | Collector plasma ball and lightning, node ring, blinking lights | station_mission_1
 Station | Three decks of sixteen segments | -
 Station | Open and close segment doors | -
-Station | Energy and power supply | -
+Station | Game rounds and world state | world_rooms_take_their_cells,world_mission_1_energy
+Station | Energy and power supply | world_energy_runs_out,world_mission_1_energy
+Station | Segment upkeep and energy from content visitors | -
 Station | Scuzzers build, carry, repair and clean | -
 Station | Crates and the pattern buffer | -
 Station | Cargo hold and spoilage | -

@@ -51,10 +51,10 @@ Jobs: (doppelt). Kämpfer: (doppelt). Klima, Platzzahlen: (einfach). Gem-Slug-Ka
 ### Energie und Strom
 
 - Energie ist Währung und Betriebsstoff. Quellen: Recycling, Rohstoffverkauf, Ausgaben der Besucher. Umwandlung Materie/Energie ist verlustbehaftet. (doppelt)
-- Gespeicherte Energie = verfügbare Leistung, Punkt für Punkt. Power Booster +20000 Leistung, verbraucht laufend Energie. (doppelt)
-- Energiesammler fasst 100000 E. (doppelt) Ein Sammler je Segment sinnvoll, maximal 1,6 Mio.; Überschuss verfällt. (einfach)
-- Bei Strommangel fallen die vom Sammler entferntesten Räume zuerst aus. (einfach)
-- Booster-Verbrauch: 25 E je 30 s (einfach) bzw. 75 E je Intervall (einfach). Widerspruch, vermutlich Schwierigkeitsgrad.
+- Gespeicherte Energie = verfügbare Leistung, Punkt für Punkt, dazu das Angebot von Sammlern und Knoten: Laufkosten sind ein Budget je Runde und ziehen nichts vom Vorrat ab. (in der Exe und am Original belegt, [architecture.md](architecture.md#energy)) Power Booster (in den Dateien `Collector Node`) +20000 Leistung, verbraucht laufend Energie. (belegt)
+- Energiesammler fasst 100000 E (belegt, in der Sandbox je Schwierigkeit 200000 oder 50000). Überschuss läuft mit höchstens 240 E je Sekunde ab. (belegt) Ein Sammler je Segment sinnvoll, maximal 1,6 Mio. (einfach)
+- Bei Strommangel fallen die vom Sammler entferntesten Räume zuerst aus. (belegt)
+- Booster-Verbrauch: 25 E alle 210 Runden (35 s), aus `build changers` und der Exe (belegt). Ohne Vorrat schaltet er sich ab. (belegt)
 
 ### Bauen
 

@@ -244,18 +244,6 @@ FloorPiece outline(int dx, int dy, int along, int across) {
 
 }  // namespace
 
-Footprint room_footprint(const RoomPlacement& room) {
-    Footprint f;
-    if (room.type == "collector")
-        f = {6, 8};
-    else if (room.type == "collector_node")
-        f = {2, 2};
-    else
-        throw std::runtime_error("unknown room type " + room.type);
-    if (room.quarter_turns % 2) std::swap(f.along, f.across);
-    return f;
-}
-
 Vec3 room_position(const RoomPlacement& room) {
     const Footprint f = room_footprint(room);
     return {(room.x + f.along / 2.0f) * kCellSize, (room.y + f.across / 2.0f) * kCellSize, 0};

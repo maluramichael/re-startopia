@@ -23,6 +23,10 @@ uv run --no-project python -I tools/oracle_compare.py .local/oracle/runs/a .loca
 
 `scenarios/menu.txt` fährt nur die Menüs ab (Profil anlegen, Hauptmenü, Missionswahl) und liefert die Vorlagen für die Prüfpunkte in `tests/front_end_test.cpp`. Eigene Bilder mit denselben Namen schreibt der Testlauf mit `STARTOPIA_SHOTS=<Ordner>`; in `masks.txt` sind Teile des Avatars ausgenommen, an denen Licht und Kanten noch abweichen (der Grund steht dort).
 
+## Speicher lesen
+
+`dump <name>` schreibt die beschreibbaren Abschnitte der Exe. Was auf dem Heap liegt, holt `peek <name> <Adresse>,<Bytes>` (beides hex): der Block, auf den der Zeiger an dieser Adresse zeigt. `scenarios/energy.txt` liest so das Energiekonto des Spielers (Zeiger bei `0x9B4CD4`).
+
 ## Station: Kamerapunkte
 
 `scenarios/camera.txt` fotografiert Mission 1 an festen Kamerapunkten (Tasten bis zum Anschlag). Der Testlauf zeichnet dieselben Punkte nach `<Ordner>/camera`:

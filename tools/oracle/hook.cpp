@@ -252,6 +252,13 @@ void dump_sections() {
     const IMAGE_SECTION_HEADER* s = IMAGE_FIRST_SECTION(nt);
     FILE* out = fopen(g->dump_path, "wb");
     if (!out) return;
+    if (g->peek_address) {
+        const BYTE* block = *reinterpret_cast<const BYTE* const*>(static_cast<uintptr_t>(g->peek_address));
+        if (block && !IsBadReadPtr(block, g->peek_bytes)) fwrite(block, 1, g->peek_bytes, out);
+        fclose(out);
+        InterlockedExchange(&g->dump_done, g->dump_request);
+        return;
+    }
     for (int i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++s) {
         if (!(s->Characteristics & IMAGE_SCN_MEM_WRITE)) continue;
         const DWORD head[2] = {static_cast<DWORD>(reinterpret_cast<uintptr_t>(base)) + s->VirtualAddress,

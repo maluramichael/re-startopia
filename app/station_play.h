@@ -1,4 +1,5 @@
-// The station while it is played: keys and mouse move the camera, 24 ticks a second.
+// The station while it is played: keys and mouse move the camera, 24 ticks a second, and the station runs
+// its rounds, 6 a second.
 #pragma once
 #include <windows.h>
 
@@ -10,6 +11,7 @@
 
 #include "world/exterior.h"
 #include "world/station.h"
+#include "world/world.h"
 
 namespace startopia {
 
@@ -20,8 +22,8 @@ struct StationPlay {
     // What the camera sees; seconds since the mission began.
     std::vector<Triangle> view(double seconds, bool opening) const;
 
-    // Runs the ticks that are due; true if there were any, the models move then. view is where the picture lies in the
-    // window. Keys and mouse count only while the window is in front.
+    // Runs the rounds and ticks that are due; true if there were any, the models move then. view is where the picture
+    // lies in the window. Keys and mouse count only while the window is in front.
     bool run(HWND hwnd, const re::ViewRect& view);
     // Time since the mission began, what the animations run on.
     double seconds() const { return (GetTickCount() - since_) / 1000.0; }
@@ -29,6 +31,7 @@ struct StationPlay {
     bool opened() const;
 
     MissionStart start;
+    World world;
     StationScene scene;
     std::unique_ptr<Exterior> exterior;
     Camera camera;

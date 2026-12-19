@@ -13,6 +13,7 @@
 //   keydown <key> | keyup <key>
 //   delay <ms>                extra sleep per frame (lowers the frame rate)
 //   dump <name>               writable sections of the exe, <name>.bin
+//   peek <name> <address>,<bytes>  the block that the pointer at this address names (hex), <name>.bin
 //   trace <name>              Direct3D 7 calls of one frame (lights, states, draws), <name>.txt
 //   random <seed>,<mask> <v1>,<v2>,...  call the original random generator (seed and mask hex, at most 8 decimal
 //                             values) and fail the step if it returns anything else
@@ -385,7 +386,11 @@ bool run_step(const Step& s, HWND h) {
         PostMessageA(h, WM_MOUSEWHEEL, MAKEWPARAM(0, delta), MAKELPARAM(g_shared->x, g_shared->y));
     } else if (s.cmd == "delay") {
         g_shared->flip_delay = atol(s.a.c_str());
-    } else if (s.cmd == "dump") {
+    } else if (s.cmd == "dump" || s.cmd == "peek") {
+        unsigned long address = 0, bytes = 0;
+        if (s.cmd == "peek" && sscanf(s.b.c_str(), "%lx,%lx", &address, &bytes) != 2) return false;
+        g_shared->peek_address = address;
+        g_shared->peek_bytes = bytes;
         const std::string path = g_out + "\\" + s.a + ".bin";
         const bool got = request(h, g_shared->dump_request, g_shared->dump_done, g_shared->dump_path, path);
         say("  %s flips=%ld", got ? "dump" : "NO dump", g_shared->flips);

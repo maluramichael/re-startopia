@@ -16,11 +16,13 @@ add_library(startopia_engine STATIC
   platform/audio.cpp
   platform/window.cpp
   world/camera.cpp
+  world/class_data.cpp
   world/effects.cpp
   world/exterior.cpp
   world/floor.cpp
   world/projection.cpp
   world/mission.cpp
-  world/station.cpp)
+  world/station.cpp
+  world/world.cpp)
 target_include_directories(startopia_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(startopia_engine PUBLIC anvil::core gdi32 user32 winmm)

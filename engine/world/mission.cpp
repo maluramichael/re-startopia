@@ -72,6 +72,8 @@ void apply(MissionStart& start, const Words& w) {
     const std::string command = lower(w[0]);
     if (command == "disallow" && w.size() > 2 && lower(w[1]) == "decks") {
         start.locked_decks.push_back(deck(w, 2));
+    } else if (command == "set" && w.size() > 2 && lower(w[1]) == "energy") {
+        start.energy = number(w, 2);
     } else if (command == "exterior_graphics") {
         exterior(start, w.at(1));
     } else if (command == "cam_pos") {
@@ -124,6 +126,18 @@ void read_blocks(const std::string& game_dir, const std::string& file, std::vect
 }
 
 }  // namespace
+
+Footprint room_footprint(const RoomPlacement& room) {
+    Footprint f;
+    if (room.type == "collector")
+        f = {6, 8};
+    else if (room.type == "collector_node")
+        f = {2, 2};
+    else
+        throw std::runtime_error("unknown room type " + room.type);
+    if (room.quarter_turns % 2) std::swap(f.along, f.across);
+    return f;
+}
 
 MissionStart load_mission(const std::string& game_dir, int number_of_mission) {
     char file[64];

@@ -16,13 +16,6 @@
 namespace startopia {
 
 constexpr float kCellSize = 256;
-constexpr int kSegmentCellsAlong = 16, kSegmentCellsAcross = 32;
-
-// Cells a room covers, after its rotation. Throws for a room type that is not known yet.
-struct Footprint {
-    int along = 0, across = 0;
-};
-Footprint room_footprint(const RoomPlacement& room);
 
 // Where a placed thing's model origin goes, on the floor.
 Vec3 room_position(const RoomPlacement& room);

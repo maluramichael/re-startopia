@@ -1,0 +1,27 @@
+# Mission 1: the energy account of the player, read from the pointer to the local player at 0x9b4cd4
+# (offsets 0x36 stored, 0x3a available, 0x3e demand, 0x42 demand before, 0x46 supply, 0x4a supply before;
+# docs/architecture.md). The round counter is at 0x877710 in the dump of the sections.
+shot loading
+wait 25
+move 620 460
+wait 1
+click 262 144
+wait 3
+key a
+key b
+wait 1
+click 357 265
+wait 3
+click 367 382
+wait 4
+click 325 143
+wait 6
+click 316 214
+wait 1
+click 367 389
+wait 35
+peek player 9b4cd4,80
+dump sections
+wait 20
+peek player_later 9b4cd4,80
+shot level
