@@ -27,7 +27,7 @@ Holding a key therefore reaches 25 / 0.23 = 109 units per tick, and every tick o
 
 ## Start and limits
 
-A mission starts at x = 2048, y = 7972, 2000 above the floor, yaw 0, pitch 107. Height stays between 100 and 2350, y between 220 and 7972. With the first segment alone x stays between 512 and 3740: two cells in from its first cell and 100 short of its last, as the exe computes it from the cells the player owns; both ends match the original's pictures.
+A mission starts at x = 2056 (read from the floor vertices the original hands to Direct3D), y = 7972, 2000 above the floor, yaw 0, pitch 107. Height stays between 100 and 2350, y between 220 and 7972. With the first segment alone x stays between 512 and 3740: two cells in from its first cell and 100 short of its last, as the exe computes it from the cells the player owns; both ends match the original's pictures.
 
 ## Controls
 
@@ -49,6 +49,5 @@ The script VM is not there yet: the engine starts that glide 30 seconds into the
 
 ## Open
 
-- Lighting: the original is darker and warmer; the light values in the SSM files are not decoded.
 - Limits with more than one segment, bulkhead collisions.
 - Turning with keys, the zoom actions along the view direction, the mouse sensitivity setting.

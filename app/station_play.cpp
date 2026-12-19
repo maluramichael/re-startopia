@@ -62,6 +62,10 @@ CameraInput StationPlay::read(HWND hwnd, const re::ViewRect& view) {
     return in;
 }
 
+bool StationPlay::opened() const {
+    return ticks_ >= kOpeningTicks;
+}
+
 bool StationPlay::run(HWND hwnd, const re::ViewRect& view) {
     const long long due = static_cast<long long>(GetTickCount() - since_) * Camera::kTicksPerSecond / 1000;
     // After a stall the camera does not race.

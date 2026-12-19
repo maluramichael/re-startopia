@@ -4,7 +4,9 @@ uv run --no-project python -I tools/oracle_compare.py <run A> <run B> [--masks t
 
 A checkpoint is a <name>.bmp present in run A. It differs when more than 1 % of its unmasked pixels are off by more
 than 24 in one channel. For a differing image the 32 px cells with such pixels are listed, to write masks from.
-Masks: one rectangle per line, "<name or *> <x> <y> <width> <height>", "#" starts a comment. Exit code 1 on any
+Masks: one rectangle per line, "<name or *> <x> <y> <width> <height>", "#" starts a comment. With "blocks" as a
+sixth word the rectangle is not left out: both images are compared there by the averages of 16 px blocks, for
+surfaces whose fine pattern changes from run to run while their light must still match. Exit code 1 on any
 difference or missing image.
 """
 
@@ -13,7 +15,7 @@ import struct
 import sys
 from pathlib import Path
 
-LIMIT, SHARE, CELL = 24, 0.01, 32
+LIMIT, SHARE, CELL, BLOCK = 24, 0.01, 32, 16
 
 
 def read_bmp(path):
@@ -31,17 +33,38 @@ def read_masks(path):
     for line in Path(path).read_text(encoding="utf-8").splitlines():
         parts = line.split("#")[0].split()
         if parts:
-            masks.append((parts[0], *map(int, parts[1:5])))
+            if parts[5:] not in ([], ["blocks"]):
+                raise ValueError(f"{path}: unknown words in {line!r}")
+            masks.append((parts[0], *map(int, parts[1:5]), *parts[5:]))
     return masks
+
+
+def average(images, width, pixels):
+    """Gives the pixels of every image their common average, channel by channel."""
+    for image in images:
+        for k in range(3):
+            mean = sum(image[i * 4 + k] for i in pixels) // len(pixels)
+            for i in pixels:
+                image[i * 4 + k] = mean
 
 
 def compare(a, b, width, height, rects):
     """Share of differing pixels, mean deviation per channel and the cells that differ, all without the masks."""
     skip = bytearray(width * height)
-    for x, y, w, h in rects:
+    soft = [r[:4] for r in rects if len(r) == 5]
+    for x, y, w, h in (r for r in rects if len(r) == 4):
         for row in range(max(y, 0), min(y + h, height)):
             left, right = max(x, 0), min(x + w, width)
             skip[row * width + left:row * width + right] = b"\1" * max(right - left, 0)
+    a, b = bytearray(a), bytearray(b)
+    for x, y, w, h in soft:
+        right, bottom = min(x + w, width), min(y + h, height)
+        for top in range(max(y, 0), bottom, BLOCK):
+            for left in range(max(x, 0), right, BLOCK):
+                pixels = [row * width + col for row in range(top, min(top + BLOCK, bottom))
+                          for col in range(left, min(left + BLOCK, right)) if not skip[row * width + col]]
+                if pixels:
+                    average((a, b), width, pixels)
     counted = differing = total = 0
     cells = set()
     for i in range(width * height):

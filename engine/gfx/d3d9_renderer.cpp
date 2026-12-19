@@ -186,7 +186,7 @@ private:
         set_states();
         device_->SetRenderState(D3DRS_ZENABLE, D3DZB_TRUE);
         device_->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
-        device_->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESS);
+        device_->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
         device_->SetRenderState(D3DRS_ALPHATESTENABLE, TRUE);
         device_->SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATEREQUAL);
         device_->SetRenderState(D3DRS_ALPHAREF, 128);
@@ -199,6 +199,9 @@ private:
         device_->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
         device_->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
         device_->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_WRAP);
+        device_->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+        device_->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+        device_->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_POINT);
         device_->SetFVF(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1);
     }
 
@@ -207,19 +210,23 @@ private:
     IDirect3DTexture9* scene_texture(const Image& image) {
         IDirect3DTexture9*& texture = textures_[&image];
         if (texture) return texture;
-        if (FAILED(device_->CreateTexture(image.w, image.h, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &texture, nullptr)))
+        const auto levels = static_cast<UINT>(1 + image.smaller.size());
+        if (FAILED(device_->CreateTexture(image.w, image.h, levels, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &texture,
+                                          nullptr)))
             return nullptr;
-        if (!fill(texture, image)) release(texture);
+        bool ok = fill(texture, image, 0);
+        for (UINT level = 1; ok && level < levels; ++level) ok = fill(texture, image.smaller[level - 1], level);
+        if (!ok) release(texture);
         return texture;
     }
 
-    static bool fill(IDirect3DTexture9* texture, const Image& image) {
+    static bool fill(IDirect3DTexture9* texture, const Image& image, UINT level = 0) {
         D3DLOCKED_RECT locked = {};
-        if (FAILED(texture->LockRect(0, &locked, nullptr, 0))) return false;
+        if (FAILED(texture->LockRect(level, &locked, nullptr, 0))) return false;
         for (int y = 0; y < image.h; ++y)
             std::memcpy(static_cast<char*>(locked.pBits) + y * locked.Pitch,
                         image.px.data() + static_cast<size_t>(y) * image.w, static_cast<size_t>(image.w) * 4);
-        texture->UnlockRect(0);
+        texture->UnlockRect(level);
         return true;
     }
 

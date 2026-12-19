@@ -35,9 +35,10 @@ public:
     StationScene(const StationScene&) = delete;
     StationScene& operator=(const StationScene&) = delete;
 
-    // What the camera sees so many seconds into the mission, projected for a kSceneWidth x kSceneHeight picture. The
-    // textures live as long as the scene.
-    std::vector<Triangle> view(const Camera& camera, double seconds = 0) const;
+    // What the camera sees so many seconds into the mission, projected for a kSceneWidth x kSceneHeight picture.
+    // opening: the script has run its opening block, which puts the crates down. The textures live as long as the
+    // scene.
+    std::vector<Triangle> view(const Camera& camera, double seconds = 0, bool opening = false) const;
 
 private:
     struct Parts;

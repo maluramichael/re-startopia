@@ -65,29 +65,34 @@ Image decode_dds(const Bytes& data) {
     }
     if (total != data.size() - r.pos()) r.fail("DDS size does not match the header");
 
-    Image image(static_cast<int>(width), static_cast<int>(height));
-    if (argb) {
-        std::memcpy(image.px.data(), r.take(image.px.size() * 4), image.px.size() * 4);
-        return image;
-    }
-    for (int by = 0; by < image.h; by += 4) {
-        for (int bx = 0; bx < image.w; bx += 4) {
-            const uint8_t* alpha = dxt3 ? r.take(8) : nullptr;
-            uint32_t block[16];
-            colour_block(r.take(8), dxt1, block);
-            for (int y = 0; y < 4 && by + y < image.h; ++y) {
-                for (int x = 0; x < 4 && bx + x < image.w; ++x) {
-                    const int i = y * 4 + x;
-                    uint32_t c = block[i];
-                    if (alpha) {
-                        const uint32_t a = (alpha[i / 2] >> (i % 2 * 4)) & 15;
-                        c = (c & 0x00FFFFFFu) | (a * 17) << 24;
+    const auto decode = [&](uint32_t level) {
+        Image image(static_cast<int>(std::max(width >> level, 1u)), static_cast<int>(std::max(height >> level, 1u)));
+        if (argb) {
+            std::memcpy(image.px.data(), r.take(image.px.size() * 4), image.px.size() * 4);
+            return image;
+        }
+        for (int by = 0; by < image.h; by += 4) {
+            for (int bx = 0; bx < image.w; bx += 4) {
+                const uint8_t* alpha = dxt3 ? r.take(8) : nullptr;
+                uint32_t block[16];
+                colour_block(r.take(8), dxt1, block);
+                for (int y = 0; y < 4 && by + y < image.h; ++y) {
+                    for (int x = 0; x < 4 && bx + x < image.w; ++x) {
+                        const int i = y * 4 + x;
+                        uint32_t c = block[i];
+                        if (alpha) {
+                            const uint32_t a = (alpha[i / 2] >> (i % 2 * 4)) & 15;
+                            c = (c & 0x00FFFFFFu) | (a * 17) << 24;
+                        }
+                        image.at(bx + x, by + y) = c;
                     }
-                    image.at(bx + x, by + y) = c;
                 }
             }
         }
-    }
+        return image;
+    };
+    Image image = decode(0);
+    for (uint32_t level = 1; level < mips; ++level) image.smaller.push_back(decode(level));
     return image;
 }
 

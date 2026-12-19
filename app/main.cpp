@@ -136,7 +136,8 @@ int run(const Options& o) {
     };
     const auto draw = [&](Image* out) {
         // A single picture shows the models at the start of their animation.
-        return station ? renderer->draw_3d(station->scene.view(station->camera, one_frame ? 0 : station->seconds()),
+        return station ? renderer->draw_3d(station->scene.view(station->camera, one_frame ? 0 : station->seconds(),
+                                                               station->opened()),
                                            view(), out)
                        : renderer->draw(picture, view(), out);
     };

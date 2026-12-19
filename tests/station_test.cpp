@@ -22,6 +22,17 @@ bool at(const Vec3& p, float x, float y) {
     return p.x == x && p.y == y && p.z == 0;
 }
 
+// The mean colour of a rectangle is within 5 levels per channel of what the original shows there at the start.
+bool lit(const Image& picture, int x0, int y0, int x1, int y1, int red, int green, int blue) {
+    long long sum[3] = {};
+    for (int y = y0; y < y1; ++y)
+        for (int x = x0; x < x1; ++x)
+            for (int k = 0; k < 3; ++k)
+                sum[k] += (picture.px[static_cast<size_t>(y) * picture.w + x] >> (16 - 8 * k)) & 255;
+    const long long n = static_cast<long long>(x1 - x0) * (y1 - y0);
+    return std::abs(sum[0] / n - red) <= 5 && std::abs(sum[1] / n - green) <= 5 && std::abs(sum[2] / n - blue) <= 5;
+}
+
 void script(const std::string& path, const char* text) {
     std::ofstream(path, std::ios::binary) << text;
 }
@@ -89,8 +100,43 @@ RE_TEST_DATA(station_mission_1) {
     // Floor, collector pit, the far wall and both bulkheads are all there: little of the picture stays black.
     const size_t black = static_cast<size_t>(std::count(first.px.begin(), first.px.end(), 0xFF000000u));
     check(black < first.px.size() / 20, "the segment fills the picture");
+    check(lit(first, 90, 400, 560, 478, 100, 100, 93), "the floor is lit like the original's");
+    check(lit(first, 2, 115, 140, 300, 50, 45, 37), "the side wall is lit like the original's");
+    check(lit(first, 190, 20, 290, 150, 11, 11, 12), "the end wall is lit like the original's");
     if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
         check(write_bmp(std::string(folder) + "/station.bmp", first), "write station");
+}
+
+// The pictures the original takes in tools/oracle/scenarios/camera.txt, under the same names, in <shots>/camera. Keys
+// are held until a limit stops the camera, so both stand at the same places; "edge" stops in between and depends on
+// the clock.
+RE_TEST_DATA(station_camera_points) {
+    const char* folder = std::getenv("STARTOPIA_SHOTS");
+    if (!folder) return;
+    const std::string dir = game_dir + "/app", shots = std::string(folder) + "/camera";
+    CreateDirectoryA(shots.c_str(), nullptr);
+    const StationScene scene(dir, load_mission(dir, 1));
+    Camera camera;
+    Image picture(kSceneWidth, kSceneHeight);
+    const auto shot = [&](const char* name, bool CameraInput::* key, int seconds) {
+        CameraInput in;
+        if (key) in.*key = true;
+        for (int i = 0; i < seconds * Camera::kTicksPerSecond; ++i) camera.tick(in);
+        for (int i = 0; i < 3 * Camera::kTicksPerSecond; ++i) camera.tick(CameraInput());
+        draw_scene(scene.view(camera), picture);
+        check(write_bmp(shots + "/" + name + ".bmp", picture), std::string("write ") + name);
+    };
+    shot("start", nullptr, 0);
+    CameraInput notch;
+    notch.wheel = -1;
+    camera.tick(notch);
+    shot("wheel", nullptr, 0);
+    shot("right", &CameraInput::right, 5);
+    shot("left", &CameraInput::left, 5);
+    shot("highest", &CameraInput::up, 4);
+    shot("far", &CameraInput::forward, 6);
+    shot("near", &CameraInput::back, 7);
+    shot("lowest", &CameraInput::down, 4);
 }
 
 RE_TEST_DATA(station_from_the_menu) {

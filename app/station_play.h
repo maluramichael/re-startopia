@@ -18,6 +18,8 @@ struct StationPlay {
     bool run(HWND hwnd, const re::ViewRect& view);
     // Time since the mission began, what the animations run on.
     double seconds() const { return (GetTickCount() - since_) / 1000.0; }
+    // The opening block has run: the crates stand in the station.
+    bool opened() const;
 
     MissionStart start;
     StationScene scene;

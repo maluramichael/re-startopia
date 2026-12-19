@@ -102,9 +102,11 @@ One grid cell is 256 model units. x runs along the ring, 16 cells per segment; y
 
 | Seen | Model |
 | --- | --- |
-| inside of a segment: long wall, end wall with two doors, lock, ceiling | `data/hull2/hull with lock.SSM`, centred on the floor; `data/hull double height` has the same parts (which deck uses it is open) |
+| inside of a segment: long wall, end wall with two doors, lock, ceiling | `data/hull double height/hull with lock.SSM`, centred on the floor: what the sub deck shows; `data/hull2` has the same parts |
 | the station from outside | `data/exteriors` (`torusN`, `hubN`, `space\N`), not loaded yet |
-| floor | one `data/flooring/deck00` per cell; the original mixes the other tiles in at random |
+| floor | one `data/flooring/deck00` per cell, see below |
+| outline of rooms and lifts, rail along the long walls | `deck13` and `deck09` of the red player tiles, `flooring/door track alpha` |
+| the two lifts | `data/Lift/lift.ssm`, the platform only (`lifthood` shows while the lift runs, assumed) |
 | flag on the long wall | `data/wallflag/wallflag.SSM` |
 | collector, collector node, crate | `data/Collector/collector.SSM`, `data/flag/flag.SSM`, `data/Cargo/crate.SSM` |
 
@@ -116,13 +118,26 @@ A model's texture lies in its folder or in `data/`.
 
 Of the models placed at the start of mission 1 only the wall flag has joints; collector, collector node and crate are static. The flag plays its take `flagflap` in a loop. The file says 30 frames a second, the original plays it at 7.65: measured with 40 pictures over 9 and 52 seconds, matched against every frame of the engine (the height of the emblem on screen agrees within 0.2 pixels). The speed hangs on time, not on the frame rate. The crystal and the lightning of the collector and the ring of the node also move in the original; the exe draws them itself, they are not part of any model. Meshes named like `name*50/100+33` are blinking lights.
 
-`StationScene` holds the segment and turns it into screen triangles for a camera: it bends the grid around the ring, clips at the near plane and drops back faces. The camera is described in [camera.md](camera.md). Not drawn yet: the lighting of the original, the red outlines of rooms, the crystal and glow effects, the blinking lights, the interface.
+`StationScene` holds the segment and turns it into screen triangles for a camera: it bends the grid around the ring, clips at the near plane and drops back faces. The camera is described in [camera.md](camera.md). Not drawn yet: the crystal and glow effects, the blinking lights, the interface.
+
+The original turns every plain floor tile at random and sprinkles other `deckNN` tiles in, anew on every run (two traces of the same view share only the outlines and the rail). The engine draws every free tile unturned.
+
+### Light
+
+Read from the Direct3D 7 calls of the running original (`trace` in [oracle.md](oracle.md)). The nine lamps of the first segment (place, colour, range) are a table in `world/station.cpp`.
+
+| Surface | Rule, per corner, clamped to 1 |
+| --- | --- |
+| floor | computed by the original itself: 60/255 plus, for every lamp in range, 0.8 x colour x (1 - distance / range), whatever the angle |
+| models, walls included | Direct3D 7 fixed function: ambient 0.2 plus colour x max(0, cosine) x range / (5 x distance) for every lamp in range |
+
+Textures are filtered bilinearly, with the nearest mip level of the DDS file. Surfaces in one plane draw in order, the later one wins (the rail lies on the floor tile).
 
 ## Rendering
 
 `Renderer::draw` clears to black, puts a texture into a rectangle with nearest sampling and can return the drawn frame (`-shot`). Both implementations produce the same pixels; `gfx_d3d9_readback` checks it at integer and fractional scales. `d3d9.dll` is loaded at run time.
 
-`Renderer::draw_3d` draws projected triangles (640x480) with a depth buffer, textures and a light value per corner, texels below half opacity left out. Direct3D 9 does it on the card; the software path (`draw_scene` in `gfx/raster`) draws at 640x480 and scales the picture. `station_from_the_menu` compares both: under 3 percent of the pixels may differ (seen: below 0.1).
+`Renderer::draw_3d` draws projected triangles (640x480) with a depth buffer, textures and a light value per corner, texels below half opacity left out. Direct3D 9 does it on the card; the software path (`draw_scene` in `gfx/raster`) draws at 640x480 and scales the picture. Both filter bilinearly between mip levels chosen per pixel, pass a corner at equal depth, and interpolate light and texture in perspective. `station_from_the_menu` compares both: under 3 percent of the pixels may differ (seen: below 0.1).
 
 ## Invariants
 

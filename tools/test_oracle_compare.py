@@ -46,6 +46,24 @@ def main():
         masks.write_text("other 0 0 20 10\n", encoding="utf-8")
         assert run(a, b, "--masks", str(masks)).returncode == 1
 
+        # "blocks": a pattern that only moves passes, a change of brightness does not.
+        dots, moved, brighter = bytearray(black), bytearray(black), bytearray(black)
+        for y in range(0, 96, 4):
+            for x in range(0, 96, 4):
+                dots[(y * 100 + x) * 4] = 255
+                moved[((y + 2) * 100 + x + 2) * 4] = 255
+        for i in range(0, len(brighter), 4):
+            brighter[i] = 80
+        masks.write_text("menu 0 0 100 100 blocks\n", encoding="utf-8")
+        bmp(a / "menu.bmp", 100, 100, bytes(dots))
+        bmp(b / "menu.bmp", 100, 100, bytes(moved))
+        assert run(a, b).returncode == 1
+        assert run(a, b, "--masks", str(masks)).returncode == 0
+        bmp(b / "menu.bmp", 100, 100, bytes(brighter))
+        assert run(a, b, "--masks", str(masks)).returncode == 1
+        masks.write_text("menu 0 0 100 100 block\n", encoding="utf-8")
+        assert run(a, b, "--masks", str(masks)).returncode != 0
+
         (b / "menu.bmp").unlink()
         assert run(a, b).returncode == 1
     print("ok")

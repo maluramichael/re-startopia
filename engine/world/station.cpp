@@ -1,6 +1,7 @@
 #include "world/station.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <fstream>
 #include <map>
@@ -13,8 +14,8 @@ namespace startopia {
 namespace {
 
 constexpr float kPi = 3.14159265f;
-// Set by eye against the original: the flag hangs just in front of the long wall; light on the floor.
-constexpr float kFlagFromWall = 120, kFloorLight = 0.7f;
+// Set by eye against the original: the flag hangs just in front of the long wall.
+constexpr float kFlagFromWall = 120;
 // Measured in the original: its wall flag plays the take "flagflap" slower than the 30 frames a second of the file.
 constexpr double kFlagFrameRate = 7.65;
 // The grid is a ring: sixteen segments of sixteen cells close the circle, and the floor rises along it.
@@ -38,9 +39,67 @@ float dot(const Vec3& a, const Vec3& b) {
     return a.x * b.x + a.y * b.y + a.z * b.z;
 }
 
+// A point of the flat grid on the ring, seen from the ring's middle plane at x = origin.
+Vec3 bend(const Vec3& p, float origin) {
+    const float angle = (p.x - origin) / kRingRadius, radius = kRingRadius + p.z;
+    return {radius * std::sin(angle), p.y, radius * std::cos(angle) - kRingRadius};
+}
+
+// The lamps of the first segment with their colour and range, read from the running original (docs/architecture.md).
+struct Lamp {
+    float x, y, height;
+    float colour[3];  // 0 to 255
+    float range;
+};
+constexpr Lamp kLamps[] = {
+    {2048, 4084, 1434, {248, 181, 75}, 4180},  // the hull's own, high in the middle
+    {1536, 4096, 512, {204, 204, 204}, 3000},  // energy collector
+    {3328, 4096, 300, {153, 204, 255}, 3000},  // collector node
+    {3642, 501, 320, {255, 255, 255}, 500},    // the two locks
+    {456, 7691, 320, {255, 255, 255}, 500},   {153, 219, 187, {255, 132, 0}, 379},  // four lift lamps
+    {871, 219, 187, {255, 132, 0}, 379},      {3228, 7973, 187, {255, 132, 0}, 379},
+    {3944, 7973, 187, {255, 132, 0}, 379},
+};
+
+// The floor: the original bakes it on the CPU. A grey base plus every lamp, falling off evenly to its range, whatever
+// the angle it comes from.
+std::array<float, 3> floor_light(const Vec3& p) {
+    std::array<float, 3> light{60 / 255.0f, 60 / 255.0f, 60 / 255.0f};
+    const Vec3 at = bend(p, 0);
+    for (const Lamp& lamp : kLamps) {
+        const Vec3 l = bend({lamp.x, lamp.y, -lamp.height}, 0), d{l.x - at.x, l.y - at.y, l.z - at.z};
+        const float fade = 1 - std::sqrt(dot(d, d)) / lamp.range;
+        if (fade <= 0) continue;
+        for (int i = 0; i < 3; ++i) light[i] += 0.8f * fade * lamp.colour[i] / 255;
+    }
+    // Clipped at the corner, not after the interpolation.
+    for (float& v : light) v = std::min(v, 1.0f);
+    return light;
+}
+
+// Models: the original leaves them to Direct3D 7. Ambient 0x33, point lamps with 1 / (5 distance / range), cut off at
+// the range, times the angle between face and lamp.
+std::array<float, 3> mesh_light(const Vec3& p, const Vec3& normal) {
+    std::array<float, 3> light{0.2f, 0.2f, 0.2f};
+    const Vec3 at = bend(p, 0);
+    const float a = p.x / kRingRadius, c = std::cos(a), s = std::sin(a);
+    const Vec3 n{normal.x * c + normal.z * s, normal.y, normal.z * c - normal.x * s};
+    const float length = std::sqrt(dot(n, n));
+    for (const Lamp& lamp : kLamps) {
+        const Vec3 l = bend({lamp.x, lamp.y, -lamp.height}, 0), d{l.x - at.x, l.y - at.y, l.z - at.z};
+        const float distance = std::sqrt(dot(d, d));
+        if (distance >= lamp.range || distance <= 0 || length <= 0) continue;
+        const float facing = std::max(0.0f, dot(n, d) / (distance * length));
+        for (int i = 0; i < 3; ++i) light[i] += facing * lamp.range / (5 * distance) * lamp.colour[i] / 255;
+    }
+    for (float& v : light) v = std::min(v, 1.0f);
+    return light;
+}
+
 struct WorldCorner {
     Vec3 p;
-    float u, v, light;
+    float u, v;
+    std::array<float, 3> light;
 };
 
 struct WorldTriangle {
@@ -69,9 +128,8 @@ void emit(const Mesh& mesh, const std::vector<const Image*>& pictures, const Tra
                 const Vertex& in = s.vertices[f.vertex[i]];
                 const Vec3 p = joints ? skin_point(mesh, *joints, in.point) : mesh.points[in.point];
                 const Vec3 n = at.rotate(joints ? skin_normal(mesh, *joints, in.point, in.normal) : in.normal);
-                // Set by eye: the lights of the original are not reconstructed.
-                const float light = 0.45f + 0.35f * std::max(0.0f, -n.z) + 0.15f * std::abs(n.x);
-                t.c[i] = {at.apply(p), in.u, in.v, light};
+                const Vec3 world = at.apply(p);
+                t.c[i] = {world, in.u, in.v, mesh_light(world, n)};
             }
             out.push_back(t);
         }
@@ -103,13 +161,15 @@ public:
         }
     }
 
-    // One floor tile over a cell.
-    void floor_cell(int x, int y, const std::string& folder, const std::string& name) {
+    // One floor tile over a cell. turn: bit 0 mirrors the picture's u, bit 1 its v, bit 2 swaps the two.
+    void floor_cell(int x, int y, const std::string& folder, const std::string& name, int turn = 0) {
         const Image& picture = texture(folder, name);
         WorldCorner c[4];
         for (int i = 0; i < 4; ++i) {
-            const float u = i == 1 || i == 2 ? 1.0f : 0.0f, v = i >= 2 ? 1.0f : 0.0f;
-            c[i] = {{(x + u) * kCellSize, (y + v) * kCellSize, 0}, u * 0.999f, v * 0.999f, kFloorLight};
+            const int cx = i == 1 || i == 2, cy = i >= 2;
+            const int u = (turn & 4 ? cy : cx) ^ (turn & 1), v = (turn & 4 ? cx : cy) ^ (turn >> 1 & 1);
+            const Vec3 p{static_cast<float>(x + cx) * kCellSize, static_cast<float>(y + cy) * kCellSize, 0};
+            c[i] = {p, static_cast<float>(u), static_cast<float>(v), floor_light(p)};
         }
         // Clockwise seen from above, the front side.
         out_.push_back({{c[0], c[2], c[1]}, &picture});
@@ -138,20 +198,43 @@ private:
     std::map<std::string, Model> models_;
 };
 
+struct FloorPiece {
+    const char* name = nullptr;
+    int turn = 0;
+};
+
+// The red line the original paints on the floor around a room: straight pieces on the four sides, corners between
+// them. dx, dy: the cell, counted from the room's first one.
+FloorPiece outline(int dx, int dy, int along, int across) {
+    const bool left = dx == -1, right = dx == along, top = dy == -1, bottom = dy == across;
+    const bool inside_x = dx >= 0 && dx < along, inside_y = dy >= 0 && dy < across;
+    if (top && inside_x) return {"deck13.tga", 0};
+    if (bottom && inside_x) return {"deck13.tga", 3};
+    if (left && inside_y) return {"deck13.tga", 5};
+    if (right && inside_y) return {"deck13.tga", 6};
+    if (top && left) return {"deck09.tga", 3};
+    if (top && right) return {"deck09.tga", 5};
+    if (bottom && left) return {"deck09.tga", 6};
+    if (bottom && right) return {"deck09.tga", 0};
+    return {};
+}
+
 struct ViewCorner {
     Vec3 p;  // view space: right, down, forward
-    float u, v, light;
+    float u, v;
+    std::array<float, 3> light;
 };
 
 RasterVertex project(const ViewCorner& c) {
     RasterVertex out;
     out.q = 1 / c.p.z;
-    out.x = kSceneWidth / 2.0f + Camera::kFocal * c.p.x * out.q;
-    out.y = kSceneHeight / 2.0f + Camera::kFocal * c.p.y * out.q;
+    // The original samples a pixel at its whole coordinates, Raster half a pixel further on.
+    out.x = kSceneWidth / 2.0f + 0.5f + Camera::kFocal * c.p.x * out.q;
+    out.y = kSceneHeight / 2.0f + 0.5f + Camera::kFocal * c.p.y * out.q;
     out.depth = out.q;
     out.u = c.u;
     out.v = c.v;
-    for (float& l : out.light) l = c.light;
+    for (int i = 0; i < 3; ++i) out.light[i] = c.light[i];
     return out;
 }
 
@@ -165,8 +248,9 @@ void clip_and_project(const ViewCorner (&c)[3], const Image* picture, std::vecto
         if ((a.p.z >= kNear) != (b.p.z >= kNear)) {
             const float t = (kNear - a.p.z) / (b.p.z - a.p.z);
             const auto mix = [t](float x, float y) { return x + (y - x) * t; };
-            kept[count++] = {
-                {mix(a.p.x, b.p.x), mix(a.p.y, b.p.y), kNear}, mix(a.u, b.u), mix(a.v, b.v), mix(a.light, b.light)};
+            std::array<float, 3> light;
+            for (int k = 0; k < 3; ++k) light[k] = mix(a.light[k], b.light[k]);
+            kept[count++] = {{mix(a.p.x, b.p.x), mix(a.p.y, b.p.y), kNear}, mix(a.u, b.u), mix(a.v, b.v), light};
         }
     }
     for (int i = 2; i < count; ++i) {
@@ -203,7 +287,7 @@ Vec3 portable_position(const PortablePlacement& portable) {
 
 struct StationScene::Parts {
     std::map<std::string, Image> textures;
-    std::vector<WorldTriangle> triangles;
+    std::vector<WorldTriangle> triangles, opening;
     std::vector<Moving> moving;
 };
 
@@ -221,17 +305,31 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
         at.turn = turn;
         at.offset = {kSegmentCellsAlong * kCellSize / 2, kSegmentCellsAcross * kCellSize / 2, 0};
         // The doors are shut and locked: the neighbouring segments are not the player's yet.
-        scene.model(data + "hull2/", "hull with lock.SSM", at,
+        scene.model(data + "hull double height/", "hull with lock.SSM", at,
                     {"hull", "ceiling", "segment", "door left", "door right", "lock", "red"});
+    }
+    // The platforms of the two lifts, one against each long wall.
+    for (const auto& [x, y, turn] : {std::array{512, 256, 0}, std::array{3584, 7936, 1024}}) {
+        Transform at;
+        at.turn = turn;
+        at.offset = {static_cast<float>(x), static_cast<float>(y), 0};
+        // Without "lifthood", which the original draws only while the lift runs (assumed), and the blinking lamps.
+        scene.model(data + "Lift/", "lift.ssm", at, {"lift"});
     }
     Transform flag;
     flag.offset = {kSegmentCellsAlong * kCellSize / 2, kFlagFromWall, 0};
     scene.model(data + "wallflag/", "wallflag.SSM", flag, {"pod", "flag"}, "flagflap", kFlagFrameRate);
 
     std::vector<bool> covered(kSegmentCellsAlong * kSegmentCellsAcross);
+    // What gets a red line around it: every room and the two lifts, which every segment has in these places.
+    struct Area {
+        int x, y, along, across;
+    };
+    std::vector<Area> outlined{{1, 0, 2, 2}, {13, 30, 2, 2}};
     for (const RoomPlacement& room : start.rooms) {
         if (room.deck != Deck::kSub) continue;
         const Footprint f = room_footprint(room);
+        outlined.push_back({room.x, room.y, f.along, f.across});
         for (int y = room.y; y < room.y + f.across && y < kSegmentCellsAcross; ++y)
             for (int x = room.x; x < room.x + f.along && x < kSegmentCellsAlong; ++x)
                 covered.at(y * kSegmentCellsAlong + x) = true;
@@ -243,23 +341,33 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
         else
             scene.model(data + "flag/", "flag.SSM", at);
     }
-    // ponytail: every free cell gets the plain tile; the original sprinkles the other deckNN tiles differently on
-    // every run.
+    // ponytail: every other free cell gets the plain tile; the original turns each one at random and sprinkles the
+    // other deckNN tiles differently on every run.
+    const std::string flooring = data + "flooring/", red = flooring + "multiplayer/player1/lower deck/";
     for (int y = 0; y < kSegmentCellsAcross; ++y)
-        for (int x = 0; x < kSegmentCellsAlong; ++x)
-            if (!covered[y * kSegmentCellsAlong + x]) scene.floor_cell(x, y, data + "flooring/", "deck00.tga");
+        for (int x = 0; x < kSegmentCellsAlong; ++x) {
+            if (covered[y * kSegmentCellsAlong + x]) continue;
+            FloorPiece piece;
+            for (const Area& a : outlined)
+                if (!piece.name) piece = outline(x - a.x, y - a.y, a.along, a.across);
+            scene.floor_cell(x, y, piece.name ? red : flooring, piece.name ? piece.name : "deck00.tga", piece.turn);
+            // The rail along the two long walls lies on top; where the picture is see-through the tile shows.
+            if (x == 0) scene.floor_cell(x, y, flooring, "door track alpha.tga", 5);
+            if (x == kSegmentCellsAlong - 1) scene.floor_cell(x, y, flooring, "door track alpha.tga", 6);
+        }
 
+    Builder crates(data, parts->textures, parts->opening, parts->moving);
     for (const PortablePlacement& portable : start.portables) {
         if (portable.deck != Deck::kSub) continue;
         Transform at;
         at.turn = portable.angle;
         at.offset = portable_position(portable);
-        scene.model(data + "Cargo/", "crate.SSM", at);
+        crates.model(data + "Cargo/", "crate.SSM", at);
     }
     parts_ = std::move(parts);
 }
 
-std::vector<Triangle> StationScene::view(const Camera& camera, double seconds) const {
+std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, bool opening) const {
     const Vec3 right = camera.right(), down = camera.down(), forward = camera.forward(), eye = camera.position;
     std::vector<Triangle> out;
     out.reserve(parts_->triangles.size());
@@ -268,13 +376,14 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds) c
         for (int i = 0; i < 3; ++i) {
             const WorldCorner& in = t.c[i];
             // Bent around the ring, seen from the camera's place on it.
-            const float angle = (in.p.x - eye.x) / kRingRadius, radius = kRingRadius + in.p.z;
-            const Vec3 d{radius * std::sin(angle), in.p.y - eye.y, radius * std::cos(angle) - kRingRadius - eye.z};
+            const Vec3 b = bend(in.p, eye.x), d{b.x, b.y - eye.y, b.z - eye.z};
             c[i] = {{dot(d, right), dot(d, down), dot(d, forward)}, in.u, in.v, in.light};
         }
         clip_and_project(c, t.texture, out);
     };
     for (const WorldTriangle& t : parts_->triangles) add(t);
+    if (opening)
+        for (const WorldTriangle& t : parts_->opening) add(t);
     std::vector<WorldTriangle> posed;
     for (const Moving& m : parts_->moving) {
         const std::vector<Affine> joints =

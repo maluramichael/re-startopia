@@ -20,8 +20,8 @@ public:
     static constexpr int kTicksPerSecond = 24;  // CAMERA_FPS
     static constexpr float kFocal = 554;        // CAMERA_LENS: pixels of a 640x480 picture, 60 degrees across
 
-    Vec3 position{2048, 7972, -2000};
-    int yaw = 0, pitch = 107;  // yaw 0 looks towards smaller y, a positive pitch looks down
+    Vec3 position{2056, 7972, -2000};  // the original starts 8 right of the middle
+    int yaw = 0, pitch = 107;          // yaw 0 looks towards smaller y, a positive pitch looks down
 
     void tick(const CameraInput& in);
     // The script command cam_pos: glides there, five numbers as written.

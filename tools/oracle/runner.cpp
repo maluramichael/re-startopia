@@ -13,6 +13,7 @@
 //   keydown <key> | keyup <key>
 //   delay <ms>                extra sleep per frame (lowers the frame rate)
 //   dump <name>               writable sections of the exe, <name>.bin
+//   trace <name>              Direct3D 7 calls of one frame (lights, states, draws), <name>.txt
 // The first image of a run is checked (see first_image_ok); if it fails the game is ended at once.
 // Exit code: 0 good, 1 violation, 2 setup, 3 first image wrong, 4 scenario step failed.
 #define _CRT_SECURE_NO_WARNINGS
@@ -356,6 +357,14 @@ bool run_step(const Step& s, HWND h) {
         const std::string path = g_out + "\\" + s.a + ".bin";
         const bool got = request(h, g_shared->dump_request, g_shared->dump_done, g_shared->dump_path, path);
         say("  %s flips=%ld", got ? "dump" : "NO dump", g_shared->flips);
+        return got;
+    } else if (s.cmd == "trace") {
+        // Starts at one Flip and ends at the next; a game that does not flip writes none.
+        const std::string path = g_out + "\\" + s.a + ".txt";
+        lstrcpynA(g_shared->trace_path, path.c_str(), MAX_PATH);
+        const long want = InterlockedIncrement(&g_shared->trace_request);
+        const bool got = wait_for(g_shared->trace_done, want, 20);
+        say("  %s flips=%ld", got ? "trace" : "NO trace", g_shared->flips);
         return got;
     } else {
         return false;

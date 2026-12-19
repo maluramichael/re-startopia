@@ -38,3 +38,66 @@ mainmenu 515 105 90 115
 missions 25 100 100 120
 missions-selected 25 100 100 120
 name 185 0 370 90
+# The station at the camera points of scenarios/camera.txt, engine against original.
+# Not built in the engine: the panels top left and bottom left, the mouse pointer and the label under it, the green
+# marks around the cell under the pointer, the collector's crystal and lightning, the node's glowing ring.
+# Other animation phase: the banner on the end wall.
+# "blocks": the original turns every floor tile at random and sprinkles other tiles, anew on every run; only the light
+# is compared there.
+start 0 0 90 110
+start 0 420 36 60
+start 316 234 22 22
+start 274 270 92 20
+start 225 236 52 55
+start 470 268 30 36
+start 296 26 44 116
+start 150 190 340 90 blocks
+start 40 280 570 200 blocks
+wheel 0 0 90 110
+wheel 0 420 36 60
+wheel 316 234 22 22
+wheel 274 270 92 20
+wheel 168 140 150 62
+wheel 478 184 30 40
+wheel 298 0 46 94
+wheel 150 130 360 90 blocks
+wheel 40 220 570 260 blocks
+right 0 0 90 110
+right 0 420 36 60
+right 316 234 22 22
+right 0 118 90 60
+right 252 196 30 40
+right 188 0 46 94
+right 0 130 340 90 blocks
+right 0 220 380 260 blocks
+left 0 0 90 110
+left 0 420 36 60
+left 316 234 22 22
+left 274 270 92 20
+left 432 134 48 64
+left 396 0 44 90
+left 300 130 340 90 blocks
+left 260 220 380 260 blocks
+highest 0 0 90 110
+highest 0 420 36 60
+highest 316 234 22 22
+highest 430 264 40 70
+highest 390 56 46 100
+highest 300 200 340 100 blocks
+highest 260 300 380 180 blocks
+far 0 0 90 110
+far 0 420 36 60
+far 316 234 22 22
+near 0 0 90 110
+near 0 420 36 60
+near 316 234 22 22
+near 418 270 48 60
+near 390 56 46 100
+near 300 200 340 100 blocks
+near 260 300 380 180 blocks
+lowest 0 0 90 110
+lowest 0 420 36 60
+lowest 316 234 22 22
+lowest 460 0 36 28
+lowest 324 144 316 84
+lowest 0 60 640 420 blocks

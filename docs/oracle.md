@@ -23,6 +23,22 @@ uv run --no-project python -I tools/oracle_compare.py .local/oracle/runs/a .loca
 
 `scenarios/menu.txt` fährt nur die Menüs ab (Profil anlegen, Hauptmenü, Missionswahl) und liefert die Vorlagen für die Prüfpunkte in `tests/front_end_test.cpp`. Eigene Bilder mit denselben Namen schreibt der Testlauf mit `STARTOPIA_SHOTS=<Ordner>`; in `masks.txt` sind Teile des Avatars ausgenommen, an denen Licht und Kanten noch abweichen (der Grund steht dort).
 
+## Station: Kamerapunkte
+
+`scenarios/camera.txt` fotografiert Mission 1 an festen Kamerapunkten (Tasten bis zum Anschlag). Der Testlauf zeichnet dieselben Punkte nach `<Ordner>/camera`:
+
+```powershell
+pwsh -File tools/oracle/run.ps1 tools/oracle/scenarios/camera.txt -Out .local/oracle/runs/camera -Seconds 200
+$env:STARTOPIA_SHOTS = "$PWD\.local\shots"; New-Item -ItemType Directory -Force $env:STARTOPIA_SHOTS; pwsh -File tools/build.ps1
+uv run --no-project python -I tools/oracle_compare.py .local/shots/camera .local/oracle/runs/camera --masks tools/oracle/masks.txt
+```
+
+- Stand 19.12.2026: `start`, `wheel`, `right`, `left`, `highest`, `far`, `near` und `lowest` liegen bei 0,00 bis 0,91 % abweichenden Pixeln, gegen zwei Läufe des Originals. Die Bilder des Laufs ohne Gegenstück (Menüs, `edge`) meldet der Vergleich als `missing`.
+- Maskiert ist, was die Engine noch nicht baut (Oberfläche, Mauszeiger, Beschriftung, Marken unter dem Zeiger, Kristall, Blitz, Leuchtring) und das Banner, das in anderer Phase weht.
+- Der Boden ist nicht ausgenommen, sondern mit `blocks` markiert: Das Original dreht jede Kachel zufällig, also werden dort die Mittelwerte von 16-px-Blöcken verglichen. So fällt falsches Licht weiter auf.
+
+`trace <name>` schreibt alle Direct3D-7-Aufrufe eines Bildes als Text (Lichter, Zustände, Matrizen, Ecken mit Farbe und Texturkoordinaten). Daher stammen die Lichtregeln in [architecture.md](architecture.md) und die Startposition in [camera.md](camera.md).
+
 ## Schutz
 
 - Eigener, versteckter Desktop. Ein Wächter auf dem sichtbaren Desktop bricht ab, sobald das Spiel dort ein Fenster zeigt, den Vordergrund nimmt, den Bildmodus ändert, eine Audiositzung öffnet oder ein Tonmodul lädt.

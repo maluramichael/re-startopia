@@ -2,10 +2,13 @@
 // 1. Blocks everything that would make a sound, show a box, change the display or touch the real mouse.
 // 2. Serves mouse and keyboard from the shared memory the runner fills.
 // 3. Captures images from the game's own DirectDraw 7 surfaces, never from a window or the screen.
+// 4. On request writes down the Direct3D 7 calls of one frame.
 #define _CRT_SECURE_NO_WARNINGS
 #define DIRECTDRAW_VERSION 0x0700
+#define DIRECT3D_VERSION 0x0700
 #include <windows.h>
 #include <mmsystem.h>
+#include <d3d.h>
 #include <ddraw.h>
 #include <cstdarg>
 #include <cstdio>
@@ -131,10 +134,16 @@ void* original(void* obj, int index) {
 
 void hook_slot(void* obj, int index, void* replacement) {
     void** vtbl = *static_cast<void***>(obj);
-    if (original(obj, index) || vtbl[index] == replacement || g_slot_count >= 128) return;
+    if (vtbl[index] == replacement) return;
+    // The wrapper fills a shared table anew when it makes the next object: patch again.
+    Slot* slot = nullptr;
+    for (int i = 0; i < g_slot_count; ++i)
+        if (g_slots[i].vtbl == vtbl && g_slots[i].index == index) slot = &g_slots[i];
+    if (!slot && g_slot_count >= 128) return;
     DWORD old = 0;
     if (!VirtualProtect(&vtbl[index], sizeof(void*), PAGE_EXECUTE_READWRITE, &old)) return;
-    g_slots[g_slot_count++] = {vtbl, index, vtbl[index]};
+    if (!slot) slot = &g_slots[g_slot_count++];
+    *slot = {vtbl, index, vtbl[index]};
     vtbl[index] = replacement;
     VirtualProtect(&vtbl[index], sizeof(void*), old, &old);
 }
@@ -218,6 +227,8 @@ void presented(IDirectDrawSurface7* s) {
     dump_sections();
 }
 
+#include "trace.h"
+
 void hook_surface(void* s, bool primary);
 
 ULONG WINAPI surf_Release(IUnknown* self) {
@@ -257,6 +268,7 @@ HRESULT WINAPI surf_Flip(IDirectDrawSurface7* self, IDirectDrawSurface7* target,
     typedef HRESULT(WINAPI * F)(IDirectDrawSurface7*, IDirectDrawSurface7*, DWORD);
     const HRESULT hr = reinterpret_cast<F>(original(self, 11))(self, target, flags);
     InterlockedIncrement(&g->flips);
+    trace_frame();
     if (SUCCEEDED(hr)) presented(self);
     if (g->flip_delay > 0) Sleep(g->flip_delay);
     return hr;
@@ -317,6 +329,7 @@ HRESULT WINAPI my_DirectDrawCreateEx(GUID* guid, void** out, REFIID iid, IUnknow
         if (!g_message_hook) logf("message hook failed, error %lu", GetLastError());
     }
     if (SUCCEEDED(hr) && out && *out) {
+        hook_slot(*out, 0, dd_QueryInterface);
         hook_slot(*out, 6, dd_CreateSurface);
         hook_slot(*out, 21, dd_SetDisplayMode);
         hook_slot(*out, 26, dd_TestCooperativeLevel);

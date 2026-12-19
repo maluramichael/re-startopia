@@ -18,4 +18,7 @@ struct Shared {
     volatile long dump_request;  // same pair for a dump of the writable sections of the exe
     volatile long dump_done;
     char dump_path[260];
+    volatile long trace_request;  // and for the Direct3D calls of one whole frame
+    volatile long trace_done;
+    char trace_path[260];
 };

@@ -46,7 +46,7 @@ RE_TEST(camera_keys_move_like_the_original) {
     CameraInput right;
     right.right = true;
     side.tick(right);
-    check(near(side.position.x, 2048 + 25) && near(side.position.y, start.y), "right is +x at yaw 0");
+    check(near(side.position.x, start.x + 25) && near(side.position.y, start.y), "right is +x at yaw 0");
 
     Camera zoom;
     CameraInput wheel;

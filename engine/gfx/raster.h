@@ -32,6 +32,7 @@ public:
     explicit Raster(Image& target);
     void triangle(const RasterVertex (&v)[3], const Image& texture);
     bool cutout = false;  // leave out texels that are more than half transparent
+    bool smooth = false;  // blend the four nearest texels instead of taking the nearest one
 
 private:
     Image& target_;

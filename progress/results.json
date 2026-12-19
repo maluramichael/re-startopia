@@ -20,6 +20,7 @@
   "gfx_background_window",
   "gfx_d3d9_readback",
   "gfx_soft_blit",
+  "station_camera_points",
   "station_from_the_menu",
   "station_mission_1",
   "station_reads_the_start_of_a_script",
