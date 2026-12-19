@@ -21,4 +21,10 @@ struct Shared {
     volatile long trace_request;  // and for the Direct3D calls of one whole frame
     volatile long trace_done;
     char trace_path[260];
+    volatile long random_request;  // and for calls of the game's own random generator on the game's thread
+    volatile long random_done;
+    unsigned long random_seed, random_mask;
+    long random_count;  // at most kRandomMax
+    unsigned long random_out[8];
 };
+static const int kRandomMax = 8;

@@ -68,13 +68,25 @@ In der Mission sind nur Geldanzeige und Banner an der Rückwand maskiert, sie ä
 
 ## Boden: fester Startwert
 
-Das Original dreht beim Laden jede Bodenkachel und streut Verzierungen ein, mit seinem eigenen Generator (`0x6C0320`, Zustand `0x7B33C8`, gleiche Formel wie `rand` von Visual C++). Belegt:
+Das Original dreht beim Laden jede Bodenkachel und streut Verzierungen ein, mit seinem eigenen Generator (`0x6C0320`, Zustand `0x7B33C8`, gleiche Formel wie `rand` von Visual C++, aber mit Maske vom Aufrufer). Belegt:
 
 - Startwert ist `GetTickCount()` beim Start eines neuen Spiels (`0x4AC900`), `0x4BB9A0` setzt ihn an zwei Stellen (`0x4BBB45`, `0x4BBC87`) und baut danach den Boden (`0x4B7570`).
 - `0x4B7570` füllt 2 x 8192 Zellen (zwei Decks) mit je einem Zufallsbyte und streut dann je Deck `rand % 1000` und `rand % 200` Verzierungen (`deck00` plus `rand % 19`) auf zufällige Zellen. Die beiden Zahlen 1000 und 200 sind in Mission 1 abgelesen.
 - Vermutet: Das Zufallsbyte je Zelle bestimmt die Drehung der Kachel.
 
 Der Haken gibt an den zwei Stellen immer `0x2A3D5` weiter. Bei diesem Wert sind beide Verzierungszahlen in Mission 1 null: Es bleiben gedrehte Grundkacheln, wie sie die Engine zeichnet (nur ungedreht). Andere Aufrufer von `0x6C0300` bleiben unberührt, und bei einer anderen Exe lädt der Haken nicht.
+
+## Originalfunktion aufrufen
+
+```powershell
+pwsh -File tools/oracle/run.ps1 tools/oracle/scenarios/call.txt -Seconds 120
+```
+
+Der Haken ruft die Funktion auf dem Thread des Spiels auf, wenn dieser eine Nachricht abholt: Das Spiel kann also nicht dazwischenfunken. Erste Funktion ist der Generator `0x6C0320`. Er nimmt eine Maske in ECX, rechnet `Zustand = Zustand * 214013 + 2531011` (32 Bit) und gibt `(Zustand >> 16) & Maske` zurück, das Schieben mit Vorzeichen. Der Schritt `random <Startwert>,<Maske> <Werte>` setzt den Zustand, ruft bis zu 8-mal auf, stellt den alten Zustand wieder her und scheitert (Exitcode 4), wenn ein Wert abweicht.
+
+Belegt am 19.12.2026: `call.txt` liefert für Startwert 1 und Maske `0x7FFF` die bekannte Folge 41, 18467, 6334, ... von `rand`, dazu zwei weitere Eingaben wie berechnet.
+
+Eine weitere Funktion bekommt ihren eigenen Schritt: Adresse, Aufrufkonvention und erwartete Anfangsbytes vorher in der Exe prüfen.
 
 ## Takt der Spiellogik
 

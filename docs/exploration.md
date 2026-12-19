@@ -89,9 +89,7 @@ Gesucht am 18.12.2026 (Websuche, Repositorysuche, recomp.fyi): kein Nachbau, kei
 
 Das Original läuft unsichtbar und stumm mit Bildern aus dem Prozess: `docs/oracle.md`, dort auch der Takt der Spiellogik.
 
-Offen:
-
-- Feste Adressen erlauben eine eingeschleuste DLL, die einzelne Originalfunktionen mit denselben Eingaben aufruft wie die neue Engine.
+Die feste Adresse reicht auch für Aufrufe: Die eingeschleuste DLL ruft eine Originalfunktion mit eigenen Eingaben auf, als erste den Zufallsgenerator (`docs/oracle.md`, "Originalfunktion aufrufen", 19.12.2026).
 
 ## Plan
 

@@ -1,0 +1,8 @@
+# Call a function of the original with given inputs: its random generator 0x6C0320 (docs/oracle.md).
+# Seed 1 with mask 7fff is the known start of rand() in Visual C++; the other two lines use the level seed of the oracle
+# and a full 32 bit mask, which shows that the function shifts with the sign.
+shot loading
+wait 25
+random 1,7fff 41,18467,6334,26500,19169,15724,11478,29358
+random 2a3d5,7fff 7970,4985,11839,28600,19038,8168,26307,5115
+random 80000000,ffffffff 4294934566,4294942247,21238,4294936965

@@ -14,6 +14,8 @@
 //   delay <ms>                extra sleep per frame (lowers the frame rate)
 //   dump <name>               writable sections of the exe, <name>.bin
 //   trace <name>              Direct3D 7 calls of one frame (lights, states, draws), <name>.txt
+//   random <seed>,<mask> <v1>,<v2>,...  call the original random generator (seed and mask hex, at most 8 decimal
+//                             values) and fail the step if it returns anything else
 // The first image of a run is checked (see first_image_ok); if it fails the game is ended at once.
 // Exit code: 0 good, 1 violation, 2 setup, 3 first image wrong, 4 scenario step failed.
 #define _CRT_SECURE_NO_WARNINGS
@@ -284,6 +286,36 @@ bool request(HWND h, volatile long& request_count, volatile long& done, char* ta
     return wait_for(done, want, 10);
 }
 
+bool random_step(const Step& s, HWND h) {
+    unsigned long seed = 0, mask = 0;
+    if (sscanf(s.a.c_str(), "%lx,%lx", &seed, &mask) != 2) return false;
+    std::vector<unsigned long> want;
+    for (const char* p = s.b.c_str(); *p;) {
+        char* end = nullptr;
+        want.push_back(strtoul(p, &end, 10));
+        if (end == p) return false;
+        p = *end == ',' ? end + 1 : end;
+    }
+    if (want.empty() || want.size() > kRandomMax) return false;
+    g_shared->random_seed = seed;
+    g_shared->random_mask = mask;
+    g_shared->random_count = static_cast<long>(want.size());
+    const long request_number = InterlockedIncrement(&g_shared->random_request);
+    PostMessageA(h, kShotMessage, 0, 0);
+    if (!wait_for(g_shared->random_done, request_number, 10)) {
+        say("  NO call of the original");
+        return false;
+    }
+    std::string got;
+    bool same = true;
+    for (size_t i = 0; i < want.size(); ++i) {
+        got += (i ? "," : "") + std::to_string(g_shared->random_out[i]);
+        same &= g_shared->random_out[i] == want[i];
+    }
+    say("  original 0x6C0320 returned %s%s", got.c_str(), same ? "" : ", NOT the expected values");
+    return same;
+}
+
 void press(HWND h, int vk, bool down) {
     g_shared->keys[vk & 255] = down;
     // Arrows, Insert and Delete carry the extended bit, else they read as keys of the number pad.
@@ -358,6 +390,8 @@ bool run_step(const Step& s, HWND h) {
         const bool got = request(h, g_shared->dump_request, g_shared->dump_done, g_shared->dump_path, path);
         say("  %s flips=%ld", got ? "dump" : "NO dump", g_shared->flips);
         return got;
+    } else if (s.cmd == "random") {
+        return random_step(s, h);
     } else if (s.cmd == "trace") {
         // Starts at one Flip and ends at the next; a game that does not flip writes none.
         const std::string path = g_out + "\\" + s.a + ".txt";

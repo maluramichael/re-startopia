@@ -4,6 +4,7 @@
 // 3. Captures images from the game's own DirectDraw 7 surfaces, never from a window or the screen.
 // 4. On request writes down the Direct3D 7 calls of one frame.
 // 5. Gives every level the same random seed, so the floor looks the same in every run.
+// 6. On request calls a function of the original with given inputs.
 #define _CRT_SECURE_NO_WARNINGS
 #define DIRECTDRAW_VERSION 0x0700
 #define DIRECT3D_VERSION 0x0700
@@ -75,6 +76,23 @@ bool fix_level_seed() {
     if (std::memcmp(set_seed, original, sizeof(original)) == 0 && jump(set_seed, my_set_seed)) return true;
     logf("0x6C0300 is not the seed setter: another exe than 1.01?");
     return false;
+}
+
+// The first original function called with inputs of our own: 0x6C0320 steps the generator and returns
+// (state >> 16) & mask, the mask in ecx. Runs on the game's thread, so the game cannot draw a number in between, and
+// puts the state back.
+void call_random() {
+    if (g->random_request == g->random_done) return;
+    static const BYTE start[] = {0xA1, 0xC8, 0x33, 0x7B, 0x00};  // mov eax, [0x7B33C8]
+    if (std::memcmp(reinterpret_cast<void*>(0x6C0320), start, sizeof(start)) != 0) return;
+    typedef DWORD(__fastcall * Fn)(DWORD mask);
+    const Fn next = reinterpret_cast<Fn>(0x6C0320);
+    DWORD* state = reinterpret_cast<DWORD*>(0x7B33C8);
+    const DWORD before = *state;
+    *state = g->random_seed;
+    for (int i = 0; i < g->random_count && i < kRandomMax; ++i) g->random_out[i] = next(g->random_mask);
+    *state = before;
+    InterlockedExchange(&g->random_done, g->random_request);
 }
 
 int answer(UINT type) {
@@ -378,9 +396,11 @@ bool patch_import(BYTE* base, void* target, void* replacement) {
     return false;
 }
 
-// Captures on request even while the game presents nothing: runs on the game's thread when it takes the message.
+// Captures on request even while the game presents nothing, and calls into the original: runs on the game's thread when
+// it takes the message.
 LRESULT CALLBACK on_message(int code, WPARAM wp, LPARAM lp) {
     if (code >= 0 && wp == PM_REMOVE && reinterpret_cast<const MSG*>(lp)->message == kShotMessage) {
+        call_random();
         if (g_primary_count)
             presented(static_cast<IDirectDrawSurface7*>(g_primaries[g_primary_count - 1]));
         else
