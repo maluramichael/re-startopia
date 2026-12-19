@@ -3,6 +3,7 @@
 // 2. Serves mouse and keyboard from the shared memory the runner fills.
 // 3. Captures images from the game's own DirectDraw 7 surfaces, never from a window or the screen.
 // 4. On request writes down the Direct3D 7 calls of one frame.
+// 5. Gives every level the same random seed, so the floor looks the same in every run.
 #define _CRT_SECURE_NO_WARNINGS
 #define DIRECTDRAW_VERSION 0x0700
 #define DIRECT3D_VERSION 0x0700
@@ -10,6 +11,7 @@
 #include <mmsystem.h>
 #include <d3d.h>
 #include <ddraw.h>
+#include <intrin.h>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -38,20 +40,41 @@ void logf(const char* fmt, ...) {
     CloseHandle(f);
 }
 
-// Relative jump over the start of a system function; the original is never called again.
-bool block(const char* module, const char* name, void* replacement) {
-    HMODULE m = LoadLibraryA(module);
-    BYTE* p = m ? reinterpret_cast<BYTE*>(GetProcAddress(m, name)) : nullptr;
+// Relative jump over the start of a function; the original is never called again.
+bool jump(BYTE* p, void* replacement) {
     DWORD old = 0;
-    if (!p || !VirtualProtect(p, 5, PAGE_EXECUTE_READWRITE, &old)) {
-        logf("missing hook %s!%s", module, name);
-        return false;
-    }
+    if (!p || !VirtualProtect(p, 5, PAGE_EXECUTE_READWRITE, &old)) return false;
     p[0] = 0xE9;
     *reinterpret_cast<INT32*>(p + 1) = static_cast<INT32>(static_cast<BYTE*>(replacement) - (p + 5));
     VirtualProtect(p, 5, old, &old);
     FlushInstructionCache(GetCurrentProcess(), p, 5);
     return true;
+}
+
+bool block(const char* module, const char* name, void* replacement) {
+    HMODULE m = LoadLibraryA(module);
+    if (m && jump(reinterpret_cast<BYTE*>(GetProcAddress(m, name)), replacement)) return true;
+    logf("missing hook %s!%s", module, name);
+    return false;
+}
+
+// The game's own generator keeps its state at 0x7B33C8; 0x6C0300 only writes it. A new game takes GetTickCount() as the
+// level's seed (0x4AC900), and 0x4BB9A0 sets it twice before it turns and sprinkles the floor tiles. Those two calls get
+// a fixed value, every other caller keeps its own.
+// With this one the floor has no sprinkled decals (rand % 1000 and rand % 200 are both 0): only turned plain tiles.
+constexpr DWORD kLevelSeed = 0x2A3D5;
+void __fastcall my_set_seed(DWORD seed) {
+    const uintptr_t caller = reinterpret_cast<uintptr_t>(_ReturnAddress());
+    if (caller == 0x4BBB4A || caller == 0x4BBC8C) seed = kLevelSeed;
+    *reinterpret_cast<DWORD*>(0x7B33C8) = seed;
+}
+
+bool fix_level_seed() {
+    static const BYTE original[] = {0x89, 0x0D, 0xC8, 0x33, 0x7B, 0x00, 0xC3};  // mov [0x7B33C8], ecx; ret
+    BYTE* set_seed = reinterpret_cast<BYTE*>(0x6C0300);
+    if (std::memcmp(set_seed, original, sizeof(original)) == 0 && jump(set_seed, my_set_seed)) return true;
+    logf("0x6C0300 is not the seed setter: another exe than 1.01?");
+    return false;
 }
 
 int answer(UINT type) {
@@ -382,7 +405,7 @@ bool setup() {
     logf("ddraw = %s", ddraw);
     if (_strnicmp(exe, ddraw, std::strrchr(exe, '\\') - exe + 1) != 0) return false;
 
-    bool ok = true;
+    bool ok = fix_level_seed();
     ok &= block("user32.dll", "MessageBoxA", no_MessageBoxA);
     ok &= block("user32.dll", "MessageBoxW", no_MessageBoxW);
     ok &= block("user32.dll", "MessageBoxExA", no_MessageBoxExA);

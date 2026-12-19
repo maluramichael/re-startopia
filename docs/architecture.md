@@ -120,7 +120,7 @@ Of the models placed at the start of mission 1 only the wall flag has joints; co
 
 `StationScene` holds the segment and turns it into screen triangles for a camera: it bends the grid around the ring, clips at the near plane and drops back faces. The camera is described in [camera.md](camera.md). Not drawn yet: the crystal and glow effects, the blinking lights, the interface.
 
-The original turns every plain floor tile at random and sprinkles other `deckNN` tiles in, anew on every run (two traces of the same view share only the outlines and the rail). The engine draws every free tile unturned.
+The original turns every plain floor tile at random and sprinkles other `deckNN` tiles in, from a level seed taken from the clock when a game starts (`0x4B7570`; the oracle fixes it, see [oracle.md](oracle.md)). The engine draws every free tile unturned.
 
 ### Light
 

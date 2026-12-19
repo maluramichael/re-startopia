@@ -33,9 +33,9 @@ $env:STARTOPIA_SHOTS = "$PWD\.local\shots"; New-Item -ItemType Directory -Force 
 uv run --no-project python -I tools/oracle_compare.py .local/shots/camera .local/oracle/runs/camera --masks tools/oracle/masks.txt
 ```
 
-- Stand 19.12.2026: `start`, `wheel`, `right`, `left`, `highest`, `far`, `near` und `lowest` liegen bei 0,00 bis 0,91 % abweichenden Pixeln, gegen zwei Läufe des Originals. Die Bilder des Laufs ohne Gegenstück (Menüs, `edge`) meldet der Vergleich als `missing`.
+- Stand 19.12.2026: `start`, `wheel`, `right`, `left`, `highest`, `far`, `near` und `lowest` liegen bei 0,00 bis 0,89 % abweichenden Pixeln. Die Bilder des Laufs ohne Gegenstück (Menüs, `edge`) meldet der Vergleich als `missing`.
 - Maskiert ist, was die Engine noch nicht baut (Oberfläche, Mauszeiger, Beschriftung, Marken unter dem Zeiger, Kristall, Blitz, Leuchtring) und das Banner, das in anderer Phase weht.
-- Der Boden ist nicht ausgenommen, sondern mit `blocks` markiert: Das Original dreht jede Kachel zufällig, also werden dort die Mittelwerte von 16-px-Blöcken verglichen. So fällt falsches Licht weiter auf.
+- Der Boden ist nicht ausgenommen, sondern mit `blocks` markiert: Das Original dreht jede Kachel, die Engine noch nicht, also werden dort die Mittelwerte von 16-px-Blöcken verglichen. So fällt falsches Licht weiter auf.
 
 `trace <name>` schreibt alle Direct3D-7-Aufrufe eines Bildes als Text (Lichter, Zustände, Matrizen, Ecken mit Farbe und Texturkoordinaten). Daher stammen die Lichtregeln in [architecture.md](architecture.md) und die Startposition in [camera.md](camera.md).
 
@@ -60,12 +60,19 @@ Die Eingabeschleife läuft damit: vom Start über Profil und Hauptmenü bis in M
 
 ## Gleiche Standbilder
 
-Zwei Läufe von `mission1.txt` ergeben mit `masks.txt` an allen sechs Prüfpunkten 0,00 % Abweichung. Ladebildschirm, Profil, Hauptmenü, Missionswahl und Pausenmenü brauchen dafür außer dem Ladebalken keine Maske.
+Zwei Läufe von `mission1.txt` ergeben mit `masks.txt` an allen sechs Prüfpunkten höchstens 0,09 % Abweichung (19.12.2026). Ladebildschirm, Profil, Hauptmenü, Missionswahl und Pausenmenü brauchen dafür außer dem Ladebalken keine Maske.
 
-In der Mission sind maskiert:
+In der Mission sind nur Geldanzeige und Banner an der Rückwand maskiert, sie ändern sich mit der Zeit. Der Boden wird Pixel für Pixel verglichen.
 
-- Geldanzeige und Banner an der Rückwand, sie ändern sich mit der Zeit.
-- Der ganze Boden. Kristall, Droide und Maschine bewegen sich, und die Bodenverzierungen liegen **in jedem Lauf anders**. Woher dieser Zufall kommt, ist offen. Belegt ist nur: nicht aus `rand` der C-Laufzeit (ein fester Startwert für `srand`, Aufruf bei `0x6F31D3`, änderte nichts) und nicht aus dem eigenen Generator bei `0x6F1EC0` (nur für eine Kennung benutzt).
+## Boden: fester Startwert
+
+Das Original dreht beim Laden jede Bodenkachel und streut Verzierungen ein, mit seinem eigenen Generator (`0x6C0320`, Zustand `0x7B33C8`, gleiche Formel wie `rand` von Visual C++). Belegt:
+
+- Startwert ist `GetTickCount()` beim Start eines neuen Spiels (`0x4AC900`), `0x4BB9A0` setzt ihn an zwei Stellen (`0x4BBB45`, `0x4BBC87`) und baut danach den Boden (`0x4B7570`).
+- `0x4B7570` füllt 2 x 8192 Zellen (zwei Decks) mit je einem Zufallsbyte und streut dann je Deck `rand % 1000` und `rand % 200` Verzierungen (`deck00` plus `rand % 19`) auf zufällige Zellen. Die beiden Zahlen 1000 und 200 sind in Mission 1 abgelesen.
+- Vermutet: Das Zufallsbyte je Zelle bestimmt die Drehung der Kachel.
+
+Der Haken gibt an den zwei Stellen immer `0x2A3D5` weiter. Bei diesem Wert sind beide Verzierungszahlen in Mission 1 null: Es bleiben gedrehte Grundkacheln, wie sie die Engine zeichnet (nur ungedreht). Andere Aufrufer von `0x6C0300` bleiben unberührt, und bei einer anderen Exe lädt der Haken nicht.
 
 ## Takt der Spiellogik
 

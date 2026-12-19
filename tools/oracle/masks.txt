@@ -4,8 +4,6 @@ loading 60 405 530 25
 # money counter, banner in the back wall
 level 0 0 80 20
 level 290 25 70 120
-# the whole floor: crystal, droid and machine move, and the game scatters floor decals anew in every run
-level 0 180 640 300
 # menus: sky and avatar are drawn like the original's, so only parts of the avatar are left out. Without these
 # the menu pictures differ by 1.9 to 3.3 %, nearly all of it on one pixel wide edges and on the light below.
 # the lower inner bevel of the frame: the original lights it brighter and bluer than our three lamps do
@@ -42,8 +40,8 @@ name 185 0 370 90
 # Not built in the engine: the panels top left and bottom left, the mouse pointer and the label under it, the green
 # marks around the cell under the pointer, the collector's crystal and lightning, the node's glowing ring.
 # Other animation phase: the banner on the end wall.
-# "blocks": the original turns every floor tile at random and sprinkles other tiles, anew on every run; only the light
-# is compared there.
+# "blocks": the original turns every floor tile at random (same way every run, the hook fixes the seed), the engine
+# does not yet; only the light is compared there.
 start 0 0 90 110
 start 0 420 36 60
 start 316 234 22 22
