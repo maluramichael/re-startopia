@@ -9,6 +9,8 @@ namespace startopia {
 // The size a 3D scene is projected to, and the distance in front of the eye below which it is cut off.
 constexpr int kSceneWidth = 640, kSceneHeight = 480;
 constexpr float kNear = 64;
+// The original picks its mip levels a little sharper than the texel size asks for (its MIPMAPLODBIAS).
+constexpr float kMipBias = -0.4f;
 
 struct RasterVertex {
     float x = 0, y = 0;   // pixels

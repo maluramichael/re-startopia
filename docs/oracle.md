@@ -33,9 +33,9 @@ $env:STARTOPIA_SHOTS = "$PWD\.local\shots"; New-Item -ItemType Directory -Force 
 uv run --no-project python -I tools/oracle_compare.py .local/shots/camera .local/oracle/runs/camera --masks tools/oracle/masks.txt
 ```
 
-- Stand 19.12.2026: `start`, `wheel`, `right`, `left`, `highest`, `far`, `near` und `lowest` liegen bei 0,00 bis 0,89 % abweichenden Pixeln. Die Bilder des Laufs ohne Gegenstück (Menüs, `edge`) meldet der Vergleich als `missing`.
+- Stand 19.12.2026: `start`, `wheel`, `right`, `left`, `highest`, `far`, `near` und `lowest` liegen bei 0,00 bis 0,67 % abweichenden Pixeln. Die Bilder des Laufs ohne Gegenstück (Menüs, `edge`) meldet der Vergleich als `missing`.
 - Maskiert ist, was die Engine noch nicht baut (Oberfläche, Mauszeiger, Beschriftung, Marken unter dem Zeiger) und was in anderer Phase ist: das Banner, die Plasmakugel mit ihren Blitzen und der Ring am Knoten.
-- Der Boden ist nicht ausgenommen, sondern mit `blocks` markiert: Das Original dreht jede Kachel, die Engine noch nicht, also werden dort die Mittelwerte von 16-px-Blöcken verglichen. So fällt falsches Licht weiter auf.
+- Der Boden wird Pixel für Pixel verglichen: Die Engine legt und dreht die Kacheln wie das Original (`world/floor.cpp`, [architecture.md](architecture.md#floor)). `oracle_compare.py` kann ein Rechteck weiterhin als `blocks` über Mittelwerte vergleichen.
 
 `trace <name>` schreibt alle Direct3D-7-Aufrufe eines Bildes als Text (Lichter, Zustände, Matrizen, Ecken mit Farbe und Texturkoordinaten). Jede benutzte Textur liegt einmal als `<Datei>.<Adresse>.raw` daneben (Kopfzeile `Breite Höhe FourCC Bits`, dann die Bytes der Oberfläche), so lässt sich ihr Name über den Vergleich mit den DDS-Dateien bestimmen. Daher stammen die Lichtregeln und die Effekte in [architecture.md](architecture.md) und die Startposition in [camera.md](camera.md).
 
@@ -72,9 +72,9 @@ Das Original dreht beim Laden jede Bodenkachel und streut Verzierungen ein, mit 
 
 - Startwert ist `GetTickCount()` beim Start eines neuen Spiels (`0x4AC900`), `0x4BB9A0` setzt ihn an zwei Stellen (`0x4BBB45`, `0x4BBC87`) und baut danach den Boden (`0x4B7570`).
 - `0x4B7570` füllt 2 x 8192 Zellen (zwei Decks) mit je einem Zufallsbyte und streut dann je Deck `rand % 1000` und `rand % 200` Verzierungen (`deck00` plus `rand % 19`) auf zufällige Zellen. Die beiden Zahlen 1000 und 200 sind in Mission 1 abgelesen.
-- Vermutet: Das Zufallsbyte je Zelle bestimmt die Drehung der Kachel.
+- Die unteren drei Bit des Zufallsbytes bestimmen Drehung und Spiegelung der Kachel (`0x642A80`). Reihenfolge der Würfe: [architecture.md](architecture.md#floor).
 
-Der Haken gibt an den zwei Stellen immer `0x2A3D5` weiter. Bei diesem Wert sind beide Verzierungszahlen in Mission 1 null: Es bleiben gedrehte Grundkacheln, wie sie die Engine zeichnet (nur ungedreht). Andere Aufrufer von `0x6C0300` bleiben unberührt, und bei einer anderen Exe lädt der Haken nicht.
+Der Haken gibt an den zwei Stellen immer `0x2A3D5` weiter. Bei diesem Wert sind beide Verzierungszahlen in Mission 1 null: Es bleiben gedrehte Grundkacheln. Andere Aufrufer von `0x6C0300` bleiben unberührt, und bei einer anderen Exe lädt der Haken nicht.
 
 ## Originalfunktion aufrufen
 

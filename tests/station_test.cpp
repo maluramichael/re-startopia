@@ -12,6 +12,7 @@
 #include "menu/front_end.h"
 #include "platform/window.h"
 #include "world/exterior.h"
+#include "world/floor.h"
 #include "world/station.h"
 
 using namespace startopia;
@@ -164,6 +165,27 @@ RE_TEST_DATA(station_mission_1) {
     check(lit(first, 190, 20, 290, 150, 11, 11, 12), "the end wall is lit like the original's");
     if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
         check(write_bmp(std::string(folder) + "/station.bmp", first), "write station");
+}
+
+// Read from the running original (memory of mission 1) with two level seeds, so no game data is needed here.
+RE_TEST(station_floor_like_the_original) {
+    // The start of rand() in Visual C++, as the original's generator gives it (tools/oracle/scenarios/call.txt).
+    LevelRandom random{1};
+    for (const int value : {41, 18467, 6334, 26500}) check(random.next() == value, "the generator");
+
+    const auto cell = [](const std::vector<FloorCell>& floor, int x, int y) {
+        return floor[static_cast<size_t>(y) * kDeckCellsAlong + x];
+    };
+    const std::vector<FloorCell> plain = lay_floor(kOracleLevelSeed);
+    constexpr int kFirstRow[] = {6, 3, 2, 1, 4, 7, 2, 2, 1, 1, 3, 3};
+    for (int i = 0; i < 12; ++i) check(cell(plain, 4 + i, 0).turn == kFirstRow[i], "turns in the first row");
+    check(std::none_of(plain.begin(), plain.end(), [](const FloorCell& c) { return c.tile != 0; }),
+          "no decals with the oracle's seed");
+
+    const std::vector<FloorCell> sprinkled = lay_floor(0x1234567);
+    check(cell(sprinkled, 5, 1).tile == 12 && cell(sprinkled, 5, 1).turn == 0, "deck12");
+    check(cell(sprinkled, 12, 1).tile == 2 && cell(sprinkled, 12, 1).turn == 1, "deck02");
+    check(cell(sprinkled, 12, 5).tile == 20 && cell(sprinkled, 12, 5).turn == 3, "deck20");
 }
 
 // The pictures the original takes in tools/oracle/scenarios/camera.txt, under the same names, in <shots>/camera. Keys

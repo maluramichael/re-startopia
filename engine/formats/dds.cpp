@@ -92,6 +92,8 @@ Image decode_dds(const Bytes& data) {
         return image;
     };
     Image image = decode(0);
+    // The original blends every DXT3 picture and none of the others (read from its draw calls).
+    image.translucent = dxt3;
     for (uint32_t level = 1; level < mips; ++level) image.smaller.push_back(decode(level));
     return image;
 }

@@ -211,6 +211,9 @@ private:
         device_->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
         device_->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
         device_->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_POINT);
+        DWORD bias = 0;  // the state takes the float's bits
+        std::memcpy(&bias, &kMipBias, sizeof(bias));
+        device_->SetSamplerState(0, D3DSAMP_MIPMAPLODBIAS, bias);
         device_->SetFVF(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1);
     }
 

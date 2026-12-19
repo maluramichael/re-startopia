@@ -104,7 +104,7 @@ One grid cell is 256 model units. x runs along the ring, 16 cells per segment; y
 | --- | --- |
 | inside of a segment: long wall, end wall with two doors, lock, ceiling | `data/hull double height/hull with lock.SSM`, centred on the floor: what the sub deck shows; `data/hull2` has the same parts |
 | the station from outside | `data/exteriors` (`torusN`, `hubN`, `space\N`), see [Exterior](#exterior) |
-| floor | one `data/flooring/deck00` per cell, see below |
+| floor | one `data/flooring/deckNN` per cell, see [Floor](#floor) |
 | outline of rooms and lifts, rail along the long walls | `deck13` and `deck09` of the red player tiles, `flooring/door track alpha` |
 | the two lifts | `data/Lift/lift.ssm`, the platform only (`lifthood` shows while the lift runs, assumed) |
 | flag on the long wall | `data/wallflag/wallflag.SSM` |
@@ -130,7 +130,21 @@ The ball is a pure function of the clock: fitted to two traced pictures, the rec
 
 `StationScene` holds the segment and turns it into screen triangles for a camera: it bends the grid around the ring, clips at the near plane and drops back faces. The camera is described in [camera.md](camera.md). Not drawn yet: the interface.
 
-The original turns every plain floor tile at random and sprinkles other `deckNN` tiles in, from a level seed taken from the clock when a game starts (`0x4B7570`; the oracle fixes it, see [oracle.md](oracle.md)). The engine draws every free tile unturned.
+### Floor
+
+`world/floor.cpp` follows the original (`0x4B7570`). The level seed comes from the clock when a game starts (the oracle fixes it at `0x2A3D5`, see [oracle.md](oracle.md)), the generator is that of `rand` in Visual C++ (`0x6C0320`), and the numbers are used in this order:
+
+| Draws | Used for |
+| --- | --- |
+| 1 | the mission loader |
+| 3 x 31 x 256 | heights, water and temperature of the bio deck |
+| 8192 | one byte per cell of the sub deck, cell `y * 256 + x` |
+| 8192 + 1 | the other deck's cells, and one number nobody reads |
+| 1 + 2 x count | `count` = draw % 1000 decals: a cell (draw & 8191), then its tile `deck02` + draw % 19 |
+
+The low three bits of a cell's byte pick one of the eight positions of its tile (`0x642A80`). The rail along the long walls is `door track alpha` in the two positions of bytes 0 and 2. The red outlines of rooms and lifts overwrite the cells under them; a lift covers 3x2 cells.
+
+Checked against the memory of the running original: with two seeds, all 8078 cells of the sub deck that are not under a room or an outline have the computed tile and byte, 453 decals included. Measured in mission 1 only: whether another mission draws other numbers before the floor, or has other numbers of decals, is open.
 
 ### Light
 
@@ -141,7 +155,7 @@ Read from the Direct3D 7 calls of the running original (`trace` in [oracle.md](o
 | floor | computed by the original itself: 60/255 plus, for every lamp in range, 0.8 x colour x (1 - distance / range), whatever the angle |
 | models, walls included | Direct3D 7 fixed function: ambient 0.2 plus colour x max(0, cosine) x range / (5 x distance) for every lamp in range |
 
-Textures are filtered bilinearly, with the nearest mip level of the DDS file. Surfaces in one plane draw in order, the later one wins (the rail lies on the floor tile).
+Textures are filtered bilinearly, with the nearest mip level of the DDS file and a LOD bias of -0.4 (`MIPMAPLODBIAS`, read from the draw calls). Surfaces in one plane draw in order, the later one wins (the rail lies on the floor tile). DXT3 pictures are blended over what is behind them (`ONE`, `INVSRCALPHA`: rail, the pit's fence, the node's flag), DXT1 pictures are not. The engine draws blended surfaces after the solid ones and without writing depth; whether the original writes depth there was not read.
 
 ## Exterior
 

@@ -114,6 +114,7 @@ RE_TEST(formats_dds_dxt1) {
     check(image.w == 4 && image.h == 4, "4x4");
     check(image.at(0, 0) == 0xFFFF0000 && image.at(1, 0) == 0xFF0000FF, "end points");
     check(image.at(2, 0) == 0xFFAA0055 && image.at(3, 0) == 0xFF5500AA, "thirds");
+    check(!image.translucent, "DXT1 pictures are not");
 }
 
 RE_TEST(formats_dds_dxt3) {
@@ -121,6 +122,7 @@ RE_TEST(formats_dds_dxt3) {
     block.put<uint64_t>(0x0F).put<uint16_t>(0x07E0).put<uint16_t>(0).put<uint32_t>(0);
     const Image image = decode_dds(dds(4, 4, "DXT3", block.data));
     check(image.at(0, 0) == 0xFF00FF00 && image.at(1, 0) == 0x0000FF00, "explicit alpha");
+    check(image.translucent, "DXT3 pictures are blended");
 }
 
 RE_TEST(formats_dds_argb_and_errors) {

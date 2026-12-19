@@ -140,6 +140,7 @@ void emit(const Mesh& mesh, const std::vector<const Image*>& pictures, const Tra
                 const Vec3 world = at.apply(p);
                 t.c[i] = {world, in.u, in.v, unlit ? std::array<float, 3>{1, 1, 1} : mesh_light(world, n)};
             }
+            t.blend = pictures[k]->translucent;
             out.push_back(t);
         }
     }
@@ -201,8 +202,8 @@ public:
             c[i] = {p, static_cast<float>(u), static_cast<float>(v), floor_light(p)};
         }
         // Clockwise seen from above, the front side.
-        out_.push_back({{c[0], c[2], c[1]}, &picture});
-        out_.push_back({{c[0], c[3], c[2]}, &picture});
+        out_.push_back({{c[0], c[2], c[1]}, &picture, picture.translucent});
+        out_.push_back({{c[0], c[3], c[2]}, &picture, picture.translucent});
     }
 
 private:
@@ -274,7 +275,7 @@ struct StationScene::Parts {
 
 StationScene::~StationScene() = default;
 
-StationScene::StationScene(const std::string& game_dir, const MissionStart& start) {
+StationScene::StationScene(const std::string& game_dir, const MissionStart& start, uint32_t level_seed) {
     auto parts = std::make_unique<Parts>();
     const std::string data = game_dir + "/data/";
     Builder scene(data, parts->textures, parts->triangles, parts->moving, parts->blinking);
@@ -308,7 +309,7 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
     struct Area {
         int x, y, along, across;
     };
-    std::vector<Area> outlined{{1, 0, 2, 2}, {13, 30, 2, 2}};
+    std::vector<Area> outlined{{0, 0, 3, 2}, {13, 30, 3, 2}};
     for (const RoomPlacement& room : start.rooms) {
         if (room.deck != Deck::kSub) continue;
         const Footprint f = room_footprint(room);
@@ -328,8 +329,7 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
         }
     }
     parts->effects = std::make_unique<Effects>(data, parts->textures, std::move(collectors), std::move(nodes));
-    // ponytail: every other free cell gets the plain tile; the original turns each one at random and sprinkles the
-    // other deckNN tiles differently on every run.
+    const std::vector<FloorCell> floor = lay_floor(level_seed);
     const std::string flooring = data + "flooring/", red = flooring + "multiplayer/player1/lower deck/";
     for (int y = 0; y < kSegmentCellsAcross; ++y)
         for (int x = 0; x < kSegmentCellsAlong; ++x) {
@@ -337,7 +337,13 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
             FloorPiece piece;
             for (const Area& a : outlined)
                 if (!piece.name) piece = outline(x - a.x, y - a.y, a.along, a.across);
-            scene.floor_cell(x, y, piece.name ? red : flooring, piece.name ? piece.name : "deck00.tga", piece.turn);
+            const FloorCell& cell = floor[y * kDeckCellsAlong + x];
+            const std::string number = std::to_string(cell.tile);
+            const std::string tile = "deck" + std::string(2 - number.size(), '0') + number + ".tga";
+            if (piece.name)
+                scene.floor_cell(x, y, red, piece.name, piece.turn);
+            else
+                scene.floor_cell(x, y, flooring, tile, cell.turn);
             // The rail along the two long walls lies on top; where the picture is see-through the tile shows.
             if (x == 0) scene.floor_cell(x, y, flooring, "door track alpha.tga", 5);
             if (x == kSegmentCellsAlong - 1) scene.floor_cell(x, y, flooring, "door track alpha.tga", 6);
@@ -378,6 +384,8 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
         emit(m.mesh, m.pictures, m.at, &joints, posed);
     }
     for (const WorldTriangle& t : posed) add(t);
+    // See-through surfaces write no depth: they go over everything solid.
+    std::stable_partition(out.begin(), out.end(), [](const Triangle& t) { return !t.blend; });
     // Lights last: added colour goes over what is already there.
     for (const Blink& light : parts_->blinking)
         if (light.lit(seconds))

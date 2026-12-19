@@ -18,6 +18,7 @@ add_library(startopia_engine STATIC
   world/camera.cpp
   world/effects.cpp
   world/exterior.cpp
+  world/floor.cpp
   world/projection.cpp
   world/mission.cpp
   world/station.cpp)

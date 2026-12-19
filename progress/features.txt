@@ -39,6 +39,7 @@ Interface | Five game languages | -
 
 Station | Load the start of a mission | station_reads_the_start_of_a_script,station_mission_1
 Station | Draw the first segment | station_mission_1
+Station | Floor tiles turned and sprinkled like the original | station_floor_like_the_original
 Station | Textures and light of the first segment like the original | station_mission_1
 Station | Hull, bio doors, hub and space seen from outside | station_exterior
 Station | Collector plasma ball and lightning, node ring, blinking lights | station_mission_1

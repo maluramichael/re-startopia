@@ -73,7 +73,7 @@ void trace_draw(IDirect3DDevice7* d, const char* call, DWORD type, DWORD fvf, co
         d->GetTextureStageState(0, static_cast<D3DTEXTURESTAGESTATETYPE>(s), &value);
         fprintf(g_trace, " t%d=%lu", s, value);
     }
-    for (int s = 16; s <= 18; ++s) {  // magnification, minification and mip filter
+    for (int s = 16; s <= 21; ++s) {  // filters, LOD bias, smallest level and anisotropy
         d->GetTextureStageState(0, static_cast<D3DTEXTURESTAGESTATETYPE>(s), &value);
         fprintf(g_trace, " t%d=%lu", s, value);
     }

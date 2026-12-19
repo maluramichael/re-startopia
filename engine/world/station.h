@@ -10,6 +10,7 @@
 #include "gfx/image.h"
 #include "gfx/raster.h"
 #include "world/camera.h"
+#include "world/floor.h"
 #include "world/mission.h"
 
 namespace startopia {
@@ -30,7 +31,8 @@ Vec3 portable_position(const PortablePlacement& portable);
 // The first segment with what the mission puts on it. Models and textures are read once.
 class StationScene {
 public:
-    StationScene(const std::string& game_dir, const MissionStart& start);
+    // level_seed: what turns the floor tiles and sprinkles decals in.
+    StationScene(const std::string& game_dir, const MissionStart& start, uint32_t level_seed = kOracleLevelSeed);
     ~StationScene();
     StationScene(const StationScene&) = delete;
     StationScene& operator=(const StationScene&) = delete;

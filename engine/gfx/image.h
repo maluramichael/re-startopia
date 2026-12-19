@@ -10,6 +10,7 @@ struct Image {
     int h = 0;
     std::vector<uint32_t> px;
     std::vector<Image> smaller;  // mip levels, each half the size of the one before; empty if there are none
+    bool translucent = false;    // made to be laid over what is behind it, the alpha saying how much stays
 
     Image() = default;
     Image(int width, int height) : w(width), h(height), px(static_cast<size_t>(width) * height) {}

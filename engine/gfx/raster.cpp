@@ -68,11 +68,13 @@ void Raster::triangle(const RasterVertex (&v)[3], const Image& texture) {
             const float u = seen(v[0].u, v[1].u, v[2].u), w = seen(v[0].v, v[1].v, v[2].v);
             uint32_t t = 0;
             if (smooth) {
-                // Texels per pixel along the screen's two directions; the level whose texels come closest to one.
+                // Texels per pixel along the screen's two directions; the level whose texels come closest to one, after
+                // the bias.
                 const float tu = u * texture.w, tv = w * texture.h;
                 const float dux = ux - tu * qx, dvx = vx - tv * qx, duy = uy - tu * qy, dvy = vy - tv * qy;
                 const float rho = std::max(dux * dux + dvx * dvx, duy * duy + dvy * dvy) / (q * q);
-                const int level = rho > 2 ? static_cast<int>(std::lround(0.5f * std::log2(rho))) : 0;
+                const float lod = rho > 1 ? 0.5f * std::log2(rho) + kMipBias : 0;
+                const int level = lod > 0.5f ? static_cast<int>(std::lround(lod)) : 0;
                 const int last = static_cast<int>(texture.smaller.size());
                 t = filtered(level && last ? texture.smaller[std::min(level, last) - 1] : texture, u, w);
             } else {

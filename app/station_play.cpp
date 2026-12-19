@@ -16,7 +16,7 @@ bool held(int key) {
 }  // namespace
 
 StationPlay::StationPlay(const std::string& game_dir, int mission, bool outside)
-    : start(load_mission(game_dir, mission)), scene(game_dir, start) {
+    : start(load_mission(game_dir, mission)), scene(game_dir, start, GetTickCount()) {
     if (!outside) return;
     exterior = std::make_unique<Exterior>(game_dir, start);
     camera.go_outside();
