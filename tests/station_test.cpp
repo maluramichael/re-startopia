@@ -494,4 +494,39 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
             return soft;
         }(),
         "rooms_built_d3d9");
+
+    // The lavotron's plan turned the arrivals on: a salt hog comes through the port, is hired with two clicks and
+    // lives in the rooms that were just built.
+    for (int round = 0; round < 20000 && world.peeps().empty(); ++round) world.step();
+    check(!world.peeps().empty(), "a salt hog arrives");
+    Peep before = world.peeps().front();
+    point_at(before.x + 0.5f, before.y + 0.5f, 40);
+    hand.press(camera, world);
+    check(hand.peep() == before.number, "a click on it chooses it");
+    click(Hand::button(Hand::kHire));
+    check(world.resident_count() == 1, "hired");
+
+    bool toilet = false, meal = false, sleep = false, charge = false;
+    for (int round = 0; round < 200000 && !(toilet && meal && sleep && charge); ++round) {
+        world.step();
+        const Peep& p = *world.peep(before.number);
+        if (p.target >= 0) {
+            const std::string& room = world.rooms()[static_cast<size_t>(p.target)].at.type;
+            toilet |= room == "lavotron" && p.needs[kToilet] > before.needs[kToilet];
+            meal |= room == "vendor" && p.needs[kNourishment] > before.needs[kNourishment];
+            sleep |= room == "berth" && p.needs[kSleep] > before.needs[kSleep];
+        }
+        before = p;
+        for (const Room& room : world.rooms()) charge |= room.at.type == "charger" && room.uses > 0;
+    }
+    check(toilet, "the resident uses the lavotron");
+    check(meal, "and the dine-o-mat");
+    check(sleep, "and sleeps in the berth");
+    check(charge, "a scuzzer charges at the recharger");
+    for (const Room& room : world.rooms())
+        if (room.at.type != "collector" && room.at.type != "collector_node")
+            check(room.uses > 0, "used: " + room.at.type);
+
+    click(Hand::button(Hand::kHire));
+    check(world.resident_count() == 0, "fired");
 }

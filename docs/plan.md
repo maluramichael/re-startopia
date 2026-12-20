@@ -53,7 +53,7 @@ Schritt 4 ist für eine Sitzung zu groß und in STP-5305 zerlegt, wieder nachein
 | STP-5363 | Menühimmel und Station in 3D |
 | STP-5342 | Abschluss: Bildvergleich gegen das Orakel an festen Kamerapunkten |
 
-Schritt 5 (STP-5343) ist ebenso zerlegt, nacheinander gesperrt. Danach prüft STP-5343 seine Abnahmekriterien selbst, erst dann ist Schritt 6 frei:
+Schritt 5 (STP-5343) ist ebenso zerlegt, nacheinander gesperrt. Danach prüft STP-5343 seine Abnahmekriterien selbst, erst dann ist Schritt 6 frei. Geprüft am 2026-12-20: der Test `station_mission_1_crates_become_rooms` baut die Grundräume per Klick aus den Spieldaten, stellt ein Schwein ein und sieht es Lavatron, Dine-O-Mat und Koje benutzen, die Scuzzer laden am Recharger.
 
 | Karte | Inhalt |
 | --- | --- |
