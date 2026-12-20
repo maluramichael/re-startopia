@@ -10,7 +10,7 @@ An own engine that reads the data of the player's StarTopia installation. No cod
 | `engine/formats` | one reader per file format, data only, no drawing | `core`, `gfx/image.h` |
 | `engine/gfx` | `Image`, the `Renderer` interface (Direct3D 9, software with GDI), sprites and bitmap fonts (`canvas`), a triangle rasteriser (`raster`), BMP writer | `formats`, anvil (`re/viewport.h`) |
 | `engine/menu` | the screens from start to mission choice, drawn into a 640x480 `Image` | `formats`, `gfx` |
-| `engine/world` | the simulation (`world`, `class_data`, see [Simulation](#simulation)), the start of a mission (`mission`), the first station segment (`station`) and the station from outside (`exterior`) as 3D scenes, the game camera (`camera`) | `formats`, `gfx` |
+| `engine/world` | the simulation (`world`, `scuzzers`, `class_data`, see [Simulation](#simulation)), the start of a mission (`mission`), the first station segment (`station`) and the station from outside (`exterior`) as 3D scenes, the game camera (`camera`) | `formats`, `gfx` |
 | `engine/platform` | the window with mouse and keyboard, including background mode; sound output (waveOut) | anvil (`re/background.h`) |
 | `app` | `startopia.exe`: command line, wiring, the station while played (`station_play`: camera ticks and game rounds) | `engine` |
 | `tests` | `startopia_test.exe` on anvil's test frame | `engine` |
@@ -98,7 +98,7 @@ The defaults of the exterior folders are `torus1`, `hub1` and `space\1`; mission
 
 ## Simulation
 
-`world/world` holds the state of a played mission: rooms, portables, energy, a round counter and per deck an occupancy grid of the whole ring (256 x 32 cells, 16 per segment). It knows no window and no renderer, a test steps it directly. The original runs its logic in rounds, 6 a second (see [oracle.md](oracle.md)); the app catches up with the clock, at most ten rounds per picture, next to the 24 camera ticks. Nothing in a round depends on chance or time, so equal steps give equal states.
+`world/world` holds the state of a played mission: rooms, scuzzers, portables, litter, energy, a round counter and per deck an occupancy grid of the whole ring (256 x 32 cells, 16 per segment). It knows no window and no renderer, a test steps it directly. The original runs its logic in rounds, 6 a second (see [oracle.md](oracle.md)); the app catches up with the clock, at most ten rounds per picture, next to the 24 camera ticks. Nothing in a round depends on chance or time, so equal steps give equal states.
 
 `world/class_data` reads `missions/00/Class Data In00.txt` (`[ROOM x]`, `[PEEP x]`, `[FURN x]`) and `build changers in00.txt` (name, description, value), then the same files of the mission's folder, which hold what differs. The exe names only `Class Data In`; `Class Data Out.txt` beside it (other recycle values) is not read.
 
@@ -149,11 +149,30 @@ Offen: ob das Original eine Kiste als Hindernis zählt, ließ sich nicht prüfen
 
 Die Koje wird Feld für Feld aus den Teilen des Modells gesetzt: `floor` je Feld (liegt 64 unter dem Stationsboden), `wall in` und `wall out` je Außenkante, `corner` an den vier Ecken, an einer Türkante stattdessen `doorframe`, `door left`, `door right`; je Koje `bunk base` samt Rampe, `bunk pod`, `bunk door`, `bunk inner`. Die Teilenamen sucht auch die Exe (`0x615910`). Nicht gebaut: Erreichbarkeit der Stücke von der Tür aus, laufende Kosten der Möbel.
 
-**Kisten und Musterspeicher:** zehn Plätze. Ein Klick auf eine Kiste beamt sie hinein, ein gewählter Platz und ein Klick auf ein freies Feld setzt sie ab. Nur eine `hard_plan_crate` lässt sich auspacken: die Blaupause liegt mittig unter dem Zeiger, blau auf gültigem, rot auf ungültigem Grund, der Klick baut den Raum ohne Kosten und verbraucht die Kiste, Abbrechen (Knopf oder rechte Maustaste) kostet nichts. Räume stehen sofort fertig, Baustufen kommen mit den Scuzzers. Die Zähler (`port_count`, `vendor_count` usw. der Missionsskripte) liefert `World::count`.
+**Kisten und Musterspeicher:** zehn Plätze. Ein Klick auf eine Kiste beamt sie hinein, ein gewählter Platz und ein Klick auf ein freies Feld setzt sie ab. Auspacken lassen sich `hard_plan_crate` und `scutter_crate`: beim Plan liegt die Blaupause mittig unter dem Zeiger, blau auf gültigem, rot auf ungültigem Grund, der Klick setzt den Raum ohne Kosten als Baustelle und verbraucht die Kiste, Abbrechen (Knopf oder rechte Maustaste) kostet nichts. Aus der Scuzzerkiste steigt auf dem gewählten freien Feld ein Scuzzer. Die Zähler (`port_count`, `vendor_count` usw. der Missionsskripte) liefert `World::count`, sie zählen nur fertige Räume.
 
-**Spätere Bauplankisten:** Mission 1 legt die Pläne für Lavotron, Dine-o-Mat und Recharger erst nach Zielen ab. Ohne Skript-VM sammelt `load_mission` den ersten solchen Befehl je Raumart, und nach jedem gebauten Raum fällt die nächste bekannte Kiste in die Station, nach der Koje erst ab fünf Schlafplätzen (`berth_count > 0`, `bunk_count > 4` im Skript).
+**Spätere Bauplankisten:** Mission 1 legt die Pläne für Lavotron, Dine-o-Mat und Recharger erst nach Zielen ab. Ohne Skript-VM sammelt `load_mission` den ersten solchen Befehl je Raumart, und nach jedem fertig gebauten Raum fällt die nächste bekannte Kiste in die Station, nach der Koje erst ab fünf Schlafplätzen (`berth_count > 0`, `bunk_count > 4` im Skript).
 
 **Zeigen:** `pick` schneidet den Sehstrahl durch den Bildpunkt mit dem Zylinder des Bodens (oder einer Höhe darüber) und liefert Gitterkoordinaten. Die Blaupause liegt 137 Einheiten über dem Boden und besteht aus `blueprintbknd`, `blueprintedge`, `blueprintcornerin` und `blueprintblock`; die rote Fassung tauscht Rot und Blau (Annahme, das Original zeichnet vermutlich auch Wände). Die Leiste mit den zehn Plätzen erscheint, sobald etwas im Speicher ist, und ist eine eigene, einfache Fläche, noch nicht die Oberfläche des Spiels.
+
+## Scuzzers
+
+`world/scuzzers.cpp`. Ein Scuzzer steht auf einem Feld seines Decks, geht in vier Richtungen um Räume und Kisten herum (Breitensuche über das Raster, der Ring schließt sich nicht: die Schotten zu den Nachbarsegmenten sind zu) und sucht sich Arbeit in dieser Reihenfolge, bei gleicher Art die nächste: sich laden, eine Kiste tragen, bauen, reparieren, Müll aufheben. An einem Raum wird von den freien Feldern daneben gearbeitet, mehrere Scuzzer bauen am selben Raum.
+
+| Regel | Beleg |
+| --- | --- |
+| Raum: je Grundfeld 255 Bauarbeit, ein Scuzzer leistet je Runde `SCUTTER_BUILD_RATE` (15, nur als Vorgabe in der Exe) x 4 | Exe `0x46F860`, `0x441790` |
+| Baustufen Hologramm, Gerüst, Innenleben, Hülle | Original; die Grenzen in Dritteln sind vermutet |
+| Ein unfertiger Raum gibt und nimmt keine Energie und zählt nicht | vermutet |
+| Abnutzung je Benutzung `FURNITURE_DETERIORATION_RATE`, repariert ab `..._FIXIT`, je Runde `..._FIX_RATE` x 4 | `build changers`, Faktor aus `0x441110` |
+| Akku und Zustand `SCUTTER_BATTERY_SIZE`; je Sekunde sinkt der Akku um 2, der Zustand um 1 | Zeile `(Scutter)` unter `MOOD_INC_DEFAULT` in `moods in<NN>.txt` |
+| Laden, sobald der Akku unter `SCUTTER_BATTERY_LOW` oder der Zustand unter `SCUTTER_FIXEDNESS_LOW` liegt; am Recharger `SCUTTER_CHARGE_COST` für den Akku und noch einmal für den Zustand | `build changers`, Exe `0x442220` |
+| Ein Feld in zwei Runden, Laden 18 Runden, Aufheben 12 Runden | vermutet |
+| Ein leerer Scuzzer bleibt stehen | vermutet |
+
+Die Vorgaben der Tuning-Werte, die keine Datei nennt, stehen in der Exe an der Stelle, die den Namen anmeldet. Gezeichnet wird `data/scutter.ssm` (MkI) mit den Takes `stand`, `Walk`, `work`, `work2`, `sweep`, `charge`, `boxstand`, `boxshuffle`, Müll ist `data/Garbage/garbage.SSM`. Die getragene Kiste sitzt zwischen den Händen des Modells, kleiner als am Boden; `SCUTTER_CARRY_X`, `_Y`, `_Z` (42, 225, 179) der Exe sind noch nicht gedeutet. Die Baustufen nehmen die Form des fertigen Modells mit den Bildern `data/building/3and1.tga` und `internals.tga`, das Hologramm ist das Modell durchscheinend; wie das Original sie auflegt, ist nicht gelesen.
+
+Nicht gebaut: Scuzzer MkII und MkIII, Security Scuzzer, die Oberfläche zum Befehlen (Kisten tragen geht über `World::carry`), Abnutzung durch Benutzer und neuer Müll (kommen mit den Bewohnern, Schritt 5), andere Decks als das Technikdeck.
 
 ## Station geometry
 

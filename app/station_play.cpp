@@ -28,19 +28,26 @@ StationPlay::StationPlay(const std::string& game_dir, int mission, bool outside)
 
 std::vector<Triangle> StationPlay::view(double seconds, bool opening) {
     if (exterior) return exterior->view(camera, seconds);
-    std::vector<Triangle> out = scene.view(camera, seconds, opening, hand.ghost(camera, world));
+    const double into = static_cast<double>(GetTickCount() - since_) * World::kRoundsPerSecond / 1000 - world.round();
+    std::vector<Triangle> out = scene.view(camera, seconds, opening, hand.ghost(camera, world),
+                                           figures(world, static_cast<float>(std::max(0.0, std::min(1.0, into)))));
     hand.draw(world, out);
     return out;
 }
 
 void StationPlay::press() {
-    if (!exterior && hand.press(camera, world, opened())) scene.place(hand.rooms(world), world.portables);
+    if (!exterior && hand.press(camera, world, opened())) redraw();
 }
 
 void StationPlay::cancel() {
     const bool planned = hand.draft().has_value();
     hand.cancel();
-    if (planned) scene.place(hand.rooms(world), world.portables);
+    if (planned) redraw();
+}
+
+void StationPlay::redraw() {
+    drawn_ = world.revision();
+    scene.place(hand.rooms(world), world.portables, world.litter());
 }
 
 void StationPlay::key(char c) {
@@ -100,6 +107,8 @@ bool StationPlay::run(HWND hwnd, const re::ViewRect& view) {
     // As the original: it catches up with the clock, at most ten rounds per picture.
     const long long rounds = static_cast<long long>(GetTickCount() - since_) * World::kRoundsPerSecond / 1000;
     for (int n = 0; n < 10 && world.round() < rounds; ++n) world.step();
+    // What the scuzzers did.
+    if (world.revision() != drawn_) redraw();
     const long long due = static_cast<long long>(GetTickCount() - since_) * Camera::kTicksPerSecond / 1000;
     // After a stall the camera does not race.
     ticks_ = std::max(ticks_, due - 10);

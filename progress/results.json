@@ -36,7 +36,12 @@
   "world_mission_1_energy",
   "world_reads_class_data_and_tuning",
   "world_room_fits_like_the_original",
-  "world_rooms_take_their_cells"
+  "world_rooms_take_their_cells",
+  "world_scuzzers_build_what_is_placed",
+  "world_scuzzers_carry_crates",
+  "world_scuzzers_clean_litter",
+  "world_scuzzers_recharge",
+  "world_scuzzers_repair_wear"
  ],
  "progress": {
   "ddt": [

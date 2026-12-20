@@ -17,6 +17,9 @@
 
 namespace startopia {
 
+class World;
+struct Litter;
+
 constexpr float kCellSize = 256;
 
 // Where a placed thing's model origin goes, on the floor.
@@ -38,6 +41,16 @@ struct Ghost {
 // The height of the blueprint model's sheet above the floor.
 constexpr float kBlueprintHeight = 137;
 
+// A droid as it is drawn at one moment.
+struct Figure {
+    Vec3 position;               // grid coordinates
+    int heading = 0;             // 2048 per turn
+    const char* take = "stand";  // of the model's animation
+    bool crate = false;          // carried in its arms
+};
+// The scuzzers of the sub deck, so far into the world's next round (0 to 1).
+std::vector<Figure> figures(const World& world, float fraction);
+
 // The first segment with the rooms and crates on it. Models and textures are read once.
 class StationScene {
 public:
@@ -47,14 +60,16 @@ public:
     StationScene(const StationScene&) = delete;
     StationScene& operator=(const StationScene&) = delete;
 
-    // The rooms and crates changed: the picture is built again from them.
-    void place(const std::vector<RoomPlacement>& rooms, const std::vector<PortablePlacement>& portables);
+    // The rooms, crates or litter changed: the picture is built again from them.
+    void place(const std::vector<RoomPlacement>& rooms, const std::vector<PortablePlacement>& portables,
+               const std::vector<Litter>& litter);
 
     // What the camera sees so many seconds into the mission, projected for a kSceneWidth x kSceneHeight picture.
     // opening: the script has run its opening block, which puts the crates down. The textures live as long as the
     // scene.
     std::vector<Triangle> view(const Camera& camera, double seconds = 0, bool opening = false,
-                               const std::optional<Ghost>& ghost = std::nullopt) const;
+                               const std::optional<Ghost>& ghost = std::nullopt,
+                               const std::vector<Figure>& droids = {}) const;
 
     const std::vector<Lamp>& lamps() const;
 

@@ -23,7 +23,7 @@ int pull(const Room& room, const Room& source) {
     const int strength = source.at.type == "collector"        ? kCollectorStrength
                          : source.at.type == "collector_node" ? kNodeStrength
                                                               : 0;
-    if (!strength || source.at.deck != room.at.deck) return 0;
+    if (!strength || source.at.deck != room.at.deck || !source.built()) return 0;
     int dx = std::abs((room.at.x + room.size.along / 2) - (source.at.x + source.size.along / 2)) % kRingCells;
     if (dx > kRingCells / 2) dx = kRingCells - dx;
     const int dy = std::abs((room.at.y + room.size.across / 2) - (source.at.y + source.size.across / 2));
@@ -106,7 +106,15 @@ void World::add_room(const RoomPlacement& at, Footprint size) {
     for (int y = at.y; y < at.y + size.across; ++y)
         for (int x = at.x; x < at.x + size.along; ++x) cell(deck, x % kRingCells, y) = static_cast<int>(rooms_.size());
     rooms_.push_back(room);
+    rooms_.back().at.stage = kStageBuilt;
+    litter_.erase(std::remove_if(litter_.begin(), litter_.end(),
+                                 [&](const Litter& l) { return room_at(l.deck, l.x, l.y) != nullptr; }),
+                  litter_.end());
+    reorder();
+    ++revision_;
+}
 
+void World::reorder() {
     // Newest first among equals, as the original's object lists.
     served_.clear();
     for (size_t i = rooms_.size(); i-- > 0;) {
@@ -162,6 +170,7 @@ bool World::free_cell(Deck deck, int x, int y) const {
 bool World::beam_in(size_t portable) {
     if (portable >= portables.size() || buffer.size() >= kBufferSlots) return false;
     buffer.push_back(portables[portable]);
+    forget_orders(buffer.back());
     portables.erase(portables.begin() + static_cast<std::ptrdiff_t>(portable));
     return true;
 }
@@ -176,13 +185,40 @@ bool World::put_down(size_t slot, Deck deck, int x, int y) {
 }
 
 bool World::unpack(size_t slot, int x, int y, Deck deck, int quarter_turns) {
-    if (slot >= buffer.size() || buffer[slot].type != "hard_plan_crate") return false;
-    const RoomPlacement at{buffer[slot].content, x, y, deck, quarter_turns};
-    if (!can_place(at)) return false;
-    add_room(at, room_footprint(at));
+    if (slot >= buffer.size()) return false;
+    if (buffer[slot].type == "scutter_crate") {
+        if (!free_cell(deck, x, y)) return false;
+        Scuzzer s;
+        s.deck = deck, s.x = s.from_x = x, s.y = s.from_y = y;
+        s.battery = s.condition = data_.number("SCUTTER_BATTERY_SIZE");
+        scuzzers_.push_back(s);
+    } else {
+        if (buffer[slot].type != "hard_plan_crate") return false;
+        const RoomPlacement at{buffer[slot].content, x, y, deck, quarter_turns};
+        if (!can_place(at)) return false;
+        add_site(at);
+    }
     buffer.erase(buffer.begin() + static_cast<std::ptrdiff_t>(slot));
-    next_plan();
     return true;
+}
+
+// A room as the player places it: nothing of it stands until the scuzzers have built it.
+void World::add_site(const RoomPlacement& at) {
+    add_room(at, room_footprint(at));
+    Room& room = rooms_.back();
+    room.work_needed = room.size.along * room.size.across * kWorkPerCell;
+    room.at.stage = 0;
+    reorder();
+}
+
+void World::finished(const Room& room) {
+    if (room_scalable(room.at.type)) {
+        bunks_wanted_ = true;
+        if (fitted("bunk") > 4) next_plan(), bunks_wanted_ = false;
+    } else {
+        next_plan();
+    }
+    reorder();
 }
 
 // ponytail: the script sets the next plan crate down once the room it asked for stands. Until the script runs the
@@ -193,6 +229,7 @@ void World::next_plan() {
         later_plans_.erase(later_plans_.begin());
         if (!room_known(next.content)) continue;
         portables.push_back(next);
+        ++revision_;
         break;
     }
 }
@@ -226,10 +263,8 @@ bool World::build(size_t slot, const RoomPlacement& plan) {
     if (slot >= buffer.size() || buffer[slot].type != "hard_plan_crate" || buffer[slot].content != plan.type ||
         !room_scalable(plan.type) || !can_place(plan) || !sound(plan, plan.fittings) || !afford(price(plan.fittings)))
         return false;
-    add_room(plan, room_footprint(plan));
+    add_site(plan);
     buffer.erase(buffer.begin() + static_cast<std::ptrdiff_t>(slot));
-    bunks_wanted_ = true;
-    if (fitted("bunk") > 4) next_plan(), bunks_wanted_ = false;
     return true;
 }
 
@@ -245,13 +280,14 @@ bool World::refit(size_t room, const std::vector<Fitting>& fittings) {
 int World::fitted(const std::string& type) const {
     int total = 0;
     for (const Room& room : rooms_)
-        for (const Fitting& piece : room.at.fittings) total += piece.type == type;
+        if (room.built())
+            for (const Fitting& piece : room.at.fittings) total += piece.type == type;
     return total;
 }
 
 int World::count(const std::string& type) const {
     return static_cast<int>(
-        std::count_if(rooms_.begin(), rooms_.end(), [&](const Room& r) { return r.at.type == type; }));
+        std::count_if(rooms_.begin(), rooms_.end(), [&](const Room& r) { return r.at.type == type && r.built(); }));
 }
 
 const Room* World::room_at(Deck deck, int x, int y) const {
@@ -271,9 +307,11 @@ void World::step() {
     energy.available = energy.stored;
     energy.demand = energy.supply = 0;
     for (const int i : served_) run(rooms_[static_cast<size_t>(i)]);
+    for (Scuzzer& s : scuzzers_) run(s);
 }
 
 void World::run(Room& room) {
+    if (!room.built()) return;  // a building site takes and gives no energy
     // An energy node (the power booster) takes its energy from the store; if that is not there it switches off.
     if (room.at.type == "collector_node" && round_ > room.next_second) {
         room.next_second = round_ + kRoundsPerSecond;  // the original's "second" is seven rounds long

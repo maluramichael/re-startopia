@@ -320,15 +320,30 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
         hand.point(r.x + r.w / 2, r.y + r.h / 2);
         return hand.press(camera, world);
     };
-    const auto redraw = [&] { scene.place(hand.rooms(world), world.portables); };
+    const auto redraw = [&] { scene.place(hand.rooms(world), world.portables, world.litter()); };
     const auto shot = [&](const char* name) {
-        std::vector<Triangle> view = scene.view(camera, 0, true, hand.ghost(camera, world));
+        std::vector<Triangle> view = scene.view(camera, 0, true, hand.ghost(camera, world), figures(world, 0));
         hand.draw(world, view);
         Image picture(kSceneWidth, kSceneHeight);
         draw_scene(view, picture);
         if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
             check(write_bmp(std::string(folder) + "/" + name + ".bmp", picture), std::string("write ") + name);
         return view;
+    };
+
+    // The scuzzers build what was placed; a picture of each stage of the first room.
+    const auto build = [&](const char* type) {
+        int stage = 0;
+        for (int round = 0; round < 2000 && !world.count(type); ++round) {
+            world.step();
+            const RoomPlacement& site = world.rooms().back().at;
+            if (type == std::string("port") && site.stage != stage && site.stage < kStageBuilt) {
+                redraw();
+                shot(("port_stage_" + std::to_string(stage = site.stage)).c_str());
+            }
+        }
+        check(world.count(type) == 1, std::string(type) + "_count once the scuzzers are done");
+        redraw();
     };
 
     // Five by five cells, five bunks along the near side and the door in the far wall.
@@ -373,9 +388,12 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
         const int stored = world.energy.stored;
         shot("berth_furnishing");
         check(click(Hand::button(Hand::kAccept)), "accepted");
-        redraw();
-        check(world.count("berth") == 1 && world.fitted("bunk") == 5 && !hand.draft(), "berth_count and bunk_count");
         check(world.energy.stored == stored - 3000, "five bunks and a door");
+        check(world.count("berth") == 0 && !hand.draft(), "placed, not yet built");
+        redraw();
+        shot("berth_site");
+        build("berth");
+        check(world.fitted("bunk") == 5, "bunk_count");
         shot("berth_built");
 
         // Opened again: a bunk less, then left as it was.
@@ -400,6 +418,21 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
     check(world.buffer.size() == 3, "two scuzzer crates and the plan of the port");
     redraw();
     shot("empty_station");
+
+    // The two scuzzer crates are unpacked onto the floor.
+    for (const float x : {6.5f, 7.5f}) {
+        const auto crate = std::find_if(world.buffer.begin(), world.buffer.end(),
+                                        [](const PortablePlacement& p) { return p.type == "scutter_crate"; });
+        check(crate != world.buffer.end(), "a scuzzer crate");
+        click(Hand::slot(static_cast<int>(crate - world.buffer.begin())));
+        click(Hand::button(Hand::kUnpack));
+        check(hand.unpacking(), "ready to unpack");
+        point_at(x, 11.5f, 0);
+        const std::optional<Ghost> place = hand.ghost(camera, world);
+        check(place && place->fits && place->along == 1, "a free cell");
+        check(hand.press(camera, world) && !hand.unpacking(), "unpacked");
+    }
+    check(world.scutter_count() == 2 && world.buffer.size() == 1, "scutter_count");
 
     // Where each room goes: corner and size, in the order the mission hands out the plans.
     struct Spot {
@@ -446,8 +479,9 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
             point_at(spot.x + spot.along / 2.0f, spot.y + spot.across / 2.0f, kBlueprintHeight);
         }
         check(hand.press(camera, world), "placed " + std::string(spot.type));
-        check(world.count(spot.type) == 1 && !hand.unpacking(), std::string(spot.type) + "_count");
+        check(world.count(spot.type) == 0 && !hand.unpacking(), std::string(spot.type) + " still to be built");
         redraw();
+        build(spot.type);
         // The mission's second task follows the port.
         if (spot.type == std::string("port")) berth();
     }

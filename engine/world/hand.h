@@ -51,6 +51,7 @@ public:
 private:
     bool shown(const World& world, Button which) const;
     bool plan_selected(const World& world) const;
+    bool droid_selected(const World& world) const;
     bool drawing_plan(const World& world) const;
     std::optional<RoomPlacement> target(const Camera& camera, const World& world) const;
     std::optional<Fitting> piece(const Camera& camera) const;

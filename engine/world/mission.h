@@ -22,6 +22,9 @@ struct Fitting {
     int quarter_turns = 0;
 };
 
+// How far a room is drawn: 0 a hologram, 1 its scaffold, 2 its insides, 3 finished.
+constexpr int kStageBuilt = 3;
+
 struct RoomPlacement {
     std::string type;
     int x = 0, y = 0;  // grid cell of the corner with the smallest numbers
@@ -30,6 +33,7 @@ struct RoomPlacement {
     // Only for a room of free size: the floor plan as drawn, and what is in it.
     int along = 0, across = 0;
     std::vector<Fitting> fittings;
+    int stage = kStageBuilt;
 };
 
 struct PortablePlacement {

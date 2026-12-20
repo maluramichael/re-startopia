@@ -16,11 +16,14 @@ struct ClassData {
     // "room collector_node", "peep salt_hog", "furn bunk": kind and name in the words of the mission scripts.
     std::map<std::string, ClassValues> classes;
     std::map<std::string, std::string> tuning;  // "COLLECTOR_NODE_SPEND" to "25"
+    // What a scuzzer's battery and condition lose a second: its row of MOOD_INC_DEFAULT in "moods in<NN>.txt".
+    int scutter_drain = 0, scutter_wear = 0;
 
     // All throw if the files do not name it.
     const ClassValues& room(const std::string& type) const;
     const ClassValues& furniture(const std::string& type) const;
     int number(const std::string& tuning_name) const;
+    double real(const std::string& tuning_name) const;
 };
 
 // Throws if a file of missions/00 is missing or a value is not a number.

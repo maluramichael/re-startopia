@@ -42,6 +42,21 @@ void read_tuning(ClassData& data, const std::string& path) {
     }
 }
 
+// The block under "MOOD_INC_DEFAULT" has a line per kind of peep, "mind body soul love nourishment ... (name)".
+void read_moods(ClassData& data, const std::string& path) {
+    std::ifstream in(path);
+    bool defaults = false;
+    for (std::string line; std::getline(in, line);) {
+        if (line.rfind("MOOD_", 0) == 0) defaults = line.rfind("MOOD_INC_DEFAULT", 0) == 0;
+        int mind = 0, body = 0, soul = 0, love = 0, nourishment = 0;
+        if (defaults && script_word(line).find("(scutter)") != std::string::npos &&
+            std::sscanf(line.c_str(), "%d %d %d %d %d", &mind, &body, &soul, &love, &nourishment) == 5) {
+            data.scutter_wear = -body;
+            data.scutter_drain = -nourishment;
+        }
+    }
+}
+
 }  // namespace
 
 const ClassValues& ClassData::room(const std::string& type) const {
@@ -62,6 +77,12 @@ int ClassData::number(const std::string& tuning_name) const {
     return std::stoi(found->second);
 }
 
+double ClassData::real(const std::string& tuning_name) const {
+    const auto found = tuning.find(tuning_name);
+    if (found == tuning.end()) throw std::runtime_error("no tuning value " + tuning_name);
+    return std::stod(found->second);
+}
+
 ClassData load_class_data(const std::string& game_dir, int mission) {
     ClassData data;
     for (const int folder : {0, mission}) {
@@ -71,6 +92,9 @@ ClassData load_class_data(const std::string& game_dir, int mission) {
         // Not every mission brings its own files.
         if (folder == 0 || std::ifstream(game_dir + classes)) read_classes(data, game_dir + classes);
         if (folder == 0 || std::ifstream(game_dir + tuning)) read_tuning(data, game_dir + tuning);
+        char moods[64];
+        std::snprintf(moods, sizeof(moods), "/missions/%02d/moods in%02d.txt", folder, folder);
+        read_moods(data, game_dir + moods);
     }
     return data;
 }

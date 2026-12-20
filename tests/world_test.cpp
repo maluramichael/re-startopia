@@ -38,7 +38,18 @@ std::string made_up_game() {
           "COLLECTOR_NODE_SPEND          What a node takes: each time.          25\r\n"
           "COLLECTOR_NODE_STORE                                                 30\r\n"
           "ROOM_MIN_SIZE     Smallest a room is allowed to be                    3\r\n"
-          "ROOM_MAX_SIZE     Largest a room is allowed to be                    16\r\n");
+          "ROOM_MAX_SIZE     Largest a room is allowed to be                    16\r\n"
+          "FURNITURE_DETERIORATION_FIX_RATE                                     10\r\n"
+          "FURNITURE_DETERIORATION_FIXIT   Point when they are repaired      16000\r\n"
+          "FURNITURE_DETERIORATION_RATE    Added with every use                  2\r\n"
+          "SCUTTER_BATTERY_SIZE                                              10000\r\n"
+          "SCUTTER_BATTERY_LOW                                                 0.5\r\n"
+          "SCUTTER_FIXEDNESS_LOW                                               0.3\r\n"
+          "SCUTTER_CHARGE_COST                                                 200\r\n");
+    write(dir + "/missions/00/moods in00.txt",
+          "MOOD_AT_BIRTH: at the start\r\n10000 10000 10000 10000 10000 (Scutter)\r\n"
+          "MOOD_INC_DEFAULT: every second\r\nmind body soul love nour\r\n0\t-1\t0\t0\t-2\t0\t0\t0\t0\t(Scutter)\r\n"
+          "0 0 0 0 0 (wheel scutter)\r\nMOOD_INC_TRAPPED: elsewhere\r\n0 -9 0 0 -9 (Scutter)\r\n");
     write(dir + "/missions/01/build changers in01.txt", "COLLECTOR_NODE_SPEND   40\r\n");
     return dir;
 }
@@ -53,6 +64,28 @@ MissionStart two_rooms(int energy) {
 
 void steps(World& world, int rounds) {
     for (int i = 0; i < rounds; ++i) world.step();
+}
+
+// A scuzzer out of a crate on that cell.
+void add_scuzzer(World& world, int x, int y) {
+    world.buffer.push_back({"scutter_crate", "1", 0, 0, Deck::kSub, 0});
+    check(world.unpack(world.buffer.size() - 1, x, y, Deck::kSub, 0), "a scuzzer unpacked");
+}
+
+// Steps until the condition holds; how long it took, -1 if it never did.
+template <class Condition>
+int rounds_until(World& world, const Condition& holds, int most = 2000) {
+    for (int i = 0; i <= most; ++i, world.step())
+        if (holds()) return i;
+    return -1;
+}
+
+int battery_after(const std::string& dir, int rounds) {
+    MissionStart start = two_rooms(1000);
+    World world(dir, 1, start);
+    add_scuzzer(world, 8, 20);
+    steps(world, rounds);
+    return world.scuzzers()[0].battery * 100000 + world.scuzzers()[0].condition;
 }
 
 bool same(const World& a, const World& b) {
@@ -201,7 +234,6 @@ RE_TEST(world_crates_go_through_the_buffer) {
     check(!world.unpack(0, 5, 5, Deck::kSub, 0), "nothing in the buffer yet");
 
     check(world.beam_in(0) && world.beam_in(0) && world.portables.empty() && world.buffer.size() == 2, "beamed in");
-    check(!world.unpack(0, 5, 5, Deck::kSub, 0), "a scuzzer crate holds no room");
     check(!world.put_down(0, Deck::kSub, 2, 13) && !world.put_down(0, Deck::kSub, 0, 0) &&
               !world.put_down(0, Deck::kSub, 16, 5),
           "not on a room, a lift or outside the segment");
@@ -210,7 +242,10 @@ RE_TEST(world_crates_go_through_the_buffer) {
 
     check(!world.unpack(0, 4, 4, Deck::kSub, 0), "over the crate that was put down");
     check(world.unpack(0, 8, 4, Deck::kSub, 0), "the port");
-    check(world.count("port") == 1 && world.buffer.empty() && world.energy.stored == 1000, "built at no cost");
+    check(world.count("port") == 0 && world.buffer.empty() && world.energy.stored == 1000, "placed at no cost");
+    check(world.portables.size() == 1, "the next plan waits for the port to stand");
+    add_scuzzer(world, 8, 20);
+    check(rounds_until(world, [&] { return world.count("port") == 1; }) > 0, "built");
     check(world.portables.size() == 2 && world.portables.back().content == "berth", "the next plan crate, the berth");
 
     for (int i = 0; i < kBufferSlots; ++i) world.buffer.push_back(world.portables.front());
@@ -242,6 +277,111 @@ RE_TEST_DATA(world_mission_1_energy) {
     check(same(world, again), "two runs give the same state");
 }
 
+RE_TEST(world_scuzzers_build_what_is_placed) {
+    const std::string dir = made_up_game();
+    MissionStart start = two_rooms(1000);
+    start.portables = {{"hard_plan_crate", "port", 5, 3, Deck::kSub, 0}};
+    World world(dir, 1, start);
+    check(world.beam_in(0) && world.unpack(0, 8, 4, Deck::kSub, 0), "the port is placed");
+    steps(world, 600);
+    check(world.count("port") == 0 && world.scutter_count() == 0 && world.rooms()[2].work == 0,
+          "without scuzzers it stays unbuilt");
+    check(world.rooms()[2].at.stage == 0 && !world.rooms()[2].working(), "a hologram, and it does nothing");
+    check(world.energy.demand == 0, "a building site takes no energy");
+
+    add_scuzzer(world, 1, 28);
+    check(world.scutter_count() == 1, "scutter_count");
+    const int revision = world.revision();
+    int stages = 0, seen = 0;
+    const int one = rounds_until(world, [&] {
+        const int stage = world.rooms()[2].at.stage;
+        if (stage != seen) seen = stage, ++stages;
+        // It never walks through the other rooms.
+        const Scuzzer& s = world.scuzzers()[0];
+        check(!world.room_at(s.deck, s.x, s.y), "beside the rooms");
+        return world.count("port") == 1;
+    });
+    // Sixteen cells of 255 at 60 a round are 68 rounds, after the walk.
+    check(one > 68 && one < 130, "built after " + std::to_string(one) + " rounds");
+    check(stages == 3 && world.revision() > revision, "in visible stages");
+    steps(world, 1);
+    check(world.energy.demand == 16, "and now it takes its energy");
+
+    // Two are faster than one.
+    World again(dir, 1, start);
+    check(again.beam_in(0) && again.unpack(0, 8, 4, Deck::kSub, 0), "the port once more");
+    add_scuzzer(again, 1, 28);
+    add_scuzzer(again, 2, 28);
+    const int two = rounds_until(again, [&] { return again.count("port") == 1; });
+    check(two > 0 && two < one - 20, "two scuzzers: " + std::to_string(two));
+}
+
+RE_TEST(world_scuzzers_carry_crates) {
+    MissionStart start = two_rooms(1000);
+    start.portables = {{"scutter_crate", "1", 4, 4, Deck::kSub, 0}};
+    World world(made_up_game(), 1, start);
+    add_scuzzer(world, 8, 28);
+    check(!world.carry(0, Deck::kSub, 2, 13) && !world.carry(1, Deck::kSub, 9, 9), "not onto a room, no crate 1");
+    check(world.carry(0, Deck::kSub, 12, 9) && world.carry(0, Deck::kSub, 12, 6), "the newest order counts");
+    check(rounds_until(world, [&] { return world.portables.empty(); }) > 0 && world.scuzzers()[0].load, "picked up");
+    check(rounds_until(world, [&] { return !world.portables.empty(); }) > 0, "put down");
+    check(world.portables[0].x == 12 && world.portables[0].y == 6 && !world.scuzzers()[0].load, "where it was to go");
+
+    // A crate that is beamed away takes its order with it: the scuzzer goes on to other work.
+    check(world.carry(0, Deck::kSub, 4, 4) && world.beam_in(0), "ordered and beamed away");
+    world.drop_litter(Deck::kSub, 3, 3);
+    check(rounds_until(world, [&] { return world.litter().empty(); }) > 0, "free for the next job");
+}
+
+RE_TEST(world_scuzzers_repair_wear) {
+    MissionStart start = two_rooms(1000);
+    World world(made_up_game(), 1, start);
+    add_scuzzer(world, 8, 28);
+    for (int i = 0; i < 7999; ++i) world.use(0);
+    steps(world, 100);
+    check(world.rooms()[0].wear == 15998, "below FIXIT nobody comes");
+    world.use(0);
+    const int rounds = rounds_until(world, [&] { return world.rooms()[0].wear == 0; });
+    // 40 a round: 400 rounds, after the walk.
+    check(rounds > 400 && rounds < 460, "repaired after " + std::to_string(rounds));
+}
+
+RE_TEST(world_scuzzers_clean_litter) {
+    MissionStart start = two_rooms(1000);
+    World world(made_up_game(), 1, start);
+    world.drop_litter(Deck::kSub, 2, 13);
+    check(world.litter().empty(), "none inside a room");
+    world.drop_litter(Deck::kSub, 3, 3);
+    world.drop_litter(Deck::kSub, 14, 27);
+    steps(world, 100);
+    check(world.litter().size() == 2, "it stays without scuzzers");
+    add_scuzzer(world, 2, 4);
+    check(rounds_until(world, [&] { return world.litter().size() == 1; }) > 0 && world.litter()[0].y == 27,
+          "the nearer one first");
+    check(rounds_until(world, [&] { return world.litter().empty(); }) > 0, "all clean");
+}
+
+RE_TEST(world_scuzzers_recharge) {
+    const std::string dir = made_up_game();
+    // The battery loses 2 a second and the condition 1, as the scuzzer's row of the moods file says.
+    check(battery_after(dir, 600) == 9800 * 100000 + 9900, "a hundred seconds");
+
+    // Enough for the node's helpings until the battery is half empty.
+    MissionStart start = two_rooms(5000);
+    start.rooms.push_back({"charger", 8, 8, Deck::kSub, 0});
+    World world(dir, 1, start);
+    add_scuzzer(world, 8, 28);
+    // Half of 10000 at 2 a second are 2500 seconds.
+    const int low = rounds_until(world, [&] { return world.scuzzers()[0].job == Scuzzer::Job::kCharge; }, 20000);
+    check(low > 14990 && low < 15020, "it goes to charge after " + std::to_string(low));
+    const int stored = world.energy.stored;
+    check(rounds_until(world, [&] { return world.scuzzers()[0].battery == 10000; }) > 0, "charged");
+    check(world.scuzzers()[0].condition == 10000, "and mended");
+    // 200 for the battery and 200 for the repair; the node takes its 40 besides.
+    check(stored - world.energy.stored >= 400 && stored - world.energy.stored <= 440,
+          "paid " + std::to_string(stored - world.energy.stored));
+}
+
 RE_TEST(world_berth_with_five_bunks) {
     MissionStart start = two_rooms(5000);
     start.portables = {{"hard_plan_crate", "berth", 6, 6, Deck::kSub, 0}};
@@ -268,16 +408,20 @@ RE_TEST(world_berth_with_five_bunks) {
     }
     check(!can_fit(plan, {"bunk", 1, 22, 0}), "on the entrance of another");
     check(world.price(plan.fittings) == 2400, "four bunks and the door");
-    check(world.build(0, plan) && world.energy.stored == 2600 && world.buffer.empty(), "built");
+    check(world.build(0, plan) && world.energy.stored == 2600 && world.buffer.empty(), "placed");
+    add_scuzzer(world, 8, 20);
+    check(rounds_until(world, [&] { return world.count("berth") == 1; }) > 0, "built");
     check(world.count("berth") == 1 && world.fitted("bunk") == 4 && world.room_at(Deck::kSub, 5, 25), "it stands");
     check(world.portables.empty(), "the script waits for a fifth bunk");
 
     std::vector<Fitting> more = plan.fittings;
     more.push_back({"bunk", 5, 21, 0});
-    check(world.refit(2, more) && world.energy.stored == 2100 && world.fitted("bunk") == 5, "the fifth bunk");
+    int stored = world.energy.stored;  // the node has taken its share while the scuzzer built
+    check(world.refit(2, more) && world.energy.stored == stored - 500 && world.fitted("bunk") == 5, "the fifth bunk");
     check(world.portables.size() == 1 && world.portables[0].content == "lavotron", "the next plan");
     more.pop_back();
-    check(world.refit(2, more) && world.energy.stored == 2225, "recycled");
+    stored = world.energy.stored;
+    check(world.refit(2, more) && world.energy.stored == stored + 125, "recycled");
     check(!world.refit(2, {door}) && !world.refit(0, more), "not without a bunk, and no fixed room");
     world.energy.stored = 499;
     more.push_back({"bunk", 5, 21, 0});

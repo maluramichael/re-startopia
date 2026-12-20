@@ -50,7 +50,7 @@ Station | Open and close segment doors | -
 Station | Game rounds and world state | world_rooms_take_their_cells,world_mission_1_energy
 Station | Energy and power supply | world_energy_runs_out,world_mission_1_energy
 Station | Segment upkeep and energy from content visitors | -
-Station | Scuzzers build, carry, repair and clean | -
+Station | Scuzzers build, carry, repair and clean | world_scuzzers_build_what_is_placed,world_scuzzers_carry_crates,world_scuzzers_repair_wear,world_scuzzers_clean_litter,world_scuzzers_recharge,station_mission_1_crates_become_rooms
 Station | Crates and the pattern buffer | world_crates_go_through_the_buffer,station_mission_1_crates_become_rooms
 Station | Fixed rooms of mission 1 placed like the original | world_room_fits_like_the_original,station_mission_1_crates_become_rooms
 Station | Cargo hold and spoilage | -

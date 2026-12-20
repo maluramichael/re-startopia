@@ -20,10 +20,15 @@ namespace {
 constexpr float kFlagFromWall = 120;
 // Measured in the original: its wall flag plays the take "flagflap" slower than the 30 frames a second of the file.
 constexpr double kFlagFrameRate = 7.65;
+// Where a scuzzer holds a crate, seen from itself: between the hands of its "boxstand" pose (x +-40, y 70, z -65).
+// The crate is smaller there than on the floor. The exe's SCUTTER_CARRY_X, Y, Z (42, 225, 179) are not read yet.
+constexpr Vec3 kCarryAt{0, 100, -35};
+constexpr float kCarryScale = 0.65f;
 
 struct Transform {
     Vec3 offset{};
     int turn = 0;  // around the vertical axis, 2048 per turn; applied first
+    float scale = 1;
 
     Vec3 rotate(const Vec3& p) const {
         const float a = turn * kPi / 1024, c = std::cos(a), s = std::sin(a);
@@ -31,7 +36,7 @@ struct Transform {
     }
     Vec3 apply(const Vec3& p) const {
         const Vec3 q = rotate(p);
-        return {q.x + offset.x, q.y + offset.y, q.z + offset.z};
+        return {q.x * scale + offset.x, q.y * scale + offset.y, q.z * scale + offset.z};
     }
 };
 
@@ -193,6 +198,10 @@ public:
         }
     }
 
+    // What is being built is drawn as far as the scuzzers have come: 0 a hologram of the model, 1 its shape as a
+    // scaffold, 2 as machinery. The pictures for 1 and 2 are the original's; how it lays them on is not read, assumed.
+    int stage = kStageBuilt;
+
     // take and rate: what the meshes with joints play. blinkers: also the blinking lights that hang on the meshes.
     void model(const std::string& folder, const std::string& file, const Transform& at,
                const std::vector<std::string>& only = {}, const std::string& take = {}, double rate = 0,
@@ -227,11 +236,14 @@ public:
             std::vector<const Image*> pictures;
             pictures.reserve(mesh.submeshes.size());
             for (const Submesh& s : mesh.submeshes)
-                pictures.push_back(s.texture.empty() ? nullptr : &load_texture(textures_, data_, folder, s.texture));
-            if (!take.empty() && !mesh.animation.joints.empty())
+                pictures.push_back(s.texture.empty() ? nullptr : &picture_of(folder, s.texture));
+            if (!take.empty() && !mesh.animation.joints.empty()) {
                 moving_.push_back({mesh, at, pictures, take, rate});
-            else
-                emit(mesh, pictures, at, nullptr, lamps_, out_);
+                continue;
+            }
+            const size_t first = out_.size();
+            emit(mesh, pictures, at, nullptr, lamps_, out_, stage == 0);
+            for (size_t i = first; stage == 0 && i < out_.size(); ++i) out_[i].blend = true;
         }
     }
 
@@ -245,6 +257,14 @@ public:
     }
 
 private:
+    const Image& picture_of(const std::string& folder, const std::string& name) {
+        const std::string building = data_ + "building/";
+        if (stage == 0) return load_glow(textures_, data_, folder, name);
+        if (stage == 1) return load_texture(textures_, data_, building, "3and1.tga");
+        if (stage == 2) return load_texture(textures_, data_, building, "internals.tga");
+        return load_texture(textures_, data_, folder, name);
+    }
+
     const Model& load(const std::string& path) {
         auto it = models_.find(path);
         if (it == models_.end()) it = models_.emplace(path, load_ssm(read_file(path))).first;
@@ -365,6 +385,8 @@ struct StationScene::Parts {
     std::vector<Moving> moving;
     std::vector<Blink> blinking;
     std::unique_ptr<Effects> effects;
+    Model droid, crate;
+    std::vector<const Image*> droid_pictures, crate_pictures;  // per submesh, all meshes in a row
 };
 
 StationScene::~StationScene() = default;
@@ -386,10 +408,45 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
         parts_->blueprint[0][i] = &red;
         parts_->blueprint[1][i] = &blue;
     }
-    place(start.rooms, start.portables);
+    parts_->droid = load_ssm(read_file(parts_->data + "scutter.ssm"));
+    parts_->crate = load_ssm(read_file(parts_->data + "Cargo/crate.SSM"));
+    const auto pictures = [&](const Model& model, const std::string& folder, std::vector<const Image*>& out) {
+        for (const Mesh& mesh : model.meshes)
+            for (const Submesh& s : mesh.submeshes)
+                out.push_back(s.texture.empty() ? nullptr
+                                                : &load_texture(parts_->textures, parts_->data, folder, s.texture));
+    };
+    pictures(parts_->droid, parts_->data, parts_->droid_pictures);
+    pictures(parts_->crate, parts_->data + "Cargo/", parts_->crate_pictures);
+    place(start.rooms, start.portables, {});
 }
 
-void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vector<PortablePlacement>& portables) {
+std::vector<Figure> figures(const World& world, float fraction) {
+    std::vector<Figure> out;
+    for (const Scuzzer& s : world.scuzzers()) {
+        if (s.deck != Deck::kSub) continue;
+        const bool walking = (s.x != s.from_x || s.y != s.from_y) && s.walked < World::kRoundsPerCell;
+        const float done = walking ? std::min(1.0f, (s.walked + fraction) / World::kRoundsPerCell) : 1;
+        Figure figure;
+        figure.position = {(s.from_x + (s.x - s.from_x) * done + 0.5f) * kCellSize,
+                           (s.from_y + (s.y - s.from_y) * done + 0.5f) * kCellSize, 0};
+        figure.heading = s.heading;
+        figure.crate = s.load.has_value();
+        using Job = Scuzzer::Job;
+        figure.take = walking                 ? (figure.crate ? "boxshuffle" : "Walk")
+                      : s.job == Job::kBuild  ? "work"
+                      : s.job == Job::kRepair ? "work2"
+                      : s.job == Job::kClean  ? "sweep"
+                      : s.job == Job::kCharge ? "charge"
+                      : figure.crate          ? "boxstand"
+                                              : "stand";
+        out.push_back(figure);
+    }
+    return out;
+}
+
+void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vector<PortablePlacement>& portables,
+                         const std::vector<Litter>& litter) {
     Parts* const parts = parts_.get();
     const std::string& data = parts->data;
     parts->lamps.clear();
@@ -436,8 +493,11 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
         if (room.deck != Deck::kSub) continue;
         const Footprint f = room_footprint(room);
         outlined.push_back({room.x, room.y, f.along, f.across});
+        // A room that is not finished keeps the station's floor.
+        scene.stage = room.stage;
+        const bool built = room.stage >= kStageBuilt;
         if (room_scalable(room.type)) {
-            for (int cy = room.y; cy < room.y + f.across; ++cy)
+            for (int cy = room.y; built && cy < room.y + f.across; ++cy)
                 for (int cx = room.x; cx < room.x + f.along; ++cx) covered.at(cy * kSegmentCellsAlong + cx) = true;
             build_berth(scene, data, room);
             continue;
@@ -452,12 +512,18 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
         const bool pit = scene.pit(folder, model.file, pit_centre);
         const Vec3 shift = at.rotate(pit_centre);
         at.offset = {at.offset.x - shift.x, at.offset.y - shift.y, 0};
-        for (int cy = room.y; pit && cy < room.y + f.across && cy < kSegmentCellsAcross; ++cy)
+        for (int cy = room.y; built && pit && cy < room.y + f.across && cy < kSegmentCellsAcross; ++cy)
             for (int cx = room.x; cx < room.x + f.along && cx < kSegmentCellsAlong; ++cx)
                 covered.at(cy * kSegmentCellsAlong + cx) = true;
         scene.model(folder, model.file, at, model.only);
-        if (room.type == "collector") collectors.push_back(at.offset);
-        if (room.type == "collector_node") nodes.push_back(at.offset);
+        if (built && room.type == "collector") collectors.push_back(at.offset);
+        if (built && room.type == "collector_node") nodes.push_back(at.offset);
+    }
+    scene.stage = kStageBuilt;
+    for (const Litter& l : litter) {
+        if (l.deck != Deck::kSub) continue;
+        scene.model(data + "Garbage/", "garbage.SSM",
+                    {{(l.x + 0.5f) * kCellSize, (l.y + 0.5f) * kCellSize, 0}, l.number * 700 % 2048});
     }
     parts->effects = std::make_unique<Effects>(data, parts->textures, std::move(collectors), std::move(nodes));
     const std::vector<FloorCell>& floor = parts->floor;
@@ -495,7 +561,7 @@ const std::vector<Lamp>& StationScene::lamps() const {
 }
 
 std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, bool opening,
-                                         const std::optional<Ghost>& ghost) const {
+                                         const std::optional<Ghost>& ghost, const std::vector<Figure>& droids) const {
     const Vec3 right = camera.right(), down = camera.down(), forward = camera.forward(), eye = camera.position;
     std::vector<Triangle> out;
     out.reserve(parts_->triangles.size());
@@ -512,11 +578,38 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
     for (const WorldTriangle& t : parts_->triangles) add(t);
     if (opening)
         for (const WorldTriangle& t : parts_->opening) add(t);
-    std::vector<WorldTriangle> posed;
+    std::vector<WorldTriangle> posed;  // what is put together anew for this picture
     for (const Moving& m : parts_->moving) {
         const std::vector<Affine> joints =
             pose(m.mesh.animation, take_moment(m.mesh.animation, m.take, seconds * m.rate));
         emit(m.mesh, m.pictures, m.at, &joints, parts_->lamps, posed);
+    }
+    for (const Figure& figure : droids) {
+        const Transform at{figure.position, figure.heading};
+        size_t first = 0;
+        for (const Mesh& mesh : parts_->droid.meshes) {
+            const std::vector<const Image*> pictures(
+                parts_->droid_pictures.begin() + static_cast<std::ptrdiff_t>(first),
+                parts_->droid_pictures.begin() + static_cast<std::ptrdiff_t>(first + mesh.submeshes.size()));
+            first += mesh.submeshes.size();
+            if (mesh.animation.joints.empty()) {
+                emit(mesh, pictures, at, nullptr, parts_->lamps, posed);
+            } else {
+                const std::vector<Affine> joints =
+                    pose(mesh.animation, take_moment(mesh.animation, figure.take, seconds * mesh.animation.frame_rate));
+                emit(mesh, pictures, at, &joints, parts_->lamps, posed);
+            }
+        }
+        if (!figure.crate) continue;
+        const Vec3 arms = at.apply(kCarryAt);
+        first = 0;
+        for (const Mesh& mesh : parts_->crate.meshes) {
+            const std::vector<const Image*> pictures(
+                parts_->crate_pictures.begin() + static_cast<std::ptrdiff_t>(first),
+                parts_->crate_pictures.begin() + static_cast<std::ptrdiff_t>(first + mesh.submeshes.size()));
+            first += mesh.submeshes.size();
+            emit(mesh, pictures, {arms, figure.heading, kCarryScale}, nullptr, parts_->lamps, posed);
+        }
     }
     for (const WorldTriangle& t : posed) add(t);
     if (ghost)

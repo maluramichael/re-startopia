@@ -23,6 +23,7 @@ add_library(startopia_engine STATIC
   world/hand.cpp
   world/projection.cpp
   world/mission.cpp
+  world/scuzzers.cpp
   world/station.cpp
   world/world.cpp)
 target_include_directories(startopia_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

@@ -47,6 +47,9 @@ struct StationPlay {
 
 private:
     CameraInput read(HWND hwnd, const re::ViewRect& view);
+    void redraw();
+
+    int drawn_ = 0;  // the world's revision the scene shows
 
     DWORD since_ = GetTickCount();
     long long ticks_ = 0;

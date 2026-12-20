@@ -62,13 +62,18 @@ bool Hand::plan_selected(const World& world) const {
            room_known(world.buffer[static_cast<size_t>(selected_)].content);
 }
 
+bool Hand::droid_selected(const World& world) const {
+    return selected_ >= 0 && selected_ < static_cast<int>(world.buffer.size()) &&
+           world.buffer[static_cast<size_t>(selected_)].type == "scutter_crate";
+}
+
 bool Hand::drawing_plan(const World& world) const {
     return unpacking_ && plan_selected(world) && room_scalable(world.buffer[static_cast<size_t>(selected_)].content);
 }
 
 bool Hand::shown(const World& world, Button which) const {
-    if (which == kUnpack) return !unpacking_ && !draft_ && plan_selected(world);
-    if (which == kRotate) return draft_ || (unpacking_ && !drawing_plan(world));
+    if (which == kUnpack) return !unpacking_ && !draft_ && (plan_selected(world) || droid_selected(world));
+    if (which == kRotate) return draft_ || (unpacking_ && !drawing_plan(world) && !droid_selected(world));
     if (which == kCancel) return draft_ || selected_ >= 0;
     return draft_.has_value();
 }
@@ -120,7 +125,7 @@ bool Hand::furnish(const Camera& camera) {
 }
 
 void Hand::unpack(const World& world) {
-    if (plan_selected(world)) unpacking_ = true;
+    if (plan_selected(world) || droid_selected(world)) unpacking_ = true;
 }
 
 // Where the blueprint lies: its sheet has the middle under the pointer.
@@ -151,6 +156,12 @@ std::optional<Ghost> Hand::ghost(const Camera& camera, const World& world) const
         const auto [x0, x1] = std::minmax(cells.front()[0], cells.back()[0]);
         const auto [y0, y1] = std::minmax(cells.front()[1], cells.back()[1]);
         return Ghost{x0, y0, x1 - x0 + 1, y1 - y0 + 1, can_fit(*draft_, *next)};
+    }
+    if (unpacking_ && droid_selected(world)) {
+        const std::optional<Vec3> at = pick(camera, x_, y_);
+        if (!at) return std::nullopt;
+        const int x = cell_of(at->x), y = cell_of(at->y);
+        return Ghost{x, y, 1, 1, world.free_cell(Deck::kSub, x, y)};
     }
     const std::optional<RoomPlacement> room = target(camera, world);
     if (!room) return std::nullopt;
@@ -184,8 +195,8 @@ bool Hand::press(const Camera& camera, World& world, bool crates) {
     if (draft_) return furnish(camera);
     for (int i = 0; i < kBufferSlots && !world.buffer.empty(); ++i) {
         if (!slot(i).contains(x_, y_)) continue;
-        // A second click on a plan crate unpacks it.
-        if (i == selected_ && plan_selected(world)) {
+        // A second click on a plan or scuzzer crate unpacks it.
+        if (i == selected_ && (plan_selected(world) || droid_selected(world))) {
             unpacking_ = true;
         } else {
             cancel();
@@ -194,6 +205,13 @@ bool Hand::press(const Camera& camera, World& world, bool crates) {
         return false;
     }
 
+    if (unpacking_ && droid_selected(world)) {
+        const std::optional<Vec3> at = pick(camera, x_, y_);
+        if (!at || !world.unpack(static_cast<size_t>(selected_), cell_of(at->x), cell_of(at->y), Deck::kSub, 0))
+            return false;
+        cancel();
+        return true;
+    }
     if (drawing_plan(world)) {
         const std::optional<RoomPlacement> room = target(camera, world);
         if (!room) return false;
