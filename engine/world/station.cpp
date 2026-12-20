@@ -385,8 +385,10 @@ struct StationScene::Parts {
     std::vector<Moving> moving;
     std::vector<Blink> blinking;
     std::unique_ptr<Effects> effects;
-    Model droid, crate;
-    std::vector<const Image*> droid_pictures, crate_pictures;  // per submesh, all meshes in a row
+    std::array<Model, Figure::kModels> actors;
+    Model crate;
+    std::array<std::vector<const Image*>, Figure::kModels> actor_pictures;  // per submesh, all meshes in a row
+    std::vector<const Image*> crate_pictures;
 };
 
 StationScene::~StationScene() = default;
@@ -408,7 +410,6 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
         parts_->blueprint[0][i] = &red;
         parts_->blueprint[1][i] = &blue;
     }
-    parts_->droid = load_ssm(read_file(parts_->data + "scutter.ssm"));
     parts_->crate = load_ssm(read_file(parts_->data + "Cargo/crate.SSM"));
     const auto pictures = [&](const Model& model, const std::string& folder, std::vector<const Image*>& out) {
         for (const Mesh& mesh : model.meshes)
@@ -416,21 +417,30 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
                 out.push_back(s.texture.empty() ? nullptr
                                                 : &load_texture(parts_->textures, parts_->data, folder, s.texture));
     };
-    pictures(parts_->droid, parts_->data, parts_->droid_pictures);
+    constexpr const char* kActors[] = {"scutter.ssm", "salt hog.ssm", "grey.ssm"};  // by Figure::Model
+    for (int i = 0; i < Figure::kModels; ++i) {
+        parts_->actors[i] = load_ssm(read_file(parts_->data + kActors[i]));
+        pictures(parts_->actors[i], parts_->data, parts_->actor_pictures[i]);
+    }
     pictures(parts_->crate, parts_->data + "Cargo/", parts_->crate_pictures);
     place(start.rooms, start.portables, {});
 }
 
 std::vector<Figure> figures(const World& world, float fraction) {
     std::vector<Figure> out;
+    // Where it is between the cell it comes from and the one it walks to; true while under way.
+    const auto stand = [&](const Walker& w, Figure& figure) {
+        const bool walking = (w.x != w.from_x || w.y != w.from_y) && w.walked < World::kRoundsPerCell;
+        const float done = walking ? std::min(1.0f, (w.walked + fraction) / World::kRoundsPerCell) : 1;
+        figure.position = {(w.from_x + (w.x - w.from_x) * done + 0.5f) * kCellSize,
+                           (w.from_y + (w.y - w.from_y) * done + 0.5f) * kCellSize, 0};
+        figure.heading = w.heading;
+        return walking;
+    };
     for (const Scuzzer& s : world.scuzzers()) {
         if (s.deck != Deck::kSub) continue;
-        const bool walking = (s.x != s.from_x || s.y != s.from_y) && s.walked < World::kRoundsPerCell;
-        const float done = walking ? std::min(1.0f, (s.walked + fraction) / World::kRoundsPerCell) : 1;
         Figure figure;
-        figure.position = {(s.from_x + (s.x - s.from_x) * done + 0.5f) * kCellSize,
-                           (s.from_y + (s.y - s.from_y) * done + 0.5f) * kCellSize, 0};
-        figure.heading = s.heading;
+        const bool walking = stand(s, figure);
         figure.crate = s.load.has_value();
         using Job = Scuzzer::Job;
         figure.take = walking                 ? (figure.crate ? "boxshuffle" : "Walk")
@@ -440,6 +450,15 @@ std::vector<Figure> figures(const World& world, float fraction) {
                       : s.job == Job::kCharge ? "charge"
                       : figure.crate          ? "boxstand"
                                               : "stand";
+        out.push_back(figure);
+    }
+    for (const Peep& p : world.peeps()) {
+        if (p.deck != Deck::kSub || asleep(world, p)) continue;
+        Figure figure;
+        const bool walking = stand(p, figure);
+        figure.model = p.race == "grey" ? Figure::kGrey : Figure::kSaltHog;
+        // ponytail: standing beside the room while using it; the original's peeps go in and act it out.
+        figure.take = walking ? "Walk" : p.job == Peep::Job::kUse ? "getitem" : "Stand";
         out.push_back(figure);
     }
     return out;
@@ -561,7 +580,7 @@ const std::vector<Lamp>& StationScene::lamps() const {
 }
 
 std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, bool opening,
-                                         const std::optional<Ghost>& ghost, const std::vector<Figure>& droids) const {
+                                         const std::optional<Ghost>& ghost, const std::vector<Figure>& figures) const {
     const Vec3 right = camera.right(), down = camera.down(), forward = camera.forward(), eye = camera.position;
     std::vector<Triangle> out;
     out.reserve(parts_->triangles.size());
@@ -584,32 +603,28 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
             pose(m.mesh.animation, take_moment(m.mesh.animation, m.take, seconds * m.rate));
         emit(m.mesh, m.pictures, m.at, &joints, parts_->lamps, posed);
     }
-    for (const Figure& figure : droids) {
-        const Transform at{figure.position, figure.heading};
+    const auto put = [&](const Model& model, const std::vector<const Image*>& all, const Transform& at,
+                         const char* take) {
         size_t first = 0;
-        for (const Mesh& mesh : parts_->droid.meshes) {
+        for (const Mesh& mesh : model.meshes) {
             const std::vector<const Image*> pictures(
-                parts_->droid_pictures.begin() + static_cast<std::ptrdiff_t>(first),
-                parts_->droid_pictures.begin() + static_cast<std::ptrdiff_t>(first + mesh.submeshes.size()));
+                all.begin() + static_cast<std::ptrdiff_t>(first),
+                all.begin() + static_cast<std::ptrdiff_t>(first + mesh.submeshes.size()));
             first += mesh.submeshes.size();
             if (mesh.animation.joints.empty()) {
                 emit(mesh, pictures, at, nullptr, parts_->lamps, posed);
             } else {
                 const std::vector<Affine> joints =
-                    pose(mesh.animation, take_moment(mesh.animation, figure.take, seconds * mesh.animation.frame_rate));
+                    pose(mesh.animation, take_moment(mesh.animation, take, seconds * mesh.animation.frame_rate));
                 emit(mesh, pictures, at, &joints, parts_->lamps, posed);
             }
         }
-        if (!figure.crate) continue;
-        const Vec3 arms = at.apply(kCarryAt);
-        first = 0;
-        for (const Mesh& mesh : parts_->crate.meshes) {
-            const std::vector<const Image*> pictures(
-                parts_->crate_pictures.begin() + static_cast<std::ptrdiff_t>(first),
-                parts_->crate_pictures.begin() + static_cast<std::ptrdiff_t>(first + mesh.submeshes.size()));
-            first += mesh.submeshes.size();
-            emit(mesh, pictures, {arms, figure.heading, kCarryScale}, nullptr, parts_->lamps, posed);
-        }
+    };
+    for (const Figure& figure : figures) {
+        const Transform at{figure.position, figure.heading};
+        put(parts_->actors[figure.model], parts_->actor_pictures[figure.model], at, figure.take);
+        if (figure.crate)
+            put(parts_->crate, parts_->crate_pictures, {at.apply(kCarryAt), figure.heading, kCarryScale}, nullptr);
     }
     for (const WorldTriangle& t : posed) add(t);
     if (ghost)

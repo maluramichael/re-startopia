@@ -16,9 +16,16 @@ constexpr int kFontCell = 12;
 // A crate is this high; a click on its upper half still means it.
 constexpr float kCrateMiddle = 58;
 
-constexpr const char* kLabels[] = {"Unpack", "Rotate", "Cancel", "Bunk", "Door", "Accept"};
-constexpr Hand::Button kButtons[] = {Hand::kUnpack, Hand::kRotate, Hand::kCancel,
-                                     Hand::kBunk,   Hand::kDoor,   Hand::kAccept};
+constexpr const char* kLabels[] = {"Unpack", "Rotate", "Cancel", "Bunk", "Door", "Accept", "Hire"};
+constexpr Hand::Button kButtons[] = {Hand::kUnpack, Hand::kRotate, Hand::kCancel, Hand::kBunk,
+                                     Hand::kDoor,   Hand::kAccept, Hand::kHire};
+
+// The one with that number, nullptr once it has left.
+const Peep* numbered(const World& world, int number) {
+    for (const Peep& p : world.peeps())
+        if (p.number == number) return &p;
+    return nullptr;
+}
 
 int cell_of(float v) {
     return static_cast<int>(std::floor(v / kCellSize));
@@ -53,6 +60,8 @@ Rect Hand::slot(int index) {
 }
 
 Rect Hand::button(Button which) {
+    // A chosen peep and a chosen crate exclude each other: their buttons share the row.
+    if (which == kHire) return {11, 408, 146, 18};
     return {11 + static_cast<int>(which) * 74, 408, 72, 18};
 }
 
@@ -74,12 +83,14 @@ bool Hand::drawing_plan(const World& world) const {
 bool Hand::shown(const World& world, Button which) const {
     if (which == kUnpack) return !unpacking_ && !draft_ && (plan_selected(world) || droid_selected(world));
     if (which == kRotate) return draft_ || (unpacking_ && !drawing_plan(world) && !droid_selected(world));
-    if (which == kCancel) return draft_ || selected_ >= 0;
+    if (which == kCancel) return draft_ || selected_ >= 0 || numbered(world, peep_);
+    if (which == kHire) return numbered(world, peep_) != nullptr;
     return draft_.has_value();
 }
 
 void Hand::cancel() {
     selected_ = -1;
+    peep_ = -1;
     unpacking_ = false;
     turns_ = 0;
     corner_.reset();
@@ -176,6 +187,12 @@ bool Hand::press(const Camera& camera, World& world, bool crates) {
         if (!shown(world, which) || !button(which).contains(x_, y_)) continue;
         if (which == kUnpack) {
             unpack(world);
+        } else if (which == kHire) {
+            const Peep* p = numbered(world, peep_);
+            if (p->resident)
+                world.fire(peep_);
+            else
+                world.hire(peep_);
         } else if (which == kRotate) {
             rotate();
         } else if (which == kBunk || which == kDoor) {
@@ -238,6 +255,17 @@ bool Hand::press(const Camera& camera, World& world, bool crates) {
             return false;
         cancel();
         return true;
+    }
+    // A click on a peep, at its chest or its feet, chooses it.
+    peep_ = -1;
+    for (const float height : {100.0f, 40.0f, 0.0f}) {
+        const std::optional<Vec3> at = pick(camera, x_, y_, height);
+        if (!at) continue;
+        for (const Peep& p : world.peeps()) {
+            if (p.deck != Deck::kSub || asleep(world, p) || p.x != cell_of(at->x) || p.y != cell_of(at->y)) continue;
+            peep_ = p.number;
+            return false;
+        }
     }
     for (const float height : {kCrateMiddle, 0.0f}) {
         const std::optional<Vec3> at = pick(camera, x_, y_, height);
@@ -304,12 +332,20 @@ void Hand::draw(const World& world, std::vector<Triangle>& out) {
         }
         add(slot(i), picture((marked ? "*" : " ") + label, slot(i), label, icon, marked));
     }
+    const Peep* chosen = numbered(world, peep_);
+    if (chosen) {
+        const std::string who =
+            std::string(chosen->race == "grey" ? "grey" : "salt hog") + (chosen->resident ? ", resident" : ", visitor");
+        const Rect at{11, 388, 146, 18};
+        add(at, picture("who " + who, at, who, nullptr, false));
+    }
     for (const Button which : kButtons) {
         if (!shown(world, which)) continue;
         const bool marked =
             draft_ && (which == kBunk || which == kDoor) && std::string(tool_) == (which == kBunk ? "bunk" : "door");
-        add(button(which),
-            picture(std::string(marked ? "*" : " ") + kLabels[which], button(which), kLabels[which], nullptr, marked));
+        std::string label = kLabels[which];
+        if (which == kHire) label = chosen->resident ? "Fire" : "Hire " + std::to_string(world.hire_price()) + " E";
+        add(button(which), picture((marked ? "*" : " ") + label, button(which), label, nullptr, marked));
     }
     // What Accept takes from the store.
     if (draft_) {

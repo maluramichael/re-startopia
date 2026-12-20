@@ -37,14 +37,16 @@ public:
     std::vector<RoomPlacement> rooms(const World& world) const;
     // The blueprint under the pointer while one is shown.
     std::optional<Ghost> ghost(const Camera& camera, const World& world) const;
-    // Slots and buttons, over the picture; nothing while the buffer is empty.
+    // Slots and buttons, over the picture; nothing while there is nothing to choose.
     void draw(const World& world, std::vector<Triangle>& out);
 
     int selected() const { return selected_; }  // slot, -1: none
     bool unpacking() const { return unpacking_; }
     const std::optional<RoomPlacement>& draft() const { return draft_; }  // the room being furnished
+    int peep() const { return peep_; }                                    // number of the peep clicked on, -1: none
 
-    enum Button { kUnpack, kRotate, kCancel, kBunk, kDoor, kAccept };
+    // kHire hires the chosen visitor or fires the chosen resident.
+    enum Button { kUnpack, kRotate, kCancel, kBunk, kDoor, kAccept, kHire };
     static Rect slot(int index);
     static Rect button(Button which);
 
@@ -59,7 +61,7 @@ private:
     const Image& picture(const std::string& key, const Rect& size, const std::string& label, const Image* icon,
                          bool marked);
 
-    int x_ = 0, y_ = 0, selected_ = -1, turns_ = 0;
+    int x_ = 0, y_ = 0, selected_ = -1, turns_ = 0, peep_ = -1;
     bool unpacking_ = false;
     std::optional<std::array<int, 2>> corner_;  // the first one of a plan of free size
     std::optional<RoomPlacement> draft_;

@@ -30,10 +30,6 @@ int heading_to(int dx, int dy, int before) {
 
 // Breadth first over the deck. A blocked cell can be reached, to take a crate, but not walked through, except to get
 // out of a room that was placed over a scuzzer.
-struct World::Ways {
-    std::vector<int> steps, previous;  // per cell; -1 where there is no way
-};
-
 World::Ways World::ways(Deck deck, int x, int y) const {
     Ways out{std::vector<int>(kWide * kDeep, -1), std::vector<int>(kWide * kDeep, -1)};
     std::vector<char> inside(kWide * kDeep, 0);  // reached from the start through blocked cells only
@@ -75,6 +71,39 @@ bool World::low(const Scuzzer& s) const {
 }
 
 // Where the job of a scuzzer is done: the free cells beside a room, the litter's cell, the crate or its destination.
+std::vector<int> World::beside(const Room& room) const {
+    std::vector<int> out;
+    const auto add = [&](int x, int y) {
+        if (x >= 0 && x < kWide && y >= 0 && y < kDeep && !blocked(room.at.deck, x, y)) out.push_back(at(x, y));
+    };
+    for (int x = room.at.x; x < room.at.x + room.size.along; ++x)
+        add(x, room.at.y - 1), add(x, room.at.y + room.size.across);
+    for (int y = room.at.y; y < room.at.y + room.size.across; ++y)
+        add(room.at.x - 1, y), add(room.at.x + room.size.along, y);
+    return out;
+}
+
+void World::face(Walker& w, const Room& room) {
+    const int dx = (w.x >= room.at.x + room.size.along) ? -1 : (w.x < room.at.x) ? 1 : 0;
+    w.heading = heading_to(dx, dx ? 0 : w.y < room.at.y ? 1 : -1, w.heading);
+}
+
+int World::approach(Walker& w, const std::vector<int>& goals) {
+    const int here = at(w.x, w.y);
+    if (std::find(goals.begin(), goals.end(), here) != goals.end()) return 1;
+    const Ways from = ways(w.deck, w.x, w.y);
+    int goal = -1;
+    for (const int cell : goals)
+        if (from.steps[cell] >= 0 && (goal < 0 || from.steps[cell] < from.steps[goal])) goal = cell;
+    if (goal < 0) return -1;
+    while (from.previous[goal] != here) goal = from.previous[goal];
+    w.from_x = w.x, w.from_y = w.y;
+    w.x = goal % kWide, w.y = goal / kWide;
+    w.heading = heading_to(w.x - w.from_x, w.y - w.from_y, w.heading);
+    w.walked = 0;
+    return 0;
+}
+
 std::vector<int> World::places(const Scuzzer& s) const {
     std::vector<int> out;
     if (s.job == Scuzzer::Job::kClean) {
@@ -89,14 +118,7 @@ std::vector<int> World::places(const Scuzzer& s) const {
                 out.push_back(free_cell(o.deck, o.to_x, o.to_y) ? at(o.to_x, o.to_y) : at(s.x, s.y));
         }
     } else if (s.job != Scuzzer::Job::kIdle) {
-        const Room& room = rooms_[static_cast<size_t>(s.target)];
-        const auto add = [&](int x, int y) {
-            if (x >= 0 && x < kWide && y >= 0 && y < kDeep && !blocked(s.deck, x, y)) out.push_back(at(x, y));
-        };
-        for (int x = room.at.x; x < room.at.x + room.size.along; ++x)
-            add(x, room.at.y - 1), add(x, room.at.y + room.size.across);
-        for (int y = room.at.y; y < room.at.y + room.size.across; ++y)
-            add(room.at.x - 1, y), add(room.at.x + room.size.along, y);
+        return beside(rooms_[static_cast<size_t>(s.target)]);
     }
     return out;
 }
@@ -196,6 +218,7 @@ void World::work(Scuzzer& s) {
             const int cost = data_.number("SCUTTER_CHARGE_COST"), full = data_.number("SCUTTER_BATTERY_SIZE");
             if (afford(cost)) s.battery = full;
             if (afford(cost)) s.condition = full;
+            ++rooms_[static_cast<size_t>(s.target)].uses;
             break;
         }
         case Scuzzer::Job::kCarry: {
@@ -252,34 +275,19 @@ void World::run(Scuzzer& s) {
         choose(s);
     if (s.job == Scuzzer::Job::kIdle) return;
 
-    const std::vector<int> goals = places(s);
-    const int here = at(s.x, s.y);
-    if (std::find(goals.begin(), goals.end(), here) != goals.end()) {
+    const int there = approach(s, places(s));
+    if (there > 0) {
         // Turned to what it works on.
         if (s.job == Scuzzer::Job::kCharge || s.job == Scuzzer::Job::kBuild || s.job == Scuzzer::Job::kRepair) {
-            const Room& room = rooms_[static_cast<size_t>(s.target)];
-            const int dx = (s.x >= room.at.x + room.size.along) ? -1 : (s.x < room.at.x) ? 1 : 0;
-            s.heading = heading_to(dx, dx ? 0 : s.y < room.at.y ? 1 : -1, s.heading);
+            face(s, rooms_[static_cast<size_t>(s.target)]);
         }
         work(s);
-        return;
-    }
-    const Ways from = ways(s.deck, s.x, s.y);
-    int goal = -1;
-    for (const int cell : goals)
-        if (from.steps[cell] >= 0 && (goal < 0 || from.steps[cell] < from.steps[goal])) goal = cell;
-    if (goal < 0) {  // walled in for now
+    } else if (there < 0) {  // walled in for now
         if (!s.load) s.job = Scuzzer::Job::kIdle;
         // With a crate in its arms there is no other job: it goes down where the scuzzer is.
         for (Order& o : orders_)
             if (s.load && o.number == s.target) o.to_x = s.x, o.to_y = s.y;
-        return;
     }
-    while (from.previous[goal] != here) goal = from.previous[goal];
-    s.from_x = s.x, s.from_y = s.y;
-    s.x = goal % kWide, s.y = goal / kWide;
-    s.heading = heading_to(s.x - s.from_x, s.y - s.from_y, s.heading);
-    s.walked = 0;
 }
 
 void World::use(size_t room) {

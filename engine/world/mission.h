@@ -3,6 +3,7 @@
 // (the first one that moves the camera). Conditions, variables and all other commands come with the script VM.
 #pragma once
 #include <array>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -43,6 +44,12 @@ struct PortablePlacement {
     int angle = 0;  // 2048 per turn
 };
 
+// From the moment the script sets down the plan for `after`, one peep of the race arrives every so many seconds.
+struct Arrivals {
+    std::string race, after;
+    int every = 0;
+};
+
 struct MissionStart {
     std::vector<Deck> locked_decks;
     std::vector<RoomPlacement> rooms;
@@ -50,6 +57,8 @@ struct MissionStart {
     // The hard plan crates the script sets down later, one after each room it asks for, first order only.
     std::vector<PortablePlacement> later_plans;
     int energy = 0;                             // "set energy"
+    std::map<std::string, int> most_peeps;      // "set <race>_max" at the start
+    std::vector<Arrivals> arrivals;             // "set <race>_every" that comes with one of the later plans
     std::optional<std::array<int, 5>> cam_pos;  // the numbers as written; their meaning comes with the camera
     // Exterior model folders below the game folder; these are the original's own defaults.
     std::string torus = "data/exteriors/torus1", hub = "data/exteriors/hub1", space = "data/exteriors/space/1";

@@ -1,6 +1,7 @@
 #include <windows.h>
 
 #include <fstream>
+#include <map>
 #include <stdexcept>
 #include <string>
 #include <tuple>
@@ -45,11 +46,33 @@ std::string made_up_game() {
           "SCUTTER_BATTERY_SIZE                                              10000\r\n"
           "SCUTTER_BATTERY_LOW                                                 0.5\r\n"
           "SCUTTER_FIXEDNESS_LOW                                               0.3\r\n"
-          "SCUTTER_CHARGE_COST                                                 200\r\n");
+          "SCUTTER_CHARGE_COST                                                 200\r\n"
+          "ROOM_ENERGY_USE_COST_0005                                            50\r\n"
+          "ROOM_ENERGY_USE_COST_0013                                            50\r\n"
+          "ROOM_ENERGY_USE_COST_0024                                            20\r\n"
+          "PEEP_COST_HIRE_SCALER                                                25\r\n");
     write(dir + "/missions/00/moods in00.txt",
           "MOOD_AT_BIRTH: at the start\r\n10000 10000 10000 10000 10000 (Scutter)\r\n"
           "MOOD_INC_DEFAULT: every second\r\nmind body soul love nour\r\n0\t-1\t0\t0\t-2\t0\t0\t0\t0\t(Scutter)\r\n"
           "0 0 0 0 0 (wheel scutter)\r\nMOOD_INC_TRAPPED: elsewhere\r\n0 -9 0 0 -9 (Scutter)\r\n");
+    // A salt hog, mind body soul love nourishment sleep fun toilet drunkenness; "TESTS:" is no block of its own.
+    std::ofstream(dir + "/missions/00/moods in00.txt", std::ios::binary | std::ios::app)
+        << "MOOD_AT_BIRTH: at the start\r\n9000 9000 9000 9000 6100 6200 9000 6050 0 (Salt hog)\r\n"
+           "MOOD_INC_DEFAULT: every second\r\nTESTS: mind\r\n0 0 0 0 -10 -10 0 -10 0 (Salt hog)\r\n"
+           "MOOD_INC_LAVOTRONING: on it\r\n0 0 0 0 0 0 0 500 0 (Salt hog)\r\n"
+           "MOOD_INC_RESTING: asleep\r\n0 0 0 0 0 100 0 0 0 (Salt hog)\r\n"
+           "MOOD_INC_USE_VENDING_MACHINE: a meal\r\n0 0 0 0 5000 0 0 -1000 0 (Salt hog)\r\n"
+           "MOOD_HIRED:\r\n500 0 0 0 0 0 0 0 0 (Salt hog)\r\n"
+           "MOOD_FIRED:\r\n-7000 0 0 0 0 0 0 0 0 (Salt hog)\r\n"
+           "MOOD_UNABLE_TO_LEAVE:\r\n0 0 -10 0 0 0 0 0 0 (Salt hog)\r\n"
+           "MOOD_GONE_FOR_A_PISS:\r\n-2000 0 0 0 0 0 0 5000 0 (Salt hog)\r\n"
+           "CUTOFF_BURSTING:\r\n6000 (Salt hog)\r\nCUTOFF_UNDERNOURISHED:\r\n6000 (Salt hog)\r\n"
+           "CUTOFF_TIRED:\r\n6000 (Salt hog)\r\nCUTOFF_LEAVE:\r\n10 (Salt hog)\r\n"
+           "CUTOFF_MUSTGO:\r\n10 (Salt hog)\r\nPOOREST:\r\n400 (Salt hog)\r\nRICHEST:\r\n500 (Salt hog)\r\n";
+    for (const char* bad : {"BODY", "FUN", "LOVE", "NOURISH", "SLEEP", "SOUL", "TOILET"})
+        std::ofstream(dir + "/missions/00/moods in00.txt", std::ios::binary | std::ios::app)
+            << "CUTOFF_BAD_" << bad << ":\r\n3000 (Salt hog)\r\nMOOD_BAD_" << bad
+            << ":\r\n-1 0 0 0 0 0 0 0 0 (Salt hog)\r\n";
     write(dir + "/missions/01/build changers in01.txt", "COLLECTOR_NODE_SPEND   40\r\n");
     return dir;
 }
@@ -426,4 +449,106 @@ RE_TEST(world_berth_with_five_bunks) {
     world.energy.stored = 499;
     more.push_back({"bunk", 5, 21, 0});
     check(!world.refit(2, more) && world.energy.stored == 499 && world.fitted("bunk") == 4, "too dear");
+}
+
+// The rooms of mission 1's first act, built the way a player does it; the fifth bunk brings the lavotron's plan and
+// with it the salt hogs.
+RE_TEST(world_peeps_use_the_basic_rooms) {
+    MissionStart start = two_rooms(60000);
+    start.later_plans = {{"hard_plan_crate", "lavotron", 12, 9, Deck::kSub, 0}};
+    start.arrivals = {{"salt_hog", "lavotron", 20}};
+    start.most_peeps = {{"salt_hog", 4}};
+    World world(made_up_game(), 1, start);
+    add_scuzzer(world, 8, 28);
+    add_scuzzer(world, 9, 28);
+    const auto unpack = [&](const char* room, int x, int y) {
+        world.buffer.push_back({"hard_plan_crate", room, 0, 0, Deck::kSub, 0});
+        check(world.unpack(world.buffer.size() - 1, x, y, Deck::kSub, 0), std::string("unpacked ") + room);
+    };
+    unpack("port", 8, 2);
+    unpack("vendor", 12, 20);
+    unpack("charger", 10, 26);
+    RoomPlacement berth{"berth", 1, 24, Deck::kSub, 0, 5, 5};
+    berth.fittings = {{"door", 3, 24, 0}};
+    for (int i = 0; i < 5; ++i) berth.fittings.push_back({"bunk", 1 + i, 28, 2});
+    world.buffer.push_back({"hard_plan_crate", "berth", 0, 0, Deck::kSub, 0});
+    check(world.can_place(berth), "room for the berth");
+    check(world.build(world.buffer.size() - 1, berth), "the berth");
+    check(rounds_until(
+              world,
+              [&] {
+                  if (world.portables.empty())
+                      check(world.peeps().empty(), "nobody comes before the script turns arrivals on");
+                  return !world.portables.empty();
+              },
+              8000) >= 0,
+          "five bunks bring the lavotron's plan");
+    check(world.portables.size() == 1 && world.portables[0].content == "lavotron", "the lavotron's plan");
+    check(world.beam_in(0) && world.unpack(world.buffer.size() - 1, 12, 9, Deck::kSub, 0), "set up");
+
+    bool toilet = false, meal = false, sleep = false, charge = false;
+    std::map<int, Peep> before;
+    int battery = 0;
+    const int all = rounds_until(
+        world,
+        [&] {
+            for (const Peep& p : world.peeps()) {
+                const auto was = before.find(p.number);
+                if (was != before.end() && p.target >= 0) {
+                    const std::string& room = world.rooms()[static_cast<size_t>(p.target)].at.type;
+                    toilet |= room == "lavotron" && p.needs[kToilet] > was->second.needs[kToilet];
+                    meal |= room == "vendor" && p.needs[kNourishment] > was->second.needs[kNourishment];
+                    sleep |= room == "berth" && p.needs[kSleep] > was->second.needs[kSleep];
+                }
+                before[p.number] = p;
+                check(!world.room_at(p.deck, p.x, p.y) || world.room_at(p.deck, p.x, p.y)->at.type == "berth",
+                      "it walks around the rooms");
+            }
+            charge |= world.scuzzers()[0].battery > battery + 100 && battery;
+            battery = world.scuzzers()[0].battery;
+            return toilet && meal && sleep && charge && world.departed() > 0;
+        },
+        40000);
+    check(all >= 0, std::string("lavotron ") + (toilet ? "1" : "0") + " vendor " + (meal ? "1" : "0") + " berth " +
+                        (sleep ? "1" : "0") + " charger " + (charge ? "1" : "0") + " departed " +
+                        std::to_string(world.departed()));
+    for (const Room& room : world.rooms())
+        if (room.at.type != "collector" && room.at.type != "collector_node")
+            check(room.uses > 0, "used: " + room.at.type);
+    check(world.arrived() > 4 && world.peep_count("salt_hog") <= 4, "as many as the script allows");
+}
+
+RE_TEST(world_hire_and_fire) {
+    MissionStart start = two_rooms(10000);
+    World world(made_up_game(), 1, start);
+    world.set_arrivals("salt_hog", 2, 1);
+    steps(world, 60);
+    check(world.peeps().empty(), "nobody without a port");
+    world.add_room({"port", 8, 2, Deck::kSub, 0}, {4, 4});
+    check(rounds_until(world, [&] { return world.peep_count("salt_hog") == 1; }) >= 0, "arrived");
+    const int number = world.peeps()[0].number;
+    check(world.resident_count() == 0 && world.hire_price() == 2075, "a visitor, 25 x 9 x 9 + 50");
+
+    world.energy.stored = 2074;
+    check(!world.hire(number) && !world.fire(number) && world.energy.stored == 2074, "too dear, and no resident");
+    world.energy.stored = 5000;
+    int mind = world.peep(number)->needs[kMind];
+    check(world.hire(number) && !world.hire(number), "hired once");
+    check(world.resident_count() == 1 && world.energy.stored == 2925, "paid");
+    check(world.peep(number)->needs[kMind] == mind + 500, "glad");
+
+    // A resident pays nothing and stays without money.
+    world.add_room({"vendor", 12, 20, Deck::kSub, 0}, {3, 3});
+    world.peep(number)->money = 0;
+    world.peep(number)->needs[kNourishment] = 100;
+    check(rounds_until(world, [&] { return world.peep(number)->needs[kNourishment] > 4000; }) >= 0, "fed for nothing");
+
+    mind = world.peep(number)->needs[kMind];
+    check(world.fire(number) && !world.fire(number) && world.resident_count() == 0, "fired");
+    check(world.peep(number)->needs[kMind] == mind - 7000, "upset");
+    // A visitor without money leaves when it needs something that costs.
+    world.set_arrivals("salt_hog", 1000000, 1);
+    world.peep(number)->needs[kNourishment] = 100;
+    check(rounds_until(world, [&] { return !world.peep(number); }) >= 0 && world.departed() == 1, "gone");
+    check(!world.hire(number), "nobody to hire");
 }

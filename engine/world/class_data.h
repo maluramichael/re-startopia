@@ -4,6 +4,7 @@
 #pragma once
 #include <map>
 #include <string>
+#include <vector>
 
 namespace startopia {
 
@@ -16,8 +17,12 @@ struct ClassData {
     // "room collector_node", "peep salt_hog", "furn bunk": kind and name in the words of the mission scripts.
     std::map<std::string, ClassValues> classes;
     std::map<std::string, std::string> tuning;  // "COLLECTOR_NODE_SPEND" to "25"
-    // What a scuzzer's battery and condition lose a second: its row of MOOD_INC_DEFAULT in "moods in<NN>.txt".
+    // "moods in<NN>.txt": per block ("MOOD_AT_BIRTH", "CUTOFF_TIRED") and kind of peep ("salt_hog") its numbers.
+    std::map<std::string, std::map<std::string, std::vector<int>>> moods;
+    // What a scuzzer's battery and condition lose a second: its row of MOOD_INC_DEFAULT.
     int scutter_drain = 0, scutter_wear = 0;
+    // Throws if the block has no row for that kind of peep.
+    const std::vector<int>& mood(const std::string& block, const std::string& peep) const;
 
     // All throw if the files do not name it.
     const ClassValues& room(const std::string& type) const;

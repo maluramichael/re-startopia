@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cstdio>
 #include <fstream>
+#include <sstream>
 #include <stdexcept>
 
 #include "formats/text.h"
@@ -42,18 +43,23 @@ void read_tuning(ClassData& data, const std::string& path) {
     }
 }
 
-// The block under "MOOD_INC_DEFAULT" has a line per kind of peep, "mind body soul love nourishment ... (name)".
+// Blocks "NAME: description" of rows "numbers (kind of peep)"; a "TESTS:" line between them says nothing new.
 void read_moods(ClassData& data, const std::string& path) {
     std::ifstream in(path);
-    bool defaults = false;
+    std::string block;
     for (std::string line; std::getline(in, line);) {
-        if (line.rfind("MOOD_", 0) == 0) defaults = line.rfind("MOOD_INC_DEFAULT", 0) == 0;
-        int mind = 0, body = 0, soul = 0, love = 0, nourishment = 0;
-        if (defaults && script_word(line).find("(scutter)") != std::string::npos &&
-            std::sscanf(line.c_str(), "%d %d %d %d %d", &mind, &body, &soul, &love, &nourishment) == 5) {
-            data.scutter_wear = -body;
-            data.scutter_drain = -nourishment;
+        const size_t colon = line.find(':');
+        if (line.rfind("MOOD_", 0) == 0 || line.rfind("CUTOFF_", 0) == 0 || line.rfind("POOREST", 0) == 0 ||
+            line.rfind("RICHEST", 0) == 0) {
+            block = line.substr(0, colon);
+            continue;
         }
+        const size_t open = line.find('('), close = line.find(')');
+        if (block.empty() || open == std::string::npos || close == std::string::npos || close < open) continue;
+        std::istringstream numbers(line.substr(0, open));
+        std::vector<int> values;
+        for (int v = 0; numbers >> v;) values.push_back(v);
+        if (!values.empty()) data.moods[block][script_word(line.substr(open + 1, close - open - 1))] = values;
     }
 }
 
@@ -69,6 +75,15 @@ const ClassValues& ClassData::furniture(const std::string& type) const {
     const auto found = classes.find("furn " + type);
     if (found == classes.end()) throw std::runtime_error("no class data for furniture " + type);
     return found->second;
+}
+
+const std::vector<int>& ClassData::mood(const std::string& block, const std::string& peep) const {
+    const auto found = moods.find(block);
+    if (found != moods.end()) {
+        const auto row = found->second.find(peep);
+        if (row != found->second.end()) return row->second;
+    }
+    throw std::runtime_error("no mood values " + block + " for " + peep);
 }
 
 int ClassData::number(const std::string& tuning_name) const {
@@ -96,6 +111,11 @@ ClassData load_class_data(const std::string& game_dir, int mission) {
         std::snprintf(moods, sizeof(moods), "/missions/%02d/moods in%02d.txt", folder, folder);
         read_moods(data, game_dir + moods);
     }
+    // Body is the scuzzer's condition, nourishment its battery.
+    const std::vector<int>& scutter = data.mood("MOOD_INC_DEFAULT", "scutter");
+    if (scutter.size() < 5) throw std::runtime_error("the scutter's row of MOOD_INC_DEFAULT is short");
+    data.scutter_wear = -scutter[1];
+    data.scutter_drain = -scutter[4];
     return data;
 }
 

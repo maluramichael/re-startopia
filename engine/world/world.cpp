@@ -82,7 +82,9 @@ World::World(const std::string& game_dir, int mission, const MissionStart& start
     : portables(start.portables),
       data_(load_class_data(game_dir, mission)),
       locked_(start.locked_decks),
-      later_plans_(start.later_plans) {
+      later_plans_(start.later_plans),
+      later_arrivals_(start.arrivals),
+      most_peeps_(start.most_peeps) {
     for (auto& deck : cells_) deck.assign(static_cast<size_t>(kRingCells) * kSegmentCellsAcross, -1);
     node_spend_ = data_.number("COLLECTOR_NODE_SPEND");
     node_seconds_ = data_.number("COLLECTOR_NODE_STORE");
@@ -230,6 +232,9 @@ void World::next_plan() {
         if (!room_known(next.content)) continue;
         portables.push_back(next);
         ++revision_;
+        // The script turns arrivals on in the same breath.
+        for (const Arrivals& a : later_arrivals_)
+            if (a.after == next.content) set_arrivals(a.race, a.every, most_peeps_[a.race]);
         break;
     }
 }
@@ -308,6 +313,12 @@ void World::step() {
     energy.demand = energy.supply = 0;
     for (const int i : served_) run(rooms_[static_cast<size_t>(i)]);
     for (Scuzzer& s : scuzzers_) run(s);
+    arrive();
+    for (size_t i = 0; i < peeps_.size();)
+        if (run(peeps_[i]))
+            ++i;
+        else
+            peeps_.erase(peeps_.begin() + static_cast<std::ptrdiff_t>(i));
 }
 
 void World::run(Room& room) {

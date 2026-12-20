@@ -3,6 +3,7 @@
 // (docs/architecture.md, "Energy" and "Scuzzers").
 #pragma once
 #include <array>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -34,24 +35,47 @@ struct Room {
     int next_second = 0, countdown = 0;  // energy node only: when it takes energy from the store
     int work = 0, work_needed = 0;       // what the scuzzers have built of it, and what that takes
     int wear = 0;                        // 0 to 65535, comes with use
+    int uses = 0;                        // how often a peep or scuzzer has used it
 
     bool built() const { return work >= work_needed; }
     bool working() const { return built() && power > 127; }
 };
 
-// A droid. It walks from cell to cell of its deck, around rooms and crates.
-struct Scuzzer {
-    enum class Job { kIdle, kCharge, kCarry, kBuild, kRepair, kClean };
+// Whoever walks from cell to cell of a deck, around rooms and crates.
+struct Walker {
     Deck deck = Deck::kSub;
     int x = 0, y = 0;            // the cell it is in or walking into
     int from_x = 0, from_y = 0;  // the cell it comes from
     int walked = 0;              // rounds of that step behind it
     int heading = 0;             // 2048 per turn, 0 towards +y
+};
+
+// A droid.
+struct Scuzzer : Walker {
+    enum class Job { kIdle, kCharge, kCarry, kBuild, kRepair, kClean };
     Job job = Job::kIdle;
     int target = -1;  // room (charge, build, repair), or the number of the litter or the carry order
     int busy = 0;     // rounds spent at the job
     int battery = 0, condition = 0;
     std::optional<PortablePlacement> load;  // the crate it carries
+};
+
+// What a peep needs, in the order of the columns of the moods files. All go from 0 (bad) to 10000, but drunkenness.
+enum Need { kMind, kBody, kSoul, kLove, kNourishment, kSleep, kFun, kToilet, kDrunkness, kNeeds };
+constexpr int kNeedMost = 10000;
+
+// A visitor or, once hired, a resident.
+struct Peep : Walker {
+    enum class Job { kIdle, kGo, kUse, kLeave };
+    int number = 0;    // stays the same as long as the peep is on the station
+    std::string race;  // "salt_hog" or "grey"
+    bool resident = false;
+    std::array<int, kNeeds> needs{};
+    int money = 0;  // what a visitor can still pay with
+    Job job = Job::kIdle;
+    int target = -1;  // the room it walks to or is in
+    int busy = 0;     // rounds in the room
+    int since = -1;   // the round it began to wait beside the room, -1: not waiting
 };
 
 struct Litter {
@@ -65,6 +89,10 @@ struct Energy {
     int available = 0;           // what is left of this round's supply, stored energy included
     int demand = 0, supply = 0;  // running costs of this round
 };
+
+class World;
+// Whether it is in a berth, out of sight.
+bool asleep(const World& world, const Peep& p);
 
 class World {
 public:
@@ -96,6 +124,24 @@ public:
     // The mission's scutter_count.
     int scutter_count() const { return static_cast<int>(scuzzers_.size()); }
     const std::vector<Scuzzer>& scuzzers() const { return scuzzers_; }
+
+    const std::vector<Peep>& peeps() const { return peeps_; }
+    // The mission's <race>_count, with residents and visitors, and its resident_count.
+    int peep_count(const std::string& race) const;
+    int resident_count() const;
+    // The script's <race>_every and <race>_max: visitors come through the port, one every so many seconds while there
+    // are fewer of the race. 0: none.
+    void set_arrivals(const std::string& race, int every, int most);
+    int arrived() const { return arrived_; }    // the mission's ArrivalsSoFar
+    int departed() const { return departed_; }  // and DeparturesSoFar
+    // What hiring costs in energy.
+    int hire_price() const;
+    // The visitor with that number becomes a resident for hire_price(). false if it is none or the energy is not there.
+    bool hire(int number);
+    // The resident becomes a visitor again. false if it is none.
+    bool fire(int number);
+    // nullptr if nobody with that number is on the station.
+    Peep* peep(int number);
 
     // Somebody used the room: it wears, and a scuzzer repairs it from FURNITURE_DETERIORATION_FIXIT on.
     void use(size_t room);
@@ -133,11 +179,29 @@ private:
         Deck deck = Deck::kSub;
         int x = 0, y = 0, to_x = 0, to_y = 0;
     };
-    struct Ways;  // from one cell to all others of its deck
+    struct Ways {
+        std::vector<int> steps, previous;  // per cell; -1 where there is no way
+    };  // from one cell to all others of its deck
 
     void run(Room& room);
     bool afford(int cost);
     void next_plan();
+    // One step of a walk towards the nearest of the cells: 1 there, 0 under way, -1 no way.
+    int approach(Walker& w, const std::vector<int>& goals);
+    // Turns somebody beside the room towards it.
+    static void face(Walker& w, const Room& room);
+    // Free cells from which the room is used or worked on.
+    std::vector<int> beside(const Room& room) const;
+
+    // peeps.cpp
+    void arrive();
+    bool run(Peep& p);  // false: it has left the station
+    void feel(Peep& p);
+    void choose(Peep& p);
+    std::vector<int> entrances(const Room& room) const;
+    std::vector<int> ports(Deck deck) const;
+    int places_of(const Room& room) const;
+    void count_use(Deck deck, int cell);
     void finished(const Room& room);
     void reorder();
     void add_site(const RoomPlacement& at);
@@ -160,6 +224,15 @@ private:
     bool bunks_wanted_ = false;  // the script waits for five bunks before it sets the next plan down
     std::vector<Room> rooms_;
     std::vector<Scuzzer> scuzzers_;
+    std::vector<Peep> peeps_;
+    std::vector<Arrivals> later_arrivals_;
+    struct Intake {
+        std::string race;
+        int every = 0, most = 0, wait = 0;  // wait: seconds until the next one
+    };
+    std::vector<Intake> intakes_;
+    std::map<std::string, int> most_peeps_;
+    int arrived_ = 0, departed_ = 0;
     std::vector<Litter> litter_;
     std::vector<Order> orders_;
     int numbers_ = 0;  // handed out to litter and orders

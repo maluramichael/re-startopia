@@ -41,14 +41,16 @@ struct Ghost {
 // The height of the blueprint model's sheet above the floor.
 constexpr float kBlueprintHeight = 137;
 
-// A droid as it is drawn at one moment.
+// A droid or a peep as it is drawn at one moment.
 struct Figure {
+    enum Model { kScuzzer, kSaltHog, kGrey, kModels };
     Vec3 position;               // grid coordinates
     int heading = 0;             // 2048 per turn
     const char* take = "stand";  // of the model's animation
     bool crate = false;          // carried in its arms
+    Model model = kScuzzer;
 };
-// The scuzzers of the sub deck, so far into the world's next round (0 to 1).
+// The scuzzers and peeps of the sub deck, so far into the world's next round (0 to 1). Who sleeps is inside the berth.
 std::vector<Figure> figures(const World& world, float fraction);
 
 // The first segment with the rooms and crates on it. Models and textures are read once.
@@ -69,7 +71,7 @@ public:
     // scene.
     std::vector<Triangle> view(const Camera& camera, double seconds = 0, bool opening = false,
                                const std::optional<Ghost>& ghost = std::nullopt,
-                               const std::vector<Figure>& droids = {}) const;
+                               const std::vector<Figure>& figures = {}) const;
 
     const std::vector<Lamp>& lamps() const;
 

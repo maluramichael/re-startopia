@@ -174,6 +174,23 @@ Die Vorgaben der Tuning-Werte, die keine Datei nennt, stehen in der Exe an der S
 
 Nicht gebaut: Scuzzer MkII und MkIII, Security Scuzzer, die Oberfläche zum Befehlen (Kisten tragen geht über `World::carry`), Abnutzung durch Benutzer und neuer Müll (kommen mit den Bewohnern, Schritt 5), andere Decks als das Technikdeck.
 
+## Besucher und Bewohner
+
+`world/peeps.cpp`. Salt Hogs und Greys kommen durch den Port, gehen wie die Scuzzer von Feld zu Feld und suchen den Raum für das niedrigste Bedürfnis, das unter seiner Grenze liegt: Toilette im Lavotron, Nahrung am Dine-o-Mat, Schlaf im Berth (so viele Plätze wie Kojen, betreten durch die Tür). Vor einem vollen Raum wird in der Reihenfolge der Ankunft gewartet. Die Bedürfnisse sind die neun Spalten der Stimmungsdatei (mind, body, soul, love, nourishment, sleep, fun, toilet, drunkness), 0 bis 10000. Besucher gehen, wenn mind auf `CUTOFF_LEAVE` fällt oder das Geld für den nächsten Raum fehlt. Einstellen macht aus einem Besucher einen Bewohner, Feuern macht ihn wieder zum Besucher; im Bild wählt ein Klick auf den Peep ihn aus, darüber stehen Hire oder Fire.
+
+| Regel | Beleg |
+| --- | --- |
+| Gelesen wird `moods in<NN>.txt`, die Mission überschreibt `missions/00` je Block und Art | Exe `0x4BE3F0`; `moods out` geht einen anderen Weg (`0x4BEEB0`) |
+| Werte bei Ankunft `MOOD_AT_BIRTH`, je Sekunde `MOOD_INC_DEFAULT`, `MOOD_BAD_*` unter `CUTOFF_BAD_*`, beim Benutzen `MOOD_INC_LAVOTRONING`, `..._RESTING` (je Sekunde), `..._USE_VENDING_MACHINE` (einmal), dazu `MOOD_HIRED`, `MOOD_FIRED`, `MOOD_UNABLE_TO_LEAVE`, `MOOD_GONE_FOR_A_PISS` | Stimmungsdatei; welcher Block wann gilt, folgt aus den Namen und ist vermutet |
+| Ankunft: `<art>_every` Sekunden im Schnitt, bis `<art>_max` | Exe um `0x4F4DA4` und `0x4210D0`; das Original würfelt, hier genau alle `every` Sekunden |
+| Salt Hogs kommen, sobald der Plan des Lavotron da ist (`set salt_hog_every 10` im selben Block) | `mish01.txt`; das Skript selbst läuft noch nicht |
+| Preis zum Einstellen: `PEEP_COST_HIRE_SCALER` x (skill + dedication + loyalty)² + 50 | Exe `0x432A60`; jeder Peep hat hier 3, 3, 3 |
+| Besucher zahlen `ROOM_ENERGY_USE_COST_<Raumnummer>` in den Energiespeicher, Bewohner nichts | `build changers`, `docs/mechanik.md`; der Geldfluss in der Exe ist nicht gelesen |
+| Geld bei Ankunft: Mitte zwischen `POOREST` und `RICHEST` | Stimmungsdatei; die Verteilung ist vermutet |
+| Ein Platz am Dine-o-Mat und im Lavotron, 24 Runden am Automaten, ein Feld in zwei Runden, ohne Ziel ein Spaziergang | vermutet |
+
+Offen: Greys kommen in Mission 1 erst in der zweiten Etappe (`set grey_every 20`), die ohne Skript nicht erreicht wird. Soul, love, fun und drunkness haben noch keinen Raum. Die Peeps stehen beim Benutzen neben dem Raum und im Gedränge auf demselben Feld.
+
 ## Station geometry
 
 One grid cell is 256 model units. x runs along the ring, 16 cells per segment; y runs across the tube, 32 cells. The floor is at z = 0 and z points down. `place_room` names the cell of a room's smallest corner; the collector covers 6x8 cells before rotation, the collector node 2x2.

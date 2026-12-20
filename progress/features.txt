@@ -61,8 +61,10 @@ Station | Plants and harvest per climate | -
 Station | Waste, recycling and vermin | -
 Station | Solar flares, starquakes and meteors | -
 
-Aliens | Visitors arrive, pay and leave | -
-Aliens | Hire, fire and promote residents | -
+Aliens | Visitors arrive, pay and leave | world_peeps_use_the_basic_rooms,world_hire_and_fire
+Aliens | Residents and visitors use lavotron, dine-o-mat and berth | world_peeps_use_the_basic_rooms
+Aliens | Hire and fire residents | world_hire_and_fire
+Aliens | Promote residents | -
 Aliens | Races with their own jobs and climate | -
 Aliens | Needs and mood | -
 Aliens | Pathfinding between decks | -

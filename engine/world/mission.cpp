@@ -54,6 +54,11 @@ Deck deck(const Words& w, size_t i) {
     throw std::runtime_error("unknown deck " + name);
 }
 
+// The variables a script sets per race: "salt_hog_max", "salt_hog_every".
+bool rate(const std::string& name, const std::string& suffix) {
+    return name.size() > suffix.size() && name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0;
+}
+
 // The original takes a folder only if it knows it; "data\exteriors\1" of the sandbox defaults is ignored.
 void exterior(MissionStart& start, std::string path) {
     path = lower(path);
@@ -74,6 +79,8 @@ void apply(MissionStart& start, const Words& w) {
         start.locked_decks.push_back(deck(w, 2));
     } else if (command == "set" && w.size() > 2 && lower(w[1]) == "energy") {
         start.energy = number(w, 2);
+    } else if (command == "set" && w.size() == 3 && rate(lower(w[1]), "_max") && w[2][0] != '(') {
+        start.most_peeps[lower(w[1]).substr(0, w[1].size() - 4)] = number(w, 2);
     } else if (command == "exterior_graphics") {
         exterior(start, w.at(1));
     } else if (command == "cam_pos") {
@@ -191,6 +198,13 @@ MissionStart load_mission(const std::string& game_dir, int number_of_mission) {
                     std::none_of(start.later_plans.begin(), start.later_plans.end(), same))
                     start.later_plans.push_back(
                         {"hard_plan_crate", content, number(w, 2), number(w, 3), deck(w, 4), number(w, 5)});
+                // The arrivals the same block turns on; a million is the scripts' word for never.
+                for (const Words& set : block.commands) {
+                    if (set.size() != 3 || lower(set[0]) != "set" || !rate(lower(set[1]), "_every") || set[2][0] == '(')
+                        continue;
+                    const std::string race = lower(set[1]).substr(0, set[1].size() - 6);
+                    if (number(set, 2) < 1000000) start.arrivals.push_back({race, content, number(set, 2)});
+                }
             }
             continue;
         }
