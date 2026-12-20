@@ -63,6 +63,16 @@ Schritt 5 (STP-5343) ist ebenso zerlegt, nacheinander gesperrt. Danach prüft ST
 | STP-5415 | Scuzzer: bauen, tragen, reparieren, putzen |
 | STP-5416 | Besucher und Bewohner mit Bedürfnissen, einstellen und entlassen |
 
+Schritt 6 (STP-5344) ist ebenso zerlegt, nacheinander gesperrt. Jede Karte verlängert denselben kopflosen Autopiloten, der nur mit den Mitteln eines Spielers spielt.
+
+| Karte | Inhalt |
+| --- | --- |
+| STP-5486 | Skript-Interpreter, Ziele und Meldungen von VAL, Eröffnung bis zehn Salt Hogs |
+| STP-5487 | zweites Segment, Müll, Recycler, einstellen |
+| STP-5488 | Händlerschiff, Technologiekisten, zweite Einrichtungen |
+| STP-5489 | Greys, Targs, Comsensoren, Notruf mit Annehmen oder Ablehnen |
+| STP-5344 | zum Schluss: Krankenstation, Sieg und Niederlage, Speichern und Laden, Abnahme |
+
 Angelegt sind drei weitere Kinder in STP-5309 (STP-5349: Missionen 3 bis 5, STP-5350: Missionen 6 und 7, STP-5351: Missionen 8 bis 10), nacheinander gesperrt hinter STP-5346, sowie die Epics für M3 (STP-5352) und M4 (STP-5353). Epics lassen sich nicht sperren, die Reihenfolge ergibt sich aus ihren Kindkarten.
 
 ## Offen
