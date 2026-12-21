@@ -1,6 +1,7 @@
 {
  "cases": [
   "app_shot",
+  "camera_between_two_ticks_blends",
   "camera_glides_to_cam_pos",
   "camera_keys_move_like_the_original",
   "camera_looks_around",

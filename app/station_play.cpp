@@ -20,23 +20,41 @@ StationPlay::StationPlay(const std::string& game_dir, int mission, bool outside)
       world(game_dir, mission, start),
       scene(game_dir, start, GetTickCount()),
       hand(game_dir) {
-    if (!outside) return;
-    exterior = std::make_unique<Exterior>(game_dir, start);
-    camera.go_outside();
-    start.cam_pos.reset();  // a point of the sub deck
+    if (outside) {
+        exterior = std::make_unique<Exterior>(game_dir, start);
+        camera.go_outside();
+        start.cam_pos.reset();  // a point of the sub deck
+    }
+    before_ = shown_ = camera;
+}
+
+long long StationPlay::counter() {
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    return now.QuadPart;
+}
+
+double StationPlay::seconds() const {
+    LARGE_INTEGER rate;
+    QueryPerformanceFrequency(&rate);
+    return static_cast<double>(counter() - since_) / static_cast<double>(rate.QuadPart);
 }
 
 std::vector<Triangle> StationPlay::view(double seconds, bool opening) {
-    if (exterior) return exterior->view(camera, seconds);
-    const double into = static_cast<double>(GetTickCount() - since_) * World::kRoundsPerSecond / 1000 - world.round();
-    std::vector<Triangle> out = scene.view(camera, seconds, opening, hand.ghost(camera, world),
+    // One tick behind the clock: the camera of the tick before and the one now, the share of the way by the time.
+    shown_ = Camera::between(before_, camera,
+                             static_cast<float>(std::max(
+                                 0.0, std::min(1.0, seconds * Camera::kTicksPerSecond - static_cast<double>(ticks_)))));
+    if (exterior) return exterior->view(shown_, seconds);
+    const double into = seconds * World::kRoundsPerSecond - world.round();
+    std::vector<Triangle> out = scene.view(shown_, seconds, opening, hand.ghost(shown_, world),
                                            figures(world, static_cast<float>(std::max(0.0, std::min(1.0, into)))));
     hand.draw(world, out);
     return out;
 }
 
 void StationPlay::press() {
-    if (!exterior && hand.press(camera, world, opened())) redraw();
+    if (!exterior && hand.press(shown_, world, opened())) redraw();
 }
 
 void StationPlay::cancel() {
@@ -103,24 +121,24 @@ bool StationPlay::opened() const {
     return ticks_ >= kOpeningTicks;
 }
 
-bool StationPlay::run(HWND hwnd, const re::ViewRect& view) {
+void StationPlay::run(HWND hwnd, const re::ViewRect& view) {
+    const double now = seconds();
     // As the original: it catches up with the clock, at most ten rounds per picture.
-    const long long rounds = static_cast<long long>(GetTickCount() - since_) * World::kRoundsPerSecond / 1000;
+    const long long rounds = static_cast<long long>(now * World::kRoundsPerSecond);
     for (int n = 0; n < 10 && world.round() < rounds; ++n) world.step();
     // What the scuzzers did.
     if (world.revision() != drawn_) redraw();
-    const long long due = static_cast<long long>(GetTickCount() - since_) * Camera::kTicksPerSecond / 1000;
+    const long long due = static_cast<long long>(now * Camera::kTicksPerSecond);
     // After a stall the camera does not race.
     ticks_ = std::max(ticks_, due - 10);
-    const bool ticked = ticks_ < due;
     for (; ticks_ < due; ++ticks_) {
+        before_ = camera;
         const CameraInput in = read(hwnd, view);
         touched_ = touched_ || in.forward || in.back || in.left || in.right || in.up || in.down || in.wheel ||
                    in.look_x != 0 || in.look_y != 0;
         if (ticks_ == kOpeningTicks && !touched_ && start.cam_pos) camera.glide_to(*start.cam_pos);
         camera.tick(in);
     }
-    return ticked;
 }
 
 }  // namespace startopia

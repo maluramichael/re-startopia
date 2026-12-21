@@ -1,5 +1,5 @@
 // The station while it is played: keys and mouse move the camera, 24 ticks a second, and the station runs
-// its rounds, 6 a second.
+// its rounds, 6 a second. Pictures come as fast as the screen takes them; between two ticks the camera is blended.
 #pragma once
 #include <windows.h>
 
@@ -29,11 +29,11 @@ struct StationPlay {
     void cancel();
     void key(char c);
 
-    // Runs the rounds and ticks that are due; true if there were any, the models move then. view is where the picture
-    // lies in the window. Keys and mouse count only while the window is in front.
-    bool run(HWND hwnd, const re::ViewRect& view);
+    // Runs the rounds and ticks that are due. view is where the picture lies in the window. Keys and mouse count only
+    // while the window is in front.
+    void run(HWND hwnd, const re::ViewRect& view);
     // Time since the mission began, what the animations run on.
-    double seconds() const { return (GetTickCount() - since_) / 1000.0; }
+    double seconds() const;
     // The opening block has run: the crates stand in the station.
     bool opened() const;
 
@@ -48,11 +48,14 @@ struct StationPlay {
 private:
     CameraInput read(HWND hwnd, const re::ViewRect& view);
     void redraw();
+    static long long counter();
 
     int drawn_ = 0;  // the world's revision the scene shows
 
-    DWORD since_ = GetTickCount();
+    long long since_ = counter();
     long long ticks_ = 0;
+    Camera before_;  // the camera one tick ago
+    Camera shown_;   // the camera of the last picture
     bool looking_ = false, touched_ = false;
     POINT anchor_ = {};
 };

@@ -41,6 +41,10 @@ A mission starts at x = 2056 (read from the floor vertices the original hands to
 
 Cursor keys, Insert, Delete, wheel and edge were checked in the running game; looking around with the mouse comes from the exe alone. The original lets the player choose what the wheel does; only the default is built.
 
+## Pictures between ticks
+
+The camera moves 24 times a second, but the program draws as fast as the screen takes pictures (Present waits for it; 145 a second on a 144 Hz monitor, about 1.5 ms of CPU each for the 5000 triangles of the segment). Each picture blends the camera of the last two ticks (`Camera::between`, position and angles, yaw the short way round), so the view runs one tick, about 42 ms, behind the keys. Drawing only on a tick gave 24 pictures a second, which looked clunky. The log says every 120 pictures how fast the station runs (`station: ... pictures a second`). Not measured: whether the original blends its camera the same way (assumed it draws on every frame).
+
 ## `cam_pos`
 
 `cam_pos x height y yaw pitch`: x and y in tenths of a cell, height in percent of the highest. The camera glides there, position at most 80 units a tick, each angle at most 10 a tick, the short way round. Mission 1 says `cam_pos 70 90 210 1536 256` once the adviser has spoken three times: looking down along the ring from 2115 high.

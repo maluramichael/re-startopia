@@ -27,18 +27,31 @@ int short_way(int turn) {
 
 }  // namespace
 
+Camera Camera::between(const Camera& a, const Camera& b, float t) {
+    Camera c = b;
+    const auto mix = [t](float x, float y) { return x + (y - x) * t; };
+    c.position = {mix(a.position.x, b.position.x), mix(a.position.y, b.position.y), mix(a.position.z, b.position.z)};
+    const float turned = a.yaw + short_way(b.yaw - a.yaw) * t,
+                tilted = mix(static_cast<float>(a.pitch), static_cast<float>(b.pitch));
+    c.yaw = static_cast<int>(std::floor(turned)) & 2047;
+    c.yaw_part = turned - std::floor(turned);
+    c.pitch = static_cast<int>(std::floor(tilted));
+    c.pitch_part = tilted - std::floor(tilted);
+    return c;
+}
+
 Vec3 Camera::forward() const {
-    const float y = yaw * kRadians, p = pitch * kRadians;
+    const float y = (yaw + yaw_part) * kRadians, p = (pitch + pitch_part) * kRadians;
     return {-std::sin(y) * std::cos(p), -std::cos(y) * std::cos(p), std::sin(p)};
 }
 
 Vec3 Camera::right() const {
-    const float y = yaw * kRadians;
+    const float y = (yaw + yaw_part) * kRadians;
     return {std::cos(y), -std::sin(y), 0};
 }
 
 Vec3 Camera::down() const {
-    const float y = yaw * kRadians, p = pitch * kRadians;
+    const float y = (yaw + yaw_part) * kRadians, p = (pitch + pitch_part) * kRadians;
     return {std::sin(y) * std::sin(p), std::cos(y) * std::sin(p), std::cos(p)};
 }
 

@@ -51,21 +51,24 @@ void Window::close() {
     if (hwnd_) DestroyWindow(hwnd_);
 }
 
-void Window::start_ticks() {
-    SetTimer(hwnd_, 1, 10, nullptr);
-}
-
-void Window::run(std::function<void()> paint, std::function<void(const Input&)> input) {
+void Window::run(std::function<void()> paint, std::function<void(const Input&)> input, std::function<bool()> idle) {
     paint_ = std::move(paint);
     input_ = std::move(input);
+    idle_ = std::move(idle);
     InvalidateRect(hwnd_, nullptr, FALSE);
     MSG msg;
-    while (hwnd_ && GetMessageA(&msg, nullptr, 0, 0) > 0) {
-        TranslateMessage(&msg);
-        DispatchMessageA(&msg);
+    while (hwnd_) {
+        if (PeekMessageA(&msg, nullptr, 0, 0, PM_REMOVE)) {
+            if (msg.message == WM_QUIT) break;
+            TranslateMessage(&msg);
+            DispatchMessageA(&msg);
+        } else if (!idle_ || !idle_()) {
+            WaitMessage();
+        }
     }
     paint_ = nullptr;
     input_ = nullptr;
+    idle_ = nullptr;
 }
 
 void Window::pump() {
@@ -112,9 +115,6 @@ LRESULT CALLBACK Window::proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 self->wheel_ -= notches * WHEEL_DELTA;
                 if (notches) self->input_({Input::Kind::kWheel, 0, 0, 0, notches});
             }
-            return 0;
-        case WM_TIMER:
-            if (self && self->input_) self->input_({Input::Kind::kTick});
             return 0;
         case WM_CHAR:
             if (self && self->input_ && wp != VK_ESCAPE)

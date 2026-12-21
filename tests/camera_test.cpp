@@ -102,3 +102,18 @@ RE_TEST(camera_glides_to_cam_pos) {
           "7 and 21 cells, 90 percent of the highest");
     check(camera.yaw == 1536 && camera.pitch == 256 && camera.forward().x > 0.7f, "looking down along the ring");
 }
+
+RE_TEST(camera_between_two_ticks_blends) {
+    Camera a, b;
+    b.position.x += 20;
+    a.yaw = 2040;  // the short way round the zero
+    b.yaw = 8;
+    b.pitch = a.pitch + 10;
+    const Camera half = Camera::between(a, b, 0.5f);
+    check(near(half.position.x, a.position.x + 10), "half way along");
+    check(half.yaw == 0 && half.yaw_part == 0, "half way round the zero");
+    check(half.pitch == a.pitch + 5, "half way up");
+    const Camera third = Camera::between(a, b, 1.0f / 3);
+    check(third.yaw == 2045 && std::abs(third.yaw_part - 1.0f / 3) < 0.01f, "a part of an angle unit counts");
+    check(Camera::between(a, b, 0).yaw == a.yaw && Camera::between(a, b, 1).yaw == b.yaw, "the ends are the ticks");
+}

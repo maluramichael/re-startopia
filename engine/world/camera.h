@@ -22,6 +22,8 @@ public:
 
     Vec3 position{2056, 7972, -2000};  // the original starts 8 right of the middle
     int yaw = 0, pitch = 107;          // yaw 0 looks towards smaller y, a positive pitch looks down
+    // Fractions of an angle unit on top of yaw and pitch: only a picture between two ticks has them.
+    float yaw_part = 0, pitch_part = 0;
     // How far across and how high it may go: the sub deck's limits.
     float max_y = 7972, max_height = 2350;
 
@@ -36,6 +38,8 @@ public:
     // The script command cam_pos: glides there, five numbers as written.
     void glide_to(const std::array<int, 5>& cam_pos);
     bool gliding() const { return target_.has_value(); }
+    // The camera a share t (0 to 1) of the way from a to b: pictures between two ticks move smoothly.
+    static Camera between(const Camera& a, const Camera& b, float t);
 
     // Unit vectors of the view.
     Vec3 forward() const;

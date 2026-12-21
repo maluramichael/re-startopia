@@ -140,16 +140,38 @@ int run(const Options& o) {
         const int w = station ? kScreenWidth : picture.w, h = station ? kScreenHeight : picture.h;
         return re::fit_view(w, h, rc.right, rc.bottom, true);
     };
+    // Every few seconds of the station the log says how fast it runs: pictures a second and the milliseconds of
+    // building the triangles against drawing them (which includes the wait for the screen).
+    struct Pace {
+        double building = 0, drawing = 0;
+        int pictures = 0;
+        DWORD since = GetTickCount();
+    } pace;
     const auto draw = [&](Image* out) {
+        if (!station) return renderer->draw(picture, view(), out);
+        const auto now = [] {
+            LARGE_INTEGER t, f;
+            QueryPerformanceCounter(&t);
+            QueryPerformanceFrequency(&f);
+            return 1000.0 * static_cast<double>(t.QuadPart) / static_cast<double>(f.QuadPart);
+        };
         // A single picture shows the models at the start of their animation.
-        return station ? renderer->draw_3d(station->view(one_frame ? 0 : station->seconds(), station->opened()), view(),
-                                           out)
-                       : renderer->draw(picture, view(), out);
+        const double start = now();
+        const std::vector<Triangle> triangles = station->view(one_frame ? 0 : station->seconds(), station->opened());
+        const double built = now();
+        const bool ok = renderer->draw_3d(triangles, view(), out);
+        pace.building += built - start;
+        pace.drawing += now() - built;
+        if (!one_frame && ++pace.pictures >= 120) {
+            const DWORD t = GetTickCount();
+            re::log_line("station: %.1f pictures a second, %.2f ms building %zu triangles, %.2f ms drawing",
+                         pace.pictures * 1000.0 / (t - pace.since), pace.building / pace.pictures, triangles.size(),
+                         pace.drawing / pace.pictures);
+            pace = Pace();
+        }
+        return ok;
     };
-    const auto enter_station = [&] {
-        window.show_pointer();
-        window.start_ticks();
-    };
+    const auto enter_station = [&] { window.show_pointer(); };
 
     std::unique_ptr<FrontEnd> front;
     if (menu) {
@@ -177,9 +199,6 @@ int run(const Options& o) {
     };
     const auto play = [&](const Input& input) {
         switch (input.kind) {
-            case Input::Kind::kTick:
-                if (!station->run(window.hwnd(), view())) return;
-                break;
             case Input::Kind::kWheel:
                 station->wheel += input.wheel;
                 return;
@@ -195,11 +214,18 @@ int run(const Options& o) {
                 if (input.kind == Input::Kind::kPress) station->press();
             }
         }
-        InvalidateRect(window.hwnd(), nullptr, FALSE);
+    };
+    // The station is drawn as fast as the screen takes pictures (Present waits for it): the camera moves 24 times a
+    // second, the pictures in between blend it. The menus draw when something changed.
+    const auto idle = [&] {
+        if (!station) return false;
+        station->run(window.hwnd(), view());
+        draw(nullptr);
+        return true;
     };
     if (station) {
         enter_station();
-        window.run([&] { draw(nullptr); }, play);
+        window.run([&] { draw(nullptr); }, play, idle);
         return 0;
     }
     if (!menu) {
@@ -220,7 +246,7 @@ int run(const Options& o) {
     window.run([&] { draw(nullptr); },
                [&](const Input& input) {
                    if (station) return play(input);
-                   // Ticks and the wheel are for the station; a mission that did not load ignores everything.
+                   // The wheel is for the station; a mission that did not load ignores everything.
                    if (front->started_mission() >= 0 || input.kind >= Input::Kind::kWheel) return;
                    const POINT p = in_picture(input);
                    const int x = p.x, y = p.y;
@@ -263,7 +289,8 @@ int run(const Options& o) {
                        front->draw(picture);
                    }
                    InvalidateRect(window.hwnd(), nullptr, FALSE);
-               });
+               },
+               idle);
     return 0;
 }
 
