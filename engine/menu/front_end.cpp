@@ -37,7 +37,7 @@ constexpr double kFade = 0.07, kIntro = 0.85, kIntroButtons = 0.25, kArmSpeed = 
 
 // target = target + (with - target) * t, over the opaque picture.
 void mix(Image& target, const Image& with, double t) {
-    const int k = static_cast<int>(t * 256 + 0.5);
+    const int k = static_cast<int>(std::lround(t * 256));
     for (size_t i = 0; i < target.px.size(); ++i) {
         const uint32_t a = target.px[i], b = with.px[i];
         uint32_t out = 0xFF000000u;

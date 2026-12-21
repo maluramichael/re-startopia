@@ -1,3 +1,4 @@
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -138,7 +139,8 @@ double play_out(FrontEnd& front, const char* name) {
             Image image;
             front.draw(image);
             char file[200];
-            std::snprintf(file, sizeof(file), "%s/anim/%s_%04d.bmp", folder, name, static_cast<int>(t * 1000 + 0.5));
+            std::snprintf(file, sizeof(file), "%s/anim/%s_%04d.bmp", folder, name,
+                          static_cast<int>(std::lround(t * 1000)));
             write_bmp(file, image);
         }
         front.advance(0.01);
