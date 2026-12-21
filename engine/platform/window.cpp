@@ -127,7 +127,12 @@ LRESULT CALLBACK Window::proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             return DefWindowProcA(hwnd, msg, wp, lp);
         case WM_KEYDOWN:
-            if (wp == VK_ESCAPE) DestroyWindow(hwnd);
+            if (wp == VK_ESCAPE) {
+                if (self && self->input_)
+                    self->input_({Input::Kind::kEscape});
+                else
+                    DestroyWindow(hwnd);
+            }
             return 0;
         case WM_DESTROY:
             if (self) {

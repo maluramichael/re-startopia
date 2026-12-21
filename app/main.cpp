@@ -1,17 +1,19 @@
 // startopia.exe: the game. Without a texture it starts into the menus, like the original.
 //   startopia [-game <dir>] [-renderer d3d9|gdi|auto] [-language <name>] [-profiles <file>] [-skipintro]
-//             [-background] [-quit] [-shot <file.bmp>] [-station <mission> [-outside]]
+//             [-background] [-quit] [-shot <file.bmp>] [-station <mission> [-outside] [-pause]]
 //             [texture]
 // -shot and -quit draw one frame and end; both imply background mode, which is silent. A texture path (relative to the
 // game folder) shows that texture instead of the menus, -station the first segment of a mission, with -outside the
-// whole station from outside. In the station: cursor keys or the mouse at an edge move, Insert, Delete and the wheel
-// change the height, the middle button or right Ctrl held looks around. A click beams a crate into the pattern buffer,
-// puts it down or unpacks it; r turns the blueprint, the right button drops it. A plan of free size takes two corners,
-// then bunks and a door and Accept; a click on the finished room furnishes it anew.
+// whole station from outside, with -pause under the pause menu that Esc opens. In the station: cursor keys or the mouse
+// at an edge move, Insert, Delete and the wheel change the height, the middle button or right Ctrl held looks around. A
+// click beams a crate into the pattern buffer, puts it down or unpacks it; r turns the blueprint, the right button
+// drops it. A plan of free size takes two corners, then bunks and a door and Accept; a click on the finished room
+// furnishes it anew.
 #include <windows.h>
 
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -49,7 +51,7 @@ struct Options {
     std::string game, renderer = "auto", shot, texture, language = "English", profiles;
     bool background = false, quit = false;
     int station = 0;  // mission number, 0: none
-    bool outside = false;
+    bool outside = false, pause = false;
 };
 
 Options parse(int argc, char** argv) {
@@ -71,6 +73,8 @@ Options parse(int argc, char** argv) {
             o.station = std::atoi(argv[++i]);
         else if (a == "-outside")
             o.outside = true;
+        else if (a == "-pause")
+            o.pause = true;
         else if (a == "-skipintro")
             continue;  // there are no intro films yet; the switch of the original is accepted already
         else if (a == "-quit")
@@ -123,9 +127,10 @@ int run(const Options& o) {
     const bool menu = o.texture.empty() && !o.station, one_frame = o.quit || !o.shot.empty();
     Image picture = decode_dds(read_file(dir + "/data/Screens/backdrop texture.tga.ddt"));
     std::unique_ptr<StationPlay> station;
-    if (o.station)
-        station = std::make_unique<StationPlay>(dir, o.station, o.outside);
-    else if (!menu)
+    if (o.station) {
+        station = std::make_unique<StationPlay>(dir, o.station, o.outside, o.language);
+        if (o.pause) station->escape();
+    } else if (!menu)
         picture = decode_dds(read_file(dir + "/" + o.texture));
 
     const int scale = window_scale();
@@ -197,8 +202,15 @@ int run(const Options& o) {
         const re::ViewRect v = view();
         return POINT{v.w ? (input.x - v.x) * kScreenWidth / v.w : 0, v.h ? (input.y - v.y) * kScreenHeight / v.h : 0};
     };
+    // The mission that runs, for Restart Mission. Quit Mission goes back to the choice of a mission; without menus
+    // (-station) it ends the program.
+    int running = o.station;
+    std::function<void()> leave = [&] { window.close(); };
     const auto play = [&](const Input& input) {
         switch (input.kind) {
+            case Input::Kind::kEscape:
+                station->escape();
+                break;
             case Input::Kind::kWheel:
                 station->wheel += input.wheel;
                 return;
@@ -213,6 +225,19 @@ int run(const Options& o) {
                 station->point(p.x, p.y);
                 if (input.kind == Input::Kind::kPress) station->press();
             }
+        }
+        switch (station->take()) {
+            case StationPlay::Choice::kRestart:
+                station = std::make_unique<StationPlay>(dir, running, o.outside && running == o.station, o.language);
+                break;
+            case StationPlay::Choice::kQuitMission:
+                leave();
+                break;
+            case StationPlay::Choice::kQuitGame:
+                window.close();
+                break;
+            default:
+                break;
         }
     };
     // The station is drawn as fast as the screen takes pictures (Present waits for it): the camera moves 24 times a
@@ -243,9 +268,19 @@ int run(const Options& o) {
                                                       : "standardbutton";
         effect.play(decode_tfa(read_file(sfx + "hi/sfx/panel/frontend/" + name + ".TFA")), false);
     };
+    leave = [&] {
+        station.reset();
+        window.show_pointer(false);
+        front->return_to_missions();
+        picture = decode_tga(read_file(dir + "/data/Screens/loading screen.tga"));
+        front->draw(picture);
+        if (!o.background) music.play(decode_tfa(read_file(sfx + "music/menu.TFA")), true);
+        InvalidateRect(window.hwnd(), nullptr, FALSE);
+    };
     window.run([&] { draw(nullptr); },
                [&](const Input& input) {
                    if (station) return play(input);
+                   if (input.kind == Input::Kind::kEscape) return window.close();
                    // The wheel is for the station; a mission that did not load ignores everything.
                    if (front->started_mission() >= 0 || input.kind >= Input::Kind::kWheel) return;
                    const POINT p = in_picture(input);
@@ -280,7 +315,8 @@ int run(const Options& o) {
                        UpdateWindow(window.hwnd());
                        // ponytail: the tutorials need rooms that are not known yet; they stay at the loading screen.
                        try {
-                           station = std::make_unique<StationPlay>(dir, mission);
+                           station = std::make_unique<StationPlay>(dir, mission, false, o.language);
+                           running = mission;
                            enter_station();
                        } catch (const std::exception& e) {
                            re::log_line("mission %02d: %s", mission, e.what());

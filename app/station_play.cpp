@@ -2,6 +2,11 @@
 
 #include <algorithm>
 
+#include "core/bytes.h"
+#include "formats/text.h"
+#include "formats/tga.h"
+#include "world/projection.h"
+
 namespace startopia {
 namespace {
 
@@ -9,13 +14,20 @@ namespace {
 // after this many ticks, unless the player has moved the camera.
 constexpr int kOpeningTicks = 30 * Camera::kTicksPerSecond;
 
+// The pause menu of the original: four wide buttons under each other (FrontEnd.txt, section Pause).
+constexpr int kPauseButtons = 4;
+constexpr Rect kPauseButton[kPauseButtons] = {
+    {217, 130, 219, 29}, {217, 165, 219, 29}, {217, 200, 219, 29}, {217, 235, 219, 29}};
+constexpr const char* kPauseKeys[kPauseButtons] = {"ReplayMission", "ExitMission", "ExitGame", "Back"};
+constexpr int kFontCell = 12;
+
 bool held(int key) {
     return GetKeyState(key) < 0;
 }
 
 }  // namespace
 
-StationPlay::StationPlay(const std::string& game_dir, int mission, bool outside)
+StationPlay::StationPlay(const std::string& game_dir, int mission, bool outside, const std::string& language)
     : start(load_mission(game_dir, mission)),
       world(game_dir, mission, start),
       scene(game_dir, start, GetTickCount()),
@@ -26,6 +38,13 @@ StationPlay::StationPlay(const std::string& game_dir, int mission, bool outside)
         start.cam_pos.reset();  // a point of the sub deck
     }
     before_ = shown_ = camera;
+    font_ = Font(decode_tga(read_file(game_dir + "/data/JohnTestFont1.tga")), kFontCell);
+    for (const TextLine& line : parse_text(read_file(game_dir + "/text/" + language + "/FrontEnd.txt")))
+        for (int i = 0; i < kPauseButtons; ++i)
+            if (line.section == "Pause" && line.key == kPauseKeys[i]) pause_text_[i] = line.value;
+    // Half dark over the whole picture (colours premultiplied by alpha).
+    dim_ = Image(1, 1);
+    dim_.at(0, 0) = 0x80000000u;
 }
 
 long long StationPlay::counter() {
@@ -37,7 +56,53 @@ long long StationPlay::counter() {
 double StationPlay::seconds() const {
     LARGE_INTEGER rate;
     QueryPerformanceFrequency(&rate);
-    return static_cast<double>(counter() - since_) / static_cast<double>(rate.QuadPart);
+    return static_cast<double>((paused_ ? paused_ : counter()) - since_) / static_cast<double>(rate.QuadPart);
+}
+
+void StationPlay::escape() {
+    if (paused_) {
+        since_ += counter() - paused_;
+        paused_ = 0;
+    } else {
+        paused_ = counter();
+        wheel = 0;
+    }
+}
+
+const Image& StationPlay::pause_button(int index, bool pointed) {
+    Image& image = pause_pictures_[index * 2 + pointed];
+    if (!image.px.empty()) return image;
+    const Rect& r = kPauseButton[index];
+    image = Image(r.w, r.h);
+    for (int y = 0; y < r.h; ++y)
+        for (int x = 0; x < r.w; ++x) {
+            const bool edge = x == 0 || y == 0 || x == r.w - 1 || y == r.h - 1;
+            image.at(x, y) = !edge ? 0xFF182028u : pointed ? 0xFFF0C040u : 0xFF607080u;
+        }
+    const std::string& label = pause_text_[index];
+    font_.draw(image, label, (r.w - font_.width(label)) / 2, (r.h - kFontCell) / 2, 0xFFFFFF);
+    return image;
+}
+
+void StationPlay::draw_pause(std::vector<Triangle>& out) {
+    // Flat and in front of everything.
+    const auto add = [&](const Rect& r, const Image& image) {
+        RasterVertex c[4];
+        for (int i = 0; i < 4; ++i) {
+            const int cx = i == 1 || i == 2, cy = i >= 2;
+            c[i] = {static_cast<float>(r.x + cx * r.w),
+                    static_cast<float>(r.y + cy * r.h),
+                    1 / kNear,
+                    1 / kNear,
+                    static_cast<float>(cx),
+                    static_cast<float>(cy),
+                    {1, 1, 1}};
+        }
+        out.push_back({{c[0], c[1], c[2]}, &image, true});
+        out.push_back({{c[0], c[2], c[3]}, &image, true});
+    };
+    add({0, 0, kSceneWidth, kSceneHeight}, dim_);
+    for (int i = 0; i < kPauseButtons; ++i) add(kPauseButton[i], pause_button(i, kPauseButton[i].contains(x_, y_)));
 }
 
 std::vector<Triangle> StationPlay::view(double seconds, bool opening) {
@@ -45,19 +110,35 @@ std::vector<Triangle> StationPlay::view(double seconds, bool opening) {
     shown_ = Camera::between(before_, camera,
                              static_cast<float>(std::max(
                                  0.0, std::min(1.0, seconds * Camera::kTicksPerSecond - static_cast<double>(ticks_)))));
-    if (exterior) return exterior->view(shown_, seconds);
+    if (exterior) {
+        std::vector<Triangle> outside = exterior->view(shown_, seconds);
+        if (paused_) draw_pause(outside);
+        return outside;
+    }
     const double into = seconds * World::kRoundsPerSecond - world.round();
     std::vector<Triangle> out = scene.view(shown_, seconds, opening, hand.ghost(shown_, world),
                                            figures(world, static_cast<float>(std::max(0.0, std::min(1.0, into)))));
     hand.draw(world, out);
+    if (paused_) draw_pause(out);
     return out;
 }
 
 void StationPlay::press() {
+    if (paused_) {
+        for (int i = 0; i < kPauseButtons; ++i)
+            if (kPauseButton[i].contains(x_, y_)) {
+                if (i == 0) choice_ = Choice::kRestart;
+                if (i == 1) choice_ = Choice::kQuitMission;
+                if (i == 2) choice_ = Choice::kQuitGame;
+                if (i == 3) escape();
+            }
+        return;
+    }
     if (!exterior && hand.press(shown_, world, opened())) redraw();
 }
 
 void StationPlay::cancel() {
+    if (paused_) return;
     const bool planned = hand.draft().has_value();
     hand.cancel();
     if (planned) redraw();
@@ -69,6 +150,7 @@ void StationPlay::redraw() {
 }
 
 void StationPlay::key(char c) {
+    if (paused_) return;
     if (c == 'r') hand.rotate();
     if (c == 'u') hand.unpack(world);
 }
@@ -122,6 +204,7 @@ bool StationPlay::opened() const {
 }
 
 void StationPlay::run(HWND hwnd, const re::ViewRect& view) {
+    if (paused_) return;
     const double now = seconds();
     // As the original: it catches up with the clock, at most ten rounds per picture.
     const long long rounds = static_cast<long long>(now * World::kRoundsPerSecond);

@@ -110,3 +110,38 @@ RE_TEST_DATA(app_shot) {
     blit_nearest(source, re::fit_view(source.w, source.h, frame.w, frame.h, true), frame);
     check(write_bmp(expected, frame) && read_file(shot) == read_file(expected), "the shot shows the texture");
 }
+
+namespace {
+
+// Runs the program with these arguments and says whether it exited with 0.
+bool run_app(const std::string& arguments) {
+    std::string command = std::string("\"") + STARTOPIA_APP + "\" " + arguments;
+    STARTUPINFOA startup = {sizeof(startup)};
+    PROCESS_INFORMATION process = {};
+    if (!CreateProcessA(nullptr, &command[0], nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &process))
+        return false;
+    DWORD code = 1;
+    if (WaitForSingleObject(process.hProcess, 60000) == WAIT_OBJECT_0)
+        GetExitCodeProcess(process.hProcess, &code);
+    else
+        TerminateProcess(process.hProcess, 1);
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    return code == 0;
+}
+
+}  // namespace
+
+// Esc in a mission opens the pause menu (-pause starts with it open): the picture shows it over the station.
+RE_TEST_DATA(app_pause_menu) {
+    char temp[MAX_PATH];
+    check(GetTempPathA(MAX_PATH, temp) > 0, "temp folder");
+    const std::string running = std::string(temp) + "station.bmp", paused = std::string(temp) + "station-pause.bmp";
+    DeleteFileA(running.c_str());
+    DeleteFileA(paused.c_str());
+    const std::string base = "-game \"" + game_dir + "/app\" -station 1 -shot ";
+    check(run_app(base + "\"" + running + "\""), "station shot");
+    check(run_app(base + "\"" + paused + "\" -pause"), "pause shot");
+    const Bytes a = read_file(running), b = read_file(paused);
+    check(!a.empty() && a.size() == b.size() && a != b, "the pause menu changes the picture");
+}

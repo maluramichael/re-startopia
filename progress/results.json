@@ -1,5 +1,6 @@
 {
  "cases": [
+  "app_pause_menu",
   "app_shot",
   "camera_between_two_ticks_blends",
   "camera_glides_to_cam_pos",

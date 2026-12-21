@@ -36,6 +36,11 @@ public:
     // A typed character (Windows-1252), '\b' or '\r'.
     void type(char c);
     void draw(Image& target) const;
+    // After a mission was left: the list of missions again.
+    void return_to_missions() {
+        started_ = -1;
+        screen_ = Screen::kMissions;
+    }
 
     Screen screen() const { return screen_; }
     bool quit() const { return quit_; }

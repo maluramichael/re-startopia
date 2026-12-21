@@ -286,3 +286,7 @@ The ring's radius is 65536 / 2 pi = 10430.
 - A reader accepts a file only if it consumes it completely and all indices are in range. Errors are exceptions.
 - Everything runs without taking the focus and without sound when `STARTOPIA_BACKGROUND` is set.
 - XP SP3 is the minimum: toolset v141_xp, static runtime, `tools/xp_check.py` checks the imports.
+
+## Pausenmenü
+
+Esc in einer Mission öffnet das Pausenmenü (`StationPlay::escape`), nochmal Esc oder Back schließt es. Die Uhr der Mission steht dabei still (`seconds()` friert ein, beim Schließen wird `since_` verschoben), Runden und Kamera laufen nicht, Tasten und rechte Maustaste werden ignoriert. Die Knöpfe stehen wie im Hauptmenü auf den Plätzen 130, 165, 200 und 235 (Belegt: Abschnitt `[Pause]` in `FrontEnd.txt`: Restart Mission, Quit Mission, Quit StarTopia, Back). Restart Mission lädt dieselbe Mission neu, Quit Mission führt in die Missionswahl zurück (ohne Menüs, bei `-station`, beendet es das Programm). Vermutet: Aussehen, Lage und Abdunkelung der Knöpfe (die Vorlage des Originals fehlt noch, `tools/oracle/scenarios/mission1.txt` schreibt sie als `pause`); Save, Load und Options des Originals fehlen noch. In den Menüs vor der Mission schließt Esc weiter das Fenster. Das Fenster meldet Esc als `Input::Kind::kEscape`, nur ohne Eingabefunktion schließt es selbst.
