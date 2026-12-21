@@ -29,6 +29,7 @@ Interface | Pause menu in a mission | app_pause_menu
 Interface | Main menu | front_end_click_to_mission_1
 Interface | Player profiles | front_end_click_to_mission_1
 Interface | Mission selection | front_end_click_to_mission_1
+Interface | Animated menu ship | front_end_animation
 Interface | Game interface and panels | -
 Interface | Unpack a crate and place its blueprint | station_mission_1_crates_become_rooms
 Interface | Build menu and blueprints | -

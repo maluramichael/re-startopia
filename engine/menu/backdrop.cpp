@@ -4,12 +4,20 @@
 #include <cmath>
 #include <iterator>
 #include <map>
+#include <stdexcept>
 
 #include "formats/dds.h"
 #include "formats/pose.h"
 #include "gfx/raster.h"
 
 namespace startopia {
+
+struct AvatarScene {
+    Model model;
+    std::map<std::string, Image> textures;
+    Image sky;
+};
+
 namespace {
 
 // The camera of the menu sits at the origin of the model and looks along -y, z pointing down; its focal length at
@@ -22,12 +30,6 @@ constexpr float kCentre = 0.5f;
 constexpr float kAmbient = 0.215f, kLamp[] = {0.34f, 0.52f, 0.29f};
 // The glass of the screens is dark with a blue shine that grows down the picture, the same for every screen.
 constexpr float kGlassTop = 67.5f, kGlassHeight = 350;
-
-struct Scene {
-    Model model;
-    std::map<std::string, Image> textures;
-    Image sky;
-};
 
 void set_light(const std::vector<Light>& lamps, const Vec3& p, const Vec3& n, float (&out)[3]) {
     for (float& c : out) c = kAmbient;
@@ -43,8 +45,8 @@ void set_light(const std::vector<Light>& lamps, const Vec3& p, const Vec3& n, fl
     }
 }
 
-// The avatar in the first pose of a take, over the nebula.
-Image render(const Scene& scene, const char* take) {
+// The avatar in a pose of a take, over the nebula.
+Image draw_avatar(const AvatarScene& scene, const std::string& take, double frame) {
     Image out(640, 480);
     for (int y = 0; y < out.h; ++y)
         for (int x = 0; x < out.w; ++x)
@@ -54,7 +56,7 @@ Image render(const Scene& scene, const char* take) {
     Raster raster(out);
     for (const Mesh& mesh : scene.model.meshes) {
         if (mesh.animation.joints.empty()) continue;  // the parts again, unposed
-        const std::vector<Affine> joints = pose(mesh.animation, take_moment(mesh.animation, take, 0));
+        const std::vector<Affine> joints = pose(mesh.animation, take_moment(mesh.animation, take, frame));
         for (const Submesh& s : mesh.submeshes) {
             const bool glass = s.texture == "screen.tga";
             const Image& texture = glass ? white : scene.textures.at(s.texture);
@@ -89,18 +91,38 @@ Image render(const Scene& scene, const char* take) {
 
 }  // namespace
 
-Backdrops render_backdrops(const std::string& game_dir) {
+Avatar::Avatar(const std::string& game_dir) {
     const std::string dir = game_dir + "/data/Avatar/";
-    Scene scene{load_ssm(read_file(dir + "avatar.SSM")),
-                {},
-                decode_dds(read_file(game_dir + "/data/Screens/backdrop texture.tga.ddt"))};
-    for (const Mesh& mesh : scene.model.meshes) {
+    auto scene = std::make_shared<AvatarScene>();
+    scene->model = load_ssm(read_file(dir + "avatar.SSM"));
+    scene->sky = decode_dds(read_file(game_dir + "/data/Screens/backdrop texture.tga.ddt"));
+    for (const Mesh& mesh : scene->model.meshes) {
         if (mesh.animation.joints.empty()) continue;
         for (const Submesh& s : mesh.submeshes)
-            if (s.texture != "screen.tga" && !scene.textures.count(s.texture))
-                scene.textures.emplace(s.texture, decode_dds(read_file(dir + s.texture + ".ddt")));
+            if (s.texture != "screen.tga" && !scene->textures.count(s.texture))
+                scene->textures.emplace(s.texture, decode_dds(read_file(dir + s.texture + ".ddt")));
     }
-    return {render(scene, "rightarm1out"), render(scene, "leftarm1out"), render(scene, "rightarm2out")};
+    scene_ = std::move(scene);
+}
+
+// All animated meshes carry the same takes; the first one tells.
+static const Animation& first_animation(const AvatarScene& scene) {
+    for (const Mesh& mesh : scene.model.meshes)
+        if (!mesh.animation.joints.empty()) return mesh.animation;
+    throw std::runtime_error("the avatar has no animation");
+}
+
+int Avatar::frames(const std::string& take) const {
+    return static_cast<int>(take_length(first_animation(*scene_), take));
+}
+
+double Avatar::rate() const {
+    return first_animation(*scene_).frame_rate;
+}
+
+Image Avatar::render(const std::string& take, double frame) const {
+    // A frame at the very end would blend back into the first one: stop on the last.
+    return draw_avatar(*scene_, take, std::min(std::max(frame, 0.0), static_cast<double>(frames(take) - 1)));
 }
 
 }  // namespace startopia

@@ -59,18 +59,35 @@ Affine in_point_space(Affine a) {
 
 }  // namespace
 
-Moment take_moment(const Animation& a, const std::string& take, double frame) {
+namespace {
+
+// First frame and frame after the last of a take.
+void take_range(const Animation& a, const std::string& take, uint32_t& first, uint32_t& end) {
     for (size_t i = 0; i < a.takes.size(); ++i) {
         if (a.takes[i].name != take) continue;
-        const uint32_t first = a.takes[i].first_frame;
-        const uint32_t end = i + 1 < a.takes.size() ? a.takes[i + 1].first_frame : a.frames;
-        if (first >= end || end > a.frames) break;
-        const double at = std::fmod(frame, static_cast<double>(end - first));
-        const uint32_t step = static_cast<uint32_t>(at);
-        // The last frame of the take blends back into its first.
-        return {first + step, first + (step + 1) % (end - first), static_cast<float>(at - step)};
+        first = a.takes[i].first_frame;
+        end = i + 1 < a.takes.size() ? a.takes[i + 1].first_frame : a.frames;
+        if (first < end && end <= a.frames) return;
+        break;
     }
     throw std::runtime_error("the model has no take " + take);
+}
+
+}  // namespace
+
+uint32_t take_length(const Animation& a, const std::string& take) {
+    uint32_t first, end;
+    take_range(a, take, first, end);
+    return end - first;
+}
+
+Moment take_moment(const Animation& a, const std::string& take, double frame) {
+    uint32_t first, end;
+    take_range(a, take, first, end);
+    const double at = std::fmod(frame, static_cast<double>(end - first));
+    const uint32_t step = static_cast<uint32_t>(at);
+    // The last frame of the take blends back into its first.
+    return {first + step, first + (step + 1) % (end - first), static_cast<float>(at - step)};
 }
 
 std::vector<Affine> pose(const Animation& a, const Moment& at) {

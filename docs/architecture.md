@@ -80,6 +80,14 @@ A font is a TGA sheet with glyphs in rows of fixed height, starting at `!`; a gl
 - Light: the three lamps of the file (position in the space of the joints, so y and z reversed; values 5 to 7 are the colour), diffuse per vertex. How strong each lamp is and the ambient light are fitted to the original's pictures; its own formula is not known. The lower inner bevel of the frame is brighter in the original.
 - The glass (`screen.tga`) gets a dark gradient fixed to the lines of the picture.
 
+**Animation** (`FrontEnd::set_animated`, `advance`; off in tests, on in the program). Measured with the oracle at 14 ms steps (main menu to missions, profile to new name, profile to main menu, the opening):
+
+- The takes of the file between the holds are `<hold>toopen` and `opento<hold>` (`rightarm1outtoopen` 7 frames, `opentoleftarm1out` 10, `leftarm1outtoopen` 11 and so on; the holds are one frame). A change of screen that keeps the arm (profile to main menu, main menu to the quit question) only fades the buttons; a change of arm plays the old arm's `toopen`, then `opento` the new one.
+- Buttons of the old screen fade out in about 0.07 s, the ship moves with the buttons gone, the new buttons fade in in about 0.07 s. Controls do not react meanwhile.
+- The ship plays at about half the file's 30 frames a second (measured 15 to 17: the best-matching frame of the engine against the original's pictures runs at a slope of 0.97 once set to 15). Main menu to missions takes 1.27 s in the engine against about 1.2 s in the original. The poses agree by eye; the original may ease its start and end a little (not resolved).
+- The opening: no motion of the ship, the picture comes up from black in about 0.85 s (brightness grows faster than linear, the engine uses `t^1.5`), the buttons in its last quarter second. Its start was not captured, the 0.85 s are the part after the first picture.
+- Observed: the order of takes and the fades. Assumed: the exact speed curve, whether the original's time runs by clock or by frame (a run with 30 ms extra per frame took about twice as long, so it is not purely clock), the fade shape of the opening.
+
 Fixed pixels of each screen are compared with the original in `front_end_click_to_mission_1`, whole pictures with `tools/oracle_compare.py` (the masks and what they hide are listed in `tools/oracle/masks.txt`).
 
 ## Missions

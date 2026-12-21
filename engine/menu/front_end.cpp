@@ -1,6 +1,7 @@
 #include "menu/front_end.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <fstream>
 
@@ -24,6 +25,30 @@ constexpr Rect kForwardSprite[3] = {{66, 111, 58, 51}, {192, 111, 58, 51}, {66, 
 constexpr Rect kBoxSprite{187, 239, 17, 17}, kCrossSprite{205, 239, 17, 17};
 constexpr Rect kListSprite{11, 1, 225, 189}, kScrollSprite{238, 4, 15, 182};  // atlas 32buttons-1
 
+// The arm of the avatar that holds up a screen: a take of data/Avatar/avatar.SSM.
+const char* arm_of(Screen s) {
+    return s == Screen::kMissions ? "leftarm1out" : s == Screen::kNewProfile ? "rightarm2out" : "rightarm1out";
+}
+
+// Timing of the original's animations, measured from its pictures (docs/architecture.md, Front end).
+// The buttons fade 0.07 s each way, the ship plays at half the file's 30 frames a second, the opening takes 0.85 s with
+// the buttons in its last quarter second.
+constexpr double kFade = 0.07, kIntro = 0.85, kIntroButtons = 0.25, kArmSpeed = 0.5;
+
+// target = target + (with - target) * t, over the opaque picture.
+void mix(Image& target, const Image& with, double t) {
+    const int k = static_cast<int>(t * 256 + 0.5);
+    for (size_t i = 0; i < target.px.size(); ++i) {
+        const uint32_t a = target.px[i], b = with.px[i];
+        uint32_t out = 0xFF000000u;
+        for (int shift = 0; shift < 24; shift += 8) {
+            const int x = (a >> shift) & 0xFF, y = (b >> shift) & 0xFF;
+            out |= static_cast<uint32_t>(x + (y - x) * k / 256) << shift;
+        }
+        target.px[i] = out;
+    }
+}
+
 constexpr uint32_t kTeal = 0x30C69E, kDimTeal = 0x113C32, kWhite = 0xFFFFFF;
 
 void fill(Image& target, const Rect& r, uint32_t rgb) {
@@ -39,7 +64,7 @@ void framed(Image& target, const Rect& r, uint32_t border, uint32_t inside) {
 }  // namespace
 
 FrontEnd::FrontEnd(const std::string& game_dir, const std::string& language, std::string profile_file)
-    : profile_file_(std::move(profile_file)) {
+    : profile_file_(std::move(profile_file)), avatar_(game_dir) {
     // Patch1.txt carries the strings the 1.1 patch added.
     for (const char* file : {"/FrontEnd.txt", "/Patch1.txt"})
         for (const TextLine& line : parse_text(read_file(game_dir + "/text/" + language + file)))
@@ -49,10 +74,7 @@ FrontEnd::FrontEnd(const std::string& game_dir, const std::string& language, std
     list_ = decode_dds(read_file(data + "Interface/FrontEnd/32buttons-1.tga.ddt"));
     cursor_ = decode_tga(read_file(data + "cursors/mouse.tga"));
     font_ = Font(decode_tga(read_file(data + "JohnTestFont1.tga")), kFontCell);
-    Backdrops backdrops = render_backdrops(game_dir);
-    backdrop_ = std::move(backdrops.panel);
-    backdrop_list_ = std::move(backdrops.list);
-    backdrop_low_ = std::move(backdrops.name);
+    for (const char* arm : {"rightarm1out", "leftarm1out", "rightarm2out"}) holds_[arm] = avatar_.render(arm, 0);
     std::ifstream in(profile_file_);
     for (std::string name; std::getline(in, name);)
         if (!name.empty()) profiles_.push_back(name);
@@ -71,7 +93,7 @@ std::vector<Mission> FrontEnd::missions() const {
     return out;
 }
 
-std::vector<FrontEnd::Control> FrontEnd::controls() const {
+std::vector<FrontEnd::Control> FrontEnd::controls(Screen screen) const {
     std::vector<Control> out;
     const auto add = [&](Id id, Look look, Rect hit, const std::string& label, bool enabled, int row) {
         out.push_back({id, look, hit, label, enabled, row});
@@ -88,7 +110,7 @@ std::vector<FrontEnd::Control> FrontEnd::controls() const {
             add(Id::kRow, Look::kRow, {list.x, list.y + 1 + kRowHeight * i, list.w - 21, kRowHeight}, names[i], true,
                 i);
     };
-    switch (screen_) {
+    switch (screen) {
         case Screen::kProfile:
             add(Id::kNew, Look::kSmall, {209, 129, 106, 29}, text("Profile.New"), true, -1);
             add(Id::kDelete, Look::kSmall, {335, 129, 106, 29}, text("Profile.Delete"), selected_profile_ >= 0, -1);
@@ -141,6 +163,7 @@ void FrontEnd::move(int x, int y) {
 
 void FrontEnd::press(int x, int y) {
     move(x, y);
+    if (anim_.active) return;
     const std::vector<Control> list = controls();
     const Control* c = find(list, x, y);
     pressed_ = c ? c->id : Id::kNone;
@@ -153,7 +176,11 @@ Sound FrontEnd::release(int x, int y) {
     const Control* c = find(list, x, y);
     const bool hit = c && c->id == pressed_ && c->row == pressed_row_;
     pressed_ = Id::kNone;
-    return hit ? act(c->id, c->row) : Sound::kNone;
+    if (!hit || anim_.active) return Sound::kNone;
+    const Screen before = screen_;
+    const Sound sound = act(c->id, c->row);
+    changed(before);
+    return sound;
 }
 
 Sound FrontEnd::act(Id id, int row) {
@@ -228,7 +255,8 @@ Sound FrontEnd::act(Id id, int row) {
 }
 
 void FrontEnd::type(char c) {
-    if (screen_ != Screen::kNewProfile) return;
+    if (screen_ != Screen::kNewProfile || anim_.active) return;
+    const Screen before = screen_;
     if (c == '\b') {
         if (!typed_.empty()) typed_.pop_back();
     } else if (c == '\r') {
@@ -236,6 +264,7 @@ void FrontEnd::type(char c) {
     } else if (static_cast<unsigned char>(c) >= ' ' && c != 127 && typed_.size() < kMaxName) {
         typed_ += c;
     }
+    changed(before);
 }
 
 // An existing name is selected again instead of added twice.
@@ -262,24 +291,93 @@ void FrontEnd::save_profiles() const {
     std::rename(next.c_str(), profile_file_.c_str());
 }
 
-void FrontEnd::draw(Image& target) const {
-    target = screen_ == Screen::kNewProfile ? backdrop_low_ : screen_ == Screen::kMissions ? backdrop_list_ : backdrop_;
+void FrontEnd::set_animated(bool on) {
+    animated_ = on;
+    anim_ = {};
+    if (on) anim_ = {true, true, screen_, arm_of(screen_), arm_of(screen_), 0};
+}
 
-    if (screen_ == Screen::kProfile || screen_ == Screen::kMissions) {
-        const Rect& list = screen_ == Screen::kProfile ? kProfileList : kMissionList;
+// A screen change that the player made: with animation the old screen stays on show while the avatar moves.
+void FrontEnd::changed(Screen before) {
+    if (!animated_ || before == screen_) return;
+    anim_ = {true, false, before, arm_of(before), arm_of(screen_), 0};
+}
+
+void FrontEnd::advance(double seconds) {
+    if (!anim_.active) return;
+    anim_.t += seconds;
+    const double end =
+        anim_.intro ? kIntro
+                    : kFade * 2 + (anim_.from == anim_.to
+                                       ? 0
+                                       : (avatar_.frames(anim_.from + "toopen") + avatar_.frames("opento" + anim_.to)) /
+                                             (avatar_.rate() * kArmSpeed));
+    if (anim_.t >= end) anim_ = {};
+}
+
+void FrontEnd::draw(Image& target) const {
+    // What the picture is made of right now: the avatar, which screen's widgets over it, how strongly, and a fade
+    // from black.
+    double widgets = 1, black = 1;
+    Screen screen = screen_;
+    if (!anim_.active) {
+        target = holds_.at(arm_of(screen_));
+    } else if (anim_.intro) {
+        target = holds_.at(anim_.to);
+        black = std::pow(std::min(1.0, anim_.t / kIntro), 1.5);
+        widgets = std::min(1.0, std::max(0.0, (anim_.t - (kIntro - kIntroButtons)) / kIntroButtons));
+    } else {
+        const double rate = avatar_.rate() * kArmSpeed;
+        const int open = anim_.from == anim_.to ? 0 : avatar_.frames(anim_.from + "toopen");
+        const int close = anim_.from == anim_.to ? 0 : avatar_.frames("opento" + anim_.to);
+        const double t = anim_.t - kFade;  // since the widgets were gone
+        if (t < 0) {
+            target = holds_.at(anim_.from);
+            screen = anim_.shown;
+            widgets = 1 + t / kFade;
+        } else if (t * rate < open) {
+            target = avatar_.render(anim_.from + "toopen", t * rate);
+            widgets = 0;
+        } else if (t * rate < open + close) {
+            target = avatar_.render("opento" + anim_.to, t * rate - open);
+            widgets = 0;
+        } else {
+            target = holds_.at(anim_.to);
+            widgets = std::min(1.0, (t * rate - open - close) / (rate * kFade));
+        }
+    }
+    if (widgets >= 1) {
+        draw_widgets(target, screen);
+    } else if (widgets > 0) {
+        Image with = target;
+        draw_widgets(with, screen);
+        mix(target, with, widgets);
+    }
+    if (black < 1) {
+        Image dark(target.w, target.h);
+        std::fill(dark.px.begin(), dark.px.end(), 0xFF000000u);
+        mix(dark, target, black);
+        target = std::move(dark);
+    }
+    draw_sprite(target, cursor_, {0, 0, cursor_.w, cursor_.h}, mouse_x_, mouse_y_);
+}
+
+void FrontEnd::draw_widgets(Image& target, Screen screen) const {
+    if (screen == Screen::kProfile || screen == Screen::kMissions) {
+        const Rect& list = screen == Screen::kProfile ? kProfileList : kMissionList;
         draw_sprite(target, list_, kListSprite, list.x - 3, list.y - 3);
         draw_sprite(target, list_, kScrollSprite, list.x + list.w - 15, list.y);
     }
-    if (screen_ == Screen::kNewProfile) {
+    if (screen == Screen::kNewProfile) {
         framed(target, kNameBox, 0x08897C, 0x091D1C);
         font_.draw(target, typed_ + "|", kNameBox.x + 4, kNameBox.y + 8, kWhite);
     }
-    if (screen_ == Screen::kDeleteProfile || screen_ == Screen::kQuit) {
-        const std::string question = screen_ == Screen::kQuit ? text("General.Sure") : text("Profile.DeleteConfirm");
+    if (screen == Screen::kDeleteProfile || screen == Screen::kQuit) {
+        const std::string question = screen == Screen::kQuit ? text("General.Sure") : text("Profile.DeleteConfirm");
         font_.draw(target, question, 327 - font_.width(question) / 2, 190, kWhite);
     }
 
-    for (const Control& c : controls()) {
+    for (const Control& c : controls(screen)) {
         const bool over = c.enabled && c.hit.contains(mouse_x_, mouse_y_);
         const int state = over && c.id == pressed_ && c.row == pressed_row_ ? 2 : over ? 1 : 0;
         const int x = c.hit.x - 3, y = c.hit.y - 3, opacity = c.enabled ? 255 : 128;
@@ -305,7 +403,7 @@ void FrontEnd::draw(Image& target) const {
                 break;
             }
             case Look::kRow:
-                if (c.row == (screen_ == Screen::kProfile ? selected_profile_ : selected_mission_))
+                if (c.row == (screen == Screen::kProfile ? selected_profile_ : selected_mission_))
                     framed(target, c.hit, 0x298F81, 0x22766B);
                 font_.draw(target, c.label, c.hit.x + 3, c.hit.y + 1, kWhite);
                 break;
@@ -318,7 +416,6 @@ void FrontEnd::draw(Image& target) const {
                        colour);
         }
     }
-    draw_sprite(target, cursor_, {0, 0, cursor_.w, cursor_.h}, mouse_x_, mouse_y_);
 }
 
 }  // namespace startopia

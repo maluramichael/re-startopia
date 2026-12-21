@@ -19,6 +19,9 @@ struct Moment {
     float blend = 0;
 };
 
+// How many frames a take has. Throws for an unknown take.
+uint32_t take_length(const Animation& a, const std::string& take);
+
 // The take played over and over, so many frames after its start. The speed is the caller's: the game does not always
 // play at the frame rate of the file. Throws for an unknown take.
 Moment take_moment(const Animation& a, const std::string& take, double frame);

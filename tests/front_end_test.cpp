@@ -125,3 +125,69 @@ RE_TEST_DATA(front_end_click_to_mission_1) {
     front.click(367, 389);
     check(front.started_mission() == 1, "mission 1 started");
 }
+
+namespace {
+
+// Plays the animation out in steps of 10 ms; with STARTOPIA_SHOTS every step is written to <folder>/anim, named
+// <name>_<milliseconds>.bmp, to lay beside the oracle's pictures. Returns the seconds it took.
+double play_out(FrontEnd& front, const char* name) {
+    const char* folder = std::getenv("STARTOPIA_SHOTS");
+    double t = 0;
+    for (; front.animating() && t < 10; t += 0.01) {
+        if (folder) {
+            Image image;
+            front.draw(image);
+            char file[200];
+            std::snprintf(file, sizeof(file), "%s/anim/%s_%04d.bmp", folder, name, static_cast<int>(t * 1000 + 0.5));
+            write_bmp(file, image);
+        }
+        front.advance(0.01);
+    }
+    return t;
+}
+
+}  // namespace
+
+RE_TEST_DATA(front_end_animation) {
+    if (const char* folder = std::getenv("STARTOPIA_SHOTS")) {
+        const std::string dir = std::string(folder) + "/anim";
+        std::system(("mkdir \"" + dir + "\" 2> nul").c_str());
+    }
+    FrontEnd front(game_dir + "/app", "English", "");
+    front.move(620, 460);
+    front.set_animated(true);
+    check(front.animating(), "the opening plays");
+    front.click(262, 144);
+    check(front.screen() == Screen::kProfile, "nothing reacts while it plays");
+    const double opening = play_out(front, "intro");
+    check(!front.animating() && opening > 0.5 && opening < 1.2, "the opening ends");
+    Image held;
+    front.draw(held);
+
+    front.click(262, 144);
+    check(front.screen() == Screen::kNewProfile && front.animating(), "a new name is held by the other arm");
+    Image first, middle;
+    front.draw(first);
+    front.advance(0.5);
+    front.draw(middle);
+    check(first.px != middle.px && middle.px != held.px, "the ship moves");
+    check(play_out(front, "name") > 0.5, "the ship takes its time");
+    front.type('a');
+    front.click(350, 262);
+    check(front.screen() == Screen::kProfile && front.animating(), "back to the profiles");
+    play_out(front, "back");
+    front.click(300, 175);
+    front.click(367, 382);
+    check(front.screen() == Screen::kMain && front.animating(), "the main menu");
+    check(play_out(front, "main") < 0.3, "the same arm only blends the buttons");
+    front.click(325, 143);
+    check(front.screen() == Screen::kMissions && front.animating(), "missions are held by the left arm");
+    check(play_out(front, "missions") > 1.0, "the ship turns");
+
+    Image after;
+    front.draw(after);
+    front.set_animated(false);
+    Image still;
+    front.draw(still);
+    check(after.px == still.px, "the end of the animation is the still screen");
+}

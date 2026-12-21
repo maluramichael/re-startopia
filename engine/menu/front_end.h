@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "gfx/canvas.h"
+#include "menu/backdrop.h"
 
 namespace startopia {
 
@@ -40,7 +41,15 @@ public:
     void return_to_missions() {
         started_ = -1;
         screen_ = Screen::kMissions;
+        anim_ = {};
     }
+    // Plays the original's animations: the picture comes up from black, and when a screen is held by the other arm
+    // of the avatar the ship opens and closes around it. Off, a screen change shows at once (tests). Turning it on
+    // starts the opening.
+    void set_animated(bool on);
+    // Moves the animation on. While it plays (animating) controls do not react: the original's are not on screen.
+    void advance(double seconds);
+    bool animating() const { return anim_.active; }
 
     Screen screen() const { return screen_; }
     bool quit() const { return quit_; }
@@ -83,7 +92,19 @@ private:
         int row;  // kRow: index in the list
     };
 
-    std::vector<Control> controls() const;
+    // An animation in progress, in seconds. Phases: the widgets of `shown` fade out, the ship opens from the arm
+    // `from` and closes on `to`, the widgets of the new screen fade in. `intro` fades in from black instead.
+    struct Anim {
+        bool active = false, intro = false;
+        Screen shown = Screen::kProfile;
+        std::string from, to;
+        double t = 0;
+    };
+
+    std::vector<Control> controls() const { return controls(screen_); }
+    std::vector<Control> controls(Screen screen) const;
+    void changed(Screen before);
+    void draw_widgets(Image& target, Screen screen) const;
     const Control* find(const std::vector<Control>& list, int x, int y) const;
     Sound act(Id id, int row);
     void add_profile();
@@ -93,7 +114,10 @@ private:
     std::string profile_file_, current_, typed_;
     std::vector<std::string> profiles_;
     Image wide_, list_, cursor_;
-    Image backdrop_, backdrop_list_, backdrop_low_;  // the avatar behind the controls; low: behind the name box
+    Avatar avatar_;
+    std::map<std::string, Image> holds_;  // the avatar holding up a screen, by take
+    Anim anim_;
+    bool animated_ = false;
     Font font_;
     Screen screen_ = Screen::kProfile;
     int selected_profile_ = -1, selected_mission_ = -1;

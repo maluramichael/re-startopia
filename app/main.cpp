@@ -187,6 +187,7 @@ int run(const Options& o) {
         // A shot must not depend on what the player has saved.
         const std::string profiles = !o.profiles.empty() ? o.profiles : one_frame ? "" : default_profiles();
         front = std::make_unique<FrontEnd>(dir, o.language, profiles);
+        if (!one_frame) front->set_animated(true);
         front->draw(picture);
     }
 
@@ -242,8 +243,29 @@ int run(const Options& o) {
     };
     // The station is drawn as fast as the screen takes pictures (Present waits for it): the camera moves 24 times a
     // second, the pictures in between blend it. The menus draw when something changed.
+    double menu_clock = 0;  // when the menu last moved on, 0 while it stands still
     const auto idle = [&] {
-        if (!station) return false;
+        if (!station) {
+            if (!front || !front->animating()) {
+                menu_clock = 0;
+                return false;
+            }
+            LARGE_INTEGER t, f;
+            QueryPerformanceCounter(&t);
+            QueryPerformanceFrequency(&f);
+            const double now = static_cast<double>(t.QuadPart) / static_cast<double>(f.QuadPart);
+            if (menu_clock == 0) menu_clock = now;
+            // About 60 pictures a second; the GDI path does not wait for the screen.
+            if (now - menu_clock < 1.0 / 60) {
+                Sleep(1);
+                return true;
+            }
+            front->advance(now - menu_clock);
+            menu_clock = now;
+            front->draw(picture);
+            draw(nullptr);
+            return true;
+        }
         station->run(window.hwnd(), view());
         draw(nullptr);
         return true;
