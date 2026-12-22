@@ -368,6 +368,84 @@ RE_TEST_DATA(mission_1_goes_on_from_saved_games) {
     check(saved.state() == through.state(), "with the same station");
 }
 
+// The panel at the top left: the camera button brings the ball and the slider out, the slider moves the camera, and
+// what is under the pointer lights up.
+RE_TEST_DATA(mission_panel_moves_the_camera) {
+    const std::string dir = game_dir + "/app";
+    Window window("test", 640, 480, true);
+    StationPlay station(dir, 1);
+    station.set_layout(make_layout(640, 480, 0, true, false));
+    station.clock = 0;
+    station.keys = CameraInput();
+    int tick = 0;
+    const auto run = [&](int ticks) {
+        for (const int end = tick + ticks; tick < end; ++tick) {
+            station.clock = (tick + 0.5) / 24;
+            station.run(window);
+        }
+        station.settle(*station.clock);
+    };
+    const auto shot = [&](const char* name) {
+        Image out(kSceneWidth, kSceneHeight);
+        compose(station.view(*station.clock, true), out);
+        if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
+            check(write_bmp(std::string(folder) + "/" + name + ".bmp", out), "write");
+        return out;
+    };
+    const auto at = [&](const Rect& r, int down = 0) { station.point(r.x + r.w / 2, r.y + r.h / 2 + down); };
+    const auto lit = [&](const Rect& r) {
+        const Image image = shot("hud_deck");
+        int n = 0;
+        for (int y = r.y; y < r.y + r.h; ++y)
+            for (int x = r.x; x < r.x + r.w; ++x) n += (image.at(x, y) >> 8 & 255) > 200;
+        return n;
+    };
+    run(48);
+    station.point(300, 300);
+    const int dark = lit(station.panel.deck_button(1));
+    at(station.panel.deck_button(1));
+    check(lit(station.panel.deck_button(1)) > dark + 20, "the button under the pointer lights up");
+
+    // Without the controls a press where they would be does nothing.
+    at(station.panel.camera_slider(), -12);
+    station.press();
+    check(station.panel.held() == MissionPanel::Hold::kNone, "no slider yet");
+    const Rect closed = station.panel.camera_button();
+    at(closed);
+    station.press();
+    check(station.panel.camera_button().y == closed.y + 40, "the controls push the buttons down");
+    const float before = station.camera.position.z;
+    at(station.panel.camera_slider(), 12);
+    station.press();
+    check(station.panel.held() == MissionPanel::Hold::kSlider, "the slider is held");
+    run(24);
+    shot("hud_camera_controls");
+    const float low = station.camera.position.z;
+    check(low > before + 100, "held at its lower end the camera sinks");
+    at(station.panel.camera_slider(), -12);
+    run(24);
+    check(station.camera.position.z < low - 100, "at its upper end it rises");
+    station.release();
+    run(24);
+    const float still = station.camera.position.z;
+    run(24);
+    check(std::abs(station.camera.position.z - still) < 5, "let go it stays");
+    at(station.panel.camera_ball());
+    station.press();
+    check(station.panel.held() == MissionPanel::Hold::kBall, "the ball");
+    station.release();
+    at(station.panel.camera_button());
+    station.press();
+    check(station.panel.camera_button().y == closed.y, "and away again");
+}
+
+// "Next Level": the mission behind this one if it can be played, else nothing, and the player chooses.
+RE_TEST_DATA(mission_next_level) {
+    const auto next = StationPlay::next_level(game_dir + "/app", 1);
+    check(!next || next->mission == 2, "mission 2, once it exists");
+    check(!StationPlay::next_level(game_dir + "/app", 98), "nothing after the last");
+}
+
 // Save and Load of the pause menu, through the file on disk.
 RE_TEST_DATA(saved_game_from_the_pause_menu) {
     const std::string dir = game_dir + "/app";

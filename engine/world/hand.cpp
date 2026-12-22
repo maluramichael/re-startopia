@@ -19,20 +19,25 @@ constexpr float kCrateMiddle = 58;
 // The buttons in the bottom left.
 constexpr std::pair<Hand::Button, const char*> kCorner[] = {
     {Hand::kUnpack, "Unpack"}, {Hand::kRotate, "Rotate"}, {Hand::kCancel, "Cancel"}};
-constexpr Hand::Button kButtons[] = {Hand::kUnpack, Hand::kRotate,  Hand::kCancel,
-                                     Hand::kAccept, Hand::kDecline, Hand::kHire};
+constexpr Hand::Button kButtons[] = {Hand::kUnpack,  Hand::kRotate, Hand::kCancel, Hand::kAccept,
+                                     Hand::kDecline, Hand::kHire,   Hand::kFire};
 // The build window: rows of 12 over the panel with Accept, Decline and the room's name.
 constexpr int kWindowWide = 162, kRowHigh = 12, kPanelHigh = 95;
 // Colours premultiplied by alpha, for the see-through slots and lists.
 constexpr uint32_t kSlotBack = 0xA0104050u, kListBack = 0xD0081418u, kMarkBack = 0xFF205060u;
-constexpr uint32_t kCyan = 0x30E0C0, kWhite = 0xF0F0F0, kRed = 0xF06040;
+constexpr uint32_t kCyan = 0x30E0C0, kWhite = 0xF0F0F0;
 
 Rect panel_at(int ui_width, int ui_height) {
     return {ui_width * 68 / 100, ui_height * 57 / 100 + 66, kWindowWide, kPanelHigh};
 }
 
+// The alien panel: its upper parts, and where the box with the application hangs.
+constexpr int kAlienHigh = 250, kCvAt = 214;
+// As fast as the messages: 40 characters a second would be 7.
+constexpr size_t kCharsPerRound = 7;
+
 Rect alien_at(int ui_width) {
-    return {std::min(ui_width * 55 / 100, ui_width - 300), 8, 256, 276};
+    return {std::min(ui_width * 55 / 100, ui_width - 300), 8, 256, kCvAt + 240};
 }
 
 // The text keys of a room or piece are its script name without the underscores.
@@ -70,7 +75,7 @@ std::optional<Vec3> pick(const Camera& camera, int x, int y, float height) {
 }
 
 Hand::Hand(const std::string& game_dir, const std::string& language)
-    : dir_(game_dir + "/data/"), texts_(game_dir, language) {
+    : dir_(game_dir + "/data/"), texts_(game_dir, language), applications_(game_dir, language) {
     font_ = Font(decode_tga(read_file(dir_ + "JohnTestFont1.tga")), kFontCell);
 }
 
@@ -93,7 +98,9 @@ Rect Hand::button(Button which, int ui_width, int ui_height) {
         case kDecline:
             return {panel.x + 84, panel.y + 6, 55, 19};
         case kHire:
-            return {alien_at(ui_width).x + 70, alien_at(ui_width).y + 254, 116, 20};
+            return {alien_at(ui_width).x + 144, alien_at(ui_width).y + 36, 46, 43};
+        case kFire:
+            return {alien_at(ui_width).x + 144, alien_at(ui_width).y + 80, 46, 43};
         default:
             return {40 + static_cast<int>(which) * 74, ui_height - 24, 72, 18};
     }
@@ -144,7 +151,10 @@ bool Hand::shown(const World& world, Button which) const {
     const bool furnishing = draft_ && !tool_.empty();
     if (which == kRotate) return furnishing || (unpacking_ && !drawing_plan(world) && !droid);
     if (which == kCancel) return !draft_ && (selected_ >= 0 || unpacking_ || numbered(world, peep_));
-    if (which == kHire) return numbered(world, peep_) != nullptr;
+    if (which == kHire || which == kFire) {
+        const Peep* p = numbered(world, peep_);
+        return p && p->resident == (which == kFire);
+    }
     // While the plan is taken up there is no window, the next click sets it down.
     if (which == kDecline) return (draft_ && !grab_) || menu_;
     return draft_ && !grab_;
@@ -177,6 +187,17 @@ int Hand::crate_under(const Camera& camera, const World& world) const {
     return -1;
 }
 
+int Hand::peep_under(const Camera& camera, const World& world) const {
+    for (const float height : {100.0f, 40.0f, 0.0f}) {
+        const std::optional<Vec3> at = pick(camera, x_, y_, height);
+        if (!at) continue;
+        for (const Peep& p : world.peeps())
+            if (p.deck == Deck::kSub && !hidden(world, p) && p.x == cell_of(at->x) && p.y == cell_of(at->y))
+                return p.number;
+    }
+    return -1;
+}
+
 int Hand::opened(const World& world) const {
     for (size_t i = 0; opened_ && i < world.portables.size(); ++i)
         if (world.portables[i].deck == Deck::kSub && world.portables[i].x == opened_->x &&
@@ -186,7 +207,7 @@ int Hand::opened(const World& world) const {
 }
 
 std::optional<Rect> Hand::crate_window(const World& world) const {
-    if (opened(world) < 0) return std::nullopt;
+    if (!opened_ || opened(world) < 0) return std::nullopt;
     // The icon under the pointer, the window inside the picture.
     return Rect{std::max(0, std::min(ui_.ui_width - 128, opened_->ui_x - 64)),
                 std::max(0, std::min(ui_.ui_height - 128, opened_->ui_y - 64)), 128, 128};
@@ -198,7 +219,12 @@ std::optional<Rect> Hand::crate_icon(const World& world) const {
 }
 
 void Hand::menu_press(const Camera& camera, const World& world) {
-    const int crate = opened_ || selected_ >= 0 || unpacking_ || draft_ || menu_ ? -1 : crate_under(camera, world);
+    const bool busy = opened_ || peep_ >= 0 || selected_ >= 0 || unpacking_ || draft_ || menu_;
+    if (!busy && peep_under(camera, world) >= 0) {
+        peep_ = peep_under(camera, world);
+        return;
+    }
+    const int crate = busy ? -1 : crate_under(camera, world);
     if (crate < 0 || world.portables[static_cast<size_t>(crate)].type == "junk") {
         cancel(world);
         return;
@@ -370,9 +396,8 @@ bool Hand::press(const Camera& camera, World& world) {
             unpack(world);
             return world.revision() != revision || world.buffer.size() != crates;
         }
-        if (which == kHire) {
-            const Peep* p = numbered(world, peep_);
-            if (p->resident)
+        if (which == kHire || which == kFire) {
+            if (which == kFire)
                 world.fire(peep_);
             else
                 world.hire(peep_);
@@ -418,8 +443,10 @@ bool Hand::press(const Camera& camera, World& world) {
         }
         if (panel_at(ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) return false;
     }
+    if (numbered(world, peep_) && alien_at(ui_.ui_width).contains(ui_x_, ui_y_)) return false;
     if (const std::optional<Rect> window = crate_window(world)) {
-        if (crate_icon(world)->contains(ui_x_, ui_y_)) return unpack_opened(world);
+        const std::optional<Rect> icon = crate_icon(world);
+        if (icon && icon->contains(ui_x_, ui_y_)) return unpack_opened(world);
         if (window->contains(ui_x_, ui_y_)) return false;
         opened_.reset();
     }
@@ -478,16 +505,8 @@ bool Hand::press(const Camera& camera, World& world) {
     }
     menu_ = false;
     // A click on a peep, at its chest or its feet, chooses it.
-    peep_ = -1;
-    for (const float height : {100.0f, 40.0f, 0.0f}) {
-        const std::optional<Vec3> at = pick(camera, x_, y_, height);
-        if (!at) continue;
-        for (const Peep& p : world.peeps()) {
-            if (p.deck != Deck::kSub || hidden(world, p) || p.x != cell_of(at->x) || p.y != cell_of(at->y)) continue;
-            peep_ = p.number;
-            return false;
-        }
-    }
+    peep_ = peep_under(camera, world);
+    if (peep_ >= 0) return false;
     if (const int crate = crate_under(camera, world); crate >= 0) return world.beam_in(static_cast<size_t>(crate));
     const std::optional<Vec3> at = pick(camera, x_, y_);
     const Room* room = at ? world.room_at(Deck::kSub, cell_of(at->x), cell_of(at->y)) : nullptr;
@@ -562,43 +581,94 @@ void Hand::draw_window(const World& world, std::vector<Layer>& out) {
 
 void Hand::draw_alien(const World& world, std::vector<Layer>& out) {
     const Peep* p = numbered(world, peep_);
-    if (!p) return;
+    if (!p) {
+        cv_peep_ = -1;
+        return;
+    }
     const Rect at = alien_at(ui_.ui_width);
     const std::string race = p->race == "salt_hog" ? "salthog" : p->race == "zedem_monk" ? "zedem" : p->race;
     // The needs under the mood icons, in eighths so that the picture is not drawn anew every second.
     constexpr Need kShown[] = {kBody, kNourishment, kToilet, kLove, kFun, kSleep, kSoul};
     constexpr int kIconMiddle[] = {22, 58, 92, 128, 162, 197, 232};
-    std::string needs;
+    const int cash = std::max(0, p->money), hire = std::max(0, world.hire_price(*p)), promote = world.promote_price();
+    std::string needs = std::to_string(cash) + " " + std::to_string(hire) + " ";
     for (const Need need : kShown) needs += std::to_string(p->needs[need] * 8 / kNeedMost) + " ";
     for (const int talent : p->talent) needs += std::to_string(talent);
     const std::string key = "alien " + race + (p->resident ? " resident " : " visitor ") + needs;
     Image& image = pictures_[key];
     if (image.px.empty()) {
-        image = Image(at.w, at.h);
+        image = Image(at.w, kAlienHigh);
         draw_sprite(image, art("32panel01"), {0, 0, 256, 176}, 0, 0);
         draw_sprite(image, art("32panel02"), {0, 0, 256, 72}, 0, 178);
         const Image& face = art("portraits/32" + race + "_128");
         draw_sprite(image, face, {0, 0, face.w, face.h}, 9 + (128 - face.w) / 2, 9 + (126 - face.h) / 2);
-        const std::string name = texts_.interface_text(race == "salthog" ? "Salthog" : race);
-        font_.draw(image, name, 197 - font_.width(name) / 2, 10, kWhite);
+        const auto middle = [&](const std::string& text, int x, int y) {
+            font_.draw(image, text, x - font_.width(text) / 2, y, kWhite);
+        };
+        middle(texts_.interface_text(race == "salthog" ? "Salthog" : race), 197, 10);
+        middle(std::to_string(cash), 226, 30);
+        middle(std::to_string(hire), 226, 54);
+        middle(std::to_string(promote), 226, 117);
+        // The ring hires, the crossed one fires; the other of the two is dark.
+        const Rect upper = button(kHire, ui_.ui_width, ui_.ui_height),
+                   lower = button(kFire, ui_.ui_width, ui_.ui_height);
+        constexpr int kRing = 1, kCrossed = 95, kDark = 189;
+        draw_sprite(image, art("32panelbuttons"), {p->resident ? kDark : kRing, 179, upper.w, upper.h}, upper.x - at.x,
+                    upper.y - at.y);
+        draw_sprite(image, art("32panelbuttons"), {p->resident ? kCrossed : kDark, 179, lower.w, lower.h},
+                    lower.x - at.x, lower.y - at.y);
         for (int i = 0; i < 7; ++i) {
             const int eighths = p->needs[kShown[i]] * 8 / kNeedMost;
             for (int x = 0; x < eighths * 3; ++x)
                 for (int y = 0; y < 3; ++y)
                     image.at(kIconMiddle[i] - 12 + x, 168 + y) = eighths > 2 ? 0xFF30F030u : 0xFFF06040u;
         }
+        // A lit star in as many of the five squares as the talent has.
         const char* const talents[] = {"Skill", "Dedication", "Loyalty"};
         for (int i = 0; i < 3; ++i) {
-            const std::string talent = texts_.interface_text(talents[i]) + " " + std::to_string(p->talent[i]);
-            font_.draw(image, talent, 46 + 82 * i - font_.width(talent) / 2, 191, kCyan);
+            middle(texts_.interface_text(talents[i]), 45 + 82 * i, 191);
+            for (int n = 0; n < std::min(p->talent[static_cast<size_t>(i)], 5); ++n)
+                for (int d = -1; d <= 1; ++d) {
+                    const int x = 28 + 82 * i + 9 * n, y = 178 + 7;
+                    image.at(x + d, y) = image.at(x, y + d) = 0xFFF0F0F0u;
+                }
         }
     }
-    out.push_back({&image, ui_.place({at.x, at.y, at.w, at.h})});
-    const std::string label =
-        p->resident ? "Fire" : texts_.interface_text("CostToHire") + " " + std::to_string(world.hire_price(*p));
-    const Rect hire = button(kHire, ui_.ui_width, ui_.ui_height);
-    out.push_back(
-        {&picture("hire " + label, hire, label, nullptr, p->resident ? kRed : kWhite, kMarkBack), ui_.place(hire)});
+    out.push_back({&image, ui_.place({at.x, at.y, at.w, kAlienHigh})});
+
+    // The box with the application hangs below and is typed.
+    if (cv_peep_ != p->number) {
+        cv_peep_ = p->number, cv_since_ = world.round();
+        cv_text_ = applications_.text(p->race, p->number);
+    }
+    const size_t typed =
+        std::min(cv_text_.size(), static_cast<size_t>(std::max(0, world.round() - cv_since_)) * kCharsPerRound);
+    const std::string shown = std::to_string(p->number) + " " + cv_text_.substr(0, typed);
+    if (cv_image_.px.empty() || cv_shown_ != shown) {
+        cv_shown_ = shown;
+        cv_image_ = Image(256, 240);
+        draw_sprite(cv_image_, art("32panel03"), {0, 0, 256, 240}, 0, 0);
+        // Broken into lines by the whole text, so that no word jumps while it is typed.
+        constexpr int kLeft = 27, kWidth = 202, kTop = 48;
+        int x = 0, y = kTop;
+        for (size_t i = 0; i < typed;) {
+            if (cv_text_[i] == '\n') {
+                x = 0, y += kFontCell, ++i;
+                continue;
+            }
+            const size_t end = std::max(i + 1, std::min(cv_text_.find_first_of(" \n", i), cv_text_.size()));
+            const std::string word = cv_text_.substr(i, end - i);
+            if (x && word != " " && x + font_.width(word) > kWidth) x = 0, y += kFontCell;
+            const std::string part = word.substr(0, typed - i);
+            if (y + kFontCell <= 230) font_.draw(cv_image_, part, kLeft + x, y, kCyan);
+            x += font_.width(part), i = end;
+        }
+        if (typed < cv_text_.size() && y + kFontCell <= 230)
+            for (int down = 1; down < 10; ++down)
+                for (int across = 2; across < 5; ++across)
+                    cv_image_.at(kLeft + x + across, y + down) = 0xFF000000u | kCyan;
+    }
+    out.push_back({&cv_image_, ui_.place({at.x, at.y + kCvAt, 256, 240})});
 }
 
 void Hand::draw_crate(const World& world, std::vector<Layer>& out) {

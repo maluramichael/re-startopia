@@ -212,7 +212,38 @@ bool MissionPanel::press(World& world, MissionRun& script, int x, int y) {
         script.open_trade();
         return true;
     }
-    return Rect{0, 0, 87, 107}.contains(x, y);
+    if (camera_button().contains(x, y)) controls_ = !controls_;
+    // ponytail: the other two decks and the list of all aliens do not exist yet; their buttons do nothing.
+    if (deck_button(1).contains(x, y)) sounds_.push_back("data/sfx/hi/sfx/panel/osd/changedeck1.TFA");
+    if (controls_ && camera_ball().contains(x, y)) held_ = Hold::kBall;
+    if (controls_ && camera_slider().contains(x, y)) held_ = Hold::kSlider;
+    return Rect{0, 0, 87, 107 + hud_shift()}.contains(x, y);
+}
+
+int MissionPanel::slide() const {
+    const Rect r = camera_slider();
+    const int off = y_ - (r.y + r.h / 2);
+    return std::abs(off) < 3 ? 0 : off < 0 ? 1 : -1;
+}
+
+Rect MissionPanel::deck_button(int deck) const {
+    return {17 + 19 * (deck - 1), 35 + hud_shift(), 17, 18};
+}
+
+Rect MissionPanel::camera_button() const {
+    return {17, 57 + hud_shift(), 25, 19};
+}
+
+Rect MissionPanel::alien_button() const {
+    return {46, 57 + hud_shift(), 25, 19};
+}
+
+Rect MissionPanel::camera_ball() const {
+    return {20, 34, 34, 34};
+}
+
+Rect MissionPanel::camera_slider() const {
+    return {59, 36, 10, 31};
 }
 
 bool MissionPanel::cancel(MissionRun& script) {
@@ -288,8 +319,27 @@ void MissionPanel::draw_hud(const World& world, std::vector<Layer>& out) {
             }
             fill(image, {8, 25, bar, 5}, 0xFF000000u | kGreen);
         }));
-    add(out, {0, 31, 87, 76},
-        element("decks", "", 87, 76, [&](Image& image) { draw_sprite(image, osd, {10, 150, 87, 76}, 0, 0); }));
+    // The decks, the camera and the aliens. The camera's ball and slider come out above and push the rest down.
+    // ponytail: which way they move is not seen in any recording; the art is one piece in this order.
+    const int shift = hud_shift(), high = 76 + shift;
+    const auto over = [&](const Rect& r) { return r.contains(x_, y_); };
+    std::string lit;
+    for (int deck = 1; deck <= 3; ++deck) lit += over(deck_button(deck)) ? '1' : '0';
+    lit += controls_ || over(camera_button()) ? '1' : '0';
+    lit += over(alien_button()) ? '1' : '0';
+    const Rect slider = camera_slider();
+    const int knob = held_ == Hold::kSlider ? std::clamp(y_ - slider.y - 3, 0, slider.h - 6) : slider.h / 2 - 3;
+    add(out, {0, 31, 87, high},
+        element("decks", lit + std::to_string(shift) + " " + std::to_string(knob), 87, high, [&](Image& image) {
+            draw_sprite(image, osd, {10, 150 - shift, 87, high}, 0, 0);
+            for (int deck = 1; deck <= 3; ++deck)
+                if (lit[static_cast<size_t>(deck - 1)] == '1')
+                    draw_sprite(image, osd, {100, 213 - 22 * deck, 17, 18}, 17 + 19 * (deck - 1), 4 + shift);
+            if (lit[3] == '1') draw_sprite(image, osd, {131, 120, 21, 16}, 19, 27 + shift);
+            if (lit[4] == '1') draw_sprite(image, osd, {100, 120, 21, 16}, 48, 27 + shift);
+            draw_sprite(image, osd, {142, 189, 8, 10}, 40, 49 + shift);  // the bio deck is not locked
+            if (controls_) draw_sprite(image, osd, {141, 146, 12, 6}, slider.x - 1, slider.y - 31 + knob);
+        }));
 }
 
 void MissionPanel::draw_column(const MissionRun& script, std::vector<Layer>& out) {

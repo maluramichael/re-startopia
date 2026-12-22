@@ -9,6 +9,7 @@
 #include <re/test.h>
 
 #include "platform.h"
+#include "world/cv.h"
 #include "world/world.h"
 
 using namespace startopia;
@@ -721,4 +722,29 @@ RE_TEST(world_peeps_queue_in_a_line) {
                        }) >= 0,
           "both get in");
     check(served == first, "the first in the line first");
+}
+
+// The applications: the same for the same peep, all four parts filled for every race, different between peeps.
+RE_TEST_DATA(world_applications) {
+    const Applications applications(game_dir + "/app", "English");
+    for (const char* race :
+         {"salt_hog", "grey", "gor", "targ", "karmarama", "zedem_monk", "turraken", "siren", "gem_slug"}) {
+        std::set<std::string> names;
+        bool filled = true, same = true;
+        int most = 0;
+        for (int number = 1; number <= 300; ++number) {
+            const Cv cv = applications.of(race, number);
+            filled &= !cv.name.empty() && !cv.planet.empty() && !cv.crime.empty() && !cv.likes.empty();
+            same &= applications.of(race, number).name == cv.name && applications.of(race, number).likes == cv.likes;
+            names.insert(cv.name);
+            most = std::max(most, static_cast<int>(std::count(cv.likes.begin(), cv.likes.end(), ';')) + 1);
+        }
+        check(filled && same, std::string(race) + ": complete and always the same");
+        check(names.size() > 40 && most >= 3, std::string(race) + ": " + std::to_string(names.size()) + " names");
+    }
+    // The record is drawn last (or right before the planet), so a criminal differs in nothing else.
+    const Cv honest = applications.of("salt_hog", 7), thief = applications.of("salt_hog", 7, 4);
+    check(honest.name == thief.name && honest.planet == thief.planet && honest.crime != thief.crime,
+          "a criminal record");
+    check(applications.of("nobody", 1).name.empty(), "an unknown race has none");
 }

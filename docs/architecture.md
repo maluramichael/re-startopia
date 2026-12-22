@@ -203,6 +203,8 @@ Die Koje wird Feld für Feld aus den Teilen des Modells gesetzt: `floor` je Feld
 
 **Kisten und Musterspeicher:** zehn Plätze. Ein Klick auf eine Kiste beamt sie hinein, ein gewählter Platz und ein Klick auf ein freies Feld setzt sie ab. Auspacken lassen sich `hard_plan_crate` und `scutter_crate`: beim Plan liegt die Blaupause mittig unter dem Zeiger, blau auf gültigem, rot auf ungültigem Grund, der Klick setzt den Raum ohne Kosten als Baustelle und verbraucht die Kiste, Abbrechen (Knopf oder rechte Maustaste) kostet nichts. Aus der Scuzzerkiste steigt auf dem gewählten freien Feld ein Scuzzer. Die Zähler (`port_count`, `vendor_count` usw. der Missionsskripte) liefert `World::count`, sie zählen nur fertige Räume.
 
+Jede Kiste ist dasselbe Modell mit dem Bild ihres Inhalts aus `data/Cargo/cargo types` (Exe `0x635A70`). Die rechte Maustaste auf einer Kiste öffnet ihr Fenster, der Klick auf das Bild darin packt sie aus.
+
 **Spätere Bauplankisten:** Mission 1 legt die Pläne für Lavotron, Dine-o-Mat und Recharger erst nach Zielen ab. Ohne Skript-VM sammelt `load_mission` den ersten solchen Befehl je Raumart, und nach jedem fertig gebauten Raum fällt die nächste bekannte Kiste in die Station, nach der Koje erst ab fünf Schlafplätzen (`berth_count > 0`, `bunk_count > 4` im Skript).
 
 **Zeigen:** `pick` schneidet den Sehstrahl durch den Bildpunkt mit dem Zylinder des Bodens (oder einer Höhe darüber) und liefert Gitterkoordinaten. Die Blaupause liegt 137 Einheiten über dem Boden und besteht aus `blueprintbknd`, `blueprintedge`, `blueprintcornerin` und `blueprintblock`; die rote Fassung tauscht Rot und Blau (Annahme, das Original zeichnet vermutlich auch Wände). Die Leiste mit den zehn Plätzen erscheint, sobald etwas im Speicher ist, und ist eine eigene, einfache Fläche, noch nicht die Oberfläche des Spiels.
@@ -226,7 +228,7 @@ Die Koje wird Feld für Feld aus den Teilen des Modells gesetzt: `floor` je Feld
 | Ein Feld in zwei Runden, Laden 18 Runden, Aufheben 12 Runden, Leeren 3 Runden | vermutet |
 | Ein leerer Scuzzer bleibt stehen | vermutet |
 
-Die Vorgaben der Tuning-Werte, die keine Datei nennt, stehen in der Exe an der Stelle, die den Namen anmeldet. Gezeichnet wird `data/scutter.ssm` (MkI) mit den Takes `stand`, `Walk`, `work`, `work2`, `sweep`, `throwobject`, `charge`, `boxstand`, `boxshuffle`, Müll ist `data/Garbage/garbage.SSM`. Die getragene Kiste sitzt zwischen den Händen des Modells, kleiner als am Boden; `SCUTTER_CARRY_X`, `_Y`, `_Z` (42, 225, 179) der Exe sind noch nicht gedeutet. Die Baustufen nehmen die Form des fertigen Modells mit den Bildern `data/building/3and1.tga` und `internals.tga`, das Hologramm ist das Modell durchscheinend; wie das Original sie auflegt, ist nicht gelesen.
+Die Vorgaben der Tuning-Werte, die keine Datei nennt, stehen in der Exe an der Stelle, die den Namen anmeldet. Gezeichnet wird `data/scutter.ssm` (MkI) mit den Takes `stand`, `Walk`, `work`, `work2`, `sweep`, `throwobject`, `charge`, `boxstand`, `boxshuffle`, Müll ist je Stück ein Teil aus `data/Garbage/garbage.SSM` (Müllkisten) oder `vending garbage.SSM` (Abfall der Gäste), ausgewählt nach der Nummer (Exe `0x402EA0`). Die getragene Kiste sitzt zwischen den Händen des Modells, kleiner als am Boden; `SCUTTER_CARRY_X`, `_Y`, `_Z` (42, 225, 179) der Exe sind noch nicht gedeutet. Die Baustufen nehmen die Form des fertigen Modells mit den Bildern `data/building/3and1.tga` und `internals.tga`, das Hologramm ist das Modell durchscheinend; wie das Original sie auflegt, ist nicht gelesen.
 
 Nicht gebaut: Scuzzer MkII und MkIII, Security Scuzzer, die Oberfläche zum Befehlen (Kisten tragen geht über `World::carry`), Abnutzung durch Benutzer und neuer Müll (kommen mit den Bewohnern, Schritt 5), Mülleimer, die Schonfrist für Müll, den der Spieler gerade abgelegt hat, andere Decks als das Technikdeck.
 
@@ -247,6 +249,10 @@ Nicht gebaut: Scuzzer MkII und MkIII, Security Scuzzer, die Oberfläche zum Befe
 | Ein eingestellter Salt Hog ohne dringendes Bedürfnis arbeitet am Recycler, solange dort Müll wartet und ein Sammler läuft: bis zu vier zugleich, jeder an seiner Seite der Maschine. Je Durchgang nimmt er skill + 1 Stück und bringt ihren Wert in den Energiespeicher; dabei gilt `MOOD_INC_WORK` | Exe `0x43C8D0`, `0x46A540`, `0x46A820`, `0x46A8E0` |
 | Müll, den der Spieler auf den Recycler legt, wartet dort ebenso | Exe `0x46B480` |
 | Ein Durchgang am Recycler (`fix`) dauert 6 Runden | Länge des Takes; `MOOD_INC_WORK` je Sekunde ist vermutet |
+| Krank (Mission 1: Blotchy Green) verliert ein Peep `MOOD_INC_DISEASE_BLOTCHYGREEN` = 10 body je Sekunde, ein Zedem mit 6000 stirbt nach 600 s | Exe `0x41A190`, Stimmungsdatei |
+| Eine Behandlung dauert 9 + 10 x (6 - skill) Bilder zu 1/30 s und danach 50 Runden, kostet 50 E und bringt `MOOD_INC_CURING`; gesund ab `CUTOFF_ILLNESS` | Exe `0x477850`, `0x47A260` |
+| Lebenslauf (`world/cv`): Zufall mit der Nummer des Peeps als Startwert; 1 von 50 hat einen eigenen Namen, sonst Name aus drei Teilen, ein bis drei Hobbys nach Gewicht, Planet, Vorstrafe | Exe `0x53ED30`, `0x53EE60`; `hobbies.nam` |
+| Kosten der Beförderung: `PEEP_COST_HIRE_SCALER` x (3 x (Stufe + 1))² + 50, geteilt durch 10 | Exe `0x432A90`, nur angezeigt |
 | Schlange in gerader Linie, ein Feld je Peep | vermutet; wie das Original die Wartenden stellt, ist nicht gelesen |
 | Besucher zahlen `ROOM_ENERGY_USE_COST_<Raumnummer>` in den Energiespeicher, Bewohner nichts | `build changers`, `docs/mechanik.md`; der Geldfluss in der Exe ist nicht gelesen |
 | Geld bei Ankunft: Mitte zwischen `POOREST` und `RICHEST` | Stimmungsdatei; die Verteilung ist vermutet |
@@ -283,6 +289,8 @@ Of the models placed at the start of mission 1 only the wall flag has joints; co
 | --- | --- | --- |
 | plasma ball, 512 above the collector | a sphere of 162 corners, pushed out by 16 wandering blobs: first `eplasma.tga` with a colour per corner from its normal, then `eplasmaenvmap.tga` added | `0x606150` |
 | lightning | every 11th corner that comes within 530 of one of the pit's four posts throws a bolt there: a jagged strip of `litebolt.tga` and 30 sparks of `glowbright.tga` or `border.tga` | `0x606410` |
+| amount over a place | the energy sign and the digits of `numbers.tga`, red if paid and yellow if earned; rises 50 a second from 256, grows and fades within 5 s (`World::price_tags`) | `0x6AE570` |
+| light under a crate that was beamed down | `whiteglow.tga`, white, then orange, with sparks; read from recordings, not from the exe | - |
 | ring over the node | 255 squares of `border.tga`, the path of two swings that turn around at random strengths | `0x5D2730` |
 
 The ball is a pure function of the clock: fitted to two traced pictures, the recomputed corners are off by 0.003 model units. Its size follows the collector's energy (200 at full, the mission starts with three quarters). Lightning and ring live on chance and the original advances them per drawn picture; the engine takes new chances 30 times a second, seeded, so the same moment gives the same picture. The point lights of collector and node belong to the lamps in [Light](#light).
@@ -361,7 +369,7 @@ The mouse is turned back with the same numbers (`Layout::scene_x`, `ui_x`): the 
 
 `Window` has three modes. Borderless covers the monitor; full screen additionally switches the display mode (`ChangeDisplaySettingsEx`, given back on Alt+Tab). Alt+Enter goes between windowed and the configured full mode. The pointer is held in the window while a mission is played (not in the pause menu; in a window only after a click). `startopia.ini` beside the exe holds `window`, `width`, `height`, `ui_scale`, `integer_scale`, `borders`, `mouse_capture`; unknown lines are kept (the launcher keeps `game`, `language`, `renderer`, `profiles` and `skip_intro` there and passes them as switches), the command line goes before the file, unattended runs do not read it. In background mode no display mode changes, the window stays off every monitor and the mouse is never held.
 
-Not built: the original's own HUD (its status panel sits at the upper left, a second one at the lower left), and its pause menu, which the original shows on the ship, with Options.
+Not built: the station map of the original's HUD, and its pause menu, which the original shows on the ship, with Options.
 
 ## Invariants
 

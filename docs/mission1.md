@@ -29,12 +29,14 @@ Spieler, der nur tut, was die Oberfläche anbietet, gewinnt die Mission.
 
 | Teil | Original-Grafik | Stand |
 | --- | --- | --- |
-| Energieanzeige, Deck-Tasten | `32osdnew5` | Anzeige geht, die Tasten tun nichts |
+| Energieanzeige, Deck-Tasten | `32osdnew5` | Anzeige geht. Die Kamerataste holt Kugel (Blick) und Regler (Höhe) hervor, Taste 1 ist das Technikdeck; die anderen Decks und die Alienliste gibt es noch nicht |
 | V-Knopf, Glühbirne, Händlerzeichen | `32messages` | geht |
 | Nachrichtenfenster mit Sprache | `32msgdisplay`, `data/Speech` | geht |
-| Handelsfenster | `32trade` | Kaufen geht, Verkaufen fehlt |
-| Baufenster, Baumenü | `32newmain` | Listen und Accept/Decline, vereinfacht |
-| Alien-Fenster | `32panel01`, `32panel02` | Bild, Name, Bedürfnisse, Anheuern; Lebenslauf fehlt |
+| Handelsfenster | `32trade` | Kaufen und Verkaufen gehen |
+| Baufenster, Baumenü | `32newmain` | Türen und alle Möbel des Raums, auch Uhr, Projektor und Lampe; Listen und Accept/Decline, vereinfacht |
+| Alien-Fenster | `32panel01` bis `03`, `32panelbuttons` | Bild, Name, Energie, Kosten, Bedürfnisse, Fähigkeiten, Lebenslauf, Anheuern und Feuern; Befördern fehlt |
+| Kistenfenster | `crates/32cargopanel01`, `crates/32allcrates` | rechte Maustaste auf eine Kiste, der Klick auf das Bild packt aus |
+| Preise über Möbeln und Räumen | `papalmagnet/numbers.tga` | geht, bezahlt rot, eingenommen gelb |
 | Pufferspeicher | `Pattern Buffer Icons` | geht |
 | Sieg und Niederlage | `Screens/pda.tga` | geht |
 
@@ -47,9 +49,10 @@ statt abgelehnt zu werden, verliert man laut Skript nicht: Es fragt dort allein 
 
 ## Vereinfacht oder offen
 
-- Möbel ohne Aufgabe in dieser Mission (Uhr, Projektor, Lampe) werden nicht angeboten.
-- Nicht gemessen und deshalb angenommen: Dauer einer Behandlung (20 s),
-  Sterberate Kranker, Preis eines Plans gleich `CostToBuild`.
+- Angenommen und nicht belegt: wohin sich das Panel beim Einblenden von Kugel und Regler schiebt, Größe und Dauer des
+  Lichts unter einer abgesetzten Kiste, wie schnell der Lebenslauf getippt wird.
+- Nicht gebaut: der Flug des Diagnosedroiden, was ein Patient zahlt.
+- Ein Kistenfenster packt über den Musterspeicher aus und braucht dort einen freien Platz, das Original nicht.
 - Die Skriptkommandos `title`, `disallow`, `place_room` (nach dem Start), `exterior_graphics` und `clear` tun nichts.
-- „Next Level“ führt in die Missionswahl.
+- „Next Level“ startet Mission 2, sobald sie lädt. Bis dahin (STP-5346) führt es in die Missionswahl.
 - Gespeichert wird ein Spielstand je Mission, ohne Plätze und Namen.

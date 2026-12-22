@@ -1,6 +1,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <string>
 
 #include <re/test.h>
@@ -153,7 +154,7 @@ double play_out(FrontEnd& front, const char* name) {
 RE_TEST_DATA(front_end_animation) {
     if (const char* folder = std::getenv("STARTOPIA_SHOTS")) {
         const std::string dir = std::string(folder) + "/anim";
-        std::system(("mkdir \"" + dir + "\" 2> nul").c_str());
+        std::filesystem::create_directories(dir);
     }
     FrontEnd front(game_dir + "/app", "English", "");
     front.move(620, 460);

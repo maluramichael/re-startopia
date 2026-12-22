@@ -190,6 +190,8 @@ public:
     std::array<float, 2> inside(const Peep& p) const;
     int walk_in(const Peep& p) const;
     // The visitor with that number becomes a resident for hire_price(). false if it is none or the energy is not there.
+    // What the alien panel says a step up would cost. ponytail: nobody can be promoted yet, so it is that of level 1.
+    int promote_price() const;
     bool hire(int number);
     // The resident becomes a visitor again. false if it is none.
     bool fire(int number);

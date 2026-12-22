@@ -447,7 +447,7 @@ int MissionRun::offer(size_t item) const {
 
 bool MissionRun::sell(World& world, size_t item) {
     const int pays = offer(item);
-    if (!pays || trade_->cash < pays) return false;
+    if (!trade_ || !pays || trade_->cash < pays) return false;
     Goods& g = trade_->goods[item];
     for (std::vector<PortablePlacement>* const from : {&world.buffer, &world.portables})
         for (size_t i = from->size(); i-- > 0;) {

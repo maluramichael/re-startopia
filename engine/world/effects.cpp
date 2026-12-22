@@ -225,8 +225,8 @@ void Effects::number(const Camera& camera, const Vec3& place, int amount, float 
     const float step = 1.2f * half;
     at.x -= step * static_cast<float>(cells.size() - 1) / 2;
     for (const int cell : cells) {
-        sprite(at, half, colour, digits_, out, static_cast<float>(cell % 4) / 4, static_cast<float>(cell / 4) / 4,
-               0.25f);
+        const int column = cell % 4, row = cell / 4;
+        sprite(at, half, colour, digits_, out, static_cast<float>(column) / 4, static_cast<float>(row) / 4, 0.25f);
         at.x += step;
     }
 }

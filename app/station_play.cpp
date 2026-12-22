@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include <re/log.h>
+
 #include "core/bytes.h"
 #include "formats/text.h"
 #include "formats/tga.h"
@@ -81,6 +83,16 @@ std::unique_ptr<StationPlay> StationPlay::load(const std::string& game_dir, cons
     play->archive(a);
     if (!in.done()) a.fail("longer than its state");
     return play;
+}
+
+std::unique_ptr<StationPlay> StationPlay::next_level(const std::string& game_dir, int number,
+                                                     const std::string& language) {
+    try {
+        return std::make_unique<StationPlay>(game_dir, number + 1, false, language);
+    } catch (const std::exception& e) {
+        re::log_line("mission %02d: %s", number + 1, e.what());
+        return nullptr;
+    }
 }
 
 double StationPlay::seconds() const {
@@ -217,23 +229,29 @@ void StationPlay::key(char c) {
 }
 
 CameraInput StationPlay::read(Window& window) {
-    if (keys) return *keys;
+    const int slide = panel.held() == MissionPanel::Hold::kSlider ? panel.slide() : 0;
     CameraInput in;
+    if (keys) {
+        in = *keys;
+        in.up = in.up || slide > 0, in.down = in.down || slide < 0;
+        return in;
+    }
     in.wheel = wheel;
     wheel = 0;
     if (!window.in_front()) {
         looking_ = false;
+        panel.release();
         return in;
     }
     in.forward = window.held(HeldKey::kUp);
     in.back = window.held(HeldKey::kDown);
     in.left = window.held(HeldKey::kLeft);
     in.right = window.held(HeldKey::kRight);
-    in.up = window.held(HeldKey::kInsert);
-    in.down = window.held(HeldKey::kDelete);
+    in.up = window.held(HeldKey::kInsert) || slide > 0;
+    in.down = window.held(HeldKey::kDelete) || slide < 0;
 
     const Pointer p = window.pointer();
-    if (window.held(HeldKey::kLook)) {
+    if (window.held(HeldKey::kLook) || panel.held() == MissionPanel::Hold::kBall) {
         // The pointer stays where it was; its travel turns the view.
         if (looking_) {
             in.look_x = static_cast<float>(p.x - anchor_.x) / layout_.scale;
