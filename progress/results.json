@@ -1,8 +1,13 @@
 {
  "cases": [
   "app_pause_menu",
+  "app_plays_the_films",
   "app_shot",
   "autopilot_wins_mission_1",
+  "bink_films_match_the_reference",
+  "bink_rejects_other_files",
+  "bink_survives_damage",
+  "bits_lowest_first",
   "camera_between_two_ticks_blends",
   "camera_glides_to_cam_pos",
   "camera_keys_move_like_the_original",
@@ -39,7 +44,13 @@
   "launcher_saves_what_its_controls_say",
   "launcher_starts_the_game",
   "launcher_window_has_every_field",
+  "mission_1_goes_on_from_saved_games",
+  "mission_1_is_lost_by_declining",
   "mission_1_is_won",
+  "saved_game_from_the_pause_menu",
+  "setup_installation_reaches_the_first_mission",
+  "setup_installs_and_removes",
+  "station_both_segments",
   "station_camera_points",
   "station_exterior",
   "station_floor_like_the_original",
@@ -60,11 +71,15 @@
   "world_reads_class_data_and_tuning",
   "world_room_fits_like_the_original",
   "world_rooms_take_their_cells",
+  "world_rubbish_without_a_recycler_is_lost",
+  "world_salt_hogs_work_at_the_recycler",
+  "world_scuzzers_bring_rubbish_to_the_recycler",
   "world_scuzzers_build_what_is_placed",
   "world_scuzzers_carry_crates",
   "world_scuzzers_clean_litter",
   "world_scuzzers_recharge",
-  "world_scuzzers_repair_wear"
+  "world_scuzzers_repair_wear",
+  "world_second_segment_is_used"
  ],
  "progress": {
   "ddt": [
