@@ -100,6 +100,8 @@ struct StationPlay {
 private:
     CameraInput read(Window& window);
     void draw_pause(std::vector<Layer>& out);
+    // Whether the pointer is on a picture of the interface.
+    bool over_interface(const std::vector<Layer>& layers) const;
     // The pause menu is in the middle of the window.
     Rect pause_rect(int index) const;
     const Image& pause_button(int index, bool pointed);
@@ -123,6 +125,8 @@ private:
     int mouse_x_ = 0, mouse_y_ = 0;  // the pointer in window pixels, once there was one
     bool pointed_ = false;
     Choice choice_ = Choice::kNone;
+    std::vector<std::string> hovered_;  // the name of what the pointer is on
+    double hovered_since_ = 0;
     Font font_;
     std::string pause_text_[6];  // the buttons of the pause menu, top to bottom
     Image dim_, cursor_;

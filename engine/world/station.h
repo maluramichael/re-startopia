@@ -41,6 +41,20 @@ struct Ghost {
 // The height of the blueprint model's sheet above the floor.
 constexpr float kBlueprintHeight = 137;
 
+// Something the pointer can rest on: the parts of its name (keys of interface.txt, shown with ": " between them) and the
+// cells it covers. No cells: it gets no marks.
+struct Thing {
+    std::vector<std::string> keys;
+    int x = 0, y = 0, along = 0, across = 0;
+};
+// The pointer over the scene, in its design pixels. view() sets thing to what is drawn there, else to what stands on
+// the floor cell behind it. marks: the green corners go around that, or around the free cell.
+struct Aim {
+    float x = 0, y = 0;
+    bool marks = false;
+    std::optional<Thing> thing;
+};
+
 // A droid or a peep as it is drawn at one moment.
 struct Figure {
     enum Model {
@@ -63,6 +77,7 @@ struct Figure {
     std::string crate;           // the type of the one carried in its arms, empty: none
     Model model = kScuzzer;
     float since = -1;  // seconds into a take played once; below zero: the take loops on the clock
+    const char* key = "Scutter";  // of its name in interface.txt
 };
 // The scuzzers and peeps of the sub deck, so far into the world's next round (0 to 1). Who is in the lavotron or a bunk
 // is left out.
@@ -89,7 +104,8 @@ public:
     // scene.
     std::vector<Triangle> view(const Camera& camera, double seconds = 0, bool opening = false,
                                const std::optional<Ghost>& ghost = std::nullopt,
-                               const std::vector<Figure>& figures = {}, const std::vector<PriceTag>& prices = {}) const;
+                               const std::vector<Figure>& figures = {}, const std::vector<PriceTag>& prices = {},
+                               Aim* aim = nullptr) const;
 
     const std::vector<Lamp>& lamps() const;
 

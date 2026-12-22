@@ -38,7 +38,7 @@ uv run --no-project python -I tools/oracle_compare.py .local/shots/camera .local
 ```
 
 - Stand 19.12.2026: `start`, `wheel`, `right`, `left`, `highest`, `far`, `near` und `lowest` liegen bei 0,00 bis 0,67 % abweichenden Pixeln. Die Bilder des Laufs ohne Gegenstück (Menüs, `edge`) meldet der Vergleich als `missing`.
-- Maskiert ist, was die Engine noch nicht baut (Oberfläche, Mauszeiger, Beschriftung, Marken unter dem Zeiger) und was in anderer Phase ist: das Banner, die Plasmakugel mit ihren Blitzen und der Ring am Knoten.
+- Der Test stellt das ganze Bild zusammen wie das Spiel, mit Oberfläche, Mauszeiger in der Mitte, Beschriftung und Marken. Maskiert ist nur, was in anderer Phase ist: das Banner, die Plasmakugel mit ihren Blitzen und der Ring am Knoten.
 - Der Boden wird Pixel für Pixel verglichen: Die Engine legt und dreht die Kacheln wie das Original (`world/floor.cpp`, [architecture.md](architecture.md#floor)). `oracle_compare.py` kann ein Rechteck weiterhin als `blocks` über Mittelwerte vergleichen.
 
 `trace <name>` schreibt alle Direct3D-7-Aufrufe eines Bildes als Text (Lichter, Zustände, Matrizen, Ecken mit Farbe und Texturkoordinaten). Jede benutzte Textur liegt einmal als `<Datei>.<Adresse>.raw` daneben (Kopfzeile `Breite Höhe FourCC Bits`, dann die Bytes der Oberfläche), so lässt sich ihr Name über den Vergleich mit den DDS-Dateien bestimmen. Daher stammen die Lichtregeln und die Effekte in [architecture.md](architecture.md) und die Startposition in [camera.md](camera.md).

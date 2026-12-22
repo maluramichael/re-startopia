@@ -30,7 +30,7 @@ Interface | Main menu | front_end_click_to_mission_1,saved_games_and_progress_of
 Interface | Player profiles | front_end_click_to_mission_1
 Interface | Mission selection | front_end_click_to_mission_1,saved_games_and_progress_of_a_profile
 Interface | Animated menu ship | front_end_animation
-Interface | Game interface and panels | mission_1_is_won,station_mission_1_crates_become_rooms,mission_panel_moves_the_camera
+Interface | Game interface and panels | mission_1_is_won,station_mission_1_crates_become_rooms,mission_panel_moves_the_camera,station_interface
 Interface | Unpack a crate and place its blueprint | station_mission_1_crates_become_rooms,station_crate_window
 Interface | Build menu and blueprints | station_mission_1_crates_become_rooms
 Interface | Resize and move a drawn floor plan | station_mission_1_crates_become_rooms
