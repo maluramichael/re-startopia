@@ -66,11 +66,14 @@ bool exists(const std::string& path) {
     return GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES;
 }
 
-// Without spaces, quotes and closing backslashes; "C:\" stays.
+// Backslashes only (the running copy compares its own path), without spaces, quotes and closing backslashes; "C:\"
+// stays.
 std::string trimmed(std::string path) {
+    for (char& c : path)
+        if (c == '/') c = '\\';
     while (!path.empty() && (path.back() == ' ' || path.back() == '"')) path.pop_back();
     while (!path.empty() && (path.front() == ' ' || path.front() == '"')) path.erase(0, 1);
-    while (path.size() > 3 && (path.back() == '\\' || path.back() == '/')) path.pop_back();
+    while (path.size() > 3 && path.back() == '\\') path.pop_back();
     return path;
 }
 

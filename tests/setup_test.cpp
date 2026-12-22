@@ -101,7 +101,11 @@ RE_TEST(setup_installs_and_removes) {
     check(!exists(game + "\\startopia.exe"), "the game folder is untouched");
 
     // A closing backslash, as the folder dialog gives a drive: doubled in front of the quote.
-    check(run(STARTOPIA_SETUP, "/S /desktop /game \"" + game + "\\\\\"" + test) == 0, "installed");
+    std::string slashed = app;  // a typed folder; the copy installed there still has to find and remove itself
+    for (char& c : slashed)
+        if (c == '\\') c = '/';
+    check(run(STARTOPIA_SETUP, "/S /desktop /dir \"" + slashed + "\" /game \"" + game + "\\\\\"" + test) == 0,
+          "installed");
     check(read_all(app + "\\startopia.exe") == read_all(STARTOPIA_APP), "the engine as built");
     check(read_all(app + "\\re-startopia-launcher.exe") == read_all(STARTOPIA_LAUNCHER), "the launcher as built");
     check(read_all(app + "\\LICENSE.txt") == read_all(std::string(STARTOPIA_SOURCE) + "/LICENSE") &&
