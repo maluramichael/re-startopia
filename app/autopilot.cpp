@@ -303,7 +303,9 @@ void Autopilot::act(const StationPlay& play) {
 
 bool Autopilot::finish_room(const StationPlay& play) {
     const Hand& hand = play.hand;
-    const RoomPlacement draft = *hand.draft();  // a copy: Accept drops the hand's
+    const std::optional<RoomPlacement>& open = hand.draft();
+    if (!open) return false;
+    const RoomPlacement draft = *open;  // a copy: Accept drops the hand's
     if (!plan_ || plan_->type != draft.type || plan_->x != draft.x || plan_->y != draft.y) return false;
     const int w = play.layout().ui_width, h = play.layout().ui_height;
     if (hand.tool().empty()) {  // the drawn plan is as wanted: on to the furniture
