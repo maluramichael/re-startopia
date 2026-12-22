@@ -158,6 +158,10 @@ RE_TEST_DATA(autopilot_wins_mission_1) {
     check(run_app("-game \"" + game_dir + "/app\" -autopilot -background"), "mission 1 is won");
 }
 
+RE_TEST_DATA(autopilot_wins_mission_2) {
+    check(run_app("-game \"" + game_dir + "/app\" -station 2 -autopilot -background"), "mission 2 is won");
+}
+
 // Esc in a mission opens the pause menu (-pause starts with it open): the picture shows it over the station.
 RE_TEST_DATA(app_pause_menu) {
     const std::string temp = temp_folder(), running = temp + "station.bmp", paused = temp + "station-pause.bmp";

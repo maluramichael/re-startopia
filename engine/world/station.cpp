@@ -474,13 +474,32 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
                 out.push_back(s.texture.empty() ? nullptr
                                                 : &load_texture(parts_->textures, parts_->data, folder, s.texture));
     };
-    constexpr const char* kActors[] = {"scutter.ssm", "salt hog.ssm", "grey.ssm"};  // by Figure::Model
+    constexpr const char* kActors[] = {"scutter.ssm",   "salt hog.ssm", "grey.ssm",      "grekkatag.SSM",
+                                       "zedem.ssm",     "siren.ssm",    "malesiren.ssm", "gor.ssm",
+                                       "karmarama.ssm", "turk.ssm",     "gem slug.ssm"};  // by Figure::Model
     for (int i = 0; i < Figure::kModels; ++i) {
         parts_->actors[i] = load_ssm(read_file(parts_->data + kActors[i]));
         pictures(parts_->actors[i], parts_->data, parts_->actor_pictures[i]);
     }
     place(start.rooms, start.portables, {});
 }
+
+namespace {
+Figure::Model model_of(const std::string& race) {
+    constexpr std::pair<const char*, Figure::Model> kRaces[] = {{"grey", Figure::kGrey},
+                                                                {"targ", Figure::kTarg},
+                                                                {"zedem_monk", Figure::kZedem},
+                                                                {"siren", Figure::kSiren},
+                                                                {"male_siren", Figure::kMaleSiren},
+                                                                {"gor", Figure::kGor},
+                                                                {"karmarama", Figure::kKarmarama},
+                                                                {"turakken", Figure::kTurakken},
+                                                                {"gem_slug", Figure::kGemSlug}};
+    for (const auto& [name, model] : kRaces)
+        if (race == name) return model;
+    return Figure::kSaltHog;
+}
+}  // namespace
 
 std::vector<Figure> figures(const World& world, float fraction) {
     std::vector<Figure> out;
@@ -513,8 +532,8 @@ std::vector<Figure> figures(const World& world, float fraction) {
         if (p.deck != Deck::kSub || hidden(world, p)) continue;
         Figure figure;
         const bool walking = stand(p, figure);
-        figure.model = p.race == "grey" ? Figure::kGrey : Figure::kSaltHog;
-        figure.take = walking ? "Walk" : "Stand";
+        figure.model = model_of(p.race);
+        figure.take = walking ? (world.ill(p) ? "walksick" : "Walk") : "Stand";
         const std::string room =
             p.job == Peep::Job::kUse ? world.rooms()[static_cast<size_t>(p.target)].at.type : std::string();
         if (room == "lavotron" || room == "berth" || room == "recycler") {
@@ -530,6 +549,16 @@ std::vector<Figure> figures(const World& world, float fraction) {
             if (out_again) figure.heading = (figure.heading + 1024) & 2047;
             if (works) figure.heading = ((p.place & 3) * 512) & 2047;
             figure.take = works ? "fix" : "Walk";
+        } else if (room == "sick_bay" && p.place >= 0) {
+            const std::array<float, 2> at = world.inside(p);
+            const Fitting& piece =
+                world.rooms()[static_cast<size_t>(p.target)].at.fittings[static_cast<size_t>(p.place)];
+            figure.position = {at[0] * kCellSize, at[1] * kCellSize, 0};
+            const bool couch = piece.type == "waiting_couch";
+            // On the couch it looks into the room, at the charts towards the machine.
+            figure.heading = ((piece.quarter_turns + (couch ? 0 : 2)) * 512) & 2047;
+            const bool busy = !p.patient && world.at_piece(p.target, p.place, true);
+            figure.take = couch ? "sitting" : busy ? "operatepinger" : "Stand";
         } else if (room == "vendor") {
             // The exe, 0x47DF30: it presses the button, stands, and takes what comes out.
             constexpr int kPress = World::kRoundsPerSecond, kTake = World::kVendorRounds - World::kRoundsPerSecond / 2;

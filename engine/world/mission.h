@@ -73,6 +73,8 @@ struct Footprint {
 // Cells a room covers, after its rotation. Throws for a room type that is not known yet.
 Footprint room_footprint(const RoomPlacement& room);
 bool room_known(const std::string& type);
+// "sub_deck", "mid_deck", "bio_deck"; throws for any other name.
+Deck deck_named(const std::string& name);
 // The player draws its floor plan and furnishes it.
 bool room_scalable(const std::string& type);
 // Whether the type may be built on that deck.

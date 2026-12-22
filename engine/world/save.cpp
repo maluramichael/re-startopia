@@ -84,7 +84,8 @@ static void archive(Archive& a, Scuzzer& s) {
 
 static void archive(Archive& a, Peep& p) {
     archive(a, static_cast<Walker&>(p));
-    a(p.number, p.race, p.resident, p.needs, p.money, p.job, p.target, p.busy, p.since, p.place, p.talent, p.diseases);
+    a(p.number, p.race, p.resident, p.needs, p.money, p.job, p.target, p.busy, p.since, p.place, p.talent, p.disease,
+      p.transport, p.patient, p.cured);
 }
 
 static void archive(Archive& a, Litter& l) {
@@ -99,14 +100,18 @@ static void archive(Archive& a, Goods& g) {
     a(g.type, g.content, g.price, g.stock, g.offer, g.wanted, g.bought);
 }
 
+static void archive(Archive& a, Counter& c) {
+    a(c.name, c.index);
+}
+
 static void archive(Archive& a, Trade& t) {
     a(t.goods, t.cash, t.departs, t.open);
 }
 
-// Not in it: data_, locked_, node_spend_ and node_seconds_ come from the game's files, cells_ from the rooms.
+// Not in it: data_, node_spend_, node_seconds_ and first_segment_ come from the game's files, cells_ from the rooms.
 void World::archive(Archive& a) {
     a(energy.stored, energy.available, energy.demand, energy.supply, portables, buffer);
-    a(techs_, cured_, deaths_, rooms_, scuzzers_, peeps_, arrived_, departed_, litter_, numbers_, dice_.state);
+    a(locked_, techs_, cured_, deaths_, arrived_, departed_, rooms_, scuzzers_, peeps_, litter_, numbers_, dice_.state);
     a.list(intakes_, [&](Intake& i) { a(i.race, i.every, i.most, i.wait); });
     a.list(orders_, [&](Order& o) { a(o.number, o.deck, o.x, o.y, o.to_x, o.to_y); });
     a.list(price_tags_, [&](PriceTag& t) { a(t.amount, t.x, t.y, t.round, t.lift); });
@@ -131,7 +136,7 @@ void MissionRun::archive(Archive& a) {
     a(blocks);
     if (blocks != static_cast<int>(blocks_.size())) a.fail("of another mission script");
     for (Block& block : blocks_) a(block.disabled);
-    a(variables_, arrivals_, messages_, trade_, camera_, result_, result_key_, numbers_);
+    a(variables_, arrivals_, messages_, trade_, camera_, result_, result_key_, numbers_, counters_, dice_.state);
 }
 
 void MissionPanel::archive(Archive& a) {

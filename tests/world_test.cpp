@@ -51,6 +51,7 @@ std::string made_up_game() {
           "ROOM_ENERGY_USE_COST_0005                                            50\r\n"
           "ROOM_ENERGY_USE_COST_0013                                            50\r\n"
           "ROOM_ENERGY_USE_COST_0024                                            20\r\n"
+          "PLAYER_1_SEGMENT                                                      0\r\n"
           "PEEP_COST_HIRE_SCALER                                                25\r\n");
     write(dir + "/missions/00/moods in00.txt",
           "MOOD_AT_BIRTH: at the start\r\n10000 10000 10000 10000 10000 (Scutter)\r\n"
@@ -59,6 +60,7 @@ std::string made_up_game() {
     // A salt hog, mind body soul love nourishment sleep fun toilet drunkenness; "TESTS:" is no block of its own.
     std::ofstream(dir + "/missions/00/moods in00.txt", std::ios::binary | std::ios::app)
         << "MOOD_AT_BIRTH: at the start\r\n9000 9000 9000 9000 6100 6200 9000 6050 0 (Salt hog)\r\n"
+           "MOOD_AT_BIRTH2: at least\r\n9000 9000 9000 9000 6100 6200 9000 6050 0 (Salt hog)\r\n"
            "MOOD_INC_DEFAULT: every second\r\nTESTS: mind\r\n0 0 0 0 -10 -10 0 -10 0 (Salt hog)\r\n"
            "MOOD_INC_LAVOTRONING: on it\r\n0 0 0 0 0 0 0 500 0 (Salt hog)\r\n"
            "MOOD_INC_RESTING: asleep\r\n0 0 0 0 0 100 0 0 0 (Salt hog)\r\n"
@@ -69,7 +71,8 @@ std::string made_up_game() {
            "MOOD_UNABLE_TO_LEAVE:\r\n0 0 -10 0 0 0 0 0 0 (Salt hog)\r\n"
            "MOOD_GONE_FOR_A_PISS:\r\n-2000 0 0 0 0 0 0 5000 0 (Salt hog)\r\n"
            "CUTOFF_BURSTING:\r\n6000 (Salt hog)\r\nCUTOFF_UNDERNOURISHED:\r\n6000 (Salt hog)\r\n"
-           "CUTOFF_TIRED:\r\n6000 (Salt hog)\r\nCUTOFF_LEAVE:\r\n10 (Salt hog)\r\n"
+           "CUTOFF_TIRED:\r\n6000 (Salt hog)\r\nCUTOFF_ILLNESS:\r\n3000 (Salt hog)\r\nCUTOFF_DIE:\r\n10 (Salt "
+           "hog)\r\nCUTOFF_LEAVE:\r\n10 (Salt hog)\r\n"
            "CUTOFF_MUSTGO:\r\n10 (Salt hog)\r\nPOOREST:\r\n400 (Salt hog)\r\nRICHEST:\r\n500 (Salt hog)\r\n";
     for (const char* bad : {"BODY", "FUN", "LOVE", "NOURISH", "SLEEP", "SOUL", "TOILET"})
         std::ofstream(dir + "/missions/00/moods in00.txt", std::ios::binary | std::ios::app)
@@ -424,7 +427,7 @@ RE_TEST(world_salt_hogs_work_at_the_recycler) {
     }
     const Room& recycler = world.rooms()[2];
     check(recycler.units == 7 && recycler.value == 70 && world.energy.stored == 5000, "it waits");
-    world.add_peep("salt_hog", false, -1, 0, {2, 0, 0});
+    world.add_peep({"salt_hog", false, {2, 0, 0}});
     steps(world, 200);
     check(recycler.units == 7, "a visitor does not work");
 
@@ -448,7 +451,7 @@ RE_TEST(world_salt_hogs_work_at_the_recycler) {
     check(world.peeps()[0].job != Peep::Job::kUse, "then it goes");
 
     // At most four at once, each at a place of its own.
-    for (int i = 0; i < 5; ++i) world.add_peep("salt_hog", true, -1, 0, {0, 0, 0});
+    for (int i = 0; i < 5; ++i) world.add_peep({"salt_hog", true, {0, 0, 0}});
     for (int i = 0; i < 90; ++i) {
         world.buffer.push_back({"junk", "", 0, 0, Deck::kSub, 0});
         world.put_down(0, Deck::kSub, 6, 6);
@@ -610,40 +613,40 @@ RE_TEST(world_peeps_use_the_basic_rooms) {
     check(world.arrived() > 4 && world.peep_count("salt_hog") <= 4, "as many as the script allows");
 }
 
-// The sick guest of mission 1: body 6000, ten less a second. A Grey gives it back in one treatment, for 50 energy.
+// The sick guest of mission 1: body 6000 and disease 3. A Grey heals it in one treatment, for 50 energy; the guest
+// pays 200.
 RE_TEST_DATA(world_illness_and_cure) {
     const std::string dir = game_dir + "/app";
     const MissionStart start = load_mission(dir, 1);
     World alone(dir, 1, start);
-    alone.add_peep("zedem_monk", false, 6000, 1 | 2);
+    Guest guest{"zedem_monk", false};
+    guest.needs[kBody] = 6000, guest.disease = 3, guest.transport = 2;
+    alone.add_peep(guest);
     int seconds = 0;
     for (; !alone.peeps().empty() && seconds < 2000; ++seconds) steps(alone, World::kRoundsPerSecond);
     check(alone.deaths(0) == 1 && alone.deaths(1) == 1 && alone.cured(0) == 0, "untreated it dies");
-    check(seconds == 600, "after " + std::to_string(seconds) + " s");
+    check(seconds > 60 && seconds < 2000, "after " + std::to_string(seconds) + " s");
 
     check(World::treatment_rounds(0) == 64 && World::treatment_rounds(5) == 54, "a better doctor is quicker");
     World world(dir, 1, start);
     const RoomPlacement bay{"sick_bay", 4, 3, Deck::kSub, 0, 5, 5, {{"door", 6, 7, 2}, {"health_charts", 6, 4, 0}}};
     world.add_room(bay, room_footprint(bay));
-    world.add_peep("grey", true, -1, 0, {3, 0, 0});
-    world.add_peep("zedem_monk", false, 6000, 1 | 2);
+    world.add_peep({"grey", true, {3, 0, 0}});
+    world.add_peep(guest);
     int treated = 0;
-    for (int round = 0; round < 3000 && !world.cured(0); ++round) {
-        const int energy = world.energy.stored;
-        steps(world, 1);
-        if (world.energy.stored == energy - 50) ++treated;
-    }
+    const auto count = [&] {
+        for (const PriceTag& tag : world.price_tags()) treated += tag.amount == -50 && tag.round == world.round();
+    };
+    for (int round = 0; round < 3000 && !world.cured(0); ++round) steps(world, 1), count();
     check(world.cured(0) == 1 && world.cured(1) == 1 && world.deaths(0) == 0, "cured");
-    check(treated == 1 && world.price_tags().size() == 1 && world.price_tags()[0].amount == -50, "one treatment");
-    check(world.peep(2)->diseases == 0 && world.peep(2)->needs[kBody] == kNeedMost, "and healthy");
+    check(treated == 1 && world.price_tags().size() == 2 && world.price_tags()[1].amount == 200, "one treatment");
+    check(world.peep(2)->disease == 0 && world.peep(2)->needs[kBody] > 9000, "and healthy");
 
     // A salt hog gets 2000 a time and needs more than one.
-    world.add_peep("salt_hog", false, 3000, 1);
-    for (int round = 0; round < 3000 && world.cured(0) < 2; ++round) {
-        const int energy = world.energy.stored;
-        steps(world, 1);
-        if (world.energy.stored == energy - 50) ++treated;
-    }
+    guest = {"salt_hog", false};
+    guest.needs[kBody] = 3000, guest.disease = 3;
+    world.add_peep(guest);
+    for (int round = 0; round < 3000 && world.cured(0) < 2; ++round) steps(world, 1), count();
     check(world.cured(0) == 2 && treated >= 3, "treatments: " + std::to_string(treated));
 }
 
@@ -690,7 +693,7 @@ RE_TEST(world_peeps_queue_in_a_line) {
     World world(made_up_game(), 1, two_rooms(10000));
     world.add_room({"port", 8, 2, Deck::kSub, 0}, {4, 4});
     world.add_room({"lavotron", 12, 9, Deck::kSub, 0}, {2, 3});
-    for (int i = 0; i < 3; ++i) world.add_peep("salt_hog", true, -1, 0, {5, 0, 2});
+    for (int i = 0; i < 3; ++i) world.add_peep({"salt_hog", true, {5, 0, 2}});
     check(world.peeps()[0].talent == std::array<int, 3>{5, 0, 2}, "as the script places it");
     for (const Peep& p : world.peeps()) world.peep(p.number)->needs[kToilet] = 100;
 

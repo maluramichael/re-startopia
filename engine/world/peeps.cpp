@@ -23,6 +23,15 @@ constexpr Service kServices[] = {
     {"vendor", kNourishment, "CUTOFF_UNDERNOURISHED", "MOOD_INC_USE_VENDING_MACHINE", 13},
     {"berth", kSleep, "CUTOFF_TIRED", "MOOD_INC_RESTING", 5},
 };
+// The diseases in the order of the exe's numbers (0x5C44D0), from 1 on, as the moods files name them.
+constexpr const char* kDiseases[] = {"EXPLODYHEAD", "BLOTCHYGREEN",      "SPACEPLAGUE", "ALIENSPAWN",
+                                     "COMMONCOLD",  "RADIATIONSICKNESS", "SOLARFEVER",  "LUNAPSYCHOSIS",
+                                     "NYMPHITUS",   "GUTWORMS",          "DROOPEYE",    "HYPERACTIVITUS"};
+// What a treatment costs a visitor: no file of the game sets the sick bay's price, so this is the exe's own (0x46C700).
+constexpr int kTreatmentPrice = 200;
+// Rounds after which who waits for a free piece in the sick bay looks round for another one.
+constexpr int kPatience = 30;
+
 // A talent of a new peep: 0 to 5, the low ones more often (the exe, 0x435650).
 int talent(LevelRandom& dice) {
     const int drawn = dice.next() % 22;
@@ -86,8 +95,13 @@ std::array<float, 2> World::inside(const Peep& p) const {
                 room.at.y + room.size.across / 2.0f + front[1] + 1.5f * side[1]};
     }
     if (p.place >= 0 && p.place < static_cast<int>(room.at.fittings.size())) {
-        const Fitting& bunk = room.at.fittings[static_cast<size_t>(p.place)];
-        return {bunk.x + 0.5f, bunk.y + 0.5f};
+        const Fitting& piece = room.at.fittings[static_cast<size_t>(p.place)];
+        if (piece.type == "health_charts") {
+            // Doctor and patient on the two ends of its open side.
+            const std::array<int, 2> cell = fitting_cells(piece)[p.patient ? 3 : 5];
+            return {cell[0] + 0.5f, cell[1] + 0.5f};
+        }
+        return {piece.x + 0.5f, piece.y + 0.5f};
     }
     return {room.at.x + room.size.along / 2.0f, room.at.y + room.size.across / 2.0f};
 }
@@ -238,50 +252,57 @@ void World::arrive() {
         if (ports(Deck::kSub).empty()) continue;
         Peep p;
         p.race = in.race;
-        appear(p);
+        appear(p, {});
     }
 }
 
-void World::appear(Peep p) {
+// needs: what the script asks for, empty or -1: drawn between the two blocks of MOOD_AT_BIRTH (the exe, 0x4BCFA0).
+void World::appear(Peep p, const std::vector<int>& needs) {
     const std::vector<int> cells = ports(Deck::kSub);
     // Without a working port it steps out in the middle of the deck.
     const int cell = cells.empty() ? (kSegmentCellsAcross / 2) * kGridAlong + kSegmentCellsAlong / 2 : cells.front();
     count_use(Deck::kSub, cell);
     p.number = ++numbers_;
+    const std::vector<int>&best = data_.mood("MOOD_AT_BIRTH", p.race), &least = data_.mood("MOOD_AT_BIRTH2", p.race);
+    for (size_t i = 0; i < p.needs.size(); ++i) {
+        const int part = dice_.next() & 0xFF;
+        const int drawn =
+            i < std::min(best.size(), least.size()) ? (best[i] * part + least[i] * (255 - part)) / 255 : 0;
+        p.needs[i] = std::min(kNeedMost, i < needs.size() && needs[i] >= 0 ? needs[i] : drawn);
+    }
     for (int& t : p.talent) {
         const int drawn = talent(dice_);
         if (t < 0) t = drawn;
     }
     p.x = p.from_x = cell % kGridAlong;
     p.y = p.from_y = cell / kGridAlong;
-    change(p, data_.mood("MOOD_AT_BIRTH", p.race));
     p.money = (data_.mood("POOREST", p.race)[0] + data_.mood("RICHEST", p.race)[0]) / 2;
     peeps_.push_back(p);
-    ++arrived_;
+    tally(arrived_, p);
 }
 
-void World::add_peep(const std::string& race, bool resident, int body, int diseases, std::array<int, 3> talent) {
+void World::add_peep(const Guest& guest) {
     Peep p;
-    p.talent = talent;
-    p.race = race;
-    p.resident = resident;
-    p.diseases = diseases;
-    appear(p);
-    if (body >= 0) peeps_.back().needs[kBody] = std::min(body, kNeedMost);
+    p.talent = guest.talent;
+    p.race = guest.race;
+    p.resident = guest.resident;
+    p.disease = guest.disease;
+    p.transport = guest.transport | 1;
+    appear(p, {guest.needs.begin(), guest.needs.end()});
 }
 
 // Once a second.
 void World::feel(Peep& p) {
     change(p, data_.mood("MOOD_INC_DEFAULT", p.race));
-    // ponytail: every illness costs what the first mission's does; the others come with their missions.
-    if (p.diseases) change(p, data_.mood("MOOD_INC_DISEASE_BLOTCHYGREEN", p.race));
     if (p.job == Peep::Job::kUse) {
         const std::string& room = rooms_[static_cast<size_t>(p.target)].at.type;
         const Service* used = service(room);
-        if (room == "recycler") change(p, data_.mood("MOOD_INC_WORK", p.race));
+        if (room == "recycler" || (room == "sick_bay" && !p.patient && at_piece(p.target, p.place, true)))
+            change(p, data_.mood("MOOD_INC_WORK", p.race));
         // The machine pays out at the end.
         if (used && used->need != kNourishment) change(p, data_.mood(used->mood, p.race));
     }
+    if (p.disease) change(p, data_.mood(std::string("MOOD_INC_DISEASE_") + kDiseases[p.disease - 1], p.race));
     for (const Bad& bad : kBad)
         if (p.needs[bad.need] < data_.mood(bad.cutoff, p.race)[0]) change(p, data_.mood(bad.mood, p.race));
 }
@@ -352,25 +373,18 @@ void World::recycle(Peep& p) {
         ++room.uses;
         use(static_cast<size_t>(p.target));
     }
-    if (worked % kRecycleRounds == 0 && (!p.resident || p.diseases || !recycles(room) || wish(p)[0] >= 0))
+    if (worked % kRecycleRounds == 0 && (!p.resident || p.disease || !recycles(room) || wish(p)[0] >= 0))
         p.busy = -std::max(1, way);
 }
 
 // What to do next: leave, or go to the room for the lowest need that has one.
 void World::choose(Peep& p) {
-    // The ill and, while somebody is ill, a hired Grey go to the nearest sick bay.
-    const bool doctor = p.resident && p.race == "grey" &&
-                        std::any_of(peeps_.begin(), peeps_.end(), [](const Peep& o) { return o.diseases != 0; });
-    if (p.diseases || doctor) {
-        for (int i = 0; i < static_cast<int>(rooms_.size()); ++i) {
-            const Room& r = rooms_[static_cast<size_t>(i)];
-            if (r.at.type != "sick_bay" || !r.working()) continue;
-            p.job = Peep::Job::kGo;
-            p.target = i;
-            p.since = -1;
-            return;
-        }
-        if (p.diseases) return;
+    p.patient = ill(p);
+    if (p.patient) {
+        const int bay = bay_for(p);
+        if (bay >= 0) p.job = Peep::Job::kGo, p.target = bay, p.since = -1;
+        if (bay >= 0 || p.disease) return;  // nothing else matters to those with a disease
+        p.patient = false;
     }
     if (!p.resident && p.needs[kMind] <= data_.mood("CUTOFF_LEAVE", p.race)[0]) {
         p.job = Peep::Job::kLeave;
@@ -379,6 +393,12 @@ void World::choose(Peep& p) {
     const auto [best, number] = wish(p);
     if (best < 0) {
         // No need to see to: a hired salt hog works at the recycler.
+        if (p.resident && p.race == "grey") {
+            // And a hired Grey at the health charts of a sick bay.
+            const int bay = bay_for(p);
+            if (bay >= 0) p.job = Peep::Job::kGo, p.target = bay, p.since = -1;
+            return;
+        }
         if (!p.resident || p.race != "salt_hog") return;
         const Ways from = ways(p.deck, p.x, p.y);
         for (int i = 0; i < static_cast<int>(rooms_.size()); ++i) {
@@ -411,10 +431,59 @@ void World::choose(Peep& p) {
     p.since = -1;
 }
 
-const Peep* World::doctor_in(int room) const {
+// Whoever is at that piece of a sick bay as its patient or as its doctor.
+const Peep* World::at_piece(int room, int place, bool patient) const {
     for (const Peep& p : peeps_)
-        if (p.resident && p.race == "grey" && p.job == Peep::Job::kUse && p.target == room) return &p;
+        if (p.job == Peep::Job::kUse && p.target == room && p.place == place && p.patient == patient) return &p;
     return nullptr;
+}
+
+// The exe, 0x478F20: a doctor takes health charts without one; a patient those that have a doctor and no patient, else
+// a couch to wait on.
+int World::bay_place(const Peep& p) const {
+    const std::vector<Fitting>& pieces = rooms_[static_cast<size_t>(p.target)].at.fittings;
+    int couch = -1;
+    for (int i = 0; i < static_cast<int>(pieces.size()); ++i) {
+        const std::string& type = pieces[static_cast<size_t>(i)].type;
+        const Peep* const patient = at_piece(p.target, i, true);
+        if (type == "waiting_couch" && p.patient && !patient && couch < 0) couch = i;
+        if (type != "health_charts") continue;
+        const Peep* const doctor = at_piece(p.target, i, false);
+        if (p.patient ? doctor && !patient : !doctor) return i;
+    }
+    return couch;
+}
+
+bool World::ill(const Peep& p) const {
+    return p.disease || p.needs[kBody] < data_.mood("CUTOFF_ILLNESS", p.race)[0];
+}
+
+// For a patient the bay with the fewest others to a doctor, for a doctor one with charts to spare; then the nearest.
+int World::bay_for(const Peep& p) const {
+    if (std::none_of(rooms_.begin(), rooms_.end(), [](const Room& r) { return r.at.type == "sick_bay"; })) return -1;
+    const Ways from = ways(p.deck, p.x, p.y);
+    int best = -1, fewest = 0, nearest = 0;
+    for (int i = 0; i < static_cast<int>(rooms_.size()); ++i) {
+        const Room& r = rooms_[static_cast<size_t>(i)];
+        if (r.at.type != "sick_bay" || r.at.deck != p.deck || !r.working()) continue;
+        int steps = -1;
+        for (const int cell : entrances(r))
+            if (from.steps[cell] >= 0 && (steps < 0 || from.steps[cell] < steps)) steps = from.steps[cell];
+        if (steps < 0) continue;
+        int patients = 0, doctors = 0;
+        for (const Peep& o : peeps_) {
+            if (o.number == p.number || o.target != i || (o.job != Peep::Job::kGo && o.job != Peep::Job::kUse))
+                continue;
+            ++(o.patient ? patients : doctors);
+        }
+        const auto charts = std::count_if(r.at.fittings.begin(), r.at.fittings.end(),
+                                          [](const Fitting& f) { return f.type == "health_charts"; });
+        if (!p.patient && doctors >= charts) continue;
+        const int crowd = p.patient ? patients * 100 / std::max(1, doctors) + (doctors ? 0 : 1000) : doctors;
+        if (best < 0 || crowd < fewest || (crowd == fewest && steps < nearest))
+            best = i, fewest = crowd, nearest = steps;
+    }
+    return best;
 }
 
 // CGrey::Work, 0x41A190: the Grey calls the droid (9 frames of 30 a second), types at the pod 6 - skill times (10
@@ -425,39 +494,73 @@ int World::treatment_rounds(int skill) {
     return (frames * kRoundsPerSecond + 29) / 30 + 200 / 4;
 }
 
-// ponytail: of the original's sick bay what mission 1 needs: an ill peep and a hired Grey meet in one. The illness
-// takes body by the second (feel), each treatment gives it back; from CUTOFF_ILLNESS on the peep is healthy, at none
-// it dies. Without medical supplies a treatment takes energy, and waits for it.
-bool World::sick(Peep& p) {
-    const Peep* const doctor = p.job == Peep::Job::kUse ? doctor_in(p.target) : nullptr;
-    if (doctor && ++p.busy >= treatment_rounds(doctor->talent[0]) && afford(treatment_cost_)) {
-        tag_price(-treatment_cost_, rooms_[static_cast<size_t>(p.target)]);
-        change(p, data_.mood("MOOD_INC_CURING", p.race));
-        p.busy = 0;
-        if (p.needs[kBody] >= data_.mood("CUTOFF_ILLNESS", p.race)[0]) {
-            for (int bit = 0; bit < 32; ++bit)
-                if (p.diseases >> bit & 1) ++cured_[static_cast<size_t>(bit)];
-            p.diseases = 0;
-            p.job = Peep::Job::kIdle;
-            return true;
+// A round in the sick bay (the exe, 0x4796E0 and 0x41A190): the patient is examined and healed in one go, and is cured
+// if its body is well enough then. If not it comes again.
+// ponytail: without the furniture that treats the hard cases, the disease fading out, and what is contagious or
+// explodes.
+void World::attend(Peep& p) {
+    Room& room = rooms_[static_cast<size_t>(p.target)];
+    const auto leave = [&] { p.job = Peep::Job::kIdle, p.place = -1, p.busy = 0; };
+    if (!room.working() || p.place < 0 || p.place >= static_cast<int>(room.at.fittings.size())) return leave();
+    if (!p.patient) {
+        if (at_piece(p.target, p.place, true)) return;
+        if (!p.resident || ((round_ + p.number) % kRoundsPerSecond == 0 && (ill(p) || wish(p)[0] >= 0))) leave();
+        return;
+    }
+    if (room.at.fittings[static_cast<size_t>(p.place)].type == "waiting_couch") {
+        // The worst goes first.
+        const bool worse = std::any_of(peeps_.begin(), peeps_.end(), [&](const Peep& o) {
+            return o.number != p.number && o.job == Peep::Job::kUse && o.target == p.target && o.patient &&
+                   o.place >= 0 && o.place < static_cast<int>(room.at.fittings.size()) &&
+                   room.at.fittings[static_cast<size_t>(o.place)].type == "waiting_couch" &&
+                   o.needs[kBody] < p.needs[kBody];
+        });
+        const int charts = worse ? -1 : bay_place(p);
+        if (charts >= 0 && room.at.fittings[static_cast<size_t>(charts)].type == "health_charts")
+            p.place = charts, p.busy = 0;
+        return;
+    }
+    const Peep* const doctor = at_piece(p.target, p.place, false);
+    if (!doctor || ++p.busy < treatment_rounds(doctor->talent[0])) return;
+    // Without medical supplies it takes energy, and waits for it.
+    constexpr int kCost = kCrateWorth / kCrateUses;
+    if (room.units > 0)
+        --room.units;
+    else if (afford(kCost))
+        tag_price(-kCost, room);
+    else
+        return;
+    change(p, data_.mood("MOOD_INC_CURING", p.race));
+    ++room.uses;
+    use(static_cast<size_t>(p.target));
+    if (p.needs[kBody] >= data_.mood("CUTOFF_ILLNESS", p.race)[0]) {
+        if (!p.cured) tally(cured_, p);
+        p.cured = true;
+        p.disease = 0;
+        if (!p.resident) {
+            p.money = std::max(0, p.money - kTreatmentPrice);
+            energy.stored += kTreatmentPrice;
+            tag_price(kTreatmentPrice, room);
         }
+    } else {
+        change(p, data_.mood("MOOD_BAD_CURE", p.race));
     }
-    if (p.needs[kBody] <= 0) {
-        for (int bit = 0; bit < 32; ++bit)
-            if (p.diseases >> bit & 1) ++deaths_[static_cast<size_t>(bit)];
-        return false;
-    }
-    return true;
+    leave();
+}
+
+void World::tally(std::array<int, 32>& counts, const Peep& p) {
+    for (size_t bit = 0; bit < counts.size(); ++bit) counts[bit] += p.transport >> bit & 1;
 }
 
 bool World::run(Peep& p) {
     if (round_ % kRoundsPerSecond == 0) feel(p);
-    if (p.diseases && !sick(p)) return false;
+    if (p.needs[kBody] < data_.mood("CUTOFF_DIE", p.race)[0]) {
+        tally(deaths_, p);
+        return false;
+    }
 
     if (p.job == Peep::Job::kUse && rooms_[static_cast<size_t>(p.target)].at.type == "sick_bay") {
-        // The doctor stays as long as there is somebody to treat.
-        if (!p.diseases && std::none_of(peeps_.begin(), peeps_.end(), [](const Peep& o) { return o.diseases != 0; }))
-            p.job = Peep::Job::kIdle;
+        attend(p);
         return true;
     }
     if (p.job == Peep::Job::kUse && rooms_[static_cast<size_t>(p.target)].at.type == "recycler") {
@@ -501,7 +604,7 @@ bool World::run(Peep& p) {
         const int there = out.empty() ? -1 : approach(p, out);
         if (there > 0) {
             count_use(p.deck, p.y * kGridAlong + p.x);
-            ++departed_;
+            tally(departed_, p);
             return false;
         }
         if (there < 0 && round_ % kRoundsPerSecond == 0) change(p, data_.mood("MOOD_UNABLE_TO_LEAVE", p.race));
@@ -540,10 +643,12 @@ bool World::run(Peep& p) {
         return true;
     }
     if (sick_bay) {
-        p.job = Peep::Job::kUse;
-        p.busy = 0;
-        ++room.uses;
-        use(static_cast<size_t>(p.target));
+        if (p.since < 0) p.since = round_;
+        p.place = bay_place(p);
+        if (p.place >= 0)
+            p.job = Peep::Job::kUse, p.busy = 0;
+        else if (!p.patient || round_ - p.since >= kPatience)
+            p.job = Peep::Job::kIdle;
         return true;
     }
     if (p.since < 0) p.since = round_;

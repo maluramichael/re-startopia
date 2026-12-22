@@ -46,6 +46,7 @@ const char* cargo_icon(const std::string& type) {
     if (type == "hard_plan_crate") return "32cargo_hardplan";
     if (type == "scutter_crate") return "32cargo_scuzzer";
     if (type == "technology_crate") return "32cargo_technology";
+    if (type == "medical_supply_crate") return "32cargo_medical_supply";
     return "32cargo_litter";
 }
 
@@ -153,7 +154,12 @@ Rect MissionPanel::trade_window() const {
 
 Rect MissionPanel::trade_item(size_t item) const {
     const Rect w = trade_window();
-    return {w.x + 22, w.y + 21 + 41 * static_cast<int>(item), 34, 34};
+    return {w.x + 22, w.y + 21 + 41 * static_cast<int>(item % kTradeRows), 34, 34};
+}
+
+Rect MissionPanel::trade_pages() const {
+    const Rect w = trade_window();
+    return {w.x + 102, w.y + 226, 48, 20};
 }
 
 Rect MissionPanel::sell_item(size_t item) const {
@@ -178,14 +184,22 @@ bool MissionPanel::press(World& world, MissionRun& script, int x, int y) {
     }
     const std::optional<Trade>& trade = script.trade();
     if (trade && trade->open && trade_window().contains(x, y)) {
-        for (size_t i = 0; i < trade->goods.size(); ++i) {
+        for (size_t i = page_ * kTradeRows; i < std::min(trade->goods.size(), (page_ + 1) * kTradeRows); ++i) {
             const bool buys = trade_item(i).contains(x, y);
             if (!buys && !sell_item(i).contains(x, y)) continue;
             if (buys ? script.buy(world, i) : script.sell(world, i))
                 sounds_.push_back("data/sfx/hi/sfx/panel/general/confirm.TFA");
             return true;
         }
-        if (y >= trade_window().y + 215) script.close_trade();
+        if (trade->goods.size() > kTradeRows && trade_pages().contains(x, y)) {
+            const Rect arrows = trade_pages();
+            if (x >= arrows.x + arrows.w / 2)
+                page_ += (page_ + 1) * kTradeRows < trade->goods.size() ? 1 : 0;
+            else if (page_ > 0)
+                --page_;
+        } else if (y >= trade_window().y + 215) {
+            script.close_trade();
+        }
         return true;
     }
     const Message* m = script.shown();
@@ -295,6 +309,7 @@ void MissionPanel::draw(const World& world, const MissionRun& script, std::vecto
         return;
     }
     draw_hud(world, out);
+    draw_counters(world, script, out);
     draw_column(script, out);
     draw_message(script, out);
     draw_trade(world, script, out);
@@ -340,6 +355,20 @@ void MissionPanel::draw_hud(const World& world, std::vector<Layer>& out) {
             draw_sprite(image, osd, {142, 189, 8, 10}, 40, 49 + shift);  // the bio deck is not locked
             if (controls_) draw_sprite(image, osd, {141, 146, 12, 6}, slider.x - 1, slider.y - 31 + knob);
         }));
+}
+
+// Assumption: the original's place for them is not known; here they stand below the decks.
+void MissionPanel::draw_counters(const World& world, const MissionRun& script, std::vector<Layer>& out) {
+    int y = 110 + hud_shift();
+    for (const Counter& c : script.counters()) {
+        const bool cured = c.name == "curedsofar";
+        const std::string text = texts_.interface_text(cured ? "CuredCount" : "DeathCount") + " " +
+                                 std::to_string(cured ? world.cured() : world.deaths());
+        add(out, {4, y, 80, 12}, element("counter " + c.name, text, 80, 12, [&](Image& image) {
+                font_.draw(image, text, 0, 0, cured ? kGreen : kYellow);
+            }));
+        y += 13;
+    }
 }
 
 void MissionPanel::draw_column(const MissionRun& script, std::vector<Layer>& out) {
@@ -406,7 +435,8 @@ void MissionPanel::draw_message(const MissionRun& script, std::vector<Layer>& ou
 void MissionPanel::draw_trade(const World& world, const MissionRun& script, std::vector<Layer>& out) {
     const std::optional<Trade>& trade = script.trade();
     if (!trade || !trade->open) return;
-    std::string key;
+    if (page_ * kTradeRows >= trade->goods.size()) page_ = 0;
+    std::string key = std::to_string(page_) + " ";
     // What the player has of it, in the pattern buffer and on the floor, and what the trader pays for one.
     std::vector<std::array<int, 2>> own;
     for (size_t i = 0; i < trade->goods.size(); ++i) {
@@ -418,11 +448,16 @@ void MissionPanel::draw_trade(const World& world, const MissionRun& script, std:
     add(out, trade_window(), element("trade", key, 256, 256, [&](Image& image) {
             draw_sprite(image, art("Interface/32trade.tga.ddt"), {0, 0, 256, 256}, 0, 0);
             draw_sprite(image, art("Interface/32AronaIcon.tga.ddt"), {0, 0, 34, 34}, 22, 218);
-            for (size_t i = 0; i < trade->goods.size() && i < 5; ++i) {
+            if (trade->goods.size() > kTradeRows)
+                centred(font_, image,
+                        std::to_string(page_ + 1) + " / " +
+                            std::to_string((trade->goods.size() + kTradeRows - 1) / kTradeRows),
+                        172, 230, kYellow);
+            for (size_t i = page_ * kTradeRows; i < std::min(trade->goods.size(), (page_ + 1) * kTradeRows); ++i) {
                 const Goods& g = trade->goods[i];
-                const int y = 21 + 41 * static_cast<int>(i);
+                const int y = 21 + 41 * static_cast<int>(i % kTradeRows);
                 const std::string name = texts_.interface_text(g.type == "scutter_crate" ? "Scutter" : [&] {
-                    std::string content = g.content;
+                    std::string content = g.type == "medical_supply_crate" ? g.type : g.content;
                     content.erase(std::remove(content.begin(), content.end(), '_'), content.end());
                     return content;
                 }());

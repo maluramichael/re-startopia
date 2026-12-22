@@ -1,4 +1,5 @@
-// The autopilot of -autopilot (handbook chapter 30): it plays from the first menu to the win screen of mission 1. It
+// The autopilot of -autopilot (handbook chapter 30): it plays from the first menu to the win screen of mission 1, or
+// a mission that is running already to its own (1 and 2). It
 // reads the screen (the state of menus, panels and world) and answers only with what a player has: pointer, buttons,
 // typed characters and held camera keys, which the program handles as if they came from the window.
 #pragma once
@@ -47,6 +48,8 @@ private:
     bool place_blueprint(const StationPlay& play);
     bool handle_slot(const StationPlay& play, size_t slot);
     bool start_something(const StationPlay& play);
+    // The first room of a kind that works and takes the crate of that slot.
+    bool bring(const StationPlay& play, const std::string& type, bool empty);
 
     std::function<void(const Input&)> send_;
     int wait_ = 0;     // pictures to let pass before the next click

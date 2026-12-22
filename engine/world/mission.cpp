@@ -47,11 +47,7 @@ int number(const Words& w, size_t i) {
 }
 
 Deck deck(const Words& w, size_t i) {
-    const std::string name = lower(w.at(i));
-    if (name == "sub_deck") return Deck::kSub;
-    if (name == "mid_deck") return Deck::kMid;
-    if (name == "bio_deck") return Deck::kBio;
-    throw std::runtime_error("unknown deck " + name);
+    return deck_named(lower(w.at(i)));
 }
 
 // The variables a script sets per race: "salt_hog_max", "salt_hog_every".
@@ -158,6 +154,13 @@ const RoomType* room_type(const std::string& name) {
 PortablePlacement placed_portable(const std::vector<std::string>& w) {
     return {lower(w.at(1)), w.size() > 6 ? lower(w[6]) : "", number(w, 2), number(w, 3),
             deck(w, 4),     w.size() > 5 ? number(w, 5) : 0};
+}
+
+Deck deck_named(const std::string& name) {
+    if (name == "sub_deck") return Deck::kSub;
+    if (name == "mid_deck") return Deck::kMid;
+    if (name == "bio_deck") return Deck::kBio;
+    throw std::runtime_error("unknown deck " + name);
 }
 
 bool room_known(const std::string& type) {

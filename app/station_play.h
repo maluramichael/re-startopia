@@ -34,10 +34,6 @@ struct StationPlay {
     static std::unique_ptr<StationPlay> load(const std::string& game_dir, const Bytes& file,
                                              const std::string& language = "English");
 
-    // The mission behind this one; nothing after the last, or if it cannot be played yet.
-    static std::unique_ptr<StationPlay> next_level(const std::string& game_dir, int number,
-                                                   const std::string& language = "English");
-
     // What the camera sees, with the panel and the pointer over it; seconds since the mission began.
     Frame view(double seconds, bool opening);
     // What view() settles before it draws: the panel and the camera the next click is measured against.

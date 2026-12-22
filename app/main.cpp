@@ -11,14 +11,14 @@
 // click beams a crate into the pattern buffer, puts it down or unpacks it; r turns the blueprint, the right button
 // drops it. A plan of free size takes two corners; a click on an edge or corner resizes it, one inside moves it, and
 // Accept goes on to bunks and a door, Accept again builds. A click on the finished room furnishes it anew.
-// -autopilot plays from the menus to the win screen of mission 1 with the inputs of a player (autopilot.h), at the
-// speed of the game; Esc ends it. With -background it runs as fast as it can, silent and unseen, -shot writes the last
-// picture, and the exit code is 0 if the mission was won.
-// The films before the menu run at every start from the menus, unless -skipintro or skip_intro=1 in startopia.ini says
-// otherwise; runs that draw one picture and the autopilot leave them out. -playintro shows them in any run, each for so
-// many seconds (0: to its end), and makes it an error if their sound is not played.
-// Window: startopia.ini beside the exe (platform/settings.h), the switches above go before it, unattended runs do not
-// read it. Alt+Enter and Options of the main menu change it and write it.
+// -autopilot plays from the menus to the win screen of mission 1, with -station 2 mission 2, with the inputs of a
+// player (autopilot.h), at the speed of the game; Esc ends it. With -background it runs as fast as it can, silent and
+// unseen, -shot writes the last picture, and the exit code is 0 if the mission was won. The films before the menu run
+// at every start from the menus, unless -skipintro or skip_intro=1 in startopia.ini says otherwise; runs that draw one
+// picture and the autopilot leave them out. -playintro shows them in any run, each for so many seconds (0: to its end),
+// and makes it an error if their sound is not played. Window: startopia.ini beside the exe (platform/settings.h), the
+// switches above go before it, unattended runs do not read it. Alt+Enter and Options of the main menu change it and
+// write it.
 #ifdef _WIN32
 #include <windows.h>
 #endif
