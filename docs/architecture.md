@@ -164,6 +164,13 @@ What mission 1 needs step by step: [mission1.md](mission1.md).
 draw the original's art at one design pixel per art pixel, scaled by the interface factor of `gfx/layout`, and take
 clicks in the same coordinates. The panel gets a click first, then the hand.
 
+The HUD at the top left, the corner at the bottom left and the label under the pointer are the original's quads, texel
+for texel, read from its draw calls at 640x480 (`tools/oracle`). The label names what the pointer rests on, after half a
+second (`TOOLTIP_DELAY`). `StationScene::view` takes an `Aim`: it finds the thing drawn nearest under the pointer, else
+what stands on the floor cell behind it, and lays the corners of `hilite/border1.tga` around it or around the free cell
+(exe `0x6A6020`, `0x6A6530`). How the original picks a thing is not read, the triangle test is our own. Over a picture of
+the interface and while a blueprint is shown there is neither label nor marks.
+
 ## Simulation
 
 `world/world` holds the state of a played mission: rooms, scuzzers, portables, litter, energy, a round counter and per deck an occupancy grid of the whole ring (256 x 32 cells, 16 per segment). It knows no window and no renderer, a test steps it directly. The original runs its logic in rounds, 6 a second (see [oracle.md](oracle.md)); the app catches up with the clock, at most ten rounds per picture, next to the 24 camera ticks. Nothing in a round depends on chance or time, so equal steps give equal states.

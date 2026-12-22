@@ -10,6 +10,7 @@
 #include "formats/dds.h"
 #include "formats/pose.h"
 #include "world/effects.h"
+#include "world/hand.h"
 #include "world/projection.h"
 #include "world/world.h"
 
@@ -93,6 +94,7 @@ struct WorldTriangle {
     WorldCorner c[3];
     const Image* texture;
     bool blend = false;
+    int thing = -1;  // what the pointer finds here, in Parts::things
 };
 
 // A mesh with joints, posed anew for every picture. pictures: per submesh, nullptr where it has none.
@@ -102,6 +104,7 @@ struct Moving {
     std::vector<const Image*> pictures;
     std::string take;
     double rate;  // frames a second
+    int thing = -1;
 };
 
 // A blinking light and what it draws.
@@ -228,7 +231,7 @@ public:
             for (const Submesh& s : mesh.submeshes)
                 pictures.push_back(s.texture.empty() ? nullptr : &picture_of(folder, s.texture));
             if (!take.empty() && !mesh.animation.joints.empty()) {
-                moving_.push_back({mesh, at, pictures, take, rate});
+                moving_.push_back({mesh, at, pictures, take, rate, -1});
                 continue;
             }
             const size_t first = out_.size();
@@ -361,6 +364,15 @@ void build_free(Builder& scene, const std::string& data, const RoomPlacement& ro
 constexpr const char* kBlueprintPieces[] = {"blueprintbknd.tga", "blueprintedge.tga", "blueprintcornerin.tga",
                                             "blueprintblock.tga"};
 
+// The keys of interface.txt are the script's names without the underscores.
+std::string text_key(std::string type) {
+    type.erase(std::remove(type.begin(), type.end(), '_'), type.end());
+    return type;
+}
+
+// The corners around what the pointer is on (the exe, 0x6A6530): the legs of a corner and its height over the floor.
+constexpr float kMarkLeg = 100, kMarkHeight = 10;
+
 struct FloorPiece {
     const char* name = nullptr;
     int turn = 0;
@@ -438,8 +450,11 @@ struct StationScene::Parts {
     std::vector<Moving> moving;
     std::vector<BlinkingLight> blinking;
     std::unique_ptr<Effects> effects;
+    int wide = 0;  // cells along the ring that are the player's
     std::array<Model, Figure::kModels> actors;
     Model crate;
+    std::vector<Thing> things;  // what the pointer can find in the standing picture
+    Image mark;                 // hilite/border1 in the colour it is drawn with
     std::array<std::vector<const Image*>, Figure::kModels> actor_pictures;  // per submesh, all meshes in a row
     struct Landing {
         Vec3 place;
@@ -481,6 +496,20 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
         parts_->actors[i] = load_ssm(read_file(parts_->data + kActors[i]));
         pictures(parts_->actors[i], parts_->data, parts_->actor_pictures[i]);
     }
+    // The original draws it in 0x501E4F32: colour and alpha of the picture times these.
+    Image& mark = parts_->mark =
+        load_texture(parts_->textures, parts_->data, parts_->data + "hilite/", "border1.tga");
+    const auto tint = [](Image& image) {
+        constexpr uint32_t kColour = 0x501E4F32;
+        for (uint32_t& p : image.px) {
+            uint32_t out = 0;
+            for (int shift = 0; shift < 32; shift += 8)
+                out |= (p >> shift & 255) * (kColour >> shift & 255) / 255 << shift;
+            p = out;
+        }
+    };
+    tint(mark);
+    for (Image& level : mark.smaller) tint(level);
     place(start.rooms, start.portables, {});
 }
 
@@ -498,6 +527,17 @@ Figure::Model model_of(const std::string& race) {
     for (const auto& [name, model] : kRaces)
         if (race == name) return model;
     return Figure::kSaltHog;
+}
+
+// The key of a race's name in interface.txt. assumption: the Turakken are the ones listed as scientists.
+const char* name_key(const std::string& race) {
+    constexpr std::pair<const char*, const char*> kKeys[] = {
+        {"grey", "grey"},        {"targ", "targ"},           {"zedem_monk", "zedem"},
+        {"siren", "siren"},      {"male_siren", "malesiren"}, {"gor", "gor"},
+        {"karmarama", "karmarama"}, {"turakken", "scientist"}, {"gem_slug", "gemslug"}};
+    for (const auto& [name, key] : kKeys)
+        if (race == name) return key;
+    return "Salthog";
 }
 }  // namespace
 
@@ -534,6 +574,7 @@ std::vector<Figure> figures(const World& world, float fraction) {
         const bool walking = stand(p, figure);
         figure.model = model_of(p.race);
         figure.take = walking ? (world.ill(p) ? "walksick" : "Walk") : "Stand";
+        figure.key = name_key(p.race);
         const std::string room =
             p.job == Peep::Job::kUse ? world.rooms()[static_cast<size_t>(p.target)].at.type : std::string();
         if (room == "lavotron" || room == "berth" || room == "recycler") {
@@ -588,6 +629,14 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
     slide(bulkhead);
     parts->moving.clear();
     parts->blinking.clear();
+    parts->things.clear();
+    // What has been built since these sizes belongs to the thing.
+    const auto tag = [parts](Thing thing, std::vector<WorldTriangle>& list, size_t first, size_t moving) {
+        const int number = static_cast<int>(parts->things.size());
+        parts->things.push_back(std::move(thing));
+        for (size_t i = first; i < list.size(); ++i) list[i].thing = number;
+        for (size_t i = moving; i < parts->moving.size(); ++i) parts->moving[i].thing = number;
+    };
     Builder scene(data, parts->textures, parts->models, parts->lamps, parts->triangles, parts->moving, parts->blinking);
     std::vector<Vec3> collectors, nodes;
 
@@ -619,10 +668,13 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
             // Towards a neighbour of the player's the bulkhead stands open, else the doors are shut and locked. The
             // blinking windows are one model half each, so they come once.
             const bool open = at.turn == 0 ? segment + 1 < segments : segment > 0;
-            std::vector<std::string> wall{"hull", "ceiling", "segment"};
-            if (!open) wall.insert(wall.end(), {"door left", "door right", "lock", "red"});
-            scene.model(hull, hull_file, at, wall, {}, 0, at.turn == 0);
-            if (!open) continue;
+            scene.model(hull, hull_file, at, {"hull", "ceiling", "segment"}, {}, 0, at.turn == 0);
+            if (!open) {
+                const size_t first = parts->triangles.size(), moving = parts->moving.size();
+                scene.model(hull, hull_file, at, {"door left", "door right", "lock", "red"}, {}, 0, at.turn == 0);
+                tag({{"HullWall"}}, parts->triangles, first, moving);
+                continue;
+            }
             // The leaves slide apart along the wall (the exe, 0x5E7FE0). The short ones of the model are for the end of
             // the way, where the long ones would stick out of the hull (assumed).
             const bool opening = bulkhead < kBulkheadOpen && segment + (at.turn == 0) == segments - 1;
@@ -648,7 +700,7 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
         scene.model(data + "wallflag/", "wallflag.SSM", flag, {"pod", "flag"}, "flagflap", kFlagFrameRate);
     }
 
-    const int wide = segments * kSegmentCellsAlong;
+    const int wide = parts->wide = segments * kSegmentCellsAlong;
     std::vector<bool> covered(static_cast<size_t>(wide) * kSegmentCellsAcross);
     // What gets a red line around it: every room and the lifts.
     std::vector<Area> outlined;
@@ -660,11 +712,13 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
         outlined.push_back({room.x, room.y, f.along, f.across});
         // A room that is not finished keeps the station's floor.
         scene.stage = room.stage;
+        const size_t first = parts->triangles.size(), moving = parts->moving.size();
         const bool built = room.stage >= kStageBuilt;
         if (room_scalable(room.type)) {
             for (int cy = room.y; built && cy < room.y + f.across; ++cy)
                 for (int cx = room.x; cx < room.x + f.along; ++cx) covered.at(cy * wide + cx) = true;
             build_free(scene, data, room);
+            tag({{text_key(room.type)}, room.x, room.y, f.along, f.across}, parts->triangles, first, moving);
             continue;
         }
         const RoomModel& model = room_model(room.type);
@@ -680,14 +734,17 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
         for (int cy = room.y; built && pit && cy < room.y + f.across && cy < kSegmentCellsAcross; ++cy)
             for (int cx = room.x; cx < room.x + f.along && cx < wide; ++cx) covered.at(cy * wide + cx) = true;
         scene.model(folder, model.file, at, model.only);
+        tag({{text_key(room.type)}, room.x, room.y, f.along, f.across}, parts->triangles, first, moving);
         if (built && room.type == "collector") collectors.push_back(at.offset);
         if (built && room.type == "collector_node") nodes.push_back(at.offset);
     }
     scene.stage = kStageBuilt;
     for (const Litter& l : litter) {
         if (l.deck != Deck::kSub) continue;
+        const size_t first = parts->triangles.size(), moving = parts->moving.size();
         rubbish(scene, data, false, l.number,
                 {{(l.x + 0.5f) * kCellSize, (l.y + 0.5f) * kCellSize, 0}, l.number * 700 % 2048});
+        tag({{"Litter"}, l.x, l.y, 1, 1}, parts->triangles, first, moving);
     }
     parts->effects = std::make_unique<Effects>(data, parts->textures, std::move(collectors), std::move(nodes));
     const std::vector<FloorCell>& floor = parts->floor;
@@ -718,14 +775,20 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
         Transform at;
         at.turn = portable.angle;
         at.offset = portable_position(portable);
+        const size_t first = parts->opening.size(), moving = parts->moving.size();
         parts->landings.push_back({at.offset, portable.landed});
         if (portable.type == "junk") {
             crates.skin.clear();
             rubbish(crates, data, true, portable.x + portable.y * 7, at);
+            tag({{"Junk"}, portable.x, portable.y, 1, 1}, parts->opening, first, moving);
             continue;
         }
         crates.skin = crate_skin(portable.type);
         crates.model(data + "Cargo/", "crate.SSM", at);
+        // assumption: a crate with something in it reads "crate: content" (CCargoHardPlan::GetName, 0x407BB0)
+        Thing crate{{text_key(portable.type)}, portable.x, portable.y, 1, 1};
+        if (!portable.content.empty()) crate.keys.push_back(text_key(portable.content));
+        tag(std::move(crate), parts->opening, first, moving);
     }
 }
 
@@ -735,10 +798,15 @@ const std::vector<Lamp>& StationScene::lamps() const {
 
 std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, bool opening,
                                          const std::optional<Ghost>& ghost, const std::vector<Figure>& figures,
-                                         const std::vector<PriceTag>& prices) const {
+                                         const std::vector<PriceTag>& prices, Aim* aim) const {
     const Vec3 right = camera.right(), down = camera.down(), forward = camera.forward(), eye = camera.position;
     std::vector<Triangle> out;
     out.reserve(parts_->triangles.size());
+    // What is drawn nearest under the pointer, as an index of things; the figures of this picture come after those of
+    // the standing one.
+    float nearest = -1e30f;
+    int found = -1;
+    std::vector<Thing> walking;
     const auto add = [&](const WorldTriangle& t) {
         ViewCorner c[3];
         for (int i = 0; i < 3; ++i) {
@@ -747,7 +815,20 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
             const Vec3 b = bend(in.p, eye.x), d{b.x, b.y - eye.y, b.z - eye.z};
             c[i] = {{dot(d, right), dot(d, down), dot(d, forward)}, in.u, in.v, in.light};
         }
+        const size_t first = out.size();
         clip_and_project(c, t.texture, out, t.blend);
+        for (size_t i = first; aim && !t.blend && i < out.size(); ++i) {
+            const RasterVertex* v = out[i].v;
+            const float area = (v[1].x - v[0].x) * (v[2].y - v[0].y) - (v[2].x - v[0].x) * (v[1].y - v[0].y);
+            const float b0 = ((v[1].x - aim->x) * (v[2].y - aim->y) - (v[2].x - aim->x) * (v[1].y - aim->y)) / area;
+            const float b1 = ((v[2].x - aim->x) * (v[0].y - aim->y) - (v[0].x - aim->x) * (v[2].y - aim->y)) / area;
+            const float b2 = 1 - b0 - b1;
+            if (b0 < 0 || b1 < 0 || b2 < 0) continue;
+            const float depth = v[0].depth * b0 + v[1].depth * b1 + v[2].depth * b2;
+            if (depth <= nearest) continue;
+            nearest = depth;
+            found = t.thing;
+        }
     };
     for (const WorldTriangle& t : parts_->triangles) add(t);
     for (size_t i = 0; i < parts_->leaves.size(); ++i)
@@ -761,7 +842,9 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
     for (const Moving& m : parts_->moving) {
         const std::vector<Affine> joints =
             pose(m.mesh.animation, take_moment(m.mesh.animation, m.take, seconds * m.rate));
+        const size_t first = posed.size();
         emit(m.mesh, m.pictures, m.at, &joints, parts_->lamps, posed);
+        for (size_t i = first; i < posed.size(); ++i) posed[i].thing = m.thing;
     }
     const auto put = [&](const Model& model, const std::vector<const Image*>& all, const Transform& at,
                          const char* take, float since) {
@@ -785,11 +868,17 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
     };
     for (const Figure& figure : figures) {
         const Transform at{figure.position, figure.heading};
+        const size_t first = posed.size();
+        const int number = static_cast<int>(parts_->things.size() + walking.size());
+        walking.push_back({{figure.key}, static_cast<int>(figure.position.x / kCellSize),
+                           static_cast<int>(figure.position.y / kCellSize), 1, 1});
         put(parts_->actors[figure.model], parts_->actor_pictures[figure.model], at, figure.take, figure.since);
-        if (figure.crate.empty()) continue;
-        const Image& skin =
-            load_texture(parts_->textures, parts_->data, parts_->data + "Cargo/", crate_skin(figure.crate));
-        put(parts_->crate, {&skin}, {at.apply(kCarryAt), figure.heading, kCarryScale}, nullptr, -1);
+        if (!figure.crate.empty()) {
+            const Image& skin =
+                load_texture(parts_->textures, parts_->data, parts_->data + "Cargo/", crate_skin(figure.crate));
+            put(parts_->crate, {&skin}, {at.apply(kCarryAt), figure.heading, kCarryScale}, nullptr, -1);
+        }
+        for (size_t i = first; i < posed.size(); ++i) posed[i].thing = number;
     }
     for (const WorldTriangle& t : posed) add(t);
     if (ghost)
@@ -811,6 +900,44 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
                                                    *parts_->blueprint[ghost->fits ? 1 : 0][piece]))
                     add(t);
             }
+    if (aim) {
+        // The crates are tagged whether drawn or not: without the opening they are not there.
+        const auto at = [&](int i) -> const Thing& {
+            const size_t n = static_cast<size_t>(i), fixed = parts_->things.size();
+            return n < fixed ? parts_->things[n] : walking[n - fixed];
+        };
+        aim->thing.reset();
+        std::optional<std::array<int, 2>> cell;
+        if (const std::optional<Vec3> floor = pick(camera, static_cast<int>(aim->x), static_cast<int>(aim->y)))
+            cell = {static_cast<int>(std::floor(floor->x / kCellSize)),
+                    static_cast<int>(std::floor(floor->y / kCellSize))};
+        if (found >= 0) aim->thing = at(found);
+        for (size_t i = 0; cell && !aim->thing && i < parts_->things.size() + walking.size(); ++i) {
+            const Thing& thing = at(static_cast<int>(i));
+            const bool crate = thing.keys.front().find("crate") != std::string::npos;
+            if ((*cell)[0] >= thing.x && (*cell)[0] < thing.x + thing.along && (*cell)[1] >= thing.y &&
+                (*cell)[1] < thing.y + thing.across && (opening || !crate))
+                aim->thing = thing;
+        }
+        // Free floor: one cell of the segments the player has.
+        const bool free = cell && (*cell)[0] >= 0 && (*cell)[0] < parts_->wide && (*cell)[1] >= 0 &&
+                          (*cell)[1] < kSegmentCellsAcross;
+        const Thing marked = aim->thing ? *aim->thing
+                             : free     ? Thing{{}, (*cell)[0], (*cell)[1], 1, 1}
+                                        : Thing{};
+        const float shift = 0.05f * std::cos(2 * kPi * static_cast<float>(seconds - std::floor(seconds)));
+        for (int corner = 0; aim->marks && marked.along > 0 && corner < 4; ++corner) {
+            const bool east = corner & 1, south = corner & 2;
+            const Vec3 p{static_cast<float>(marked.x + (east ? marked.along : 0)) * kCellSize,
+                         static_cast<float>(marked.y + (south ? marked.across : 0)) * kCellSize, -kMarkHeight};
+            const WorldCorner point{p, shift, shift, {1, 1, 1}};
+            const WorldCorner along{{p.x + (east ? -kMarkLeg : kMarkLeg), p.y, p.z}, shift + 1, shift, {1, 1, 1}};
+            const WorldCorner across{{p.x, p.y + (south ? -kMarkLeg : kMarkLeg), p.z}, shift, shift + 1, {1, 1, 1}};
+            // Clockwise seen from above, the front side.
+            const bool turned = east == south;
+            add({{point, turned ? across : along, turned ? along : across}, &parts_->mark, true});
+        }
+    }
     // See-through surfaces write no depth: they go over everything solid.
     std::stable_partition(out.begin(), out.end(), [](const Triangle& t) { return !t.blend; });
     // Lights last: added colour goes over what is already there.

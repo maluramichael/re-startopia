@@ -52,6 +52,9 @@ public:
     // Before each picture: the typewriter, and the sounds that are due. seconds: the mission's clock.
     void update(const MissionRun& script, double seconds);
     void draw(const World& world, const MissionRun& script, std::vector<Layer>& out);
+    // The name of what the pointer rests on, below it: keys of interface.txt, shown with ": " between them. x, y: the
+    // pointer in interface pixels.
+    void draw_label(const std::vector<std::string>& keys, int x, int y, std::vector<Layer>& out);
     // Sound files below the game folder, to be played once: the new message's chime and the spoken words.
     std::vector<std::string> take_sounds();
 

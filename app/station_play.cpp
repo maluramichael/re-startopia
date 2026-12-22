@@ -20,6 +20,8 @@ constexpr Rect kPauseButton[kPauseButtons] = {{217, 130, 219, 29}, {217, 165, 21
 constexpr const char* kPauseKeys[kPauseButtons] = {"SaveGame",    "LoadGame", "ReplayMission",
                                                    "ExitMission", "ExitGame", "Back"};
 constexpr int kFontCell = 12;
+// The original's TOOLTIP_DELAY.
+constexpr double kTooltipSeconds = 0.5;
 
 MissionStart without_crates(MissionStart start) {
     start.portables.clear();
@@ -134,6 +136,15 @@ Rect StationPlay::pause_rect(int index) const {
     return r;
 }
 
+bool StationPlay::over_interface(const std::vector<Layer>& layers) const {
+    return std::any_of(layers.begin(), layers.end(), [&](const Layer& layer) {
+        const re::ViewRect& r = layer.dst;
+        const int x = mouse_x_ - r.x, y = mouse_y_ - r.y;
+        return x >= 0 && y >= 0 && x < r.w && y < r.h &&
+               layer.image->at(x * layer.image->w / r.w, y * layer.image->h / r.h) >> 24 > 1;
+    });
+}
+
 void StationPlay::draw_pause(std::vector<Layer>& out) {
     out.push_back({&dim_, {0, 0, layout_.width, layout_.height}});
     for (int i = 0; i < kPauseButtons; ++i) {
@@ -155,17 +166,27 @@ Frame StationPlay::view(double seconds, bool opening) {
     settle(seconds);
     Frame out;
     out.scale = layout_.scale, out.x = layout_.x, out.y = layout_.y;
+    if (!exterior && !panel.end_shown()) hand.draw(world, out.layers);
+    panel.draw(world, script, out.layers);
     if (exterior) {
         out.triangles = exterior->view(shown_, seconds);
     } else {
         const double into = seconds * World::kRoundsPerSecond - world.round();
         scene.slide(world.bulkhead());
-        out.triangles =
-            scene.view(shown_, seconds, opening, hand.ghost(shown_, world),
-                       figures(world, static_cast<float>(std::max(0.0, std::min(1.0, into)))), world.price_tags());
-        if (!panel.end_shown()) hand.draw(world, out.layers);
+        const std::optional<Ghost> ghost = hand.ghost(shown_, world);
+        // Label and marks are for the pointer over the station, not over a panel or a blueprint.
+        std::optional<Aim> aim;
+        if (pointed_ && !paused_ && !ghost && !over_interface(out.layers))
+            aim = Aim{static_cast<float>(layout_.scene_x(mouse_x_)), static_cast<float>(layout_.scene_y(mouse_y_)), true,
+                      std::nullopt};
+        out.triangles = scene.view(shown_, seconds, opening, ghost,
+                                   figures(world, static_cast<float>(std::max(0.0, std::min(1.0, into)))),
+                                   world.price_tags(), aim ? &*aim : nullptr);
+        const std::vector<std::string> name = aim && aim->thing ? aim->thing->keys : std::vector<std::string>();
+        if (name != hovered_) hovered_ = name, hovered_since_ = seconds;
+        if (!name.empty() && seconds - hovered_since_ >= kTooltipSeconds)
+            panel.draw_label(name, layout_.ui_x(mouse_x_), layout_.ui_y(mouse_y_), out.layers);
     }
-    panel.draw(world, script, out.layers);
     if (paused_) draw_pause(out.layers);
     if (pointed_) {
         const re::ViewRect at = layout_.place({0, 0, cursor_.w, cursor_.h});

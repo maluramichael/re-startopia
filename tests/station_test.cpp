@@ -5,11 +5,14 @@
 
 #include <re/test.h>
 
+#include "core/bytes.h"
+#include "formats/tga.h"
 #include "gfx/bmp.h"
 #include "gfx/renderer.h"
 #include "menu/front_end.h"
 #include "platform.h"
 #include "platform/window.h"
+#include "station_play.h"
 #include "world/exterior.h"
 #include "world/floor.h"
 #include "world/hand.h"
@@ -207,6 +210,33 @@ RE_TEST(station_floor_like_the_original) {
     check(cell(sprinkled, 12, 5).tile == 20 && cell(sprinkled, 12, 5).turn == 3, "deck20");
 }
 
+// The interface of the station view: what the pointer finds, its name below it after a moment, nothing over a panel.
+RE_TEST_DATA(station_interface) {
+    const std::string dir = game_dir + "/app";
+    const MissionStart start = load_mission(dir, 1);
+    const StationScene scene(dir, start);
+    const auto aimed = [&](float x, float y) {
+        Aim aim{x, y, true, std::nullopt};
+        const std::vector<Triangle> picture = scene.view(Camera(), 0, true, std::nullopt, {}, {}, &aim);
+        const size_t corners = picture.size() - scene.view(Camera()).size();
+        return std::make_pair(aim.thing ? aim.thing->keys.front() : std::string(), corners);
+    };
+    const auto middle = aimed(320, 240), floor = aimed(320, 440), wall = aimed(100, 200);
+    check(middle.first == "collector" && middle.second > 0, "the collector in the middle");
+    check(floor.first.empty() && floor.second > 0, "free floor is marked, without a name");
+    check(wall.first == "HullWall", "the bulkhead in the wall");
+
+    StationPlay play(dir, 1);
+    const auto layers = [&](int x, int y, double seconds) {
+        play.point(x, y);
+        return play.view(seconds, true).layers.size();
+    };
+    const size_t bare = layers(100, 200, 10);
+    check(layers(100, 200, 10.4) == bare, "no name yet");
+    check(layers(100, 200, 10.6) == bare + 1, "the name after half a second");
+    check(layers(40, 40, 12) == bare && layers(40, 40, 13) == bare, "no name over the panel");
+}
+
 // The pictures the original takes in tools/oracle/scenarios/camera.txt, under the same names, in <shots>/camera. Keys
 // are held until a limit stops the camera, so both stand at the same places; "edge" stops in between and depends on
 // the clock.
@@ -215,7 +245,14 @@ RE_TEST_DATA(station_camera_points) {
     if (!folder) return;
     const std::string dir = game_dir + "/app", shots = std::string(folder) + "/camera";
     make_folder(shots);
-    const StationScene scene(dir, load_mission(dir, 1));
+    const MissionStart start = load_mission(dir, 1);
+    const StationScene scene(dir, start);
+    // The whole picture, as the game puts it together: the pointer rests in the middle.
+    World world(dir, 1, start);
+    for (int round = 0; round < World::kRoundsPerSecond; ++round) world.step();  // the energy display needs a round
+    const MissionRun script(dir, 1);
+    MissionPanel panel(dir, "English");
+    const Image pointer = decode_tga(read_file(dir + "/data/cursors/mouse.tga"));
     Camera camera;
     Image picture(kSceneWidth, kSceneHeight);
     const auto shot = [&](const char* name, bool CameraInput::* key, int seconds) {
@@ -223,7 +260,13 @@ RE_TEST_DATA(station_camera_points) {
         if (key) in.*key = true;
         for (int i = 0; i < seconds * Camera::kTicksPerSecond; ++i) camera.tick(in);
         for (int i = 0; i < 3 * Camera::kTicksPerSecond; ++i) camera.tick(CameraInput());
-        draw_scene(scene.view(camera), picture);
+        Aim aim{320, 240, true, std::nullopt};
+        Frame frame;
+        frame.triangles = scene.view(camera, 0, false, std::nullopt, {}, {}, &aim);
+        panel.draw(world, script, frame.layers);
+        if (aim.thing) panel.draw_label(aim.thing->keys, 320, 240, frame.layers);
+        frame.layers.push_back({&pointer, {320, 240, pointer.w, pointer.h}});
+        compose(frame, picture);
         check(write_bmp(shots + "/" + name + ".bmp", picture), std::string("write ") + name);
     };
     shot("start", nullptr, 0);

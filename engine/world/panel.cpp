@@ -18,6 +18,7 @@ namespace {
 // 1280x720, kept to the same corner or middle in every window.
 constexpr int kFontCell = 12;
 constexpr uint32_t kCyan = 0x30E0C0, kYellow = 0xF8E030, kGreen = 0x30F030, kWhite = 0xF0F0F0;
+constexpr uint32_t kBar = 0x00FF00, kLabel = 0x31C79F;
 constexpr int kTextLines = 15, kLineHeight = 11, kTextWidth = 196;
 constexpr double kCharsPerSecond = 40;
 
@@ -145,7 +146,7 @@ Rect MissionPanel::cross_button() const {
 }
 
 Rect MissionPanel::v_button() const {
-    return {0, ui_.ui_height - 86, 32, 33};
+    return {0, ui_.ui_height - 53, 32, 32};
 }
 
 Rect MissionPanel::trade_window() const {
@@ -231,7 +232,7 @@ bool MissionPanel::press(World& world, MissionRun& script, int x, int y) {
     if (deck_button(1).contains(x, y)) sounds_.push_back("data/sfx/hi/sfx/panel/osd/changedeck1.TFA");
     if (controls_ && camera_ball().contains(x, y)) held_ = Hold::kBall;
     if (controls_ && camera_slider().contains(x, y)) held_ = Hold::kSlider;
-    return Rect{0, 0, 87, 107 + hud_shift()}.contains(x, y);
+    return Rect{0, 0, 86, 109 + hud_shift()}.contains(x, y);
 }
 
 int MissionPanel::slide() const {
@@ -241,23 +242,23 @@ int MissionPanel::slide() const {
 }
 
 Rect MissionPanel::deck_button(int deck) const {
-    return {17 + 19 * (deck - 1), 35 + hud_shift(), 17, 18};
+    return {17 + 19 * (deck - 1), 36 + hud_shift(), 17, 18};
 }
 
 Rect MissionPanel::camera_button() const {
-    return {17, 57 + hud_shift(), 25, 19};
+    return {17, 58 + hud_shift(), 25, 19};
 }
 
 Rect MissionPanel::alien_button() const {
-    return {46, 57 + hud_shift(), 25, 19};
+    return {46, 58 + hud_shift(), 25, 19};
 }
 
 Rect MissionPanel::camera_ball() const {
-    return {20, 34, 34, 34};
+    return {20, 35, 34, 34};
 }
 
 Rect MissionPanel::camera_slider() const {
-    return {59, 36, 10, 31};
+    return {59, 37, 10, 31};
 }
 
 bool MissionPanel::cancel(MissionRun& script) {
@@ -316,50 +317,80 @@ void MissionPanel::draw(const World& world, const MissionRun& script, std::vecto
 }
 
 void MissionPanel::draw_hud(const World& world, std::vector<Layer>& out) {
+    // The original's quads, texel by texel (read from its draw calls at 640x480).
+    struct Piece {
+        Rect src;
+        int x, y, opacity;
+    };
+    constexpr int kOff = 64;  // what cannot be used yet is drawn at a quarter
+    // Below the deck and view buttons; they move down with them while the camera's controls are out.
+    constexpr Piece kBelow[] = {
+        {{78, 234, 9, 5}, 69, 94, kOff},    {{59, 234, 9, 5}, 50, 94, kOff},   {{40, 239, 9, 5}, 31, 94, kOff},
+        {{21, 234, 9, 5}, 12, 94, kOff},    {{141, 200, 9, 11}, 40, 81, kOff},  // the lock
+        {{119, 243, 17, 1}, 65, 101, 255},  {{99, 243, 17, 1}, 46, 101, 255},  {{119, 225, 17, 1}, 27, 101, 255},
+        {{99, 225, 17, 1}, 8, 101, 255},
+    };
     const Image& osd = art("Interface/32osdnew5.tga.ddt");
+    const Image& glow = art("border.tga.ddt");
     char digits[16];
     std::snprintf(digits, sizeof(digits), "%07d", std::max(0, std::min(9999999, world.energy.stored)));
     // The bar: how much of this round's supply the rooms leave.
     const int supply = std::max(1, world.energy.available + world.energy.demand);
-    const int bar = std::max(0, std::min(72, 72 * world.energy.available / supply));
-    add(out, {0, 0, 87, 37}, element("energy", digits + std::to_string(bar), 87, 37, [&](Image& image) {
-            draw_sprite(image, osd, {121, 1, 87, 37}, 0, 0);
-            for (int i = 0; i < 7; ++i) {
-                // The digits are grey in the art and shown green.
-                const Rect glyph{1 + 6 * (digits[i] - '0'), 246, 6, 9};
-                for (int y = 0; y < glyph.h; ++y)
-                    for (int x = 0; x < glyph.w; ++x)
-                        if (osd.at(glyph.x + x, glyph.y + y) >> 24 > 0x60)
-                            image.at(20 + 7 * i + x, 7 + y) = 0xFF000000u | kGreen;
-            }
-            fill(image, {8, 25, bar, 5}, 0xFF000000u | kGreen);
-        }));
-    // The decks, the camera and the aliens. The camera's ball and slider come out above and push the rest down.
+    const int bar = std::max(0, std::min(65, 65 * world.energy.available / supply));
+    // The camera's ball and slider come out above the buttons and push them down.
     // ponytail: which way they move is not seen in any recording; the art is one piece in this order.
-    const int shift = hud_shift(), high = 76 + shift;
-    const auto over = [&](const Rect& r) { return r.contains(x_, y_); };
+    const int shift = hud_shift();
+    const auto hovered = [&](const Rect& r) { return r.contains(x_, y_); };
     std::string lit;
-    for (int deck = 1; deck <= 3; ++deck) lit += over(deck_button(deck)) ? '1' : '0';
-    lit += controls_ || over(camera_button()) ? '1' : '0';
-    lit += over(alien_button()) ? '1' : '0';
+    for (int deck = 1; deck <= 3; ++deck) lit += hovered(deck_button(deck)) ? '1' : '0';
+    lit += controls_ || hovered(camera_button()) ? '1' : '0';
+    lit += hovered(alien_button()) ? '1' : '0';
     const Rect slider = camera_slider();
     const int knob = held_ == Hold::kSlider ? std::clamp(y_ - slider.y - 3, 0, slider.h - 6) : slider.h / 2 - 3;
-    add(out, {0, 31, 87, high},
-        element("decks", lit + std::to_string(shift) + " " + std::to_string(knob), 87, high, [&](Image& image) {
-            draw_sprite(image, osd, {10, 150 - shift, 87, high}, 0, 0);
+    const std::string key = digits + std::to_string(bar) + " " + lit + std::to_string(shift) + " " +
+                            std::to_string(knob);
+    add(out, {0, 0, 89, 109 + shift}, element("hud", key, 89, 109 + shift, [&](Image& image) {
+            draw_sprite(image, osd, {6, 3, 12, 103}, 0, 0);                             // the rail at the left edge
+            draw_sprite(image, osd, {122, 2, 85, 77}, 0, 0);                            // the energy display
+            // The deck and view buttons. The controls above them bring two rows more, which lie over the display.
+            const int top = shift ? 2 : 0;
+            draw_sprite(image, osd, {10, 152 - shift - top, 86, 75 + shift + top}, 0, 34 - top);
+            for (const Piece& p : kBelow) draw_sprite(image, osd, p.src, p.x, p.y + shift, p.opacity);
             for (int deck = 1; deck <= 3; ++deck)
                 if (lit[static_cast<size_t>(deck - 1)] == '1')
-                    draw_sprite(image, osd, {100, 213 - 22 * deck, 17, 18}, 17 + 19 * (deck - 1), 4 + shift);
-            if (lit[3] == '1') draw_sprite(image, osd, {131, 120, 21, 16}, 19, 27 + shift);
-            if (lit[4] == '1') draw_sprite(image, osd, {100, 120, 21, 16}, 48, 27 + shift);
-            draw_sprite(image, osd, {142, 189, 8, 10}, 40, 49 + shift);  // the bio deck is not locked
-            if (controls_) draw_sprite(image, osd, {141, 146, 12, 6}, slider.x - 1, slider.y - 31 + knob);
+                    draw_sprite(image, osd, {100, 213 - 22 * deck, 17, 18}, 17 + 19 * (deck - 1), 36 + shift);
+            if (lit[3] == '1') draw_sprite(image, osd, {131, 120, 21, 16}, 19, 59 + shift);
+            if (lit[4] == '1') draw_sprite(image, osd, {100, 120, 21, 16}, 48, 59 + shift);
+            if (controls_) draw_sprite(image, osd, {141, 146, 12, 6}, slider.x - 1, slider.y + knob);
+            // The digits are grey in the art: only their green is taken.
+            for (int i = 0; i < 7; ++i)
+                for (int y = 0; y < 8; ++y)
+                    for (int x = 0; x < 5; ++x) {
+                        uint32_t& pixel = image.at(20 + 6 * i + x, 7 + y);
+                        pixel = over(pixel, osd.at(1 + 6 * (digits[i] - '0') + x, 247 + y) & 0xFF00FF00u);
+                    }
+            fill(image, {9, 24, bar, 6}, 0xFF000000u | kBar);
+            // The glow around the bar is added on top, as far as the bar reaches. Where nothing else is, it needs the
+            // least alpha that is not left out.
+            const auto add_glow = [&](int x, int y, uint32_t texel) {
+                const uint32_t green = (texel >> 8 & 255) * 127 / 255;
+                if (!green) return;
+                uint32_t& pixel = image.at(x, y);
+                const uint32_t sum = std::min(255u, (pixel >> 8 & 255) + green);
+                pixel = (pixel & 0xFFFF00FFu) | sum << 8;
+                if (!(pixel >> 24)) pixel |= 0x01000000u;
+            };
+            for (int y = 0; y < 32; ++y) {
+                for (int x = 0; x < 9; ++x) add_glow(x, 11 + y, glow.at(6 + x, y));
+                for (int x = 0; x < 65; ++x) add_glow(9 + x, 11 + y, glow.at(15 + 2 * x / 65, y));
+                for (int x = 0; x < 15; ++x) add_glow(74 + x, 11 + y, glow.at(17 + x, y));
+            }
         }));
 }
 
 // Assumption: the original's place for them is not known; here they stand below the decks.
 void MissionPanel::draw_counters(const World& world, const MissionRun& script, std::vector<Layer>& out) {
-    int y = 110 + hud_shift();
+    int y = 112 + hud_shift();
     for (const Counter& c : script.counters()) {
         const bool cured = c.name == "curedsofar";
         const std::string text = texts_.interface_text(cured ? "CuredCount" : "DeathCount") + " " +
@@ -371,17 +402,34 @@ void MissionPanel::draw_counters(const World& world, const MissionRun& script, s
     }
 }
 
+void MissionPanel::draw_label(const std::vector<std::string>& keys, int x, int y, std::vector<Layer>& out) {
+    std::string text;
+    for (const std::string& key : keys) text += (text.empty() ? "" : ": ") + texts_.interface_text(key);
+    const int w = font_.width(text) + 13, h = 16;
+    const Rect at{std::max(0, std::min(ui_.ui_width - w, x - (w + 1) / 2)), std::min(ui_.ui_height - h, y + 32), w, h};
+    add(out, at, element("label", text, w, h, [&](Image& image) {
+            const Image& box = art("Interface/32border-1.tga.ddt");
+            draw_sprite(image, box, {0, 36, 7, h}, 0, 0);
+            draw_sprite(image, box, {57, 36, 7, h}, w - 7, 0);
+            for (int row = 0; row < h; ++row)  // the middle of the box, stretched
+                for (int col = 7; col < w - 7; ++col)
+                    image.at(col, row) = box.at(13 + 38 * (col - 7) / (w - 14), 36 + row);
+            font_.draw(image, text, 7, 2, kLabel);
+        }));
+}
+
 void MissionPanel::draw_column(const MissionRun& script, std::vector<Layer>& out) {
     const Image& icons = art("Interface/32messages.tga.ddt");
     add(out, v_button(),
-        element("v", "", 32, 33, [&](Image& image) { draw_sprite(image, icons, {87, 155, 32, 33}, 0, 0); }));
+        element("v", "", 32, 32, [&](Image& image) { draw_sprite(image, icons, {87, 156, 32, 32}, 0, 0); }));
     const bool hidden =
         std::any_of(script.messages().begin(), script.messages().end(), [](const Message& m) { return m.hidden; });
+    // Where the lamp of the hidden messages goes is not seen in the original yet: above the V button (assumed).
     if (hidden)
-        add(out, {0, ui_.ui_height - 53, 32, 33},
+        add(out, {0, ui_.ui_height - 86, 32, 33},
             element("bulb", "", 32, 33, [&](Image& image) { draw_sprite(image, icons, {180, 221, 32, 33}, 0, 0); }));
-    add(out, {0, ui_.ui_height - 20, 32, 22},
-        element("inbox", "", 32, 22, [&](Image& image) { draw_sprite(image, icons, {15, 131, 32, 22}, 0, 0); }));
+    add(out, {0, ui_.ui_height - 21, 32, 21},
+        element("inbox", "", 32, 21, [&](Image& image) { draw_sprite(image, icons, {15, 132, 32, 21}, 0, 0); }));
     const std::optional<Trade>& trade = script.trade();
     if (trade && !trade->open)
         add(out, {0, ui_.ui_height - 119, 32, 33},
