@@ -46,7 +46,14 @@ bool enters(const Room& room) {
 }
 
 // ponytail: the original plays "fix" at the recycler to its end; that is a second.
-constexpr int kRecycleRounds = 6, kRecyclerPlaces = 4;
+constexpr int kRecycleRounds = 6;
+// Workers at a recycler or a factory.
+constexpr int kWorkPlaces = 4;
+
+// Its workers go into the machine's room and are shown there.
+bool workplace(const std::string& room) {
+    return room == "recycler" || room == "workshop";
+}
 
 // The cells around a room, in quarter turns from north.
 constexpr int kOut[4][2] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
@@ -87,7 +94,7 @@ bool hidden(const World& world, const Peep& p) {
 
 std::array<float, 2> World::inside(const Peep& p) const {
     const Room& room = rooms_[static_cast<size_t>(p.target)];
-    if (room.at.type == "recycler" && p.place >= 0) {
+    if (workplace(room.at.type) && p.place >= 0) {
         // The four sides of the machine, which stands a cell in front of the room's middle (the exe, 0x46A540).
         const auto& front = kOut[(room.at.quarter_turns + 2) & 3];
         const auto& side = kOut[p.place & 3];
@@ -297,7 +304,8 @@ void World::feel(Peep& p) {
     if (p.job == Peep::Job::kUse) {
         const std::string& room = rooms_[static_cast<size_t>(p.target)].at.type;
         const Service* used = service(room);
-        if (room == "recycler" || (room == "sick_bay" && !p.patient && at_piece(p.target, p.place, true)))
+        if (workplace(room) || room == "satcom" ||
+            (room == "sick_bay" && !p.patient && at_piece(p.target, p.place, true)))
             change(p, data_.mood("MOOD_INC_WORK", p.race));
         // The machine pays out at the end.
         if (used && used->need != kNourishment) change(p, data_.mood(used->mood, p.race));
@@ -343,6 +351,60 @@ bool World::recycles(const Room& room) const {
     return room.at.type == "recycler" && room.working() && room.units > 0 &&
            std::any_of(rooms_.begin(), rooms_.end(),
                        [](const Room& r) { return r.at.type == "collector" && r.working(); });
+}
+
+bool World::makes(const Room& room) const {
+    return room.at.type == "workshop" && room.working() && !room.queue.empty();
+}
+
+bool World::manned(int room) const {
+    return std::any_of(peeps_.begin(), peeps_.end(),
+                       [&](const Peep& p) { return p.job == Peep::Job::kUse && p.target == room && p.race == "targ"; });
+}
+
+bool World::trading_port() const {
+    const bool dock =
+        std::any_of(rooms_.begin(), rooms_.end(), [](const Room& r) { return r.at.type == "dry_dock" && r.working(); });
+    if (!dock) return false;
+    for (int i = 0; i < static_cast<int>(rooms_.size()); ++i)
+        if (rooms_[static_cast<size_t>(i)].at.type == "satcom" && rooms_[static_cast<size_t>(i)].working() && manned(i))
+            return true;
+    return false;
+}
+
+// The finished crate appears beside the factory; without room for it, it waits.
+void World::deliver(Room& room) {
+    const Product& made = room.queue.front();
+    for (const int cell : beside(room)) {
+        const int x = cell % kGridAlong, y = cell / kGridAlong;
+        if (!free_cell(room.at.deck, x, y)) continue;
+        add_portable({made.type, made.content, x, y, room.at.deck, 0});
+        room.queue.erase(room.queue.begin());
+        room.labour = 0;
+        ++room.uses;
+        return;
+    }
+}
+
+// A round at the factory. ponytail: assumption, a crate takes CARGO_BUILD_ENERGY_TO_LABOUR per cent of its price
+// in labour, and a salt hog gives skill + 1 of it a second; the original's steps of work are not read.
+void World::manufacture(Peep& p) {
+    Room& room = rooms_[static_cast<size_t>(p.target)];
+    const int way = walk_in(p);
+    if (p.busy < 0) {
+        if (++p.busy == 0) p.job = Peep::Job::kIdle, p.place = -1;
+        return;
+    }
+    if (++p.busy < way) return;
+    const int worked = p.busy - way;
+    if (worked % kRoundsPerSecond != 0) return;
+    if (worked > 0 && makes(room)) {
+        const int needed = room.queue.front().price * data_.number("CARGO_BUILD_ENERGY_TO_LABOUR") / 100;
+        room.labour = std::min(needed, room.labour + p.talent[0] + 1);
+        use(static_cast<size_t>(p.target));
+        if (room.labour >= needed) deliver(room);
+    }
+    if (!p.resident || p.disease || !makes(room) || wish(p)[0] >= 0) p.busy = -std::max(1, way);
 }
 
 // The middle of the side its place is on, else another free cell of that side, else any.
@@ -399,12 +461,29 @@ void World::choose(Peep& p) {
             if (bay >= 0) p.job = Peep::Job::kGo, p.target = bay, p.since = -1;
             return;
         }
+        if (p.resident && p.race == "targ") {
+            // And a hired Targ at a comsensor without one.
+            const Ways to = ways(p.deck, p.x, p.y);
+            for (int i = 0; i < static_cast<int>(rooms_.size()); ++i) {
+                const Room& r = rooms_[static_cast<size_t>(i)];
+                const bool claimed = std::any_of(peeps_.begin(), peeps_.end(), [&](const Peep& o) {
+                    return o.number != p.number && o.target == i && o.race == "targ" &&
+                           (o.job == Peep::Job::kGo || o.job == Peep::Job::kUse);
+                });
+                if (r.at.type != "satcom" || r.at.deck != p.deck || !r.working() || claimed) continue;
+                const std::vector<int> cells = entrances(r);
+                if (std::none_of(cells.begin(), cells.end(), [&](int cell) { return to.steps[cell] >= 0; })) continue;
+                p.job = Peep::Job::kGo, p.target = i, p.place = -1, p.since = -1;
+                return;
+            }
+            return;
+        }
         if (!p.resident || p.race != "salt_hog") return;
         const Ways from = ways(p.deck, p.x, p.y);
         for (int i = 0; i < static_cast<int>(rooms_.size()); ++i) {
             const Room& r = rooms_[static_cast<size_t>(i)];
-            if (r.at.deck != p.deck || !recycles(r)) continue;
-            for (int place = 0; place < kRecyclerPlaces; ++place) {
+            if (r.at.deck != p.deck || !has_work(r)) continue;
+            for (int place = 0; place < kWorkPlaces; ++place) {
                 const std::vector<int> cells = work_cells(r, place);
                 if (std::any_of(peeps_.begin(), peeps_.end(),
                                 [&](const Peep& o) {
@@ -567,6 +646,17 @@ bool World::run(Peep& p) {
         recycle(p);
         return true;
     }
+    if (p.job == Peep::Job::kUse && rooms_[static_cast<size_t>(p.target)].at.type == "workshop") {
+        manufacture(p);
+        return true;
+    }
+    if (p.job == Peep::Job::kUse && rooms_[static_cast<size_t>(p.target)].at.type == "satcom") {
+        // It stays until something else needs it.
+        if (!rooms_[static_cast<size_t>(p.target)].working() || !p.resident ||
+            ((round_ + p.number) % kRoundsPerSecond == 0 && (ill(p) || wish(p)[0] >= 0)))
+            p.job = Peep::Job::kIdle;
+        return true;
+    }
     if (p.job == Peep::Job::kUse) {
         const Room& room = rooms_[static_cast<size_t>(p.target)];
         const Service& used = *service(room.at.type);
@@ -614,8 +704,14 @@ bool World::run(Peep& p) {
 
     Room& room = rooms_[static_cast<size_t>(p.target)];
     const bool sick_bay = room.at.type == "sick_bay";
-    if (room.at.type == "recycler") {
-        const int there = p.resident && recycles(room) ? approach(p, work_cells(room, p.place)) : -1;
+    if (room.at.type == "satcom") {
+        const int there = p.resident && room.working() ? approach(p, entrances(room)) : -1;
+        if (there > 0) p.job = Peep::Job::kUse, face(p, room), ++room.uses;
+        if (there < 0) p.job = Peep::Job::kIdle;
+        return true;
+    }
+    if (workplace(room.at.type)) {
+        const int there = p.resident && has_work(room) ? approach(p, work_cells(room, p.place)) : -1;
         if (there > 0) p.job = Peep::Job::kUse, p.busy = 0;
         if (there < 0) p.job = Peep::Job::kIdle, p.place = -1;
         return true;

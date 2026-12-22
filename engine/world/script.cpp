@@ -25,6 +25,7 @@ void read_blocks(const std::string& game_dir, const std::string& file, std::vect
     const std::string text(bytes.begin(), bytes.end());
     enum class In { kNothing, kConditions, kCommands } in = In::kNothing;
     std::string label;
+    bool commented = false;  // inside "/* ... */", which spans whole blocks (mission 3)
     for (size_t at = 0; at < text.size();) {
         size_t end = text.find('\n', at);
         if (end == std::string::npos) end = text.size();
@@ -33,6 +34,10 @@ void read_blocks(const std::string& game_dir, const std::string& file, std::vect
         const size_t first_char = line.find_first_not_of(" \t\r");
         if (first_char == std::string::npos || line[first_char] == ';') continue;
         line.erase(0, first_char);
+        if (commented || line.rfind("/*", 0) == 0) {
+            commented = line.find("*/") == std::string::npos;
+            continue;
+        }
         const size_t close = line.find('}');
         if (line[0] == '{' && close != std::string::npos) {
             std::string included = line.substr(1, close - 1);

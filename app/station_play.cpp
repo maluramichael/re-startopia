@@ -166,9 +166,15 @@ void StationPlay::cancel() {
     if (planned) redraw();
 }
 
+bool StationPlay::merchant_docked() const {
+    const std::optional<Trade>& trade = script.trade();
+    return trade && trade->merchant;
+}
+
 void StationPlay::redraw() {
     drawn_ = world.revision();
-    scene.place(hand.rooms(world), world.portables, world.litter(), world.segments(), world.bulkhead());
+    docked_ = merchant_docked();
+    scene.place(hand.rooms(world), world.portables, world.litter(), world.segments(), world.bulkhead(), docked_);
     camera.max_x = world.wide() * kCellSize - 356;
 }
 
@@ -235,7 +241,7 @@ void StationPlay::run(Window& window) {
     const std::optional<std::array<int, 5>> look = script.take_camera();
     if (look && !exterior) camera.glide_to(*look);  // a point of the sub deck
     // What the scuzzers did.
-    if (world.revision() != drawn_) redraw();
+    if (world.revision() != drawn_ || docked_ != merchant_docked()) redraw();
     const long long due = static_cast<long long>(now * Camera::kTicksPerSecond);
     // After a stall the camera does not race.
     ticks_ = std::max(ticks_, due - 10);

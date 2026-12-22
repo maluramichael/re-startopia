@@ -6,7 +6,7 @@
 
 An own engine for StarTopia (Mucky Foot, 2001), written in C++ for Windows XP and later. It reads the data files of your own copy of the game. It contains no code from the original executables and no game data.
 
-**Where it stands:** work in progress. Missions 1 and 2, "The Groulien Workers Party" and "The Grey Council", can be played from the main menu to the win screen. Nothing after them can be played yet.
+**Where it stands:** work in progress. Missions 1 to 3, "The Groulien Workers Party", "The Grey Council" and "The Targ Collective", can be played from the main menu to the win screen. Nothing after them can be played yet.
 
 ## Status
 
@@ -20,10 +20,11 @@ An own engine for StarTopia (Mucky Foot, 2001), written in C++ for Windows XP an
 
 - **Mission 1 from start to finish.** VAL's messages with speech, the mission goals, the second station segment, the trader, the sick bay and the win screen.
 - **Mission 2, the hospital.** Waves of patients, doctors at the sick bays, five calls for help, inspectors, and a hundred cures to win.
+- **Mission 3, the trading post.** The star dock and the merchants' ships, a factory that makes goods, a loan with a bank that wants it back.
 - **Building.** Beam crates into the pattern buffer, place blueprints, draw a berth in any size, resize or move the plan and furnish it. Scuzzers build, carry, repair and clean.
 - **Save and load.** Esc in a mission saves, "Play Saved Game" in the main menu goes on. Every profile has its own saved games and its own progress: a won mission opens the next.
 - **Aliens.** Visitors arrive through the port, queue for the Dine-o-Mat, the Lavotron and their bunks, and can be hired and fired. Skill, dedication and loyalty set the price.
-- **Watch it play itself.** `-autopilot` goes from the first menu to the win screen of mission 1 (with `-station 2` through mission 2) with pointer, buttons and keys only, without helps.
+- **Watch it play itself.** `-autopilot` goes from the first menu to the win screen of mission 1 (with `-station 2` or `3` through mission 2 or 3) with pointer, buttons and keys only, without helps.
 - **Modern screens.** Any window size up to 4K and beyond, window, borderless or full screen, a wider 3D view on wide screens and a scaled interface. Direct3D 9 with a software fallback.
 - **A launcher** with every setting and start switch of the engine.
 
@@ -37,7 +38,8 @@ All pictures are taken by the engine itself (`pwsh -File tools/shots.ps1`).
 
 ## Not there yet
 
-- Missions 3 to 10, the tutorials, the sandbox and multiplayer.
+- Missions 4 to 10, the tutorials, the sandbox and multiplayer.
+- Mission 3 without the cargo hold and spoiling goods.
 - Names and several slots for saved games: there is one per mission and profile.
 - Mission 2 without its extras: vermin, contagious and exploding patients, the furniture that treats hard cases, and rooms on the entertainment deck.
 - The entertainment deck and the bio deck, combat, research, factories and the rest of the economy. The trader only sells to you.
@@ -86,7 +88,7 @@ A native macOS build for development, without the launcher: `sh tools/build-mac.
 
 | Switch | Effect |
 | --- | --- |
-| `-autopilot` | plays mission 1 by itself, with `-station 2` mission 2; with `-background` hidden and silent in about half a minute, exit code 0 on a win |
+| `-autopilot` | plays mission 1 by itself, with `-station 2` or `3` that mission; with `-background` hidden and silent in about half a minute, exit code 0 on a win |
 | `-mode window\|borderless\|fullscreen`, `-res 2560x1440` | window |
 | `-uiscale 2`, `-integer 0`, `-borders black` | interface scale, fractional scale, borders of the loading screen |
 | `-language German` | another language of your installation |

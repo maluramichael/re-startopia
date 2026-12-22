@@ -13,6 +13,9 @@
 
 namespace startopia {
 
+// The picture of a crate type in data/Interface/Pattern Buffer Icons.
+const char* cargo_icon(const std::string& type);
+
 // The texts of text/<language>/, one file per key prefix: "lev01_task01" is "task01" of lev01.txt, "general_lose01"
 // "lose01" of GeneralMessages.txt.
 class Texts {

@@ -68,9 +68,13 @@ static void archive(Archive& a, PortablePlacement& p) {
     a(p.type, p.content, p.x, p.y, p.deck, p.angle, p.landed);
 }
 
+static void archive(Archive& a, Product& p) {
+    a(p.type, p.content, p.price);
+}
+
 static void archive(Archive& a, Room& r) {
     a(r.at, r.size.along, r.size.across, r.running_cost, r.switched_on, r.power, r.priority, r.next_second, r.countdown,
-      r.work, r.work_needed, r.wear, r.uses, r.units, r.value);
+      r.work, r.work_needed, r.wear, r.uses, r.units, r.value, r.queue, r.labour);
 }
 
 static void archive(Archive& a, Walker& w) {
@@ -105,7 +109,7 @@ static void archive(Archive& a, Counter& c) {
 }
 
 static void archive(Archive& a, Trade& t) {
-    a(t.goods, t.cash, t.departs, t.open);
+    a(t.goods, t.cash, t.departs, t.open, t.merchant);
 }
 
 // Not in it: data_, node_spend_, node_seconds_ and first_segment_ come from the game's files, cells_ from the rooms.

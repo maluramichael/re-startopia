@@ -1,16 +1,16 @@
 # Durchspielen: der Autopilot
 
 Stand 2026-12-22. `startopia.exe -autopilot` spielt vom ersten Menü bis zum Siegbild der Mission 1 (Handbuch für
-Nachbauten, Abschnitt 30), mit `-station 2` die Mission 2 von ihrem Start an. Weiter spielt er nicht. **Hilfen: keine.**
+Nachbauten, Abschnitt 30), mit `-station 2` oder `-station 3` die Mission 2 oder 3 von ihrem Start an. Weiter spielt er nicht. **Hilfen: keine.**
 
 | Aufruf | Wirkung |
 | --- | --- |
 | `-autopilot` | sichtbar, im Tempo des Spiels, mit Ton; Esc beendet. Eingaben des Spielers zählen währenddessen nicht |
 | `-autopilot -background` | verdeckt und stumm, so schnell es geht (rund 30 s), Ende mit Code 0 bei Sieg, sonst 1 |
 | `-shot <datei.bmp>` dazu | schreibt das letzte Bild |
-| `-station 2` dazu | spielt Mission 2 statt der Mission 1, ohne Menüs |
+| `-station 2` oder `-station 3` dazu | spielt Mission 2 oder 3 statt der Mission 1, ohne Menüs |
 
-Die Testfälle `autopilot_wins_mission_1` und `autopilot_wins_mission_2` starten die Exe mit `-background`.
+Die Testfälle `autopilot_wins_mission_1` bis `autopilot_wins_mission_3` starten die Exe mit `-background`.
 
 ## Was er darf
 
@@ -33,7 +33,12 @@ In Mission 2 baut er fünf Krankenstationen mit je einem Medidroiden und drei Wa
 Automaten und drei Kojen, stellt acht Greys ein, nimmt jeden Notruf an, legt Medizinkisten auf die Krankenstationen
 und kauft beim Händler nichts. Bei Sieg ist er bei Runde 10347, knapp 29 Spielminuten.
 
+In Mission 3 baut er nur, was aus Kisten kommt, dazu die Fabrik, deren Plan er beim Händler kauft. Er stellt einen
+Targ für den Comsensor und vier Salthogs für die Fabrik ein, bestellt dort Luxusgüter, kauft Waren unter vier Fünfteln
+ihres Preises, verkauft zum vollen Preis oder darüber und, sobald der Bestand für das Ziel reicht, zu jedem Preis. Den
+Kredit nimmt er an, wenn er angeboten wird. Bei Sieg ist er bei Runde 10045, knapp 28 Spielminuten.
+
 ## Grenzen
 
-- Er kennt nur, was die Missionen 1 und 2 brauchen: deren Räume, Kisten und Bewohner.
+- Er kennt nur, was die Missionen 1 bis 3 brauchen: deren Räume, Kisten und Bewohner.
 - Räume legt er an die erste Stelle, an die sie passen, von der nahen Wand her.

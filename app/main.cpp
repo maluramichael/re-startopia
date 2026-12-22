@@ -11,7 +11,7 @@
 // click beams a crate into the pattern buffer, puts it down or unpacks it; r turns the blueprint, the right button
 // drops it. A plan of free size takes two corners; a click on an edge or corner resizes it, one inside moves it, and
 // Accept goes on to bunks and a door, Accept again builds. A click on the finished room furnishes it anew.
-// -autopilot plays from the menus to the win screen of mission 1, with -station 2 mission 2, with the inputs of a
+// -autopilot plays from the menus to the win screen of mission 1, with -station 2 or 3 those, with the inputs of a
 // player (autopilot.h), at the speed of the game; Esc ends it. With -background it runs as fast as it can, silent and
 // unseen, -shot writes the last picture, and the exit code is 0 if the mission was won. The films before the menu run
 // at every start from the menus, unless -skipintro or skip_intro=1 in startopia.ini says otherwise; runs that draw one

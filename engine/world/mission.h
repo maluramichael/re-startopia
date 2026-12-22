@@ -27,6 +27,8 @@ struct Fitting {
 
 // How far a room is drawn: 0 a hologram, 1 its scaffold, 2 its insides, 3 finished.
 constexpr int kStageBuilt = 3;
+// What a factory can have in its queue (the exe, 0x47F460).
+constexpr size_t kFactoryQueue = 9;
 
 struct RoomPlacement {
     std::string type;

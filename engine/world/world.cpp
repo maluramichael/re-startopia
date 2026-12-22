@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <stdexcept>
 
@@ -13,6 +14,10 @@ constexpr int kCollectorHolds = 100000;  // per working collector; a sandbox has
 constexpr int kDrainPerRound = 40;       // COLLECTOR_DRAIN 240 a second, taken from what is stored beyond that
 constexpr int kPowerRate = 8;            // ROOM_POWER_RATE
 constexpr int kCollectorStrength = 16, kNodeStrength = 4;  // ENERGY_COLLECTOR(_NODE)_STRENGTH
+constexpr std::pair<const char*, int> kGoods[] = {{"industrial_crate", 1},        {"medical_supply_crate", 2},
+                                                  {"food_supply_crate", 3},       {"hardware_crate", 4},
+                                                  {"luxury_item_crate", 6},       {"ore_crate", 7},
+                                                  {"black_market_goods_crate", 8}};
 
 int& cell(std::vector<int>& deck, int x, int y) {
     return deck[static_cast<size_t>(y) * kRingCells + static_cast<size_t>(x)];
@@ -354,9 +359,56 @@ int World::list_price(const std::string& type, const std::string& content) const
     if (type == "hard_plan_crate") return data_.room(content).cost_to_build;
     if (type == "furniture_crate") return data_.furniture(content).cost_to_buy_furniture;
     if (type == "scutter_crate") return 1000;
-    // Assumption: what the treatments it lasts for would cost without it.
-    if (type == "medical_supply_crate") return kCrateWorth;
+    // The exe's crate types in their order (CT_INDUSTRIAL is 1), which number the prices; 0 for the others.
+    for (const auto& [goods, number] : kGoods)
+        if (type == goods) {
+            char price[32];
+            std::snprintf(price, sizeof(price), "CARGO_BASIC_RRP_%04d", number);
+            return data_.number(price);
+        }
     return 0;
+}
+
+bool World::goods(const std::string& type) {
+    return std::any_of(std::begin(kGoods), std::end(kGoods), [&](const auto& g) { return type == g.first; });
+}
+
+std::vector<Product> World::products() const {
+    std::vector<Product> out;
+    for (const auto& goods : kGoods) out.push_back({goods.first, "", 0});
+    out.push_back({"scutter_crate", "1", 0});
+    for (const char* room : {"vendor", "lavotron", "berth", "sick_bay", "satcom", "dry_dock", "workshop"})
+        if (can_order(room)) out.push_back({"hard_plan_crate", room, 0});
+    for (Product& p : out) {
+        const char* percent = p.type == "scutter_crate"     ? "CARGO_BUILD_SCUTTER_PERCENT"
+                              : p.type == "hard_plan_crate" ? "CARGO_BUILD_HARDPLAN_PERCENT"
+                                                            : "CARGO_BUILD_GENERIC_PERCENT";
+        p.price = list_price(p.type, p.content) * data_.number(percent) / 100;
+    }
+    return out;
+}
+
+bool World::produce(size_t room, const std::string& type, const std::string& content) {
+    if (room >= rooms_.size() || rooms_[room].at.type != "workshop" || !rooms_[room].built() ||
+        rooms_[room].queue.size() >= kFactoryQueue)
+        return false;
+    for (const Product& p : products())
+        if (p.type == type && p.content == content) {
+            if (!afford(p.price)) return false;
+            tag_price(-p.price, rooms_[room]);
+            rooms_[room].queue.push_back(p);
+            return true;
+        }
+    return false;
+}
+
+bool World::cancel_product(size_t room) {
+    if (room >= rooms_.size() || rooms_[room].queue.empty()) return false;
+    std::vector<Product>& queue = rooms_[room].queue;
+    energy.stored += queue.back().price;
+    queue.pop_back();
+    if (queue.empty()) rooms_[room].labour = 0;
+    return true;
 }
 
 void World::lock(Deck deck, bool locked) {

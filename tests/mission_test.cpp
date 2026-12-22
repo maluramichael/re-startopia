@@ -29,6 +29,7 @@ struct Player {
     MissionPanel& panel;
     bool declines = false;  // the cross for every incoming call
     bool hospital = false;  // mission 2
+    bool merchant = false;  // mission 3
     bool neglects = false;  // dismisses its doctors after the first cures
     int declined = 0;
 
@@ -62,11 +63,13 @@ struct Player {
 
     // How many of a kind it wants, and how many of a race in its pay.
     int wanted(const std::string& type) const {
+        if (merchant) return 0;  // every energy goes into the goods
         if (type == "sick_bay") return hospital ? 5 : 0;
         return hospital && type == "lavotron" ? 5 : hospital ? 3 : 2;
     }
     int hands(const std::string& race) const {
         if (hospital) return race == "grey" ? 8 : 0;
+        if (merchant) return race == "targ" ? 1 : race == "salt_hog" && world.count("workshop") ? 4 : 0;
         return race == "grey" ? world.count("sick_bay") > 0 : script.variable("speechcount") >= 12 ? 6 : 0;
     }
     int residents(const std::string& race) const {
@@ -77,7 +80,68 @@ struct Player {
     // Built or waiting for the scuzzers.
     bool under_way(const std::string& type) const { return world.standing(type) > world.count(type); }
 
+    // What the crates on the floor and in the buffer would bring at the usual price.
+    int stock_value() const {
+        int sum = 0;
+        for (const auto* crates : {&world.portables, &world.buffer})
+            for (const PortablePlacement& p : *crates)
+                if (World::goods(p.type)) sum += world.list_price(p.type, p.content);
+        return sum;
+    }
+    void page_of(size_t item) {
+        while (panel.trade_page() != item / MissionPanel::kTradeRows) {
+            const Rect arrows = panel.trade_pages();
+            const bool on = panel.trade_page() < item / MissionPanel::kTradeRows;
+            click({on ? arrows.x + arrows.w / 2 : arrows.x, arrows.y, arrows.w / 2, arrows.h});
+        }
+    }
+    // Sell what is paid well for, buy what is cheap; near the goal only sell, at any price.
+    void deal() {
+        const bool cashing_in = world.energy.stored + stock_value() >= 110000;
+        const auto size = [&] { return script.trade() ? script.trade()->goods.size() : 0; };
+        for (size_t i = 0; i < size(); ++i) {
+            const Goods g = script.trade()->goods[i];
+            if (!World::goods(g.type)) continue;
+            const int usual = world.list_price(g.type, g.content);
+            for (int had = -1; had != world.cargo(g.type) && world.cargo(g.type) > 0;) {
+                if (script.offer(i) < (cashing_in ? 1 : usual)) break;
+                had = world.cargo(g.type);
+                page_of(i);
+                click(panel.sell_item(i));
+                if (had != world.cargo(g.type)) ++sold;
+            }
+        }
+        for (size_t i = 0; i < size(); ++i) {
+            const Goods g = script.trade()->goods[i];
+            const bool factory =
+                g.content == "workshop" && !world.standing("workshop") && !world.cargo(g.type, g.content);
+            if (!factory &&
+                (cashing_in || !World::goods(g.type) || g.price > world.list_price(g.type, g.content) * 8 / 10))
+                continue;
+            for (int stock = -1; stock != script.trade()->goods[i].stock && script.trade()->goods[i].stock > 0;) {
+                stock = script.trade()->goods[i].stock;
+                if (world.energy.stored - script.trade()->goods[i].price < 20000) break;
+                page_of(i);
+                click(panel.trade_item(i));
+                if (factory) break;
+                if (stock != script.trade()->goods[i].stock) ++bought;
+            }
+        }
+        panel.cancel(script);
+    }
+    // Luxury goods from the factory, which sell for nearly twice what they cost there.
+    void manufacture() {
+        for (size_t i = 0; i < world.rooms().size(); ++i) {
+            if (world.rooms()[i].at.type != "workshop") continue;
+            if (world.energy.stored > 30000 && world.energy.stored + stock_value() < 100000)
+                world.produce(i, "luxury_item_crate", "");
+        }
+    }
+
+    int bought = 0, sold = 0;
+
     void act() {
+        if (merchant) manufacture();
         if (const Message* m = script.shown()) {
             const bool trade = m->trade;
             if (declines && !m->answer.empty()) {
@@ -87,6 +151,10 @@ struct Player {
             }
             click(panel.tick_button());
             if (!trade) return;
+            if (merchant) {
+                deal();
+                return;
+            }
             for (size_t i = 0; script.trade() && i < script.trade()->goods.size(); ++i)
                 for (int stock = -1; script.trade() && stock != script.trade()->goods[i].stock;) {
                     stock = script.trade()->goods[i].stock;
@@ -106,6 +174,7 @@ struct Player {
         const bool recycler = world.count("recycler") > 0;
         for (size_t i = 0; i < world.portables.size(); ++i) {
             if (world.portables[i].type == "junk" && !recycler) continue;
+            if (merchant && World::goods(world.portables[i].type)) continue;  // the goods stay on the floor
             if (world.beam_in(i)) return;
         }
         for (size_t slot = 0; slot < world.buffer.size(); ++slot) {
@@ -224,10 +293,13 @@ struct Play {
           script(dir, mission),
           panel(dir, "English"),
           pictures(dir, start),
-          prefix(mission == 1 ? declines ? "declined_" : "" : "m2_") {
+          prefix(mission == 1   ? declines ? "declined_" : ""
+                 : mission == 2 ? "m2_"
+                                : "m3_") {
         panel.set_layout(pictures.layout());
         player.declines = declines;
         player.hospital = mission == 2;
+        player.merchant = mission == 3;
     }
 
     static MissionStart without_crates(MissionStart start) {
@@ -263,7 +335,7 @@ struct Play {
                     const std::string number = prefix + std::to_string(1000 + m->number).substr(1);
                     const std::string name = number + "_" + (m->keys.empty() ? std::string("trade") : m->keys.front());
                     pictures.take(world, script, panel, name);
-                    if (m->trade) {
+                    if (m->trade && mission != 3) {
                         script.tick(world);
                         pictures.take(world, script, panel, number + "_trade_window");
                         if (mission == 1) sell_back(number);
@@ -695,4 +767,151 @@ RE_TEST_DATA(mission_2_goes_on_from_saved_games) {
     check(saved.world.cured() > 9 && saved.script.counters().size() == 1,
           "patients and the counter: " + saved.progress());
     check(saved.state() == through.state(), "the same station after ten minutes");
+}
+
+// Mission 3, a trading post: the star dock, a Targ at the comsensor, merchants' ships and a factory, until 100000 are
+// in store.
+RE_TEST_DATA(mission_3_is_won) {
+    Play play(game_dir, false, 3);
+    play.run();
+    const World& world = play.world;
+    check(play.script.result() == MissionRun::Result::kWon, "won: " + play.progress());
+    check(play.script.result_key() == "lev03_win02", play.script.result_key());
+    check(world.energy.stored >= 100000 - 50, "energy " + std::to_string(world.energy.stored));
+    check(world.count("dry_dock") == 1 && world.count("workshop") == 1, "the dock and the factory stand");
+    check(play.player.bought > 50 && play.player.sold > 100 && play.player.sold > play.player.bought,
+          "more is sold than was bought, the rest comes from the factory: " + std::to_string(play.player.bought) +
+              " bought, " + std::to_string(play.player.sold) + " sold");
+    std::printf("  round %d, energy %d\n", world.round(), world.energy.stored);
+}
+
+namespace {
+
+// The station of mission 3 with its rooms standing, a salt hog in the player's pay and a Targ as asked. No script runs
+// its course here but what a test lets run.
+struct Post {
+    explicit Post(const std::string& game_dir, bool hired_targ = true)
+        : dir(game_dir + "/app"),
+          start(Play::without_crates(load_mission(dir, 3))),
+          world(dir, 3, start),
+          script(dir, 3) {
+        for (const RoomPlacement& room :
+             {RoomPlacement{"collector", 1, 22}, RoomPlacement{"port", 9, 24}, RoomPlacement{"satcom", 2, 16},
+              RoomPlacement{"dry_dock", 1, 1}, RoomPlacement{"workshop", 8, 12}})
+            world.add_room(room, room_footprint(room));
+        world.energy.stored = 30000;
+        for (const char* race : {"salt_hog", "targ"}) {
+            Guest guest;
+            guest.race = race;
+            guest.resident = hired_targ || guest.race == "salt_hog";
+            guest.talent = {2, 2, 2};
+            world.add_peep(guest);
+        }
+    }
+
+    size_t room(const std::string& type) const {
+        size_t i = 0;
+        while (world.rooms().at(i).at.type != type) ++i;
+        return i;
+    }
+    // Rounds with every message answered yes but a trader's, until done() or the time is up.
+    template <class Done>
+    bool run(int rounds, Done done) {
+        for (int i = 0; i < rounds && !done(); ++i) {
+            world.step();
+            script.step(world);
+            while (script.shown() && !script.shown()->trade) script.tick(world);
+        }
+        return done();
+    }
+
+    const std::string dir;
+    const MissionStart start;
+    World world;
+    MissionRun script;
+};
+
+}  // namespace
+
+// The factory takes the price when the order is given, the salt hog makes the crate and puts it beside the machine;
+// an order taken back is paid back.
+RE_TEST_DATA(mission_3_factory_makes_what_is_ordered) {
+    Post post(game_dir);
+    World& world = post.world;
+    const size_t factory = post.room("workshop");
+    check(world.list_price("luxury_item_crate", "") == 1000 && world.list_price("food_supply_crate", "") == 250,
+          "the goods have the prices of the tuning file");
+    check(!world.produce(post.room("port"), "luxury_item_crate", ""), "only a factory makes things");
+    check(!world.produce(factory, "hard_plan_crate", "recycler"), "not the plan of a room it does not know");
+    check(world.produce(factory, "luxury_item_crate", "") && world.energy.stored == 30000 - 650, "65 per cent");
+    check(world.produce(factory, "ore_crate", "") && world.cancel_product(factory), "taken back");
+    check(world.energy.stored == 30000 - 650 && world.rooms()[factory].queue.size() == 1, "and paid back");
+    for (size_t i = 1; i < kFactoryQueue; ++i) world.produce(factory, "ore_crate", "");
+    check(world.rooms()[factory].queue.size() == kFactoryQueue && !world.produce(factory, "ore_crate", ""),
+          "nine orders at most");
+    while (world.rooms()[factory].queue.size() > 1) world.cancel_product(factory);
+    check(post.run(600 * World::kRoundsPerSecond, [&] { return world.cargo("luxury_item_crate") == 1; }),
+          "the crate is made");
+    check(world.rooms()[factory].queue.empty() && world.rooms()[factory].labour == 0, "and the queue is empty");
+}
+
+// Merchants come only to a station with a Targ at its comsensor. They pay well for what they are short of, and take no
+// more of it than they want.
+RE_TEST_DATA(mission_3_merchants_buy_at_the_star_dock) {
+    Post post(game_dir);
+    World& world = post.world;
+    // The Greys are the first: they want luxury goods, and pay 75 + 50 per cent of 1000 for them.
+    const auto grey = [&] {
+        return post.script.trade() && post.script.trade()->merchant && post.script.shown() != nullptr;
+    };
+    check(post.run(900 * World::kRoundsPerSecond, grey), "a ship docks");
+    if (!post.script.trade()) return;
+    post.script.tick(world);
+    size_t luxury = 0;
+    const std::vector<Goods>& goods = post.script.trade()->goods;
+    while (luxury < goods.size() && goods[luxury].type != "luxury_item_crate") ++luxury;
+    check(luxury < goods.size(), "what it only buys is listed");
+    if (luxury == goods.size()) return;
+    check(goods[luxury].stock == 0 && goods[luxury].wanted >= 5 && post.script.offer(luxury) == 1250,
+          "offer " + std::to_string(post.script.offer(luxury)));
+    world.add_portable({"luxury_item_crate", "", 8, 10, Deck::kSub, 0});
+    const int energy = world.energy.stored, cash = post.script.trade()->cash;
+    check(post.script.sell(world, luxury), "sold");
+    check(world.energy.stored == energy + 1250 && post.script.trade()->cash == cash - 1250, "for its price");
+    check(!post.script.sell(world, luxury), "nothing left to sell");
+
+    Post empty(game_dir, false);
+    check(!empty.run(1800 * World::kRoundsPerSecond,
+                     [&] { return empty.script.trade() && empty.script.trade()->merchant; }),
+          "without a Targ at the comsensor no ship comes");
+    check(!empty.world.trading_port(), "the port is not open");
+}
+
+// Arona's loan: 20000 for a call that is accepted, 25000 back once the money is there.
+RE_TEST_DATA(mission_3_loan_is_taken_and_repaid) {
+    Post post(game_dir);
+    World& world = post.world;
+    const auto second = World::kRoundsPerSecond;
+    // The collector's gift first, and somebody through the port: the bank waits for both.
+    check(post.run(900 * second, [&] { return world.energy.stored > 45000 && world.arrived() > 0; }), "arrivals");
+    world.energy.stored = 1000;
+    check(post.run(900 * second, [&] { return post.script.variable("loaned") == 1; }), "the loan is offered and taken");
+    check(world.energy.stored >= 20000, "energy " + std::to_string(world.energy.stored));
+    // With more than 50000 in store Arona wants it back at once.
+    world.energy.stored = 60000;
+    check(post.run(900 * second, [&] { return post.script.variable("loaned") == 0; }), "and paid back");
+    check(world.energy.stored < 40000, "25000 for 20000: " + std::to_string(world.energy.stored));
+    check(post.script.result() == MissionRun::Result::kRunning, "the mission goes on");
+}
+
+// Mission 3 saved and loaded again and again ends the same, with its factory's queue and a ship in the dock.
+RE_TEST_DATA(mission_3_goes_on_from_saved_games) {
+    Play through(game_dir, false, 3), saved(game_dir, false, 3);
+    saved.reload_every = 97;
+    constexpr int kRounds = 900 * World::kRoundsPerSecond;
+    through.most_rounds = saved.most_rounds = kRounds;
+    through.run();
+    saved.run();
+    check(saved.reloads > 50 && saved.same, "loaded " + std::to_string(saved.reloads) + " times");
+    check(saved.state() == through.state(), "the same station after a quarter of an hour");
 }

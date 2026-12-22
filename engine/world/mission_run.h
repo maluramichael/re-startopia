@@ -43,9 +43,10 @@ struct Counter {
 
 struct Trade {
     std::vector<Goods> goods;
-    int cash = 0;       // what the trader can still pay with
-    int departs = 0;    // round
-    bool open = false;  // the player accepted and the window is up
+    int cash = 0;           // what the trader can still pay with
+    int departs = 0;        // round
+    bool open = false;      // the player accepted and the window is up
+    bool merchant = false;  // a ship at the star dock, not Arona over the pattern buffer
 };
 
 class MissionRun {

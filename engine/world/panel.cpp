@@ -43,15 +43,21 @@ std::pair<std::string, std::string> split(const std::string& key) {
     return {key.substr(0, at), key.substr(at + 1)};
 }
 
+}  // namespace
+
 const char* cargo_icon(const std::string& type) {
     if (type == "hard_plan_crate") return "32cargo_hardplan";
     if (type == "scutter_crate") return "32cargo_scuzzer";
     if (type == "technology_crate") return "32cargo_technology";
     if (type == "medical_supply_crate") return "32cargo_medical_supply";
+    if (type == "food_supply_crate") return "32cargo_food";
+    if (type == "industrial_crate") return "32cargo_industrial";
+    if (type == "hardware_crate") return "32cargo_hardware";
+    if (type == "luxury_item_crate") return "32cargo_luxury_item";
+    if (type == "ore_crate") return "32cargo_ore";
+    if (type == "black_market_goods_crate") return "32cargo_black_market_goods";
     return "32cargo_litter";
 }
-
-}  // namespace
 
 Texts::Texts(std::string game_dir, const std::string& language)
     : dir_(std::move(game_dir) + "/text/" + language + "/") {}
@@ -495,7 +501,7 @@ void MissionPanel::draw_trade(const World& world, const MissionRun& script, std:
     }
     add(out, trade_window(), element("trade", key, 256, 256, [&](Image& image) {
             draw_sprite(image, art("Interface/32trade.tga.ddt"), {0, 0, 256, 256}, 0, 0);
-            draw_sprite(image, art("Interface/32AronaIcon.tga.ddt"), {0, 0, 34, 34}, 22, 218);
+            if (!trade->merchant) draw_sprite(image, art("Interface/32AronaIcon.tga.ddt"), {0, 0, 34, 34}, 22, 218);
             if (trade->goods.size() > kTradeRows)
                 centred(font_, image,
                         std::to_string(page_ + 1) + " / " +
@@ -505,7 +511,7 @@ void MissionPanel::draw_trade(const World& world, const MissionRun& script, std:
                 const Goods& g = trade->goods[i];
                 const int y = 21 + 41 * static_cast<int>(i % kTradeRows);
                 const std::string name = texts_.interface_text(g.type == "scutter_crate" ? "Scutter" : [&] {
-                    std::string content = g.type == "medical_supply_crate" ? g.type : g.content;
+                    std::string content = g.content.empty() ? g.type : g.content;
                     content.erase(std::remove(content.begin(), content.end(), '_'), content.end());
                     return content;
                 }());
