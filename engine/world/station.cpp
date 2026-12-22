@@ -290,6 +290,8 @@ const RoomModel& room_model(const std::string& type) {
         {"collector", "Collector/", "collector.SSM", {}},
         {"collector_node", "flag/", "flag.SSM", {}},
         {"port", "Portal/", "portal.SSM", {}},
+        {"recycler", "Recycler/", "recycler.SSM", {}},
+        {"satcom", "SatComs/", "satcoms.SSM", {}},
         {"charger", "Charger/", "charger.ssm", {}},
         {"vendor", "Vending/", "vending.SSM", {}},
         // "refresh engaged" is the lamp that shows somebody is in.
@@ -302,26 +304,33 @@ const RoomModel& room_model(const std::string& type) {
 
 // A room of free size is put together cell by cell from the pieces of one model, each made for one cell and the side
 // towards -y. Its floor lies lower than the station's.
-void build_berth(Builder& scene, const std::string& data, const RoomPlacement& room) {
-    const std::string folder = data + "bunk/", file = "bunk double.SSM";
+void build_free(Builder& scene, const std::string& data, const RoomPlacement& room) {
+    const bool sick = room.type == "sick_bay";
+    const std::string folder = data + (sick ? "sickbay/" : "bunk/"),
+                      file = sick ? "sickbay double.SSM" : "bunk double.SSM";
     const Footprint f = room_footprint(room);
     const auto at = [](int x, int y, int quarter_turns) {
         return Transform{{(x + 0.5f) * kCellSize, (y + 0.5f) * kCellSize, 0}, quarter_turns * 512};
     };
 
-    std::vector<bool> bunked(static_cast<size_t>(f.along) * static_cast<size_t>(f.across));
+    // Cells whose floor a piece of furniture brings itself.
+    std::vector<bool> taken(static_cast<size_t>(f.along) * static_cast<size_t>(f.across));
     for (const Fitting& piece : room.fittings) {
-        if (piece.type != "bunk") continue;
+        if (piece.type == "door") continue;
         for (const auto& cell : fitting_cells(piece))
-            bunked.at(static_cast<size_t>((cell[1] - room.y) * f.along + cell[0] - room.x)) = true;
-        scene.model(folder, file, at(piece.x, piece.y, piece.quarter_turns),
-                    {"bunk base", "bunk base/floor", "bunk pod", "bunk door", "bunk inner"});
+            taken.at(static_cast<size_t>((cell[1] - room.y) * f.along + cell[0] - room.x)) = true;
+        const Transform where = at(piece.x, piece.y, piece.quarter_turns);
+        if (piece.type == "bunk")
+            scene.model(folder, file, where, {"bunk base", "bunk base/floor", "bunk pod", "bunk door", "bunk inner"});
+        else if (piece.type == "health_charts")
+            scene.model(folder, "medidroid.SSM", where);
+        else if (piece.type == "waiting_couch")
+            scene.model(folder, file, where, {"waitingroomchair", "waitingroomchair/floor"});
     }
     for (int j = 0; j < f.across; ++j)
         for (int i = 0; i < f.along; ++i) {
             const int x = room.x + i, y = room.y + j;
-            if (!bunked[static_cast<size_t>(j * f.along + i)])
-                scene.model(folder, file, at(x, y, 0), {"Scene Root/floor"});
+            if (!taken[static_cast<size_t>(j * f.along + i)]) scene.model(folder, file, at(x, y, 0), {"Scene Root/floor"});
             // The sides of the cell that are sides of the room: north, east, south, west.
             const bool edge[4] = {j == 0, i == f.along - 1, j == f.across - 1, i == 0};
             for (int side = 0; side < 4; ++side) {
@@ -329,9 +338,11 @@ void build_berth(Builder& scene, const std::string& data, const RoomPlacement& r
                 const bool door = std::any_of(room.fittings.begin(), room.fittings.end(), [&](const Fitting& p) {
                     return p.type == "door" && p.x == x && p.y == y && p.quarter_turns % 4 == side;
                 });
+                const std::vector<std::string> frame =
+                    sick ? std::vector<std::string>{"frame left", "frame right", "door left", "door right"}
+                         : std::vector<std::string>{"doorframe", "door left", "door right"};
                 scene.model(folder, file, at(x, y, side),
-                            door ? std::vector<std::string>{"doorframe", "door left", "door right"}
-                                 : std::vector<std::string>{"wall in", "wall out"});
+                            door ? frame : std::vector<std::string>{"wall in", "wall out"});
                 // The corner piece is made for north west; it closes the gap where this side meets the one before it.
                 if (edge[(side + 3) % 4]) scene.model(folder, file, at(x, y, side), {"corner"});
             }
@@ -465,7 +476,7 @@ std::vector<Figure> figures(const World& world, float fraction) {
 }
 
 void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vector<PortablePlacement>& portables,
-                         const std::vector<Litter>& litter) {
+                         const std::vector<Litter>& litter, int segments) {
     Parts* const parts = parts_.get();
     const std::string& data = parts->data;
     parts->lamps.clear();
@@ -478,36 +489,52 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
 
     // The inside of a segment is one model, centred on the middle of the floor, with the long wall on the -y side and
     // the end wall with its two doors on the +x side. The other two walls are the same ones turned around.
-    const Vec3 middle{kSegmentCellsAlong * kCellSize / 2, kSegmentCellsAcross * kCellSize / 2, 0};
-    const Transform halves[] = {{middle, 0}, {middle, 1024}};
+    constexpr float kSegmentLength = kSegmentCellsAlong * kCellSize, kAcross = kSegmentCellsAcross * kCellSize;
     const std::string hull = data + "hull double height/", hull_file = "hull with lock.SSM";
+    const auto halves = [&](int segment) {
+        const Vec3 middle{(segment + 0.5f) * kSegmentLength, kAcross / 2, 0};
+        return std::array<Transform, 2>{{{middle, 0}, {middle, 1024}}};
+    };
     // The platforms of the two lifts, one against each long wall.
-    const Transform lifts[] = {{{512, 256, 0}, 0}, {{3584, 7936, 0}, 1024}};
+    const auto lifts = [&](int segment) {
+        const float x = segment * kSegmentLength;
+        return std::array<Transform, 2>{{{{x + 512, 256, 0}, 0}, {{x + 3584, 7936, 0}, 1024}}};
+    };
 
-    for (const Transform& at : halves) scene.lamps(hull, hull_file, at, at.turn == 0);
-    for (const Transform& at : lifts) scene.lamps(data + "Lift/", "lift.ssm", at);
+    for (int segment = 0; segment < segments; ++segment) {
+        for (const Transform& at : halves(segment)) scene.lamps(hull, hull_file, at, at.turn == 0);
+        for (const Transform& at : lifts(segment)) scene.lamps(data + "Lift/", "lift.ssm", at);
+    }
     // ponytail: the lamps of the other rooms are not known; they are lit by the station's.
     for (const RoomPlacement& room : rooms)
         if (room.deck == Deck::kSub && (room.type == "collector" || room.type == "collector_node"))
             parts->lamps.push_back(room_lamp(room));
 
-    for (const Transform& at : halves) {
-        // The doors are shut and locked: the neighbouring segments are not the player's yet. The blinking windows are
-        // one model half each, so they come once.
-        scene.model(hull, hull_file, at, {"hull", "ceiling", "segment", "door left", "door right", "lock", "red"}, {},
-                    0, at.turn == 0);
+    for (int segment = 0; segment < segments; ++segment) {
+        for (const Transform& at : halves(segment)) {
+            // Towards a neighbour of the player's the bulkhead stands open, else the doors are shut and locked. The
+            // blinking windows are one model half each, so they come once.
+            const bool open = at.turn == 0 ? segment + 1 < segments : segment > 0;
+            const std::vector<std::string> wall =
+                open ? std::vector<std::string>{"hull", "ceiling", "segment", "door left open", "door right open"}
+                     : std::vector<std::string>{"hull", "ceiling", "segment", "door left", "door right", "lock", "red"};
+            scene.model(hull, hull_file, at, wall, {}, 0, at.turn == 0);
+        }
+        for (const Transform& at : lifts(segment)) {
+            // Without "lifthood", which the original draws only while the lift runs (assumed).
+            scene.model(data + "Lift/", "lift.ssm", at, {"lift"});
+        }
+        Transform flag;
+        flag.offset = {(segment + 0.5f) * kSegmentLength, kFlagFromWall, 0};
+        scene.model(data + "wallflag/", "wallflag.SSM", flag, {"pod", "flag"}, "flagflap", kFlagFrameRate);
     }
-    for (const Transform& at : lifts) {
-        // Without "lifthood", which the original draws only while the lift runs (assumed).
-        scene.model(data + "Lift/", "lift.ssm", at, {"lift"});
-    }
-    Transform flag;
-    flag.offset = {kSegmentCellsAlong * kCellSize / 2, kFlagFromWall, 0};
-    scene.model(data + "wallflag/", "wallflag.SSM", flag, {"pod", "flag"}, "flagflap", kFlagFrameRate);
 
-    std::vector<bool> covered(kSegmentCellsAlong * kSegmentCellsAcross);
-    // What gets a red line around it: every room and the two lifts.
-    std::vector<Area> outlined(std::begin(kLifts), std::end(kLifts));
+    const int wide = segments * kSegmentCellsAlong;
+    std::vector<bool> covered(static_cast<size_t>(wide) * kSegmentCellsAcross);
+    // What gets a red line around it: every room and the lifts.
+    std::vector<Area> outlined;
+    for (int base = 0; base < wide; base += kSegmentCellsAlong)
+        for (const Area& lift : kLifts) outlined.push_back({base + lift.x, lift.y, lift.along, lift.across});
     for (const RoomPlacement& room : rooms) {
         if (room.deck != Deck::kSub) continue;
         const Footprint f = room_footprint(room);
@@ -517,8 +544,8 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
         const bool built = room.stage >= kStageBuilt;
         if (room_scalable(room.type)) {
             for (int cy = room.y; built && cy < room.y + f.across; ++cy)
-                for (int cx = room.x; cx < room.x + f.along; ++cx) covered.at(cy * kSegmentCellsAlong + cx) = true;
-            build_berth(scene, data, room);
+                for (int cx = room.x; cx < room.x + f.along; ++cx) covered.at(cy * wide + cx) = true;
+            build_free(scene, data, room);
             continue;
         }
         const RoomModel& model = room_model(room.type);
@@ -532,8 +559,8 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
         const Vec3 shift = at.rotate(pit_centre);
         at.offset = {at.offset.x - shift.x, at.offset.y - shift.y, 0};
         for (int cy = room.y; built && pit && cy < room.y + f.across && cy < kSegmentCellsAcross; ++cy)
-            for (int cx = room.x; cx < room.x + f.along && cx < kSegmentCellsAlong; ++cx)
-                covered.at(cy * kSegmentCellsAlong + cx) = true;
+            for (int cx = room.x; cx < room.x + f.along && cx < wide; ++cx)
+                covered.at(cy * wide + cx) = true;
         scene.model(folder, model.file, at, model.only);
         if (built && room.type == "collector") collectors.push_back(at.offset);
         if (built && room.type == "collector_node") nodes.push_back(at.offset);
@@ -548,8 +575,8 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
     const std::vector<FloorCell>& floor = parts->floor;
     const std::string flooring = data + "flooring/", red = flooring + "multiplayer/player1/lower deck/";
     for (int y = 0; y < kSegmentCellsAcross; ++y)
-        for (int x = 0; x < kSegmentCellsAlong; ++x) {
-            if (covered[y * kSegmentCellsAlong + x]) continue;
+        for (int x = 0; x < wide; ++x) {
+            if (covered[y * wide + x]) continue;
             FloorPiece piece;
             for (const Area& a : outlined)
                 if (!piece.name) piece = outline(x - a.x, y - a.y, a.along, a.across);
@@ -561,8 +588,9 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
             else
                 scene.floor_cell(x, y, flooring, tile, cell.turn);
             // The rail along the two long walls lies on top; where the picture is see-through the tile shows.
-            if (x == 0) scene.floor_cell(x, y, flooring, "door track alpha.tga", 5);
-            if (x == kSegmentCellsAlong - 1) scene.floor_cell(x, y, flooring, "door track alpha.tga", 6);
+            if (x % kSegmentCellsAlong == 0) scene.floor_cell(x, y, flooring, "door track alpha.tga", 5);
+            if (x % kSegmentCellsAlong == kSegmentCellsAlong - 1)
+                scene.floor_cell(x, y, flooring, "door track alpha.tga", 6);
         }
 
     Builder crates(data, parts->textures, parts->models, parts->lamps, parts->opening, parts->moving, parts->blinking);

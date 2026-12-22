@@ -12,8 +12,8 @@ constexpr int kWearLimit = 65535;
 // ponytail: the original waits for the end of the animation; these are about as long.
 constexpr int kChargeRounds = 18, kCleanRounds = 12;
 
-// ponytail: scuzzers stay in the first segment, the doors to its neighbours are shut until segments can be had.
-constexpr int kWide = kSegmentCellsAlong, kDeep = kSegmentCellsAcross;
+// Cells are numbered over a grid wide enough for every segment a walker can be in; wide() says how far it goes.
+constexpr int kWide = kGridAlong, kDeep = kSegmentCellsAcross;
 
 int at(int x, int y) {
     return y * kWide + x;
@@ -42,7 +42,7 @@ World::Ways World::ways(Deck deck, int x, int y) const {
         constexpr int kSides[4][2] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
         for (const auto& side : kSides) {
             const int nx = fx + side[0], ny = fy + side[1];
-            if (nx < 0 || nx >= kWide || ny < 0 || ny >= kDeep || out.steps[at(nx, ny)] >= 0) continue;
+            if (nx < 0 || nx >= wide() || ny < 0 || ny >= kDeep || out.steps[at(nx, ny)] >= 0) continue;
             out.steps[at(nx, ny)] = out.steps[from] + 1;
             out.previous[at(nx, ny)] = from;
             inside[at(nx, ny)] = inside[from] && blocked(deck, nx, ny);
@@ -74,7 +74,7 @@ bool World::low(const Scuzzer& s) const {
 std::vector<int> World::beside(const Room& room) const {
     std::vector<int> out;
     const auto add = [&](int x, int y) {
-        if (x >= 0 && x < kWide && y >= 0 && y < kDeep && !blocked(room.at.deck, x, y)) out.push_back(at(x, y));
+        if (x >= 0 && x < wide() && y >= 0 && y < kDeep && !blocked(room.at.deck, x, y)) out.push_back(at(x, y));
     };
     for (int x = room.at.x; x < room.at.x + room.size.along; ++x)
         add(x, room.at.y - 1), add(x, room.at.y + room.size.across);
@@ -296,7 +296,7 @@ void World::use(size_t room) {
 }
 
 void World::drop_litter(Deck deck, int x, int y) {
-    if (x < 0 || x >= kWide || y < 0 || y >= kDeep || room_at(deck, x, y)) return;
+    if (x < 0 || x >= wide() || y < 0 || y >= kDeep || room_at(deck, x, y)) return;
     litter_.push_back({++numbers_, deck, x, y});
     ++revision_;
 }

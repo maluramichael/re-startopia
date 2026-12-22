@@ -145,7 +145,8 @@ struct RoomType {
 };
 constexpr RoomType kRoomTypes[] = {{"port", {4, 4}, 1},    {"collector", {6, 8}, 1}, {"collector_node", {2, 2}, 3},
                                    {"charger", {1, 1}, 3}, {"vendor", {3, 3}, 3},    {"lavotron", {2, 3}, 3},
-                                   {"berth", {0, 0}, 1}};
+                                   {"berth", {0, 0}, 1},    {"recycler", {6, 8}, 1}, {"satcom", {2, 2}, 1},
+                                   {"sick_bay", {0, 0}, 3}};
 
 const RoomType* room_type(const std::string& name) {
     for (const RoomType& type : kRoomTypes)

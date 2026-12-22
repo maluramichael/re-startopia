@@ -14,15 +14,18 @@
 namespace startopia {
 
 constexpr int kRingCells = 16 * kSegmentCellsAlong;
+constexpr int kGridAlong = 4 * kSegmentCellsAlong;  // walkers' cell numbers: room for the segments a mission opens
 constexpr int kBufferSlots = 10;  // of the pattern buffer
 // A room takes this much work a cell of its floor; a scuzzer does SCUTTER_BUILD_RATE (15) x 4 of it a round.
 constexpr int kWorkPerCell = 255, kWorkPerRound = 60;
 
-// The cells a door or a piece of furniture takes: one, or two for a bunk (the pod, then its entrance).
+// The pieces a room of free size takes besides doors, the one it needs first.
+std::vector<std::string> room_furniture(const std::string& room);
+// The cells a door or a piece of furniture takes, its own cell first.
 std::vector<std::array<int, 2>> fitting_cells(const Fitting& piece);
 // Whether the piece has a place in the plan beside what is in it: every cell inside and free, a door on its wall.
 bool can_fit(const RoomPlacement& room, const Fitting& piece);
-// A door and a bunk at least.
+// A door and the piece the room works with at least.
 bool furnished(const RoomPlacement& room);
 
 struct Room {
@@ -164,6 +167,14 @@ public:
     bool refit(size_t room, const std::vector<Fitting>& fittings);
 
     const std::vector<Room>& rooms() const { return rooms_; }  // in the order they were added
+    // The player's segments, from segment 0 on along the ring.
+    int segments() const { return segments_; }
+    int wide() const { return segments_ * kSegmentCellsAlong; }  // in cells
+    // The script's "unlock n": segment n can be opened from its neighbour. open() is the player's click on the
+    // bulkhead. false if it is not offered.
+    void offer_segment(int n) { offered_ = n; }
+    int offered_segment() const { return offered_; }
+    bool open_segment();
     // x counts along the whole ring, y across the tube; nullptr if the cell is free.
     const Room* room_at(Deck deck, int x, int y) const;
     int round() const { return round_; }
@@ -241,6 +252,7 @@ private:
     // One cell per deck, along the ring and across: the index into rooms_, -1 if free.
     std::array<std::vector<int>, 3> cells_;
     int round_ = 0;
+    int segments_ = 1, offered_ = -1;
     int node_spend_ = 0, node_seconds_ = 0;
 };
 

@@ -18,7 +18,7 @@ constexpr int kSegmentCellsAlong = 16, kSegmentCellsAcross = 32;
 // A door or a piece of furniture in a room of free size. quarter_turns: a door's wall (north 0, east 1, south 2,
 // west 3); for a bunk at 0 its entrance lies south of the pod, and each turn goes on clockwise.
 struct Fitting {
-    std::string type;  // "door" or "bunk"
+    std::string type;  // "door", "bunk", "health_charts", "waiting_couch"
     int x = 0, y = 0;  // cell of the deck
     int quarter_turns = 0;
 };

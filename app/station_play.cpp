@@ -146,7 +146,8 @@ void StationPlay::cancel() {
 
 void StationPlay::redraw() {
     drawn_ = world.revision();
-    scene.place(hand.rooms(world), world.portables, world.litter());
+    scene.place(hand.rooms(world), world.portables, world.litter(), world.segments());
+    camera.max_x = world.wide() * kCellSize - 356;
 }
 
 void StationPlay::key(char c) {

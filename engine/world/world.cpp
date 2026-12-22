@@ -43,12 +43,17 @@ bool sound(const RoomPlacement& room, const std::vector<Fitting>& fittings) {
 
 }  // namespace
 
-// The bunk model has its floor over two cells, the second one the ramp into the pod.
+// The floors of the models say how much of the room a piece takes, seen from its own cell before it is turned: the
+// bunk that cell and the ramp south of it, the diagnosis unit three cells from west to east and two southwards.
 std::vector<std::array<int, 2>> fitting_cells(const Fitting& piece) {
-    std::vector<std::array<int, 2>> cells{{piece.x, piece.y}};
-    constexpr int kEntrance[4][2] = {{0, 1}, {-1, 0}, {0, -1}, {1, 0}};
-    const int q = piece.quarter_turns & 3;
-    if (piece.type == "bunk") cells.push_back({piece.x + kEntrance[q][0], piece.y + kEntrance[q][1]});
+    std::vector<std::array<int, 2>> local{{0, 0}};
+    if (piece.type == "bunk") local.push_back({0, 1});
+    if (piece.type == "health_charts") local = {{0, 0}, {-1, 0}, {1, 0}, {-1, 1}, {0, 1}, {1, 1}};
+    std::vector<std::array<int, 2>> cells;
+    for (std::array<int, 2> at : local) {
+        for (int q = 0; q < (piece.quarter_turns & 3); ++q) at = {-at[1], at[0]};
+        cells.push_back({piece.x + at[0], piece.y + at[1]});
+    }
     return cells;
 }
 
@@ -62,7 +67,10 @@ bool can_fit(const RoomPlacement& room, const Fitting& piece) {
             for (const auto& taken : fitting_cells(other))
                 if (taken == cell) return false;
     }
-    if (piece.type != "door") return piece.type == "bunk";
+    if (piece.type != "door") {
+        const std::vector<std::string> allowed = room_furniture(room.type);
+        return std::find(allowed.begin(), allowed.end(), piece.type) != allowed.end();
+    }
     const int q = piece.quarter_turns & 3;
     return q == 0   ? piece.y == room.y
            : q == 1 ? piece.x == room.x + f.along - 1
@@ -70,12 +78,20 @@ bool can_fit(const RoomPlacement& room, const Fitting& piece) {
                     : piece.x == room.x;
 }
 
+// A door and the piece the room works with.
 bool furnished(const RoomPlacement& room) {
-    const auto has = [&](const char* type) {
+    const std::vector<std::string> pieces = room_furniture(room.type);
+    const auto has = [&](const std::string& type) {
         return std::any_of(room.fittings.begin(), room.fittings.end(),
                            [&](const Fitting& f) { return f.type == type; });
     };
-    return has("door") && has("bunk");
+    return has("door") && !pieces.empty() && has(pieces.front());
+}
+
+std::vector<std::string> room_furniture(const std::string& room) {
+    if (room == "berth") return {"bunk"};
+    if (room == "sick_bay") return {"health_charts", "waiting_couch"};
+    return {};
 }
 
 World::World(const std::string& game_dir, int mission, const MissionStart& start)
@@ -140,10 +156,15 @@ bool World::can_place(const RoomPlacement& at) const {
         const int least = data_.number("ROOM_MIN_SIZE"), most = data_.number("ROOM_MAX_SIZE");
         if (f.along < least || f.across < least || f.along * f.across > most * most) return false;
     }
-    if (at.x < 1 || at.x + f.along > kSegmentCellsAlong - 1 || at.y < 1 || at.y + f.across > kSegmentCellsAcross - 1)
+    // Inside one segment, a cell from its walls and from the ends of the deck.
+    const int within = at.x % kSegmentCellsAlong;
+    if (at.x < 1 || at.x >= wide() || within < 1 || within + f.along > kSegmentCellsAlong - 1 || at.y < 1 ||
+        at.y + f.across > kSegmentCellsAcross - 1)
         return false;
 
-    std::vector<Area> taken(std::begin(kLifts), std::end(kLifts));
+    std::vector<Area> taken;
+    for (int base = 0; base < wide(); base += kSegmentCellsAlong)
+        for (const Area& lift : kLifts) taken.push_back({base + lift.x, lift.y, lift.along, lift.across});
     for (const Room& room : rooms_)
         if (room.at.deck == at.deck) taken.push_back({room.at.x, room.at.y, room.size.along, room.size.across});
     const auto inside = [](const Area& a, int x, int y, int margin) {
@@ -162,9 +183,11 @@ bool World::can_place(const RoomPlacement& at) const {
 }
 
 bool World::free_cell(Deck deck, int x, int y) const {
-    if (x < 0 || x >= kSegmentCellsAlong || y < 0 || y >= kSegmentCellsAcross || room_at(deck, x, y)) return false;
-    for (const Area& lift : kLifts)
-        if (x >= lift.x && x < lift.x + lift.along && y >= lift.y && y < lift.y + lift.across) return false;
+    if (x < 0 || x >= wide() || y < 0 || y >= kSegmentCellsAcross || room_at(deck, x, y)) return false;
+    for (const Area& lift : kLifts) {
+        const int lx = x % kSegmentCellsAlong;
+        if (lx >= lift.x && lx < lift.x + lift.along && y >= lift.y && y < lift.y + lift.across) return false;
+    }
     return std::none_of(portables.begin(), portables.end(),
                         [&](const PortablePlacement& p) { return p.deck == deck && p.x == x && p.y == y; });
 }
@@ -241,7 +264,7 @@ void World::next_plan() {
 
 int World::price(const std::vector<Fitting>& after, const std::vector<Fitting>& before) const {
     int total = 0;
-    for (const char* type : {"door", "bunk"}) {
+    for (const char* type : {"door", "bunk", "health_charts", "waiting_couch"}) {
         const auto of = [&](const std::vector<Fitting>& list) {
             return static_cast<int>(
                 std::count_if(list.begin(), list.end(), [&](const Fitting& f) { return f.type == type; }));
@@ -249,7 +272,7 @@ int World::price(const std::vector<Fitting>& after, const std::vector<Fitting>& 
         const int more = of(after) - of(before);
         if (!more) continue;
         const bool door = type[0] == 'd';
-        // A door is priced by its room, and none of its cost comes back.
+        // A door is priced by its room (both kinds of free size ask the same), and none of its cost comes back.
         const int each = door       ? data_.room("berth").cost_to_add_door
                          : more > 0 ? data_.furniture(type).cost_to_buy_furniture
                                     : data_.furniture(type).recycle_value;
@@ -293,6 +316,14 @@ int World::fitted(const std::string& type) const {
 int World::count(const std::string& type) const {
     return static_cast<int>(
         std::count_if(rooms_.begin(), rooms_.end(), [&](const Room& r) { return r.at.type == type && r.built(); }));
+}
+
+bool World::open_segment() {
+    if (offered_ != segments_ || segments_ >= kGridAlong / kSegmentCellsAlong) return false;
+    ++segments_;
+    offered_ = -1;
+    ++revision_;
+    return true;
 }
 
 const Room* World::room_at(Deck deck, int x, int y) const {

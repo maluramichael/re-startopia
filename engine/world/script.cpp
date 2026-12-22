@@ -1,0 +1,215 @@
+#include "world/script.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdio>
+#include <stdexcept>
+
+#include "core/bytes.h"
+
+namespace startopia {
+namespace {
+
+std::string lower(std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+bool number_word(const std::string& s) {
+    return !s.empty() && std::all_of(s.begin(), s.end(), [](unsigned char c) { return std::isdigit(c) != 0; });
+}
+
+void read_blocks(const std::string& game_dir, const std::string& file, std::vector<ScriptBlock>& out, int depth) {
+    if (depth > 4) throw std::runtime_error("mission scripts include each other: " + file);
+    const Bytes bytes = read_file(game_dir + "/" + file);
+    const std::string text(bytes.begin(), bytes.end());
+    enum class In { kNothing, kConditions, kCommands } in = In::kNothing;
+    std::string label;
+    for (size_t at = 0; at < text.size();) {
+        size_t end = text.find('\n', at);
+        if (end == std::string::npos) end = text.size();
+        std::string line = text.substr(at, end - at);
+        at = end + 1;
+        const size_t first_char = line.find_first_not_of(" \t\r");
+        if (first_char == std::string::npos || line[first_char] == ';') continue;
+        line.erase(0, first_char);
+        const size_t close = line.find('}');
+        if (line[0] == '{' && close != std::string::npos) {
+            std::string included = line.substr(1, close - 1);
+            std::replace(included.begin(), included.end(), '\\', '/');
+            read_blocks(game_dir, included, out, depth + 1);
+            continue;
+        }
+        const Words w = script_words(line);
+        if (w.empty()) continue;
+        if (w[0][0] == ':') {
+            label = lower(w[0]);
+            // ":loop 370" is written with a blank.
+            if (w.size() > 1) label += w[1];
+            continue;
+        }
+        const std::string first = lower(w[0]);
+        if (first == "if" && in == In::kNothing) {
+            out.push_back({label, {}, {}});
+            label.clear();
+            in = In::kConditions;
+        } else if (first == "then" && in == In::kConditions) {
+            in = In::kCommands;
+        } else if (first == "end" && in == In::kCommands) {
+            in = In::kNothing;
+        } else if (in == In::kConditions) {
+            out.back().conditions.push_back(w);
+        } else if (in == In::kCommands) {
+            out.back().commands.push_back(w);
+        } else {
+            throw std::runtime_error("outside of a block in " + file + ": " + line);
+        }
+    }
+    if (in != In::kNothing) throw std::runtime_error("a block is not closed in " + file);
+}
+
+class Parser {
+public:
+    Parser(const Words& words, size_t from) : w_(words), at_(from) {}
+
+    std::unique_ptr<Term> parse() {
+        std::unique_ptr<Term> term = comparison();
+        if (at_ != w_.size()) fail();
+        return term;
+    }
+
+private:
+    [[noreturn]] void fail() const {
+        std::string line;
+        for (const std::string& word : w_) line += word + " ";
+        throw std::runtime_error("unreadable script expression: " + line);
+    }
+    bool take(const char* word) {
+        if (at_ >= w_.size() || w_[at_] != word) return false;
+        ++at_;
+        return true;
+    }
+    const std::string& next() {
+        if (at_ >= w_.size()) fail();
+        return w_[at_++];
+    }
+    static std::unique_ptr<Term> join(Term::Kind kind, std::unique_ptr<Term> left, std::unique_ptr<Term> right) {
+        auto out = std::make_unique<Term>();
+        out->kind = kind, out->left = std::move(left), out->right = std::move(right);
+        return out;
+    }
+
+    std::unique_ptr<Term> comparison() {
+        std::unique_ptr<Term> left = sum();
+        if (take("=")) return join(Term::Kind::kEqual, std::move(left), sum());
+        if (take("<")) return join(Term::Kind::kLess, std::move(left), sum());
+        if (take(">")) return join(Term::Kind::kGreater, std::move(left), sum());
+        return left;
+    }
+    std::unique_ptr<Term> sum() {
+        std::unique_ptr<Term> out = product();
+        while (true) {
+            if (take("+"))
+                out = join(Term::Kind::kAdd, std::move(out), product());
+            else if (take("-"))
+                out = join(Term::Kind::kSub, std::move(out), product());
+            else
+                return out;
+        }
+    }
+    std::unique_ptr<Term> product() {
+        std::unique_ptr<Term> out = factor();
+        while (true) {
+            if (take("*"))
+                out = join(Term::Kind::kMul, std::move(out), factor());
+            else if (take("/"))
+                out = join(Term::Kind::kDiv, std::move(out), factor());
+            else
+                return out;
+        }
+    }
+    std::unique_ptr<Term> factor() {
+        if (take("(")) {
+            std::unique_ptr<Term> inner = comparison();
+            if (!take(")")) fail();
+            return inner;
+        }
+        auto out = std::make_unique<Term>();
+        const std::string word = lower(next());
+        if (number_word(word)) {
+            out->number = std::stoi(word);
+            return out;
+        }
+        // The script's words for an answer: "reply01 = no".
+        if (word == "no" || word == "yes") {
+            out->number = word == "yes";
+            return out;
+        }
+        if (word.empty() || !(std::isalpha(static_cast<unsigned char>(word[0])) || word[0] == '@' || word[0] == '_'))
+            fail();
+        out->kind = Term::Kind::kValue;
+        out->value = {word};
+        if (word == "array" || word == "cargoexists") {
+            out->value.push_back(lower(next()));
+            out->value.push_back(lower(next()));
+        } else if (word == "peepstat") {
+            while (out->value.back() != "roger") out->value.push_back(lower(next()));
+        }
+        return out;
+    }
+
+    const Words& w_;
+    size_t at_;
+};
+
+}  // namespace
+
+Words script_words(const std::string& line) {
+    Words out;
+    std::string word;
+    bool quoted = false;
+    const auto end_word = [&] {
+        if (!word.empty()) out.push_back(word);
+        word.clear();
+    };
+    for (const char c : line) {
+        if (quoted) {
+            if (c == '"')
+                quoted = false, end_word();
+            else
+                word += c;
+        } else if (c == '"') {
+            end_word();
+            quoted = true;
+        } else if (c == ';') {
+            break;
+        } else if (c == ' ' || c == '\t' || c == '\r') {
+            end_word();
+        } else if (std::string("()=<>+*/").find(c) != std::string::npos || (c == '-' && word.empty())) {
+            end_word();
+            out.emplace_back(1, c);
+        } else {
+            word += c;
+        }
+    }
+    end_word();
+    return out;
+}
+
+std::vector<ScriptBlock> load_script(const std::string& game_dir, const std::string& file) {
+    std::vector<ScriptBlock> out;
+    read_blocks(game_dir, file, out, 0);
+    return out;
+}
+
+std::vector<ScriptBlock> load_mission_script(const std::string& game_dir, int mission) {
+    char file[64];
+    std::snprintf(file, sizeof(file), "missions/%02d/mish%02d.txt", mission, mission);
+    return load_script(game_dir, file);
+}
+
+std::unique_ptr<Term> parse_term(const Words& words, size_t from) {
+    return Parser(words, from).parse();
+}
+
+}  // namespace startopia

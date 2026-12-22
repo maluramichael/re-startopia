@@ -26,6 +26,8 @@ public:
     float yaw_part = 0, pitch_part = 0;
     // How far across and how high it may go: the sub deck's limits.
     float max_y = 7972, max_height = 2350;
+    // How far along the ring: 356 short of the end of the player's last segment.
+    float max_x = 3740;
 
     // Where the original stands on the bio deck after holding "back" and "up", outside the tube, with room to move
     // between there and the station.

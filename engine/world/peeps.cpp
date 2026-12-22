@@ -132,8 +132,8 @@ std::vector<int> World::entrances(const Room& room) const {
     for (const Fitting& piece : room.at.fittings) {
         if (piece.type != "door") continue;
         const int x = piece.x + kOut[piece.quarter_turns & 3][0], y = piece.y + kOut[piece.quarter_turns & 3][1];
-        if (x >= 0 && x < kSegmentCellsAlong && y >= 0 && y < kSegmentCellsAcross && !blocked(room.at.deck, x, y))
-            out.push_back(y * kSegmentCellsAlong + x);
+        if (x >= 0 && x < wide() && y >= 0 && y < kSegmentCellsAcross && !blocked(room.at.deck, x, y))
+            out.push_back(y * kGridAlong + x);
     }
     return out;
 }
@@ -157,8 +157,8 @@ void World::arrive() {
         Peep p;
         p.number = ++numbers_;
         p.race = in.race;
-        p.x = p.from_x = cells.front() % kSegmentCellsAlong;
-        p.y = p.from_y = cells.front() / kSegmentCellsAlong;
+        p.x = p.from_x = cells.front() % kGridAlong;
+        p.y = p.from_y = cells.front() / kGridAlong;
         change(p, data_.mood("MOOD_AT_BIRTH", p.race));
         p.money = (data_.mood("POOREST", p.race)[0] + data_.mood("RICHEST", p.race)[0]) / 2;
         peeps_.push_back(p);
@@ -250,9 +250,10 @@ bool World::run(Peep& p) {
     if (p.job == Peep::Job::kIdle) choose(p);
     if (p.job == Peep::Job::kIdle) {
         // ponytail: nothing to do: it strolls to a spot of its own, another one every minute.
-        constexpr int kCells = kSegmentCellsAlong * kSegmentCellsAcross;
-        const int spot = (p.number * 131 + round_ / (60 * kRoundsPerSecond) * 37) % kCells;
-        if (!blocked(p.deck, spot % kSegmentCellsAlong, spot / kSegmentCellsAlong)) approach(p, {spot});
+        const int cells = wide() * kSegmentCellsAcross;
+        const int spot = (p.number * 131 + round_ / (60 * kRoundsPerSecond) * 37) % cells;
+        const int x = spot % wide(), y = spot / wide();
+        if (!blocked(p.deck, x, y)) approach(p, {y * kGridAlong + x});
         return true;
     }
 
@@ -260,7 +261,7 @@ bool World::run(Peep& p) {
         const std::vector<int> out = ports(p.deck);
         const int there = out.empty() ? -1 : approach(p, out);
         if (there > 0) {
-            count_use(p.deck, p.y * kSegmentCellsAlong + p.x);
+            count_use(p.deck, p.y * kGridAlong + p.x);
             ++departed_;
             return false;
         }

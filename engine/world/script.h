@@ -1,0 +1,39 @@
+// The mission script: missions/NN/mishNN.txt with its includes, as blocks "if conditions then commands end"
+// (docs/architecture.md, "Mission script"). This is the text only, read and checked; world/mission_run plays it.
+#pragma once
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace startopia {
+
+using Words = std::vector<std::string>;
+
+// Blank separated, quotes removed, ";" starts a comment. ( ) = < > + - * / stand for themselves.
+Words script_words(const std::string& line);
+
+struct ScriptBlock {
+    std::string label;              // lower case with the colon, empty if it has none
+    std::vector<Words> conditions;  // all of them have to hold; none: it runs at once
+    std::vector<Words> commands;
+};
+
+// Blocks of a file below the game folder, includes in their place. Throws if a file is missing or a block is unclosed.
+std::vector<ScriptBlock> load_script(const std::string& game_dir, const std::string& file);
+std::vector<ScriptBlock> load_mission_script(const std::string& game_dir, int mission);
+
+// An expression of a condition or of "set x (...)", parsed once.
+struct Term {
+    enum class Kind { kNumber, kValue, kAdd, kSub, kMul, kDiv, kEqual, kLess, kGreater };
+    Kind kind = Kind::kNumber;
+    int number = 0;
+    // kValue: the name and its arguments in lower case: {"port_count"}, {"array", "ownsubdeck", "1"},
+    // {"cargoexists", "hard_plan_crate", "port"}, {"peepstat", "race", "grey", ..., "roger"}.
+    Words value;
+    std::unique_ptr<Term> left, right;
+};
+
+// The whole of words from `from` on. Throws on anything it does not know.
+std::unique_ptr<Term> parse_term(const Words& words, size_t from = 0);
+
+}  // namespace startopia

@@ -62,9 +62,9 @@ public:
     StationScene(const StationScene&) = delete;
     StationScene& operator=(const StationScene&) = delete;
 
-    // The rooms, crates or litter changed: the picture is built again from them.
+    // The rooms, crates or litter changed: the picture is built again from them. segments: the player's, from 0 on.
     void place(const std::vector<RoomPlacement>& rooms, const std::vector<PortablePlacement>& portables,
-               const std::vector<Litter>& litter);
+               const std::vector<Litter>& litter, int segments = 1);
 
     // What the camera sees so many seconds into the mission, projected for a kSceneWidth x kSceneHeight picture.
     // opening: the script has run its opening block, which puts the crates down. The textures live as long as the
