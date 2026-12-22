@@ -177,8 +177,8 @@ Frame StationPlay::view(double seconds, bool opening) {
         // Label and marks are for the pointer over the station, not over a panel or a blueprint.
         std::optional<Aim> aim;
         if (pointed_ && !paused_ && !ghost && !over_interface(out.layers))
-            aim = Aim{static_cast<float>(layout_.scene_x(mouse_x_)), static_cast<float>(layout_.scene_y(mouse_y_)), true,
-                      std::nullopt};
+            aim = Aim{static_cast<float>(layout_.scene_x(mouse_x_)), static_cast<float>(layout_.scene_y(mouse_y_)),
+                      true, std::nullopt};
         out.triangles = scene.view(shown_, seconds, opening, ghost,
                                    figures(world, static_cast<float>(std::max(0.0, std::min(1.0, into)))),
                                    world.price_tags(), aim ? &*aim : nullptr);

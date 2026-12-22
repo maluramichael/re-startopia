@@ -325,9 +325,9 @@ void MissionPanel::draw_hud(const World& world, std::vector<Layer>& out) {
     constexpr int kOff = 64;  // what cannot be used yet is drawn at a quarter
     // Below the deck and view buttons; they move down with them while the camera's controls are out.
     constexpr Piece kBelow[] = {
-        {{78, 234, 9, 5}, 69, 94, kOff},    {{59, 234, 9, 5}, 50, 94, kOff},   {{40, 239, 9, 5}, 31, 94, kOff},
-        {{21, 234, 9, 5}, 12, 94, kOff},    {{141, 200, 9, 11}, 40, 81, kOff},  // the lock
-        {{119, 243, 17, 1}, 65, 101, 255},  {{99, 243, 17, 1}, 46, 101, 255},  {{119, 225, 17, 1}, 27, 101, 255},
+        {{78, 234, 9, 5}, 69, 94, kOff},   {{59, 234, 9, 5}, 50, 94, kOff},   {{40, 239, 9, 5}, 31, 94, kOff},
+        {{21, 234, 9, 5}, 12, 94, kOff},   {{141, 200, 9, 11}, 40, 81, kOff},  // the lock
+        {{119, 243, 17, 1}, 65, 101, 255}, {{99, 243, 17, 1}, 46, 101, 255},  {{119, 225, 17, 1}, 27, 101, 255},
         {{99, 225, 17, 1}, 8, 101, 255},
     };
     const Image& osd = art("Interface/32osdnew5.tga.ddt");
@@ -347,11 +347,11 @@ void MissionPanel::draw_hud(const World& world, std::vector<Layer>& out) {
     lit += hovered(alien_button()) ? '1' : '0';
     const Rect slider = camera_slider();
     const int knob = held_ == Hold::kSlider ? std::clamp(y_ - slider.y - 3, 0, slider.h - 6) : slider.h / 2 - 3;
-    const std::string key = digits + std::to_string(bar) + " " + lit + std::to_string(shift) + " " +
-                            std::to_string(knob);
+    const std::string key =
+        digits + std::to_string(bar) + " " + lit + std::to_string(shift) + " " + std::to_string(knob);
     add(out, {0, 0, 89, 109 + shift}, element("hud", key, 89, 109 + shift, [&](Image& image) {
-            draw_sprite(image, osd, {6, 3, 12, 103}, 0, 0);                             // the rail at the left edge
-            draw_sprite(image, osd, {122, 2, 85, 77}, 0, 0);                            // the energy display
+            draw_sprite(image, osd, {6, 3, 12, 103}, 0, 0);   // the rail at the left edge
+            draw_sprite(image, osd, {122, 2, 85, 77}, 0, 0);  // the energy display
             // The deck and view buttons. The controls above them bring two rows more, which lie over the display.
             const int top = shift ? 2 : 0;
             draw_sprite(image, osd, {10, 152 - shift - top, 86, 75 + shift + top}, 0, 34 - top);

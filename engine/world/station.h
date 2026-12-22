@@ -41,8 +41,8 @@ struct Ghost {
 // The height of the blueprint model's sheet above the floor.
 constexpr float kBlueprintHeight = 137;
 
-// Something the pointer can rest on: the parts of its name (keys of interface.txt, shown with ": " between them) and the
-// cells it covers. No cells: it gets no marks.
+// Something the pointer can rest on: the parts of its name (keys of interface.txt, shown with ": " between them) and
+// the cells it covers. No cells: it gets no marks.
 struct Thing {
     std::vector<std::string> keys;
     int x = 0, y = 0, along = 0, across = 0;
@@ -76,7 +76,7 @@ struct Figure {
     const char* take = "stand";  // of the model's animation
     std::string crate;           // the type of the one carried in its arms, empty: none
     Model model = kScuzzer;
-    float since = -1;  // seconds into a take played once; below zero: the take loops on the clock
+    float since = -1;             // seconds into a take played once; below zero: the take loops on the clock
     const char* key = "Scutter";  // of its name in interface.txt
 };
 // The scuzzers and peeps of the sub deck, so far into the world's next round (0 to 1). Who is in the lavotron or a bunk
