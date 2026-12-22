@@ -1,0 +1,423 @@
+#include "autopilot.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+#include <re/log.h>
+
+#include "gfx/raster.h"
+#include "world/projection.h"
+
+namespace startopia {
+namespace {
+
+constexpr int kRead = 2 * Autopilot::kFramesPerSecond;  // a message stays two seconds before it is ticked
+constexpr int kAfterClick = Autopilot::kFramesPerSecond / 4;
+// Where it looks from: high up, a quarter turn down, towards the near wall.
+constexpr int kPitch = 256;
+// Rounds in which something was waiting for a click and no click achieved it: it gives up.
+constexpr int kStuck = 600 * World::kRoundsPerSecond;
+constexpr int kTooLong = 2 * 3600 * World::kRoundsPerSecond;
+
+int cell_of(float v) {
+    return static_cast<int>(std::floor(v / kCellSize));
+}
+
+// Built or waiting for the scuzzers.
+bool under_way(const World& world, const std::string& type) {
+    return world.standing(type) > world.count(type);
+}
+
+int residents(const World& world, const char* race) {
+    return static_cast<int>(std::count_if(world.peeps().begin(), world.peeps().end(),
+                                          [&](const Peep& p) { return p.resident && p.race == race; }));
+}
+
+// The first spot a room fits, from the near wall on; a room of free size drawn five by five and furnished, the door in
+// the near wall and the pieces along the far one.
+std::optional<RoomPlacement> spot(const World& world, const std::string& type) {
+    RoomPlacement room{type, 0, 0, Deck::kSub, 0};
+    if (room_scalable(type)) room.along = room.across = 5;
+    for (room.y = 1; room.y < kSegmentCellsAcross - 1; ++room.y)
+        for (room.x = 1; room.x < world.wide() - 1; ++room.x)
+            for (room.quarter_turns = 0; room.quarter_turns < (room_scalable(type) ? 1 : 4); ++room.quarter_turns) {
+                if (!world.can_place(room)) continue;
+                if (!room_scalable(type)) return room;
+                const std::string piece = room_furniture(type).at(0);
+                room.fittings = {{"door", room.x + 2, room.y, 0}};
+                if (piece == "bunk")
+                    for (int i = 0; i < 5; ++i) room.fittings.push_back({piece, room.x + i, room.y + 4, 2});
+                else
+                    room.fittings.push_back({piece, room.x + 2, room.y + 3, 0});
+                return room;
+            }
+    return std::nullopt;
+}
+
+bool recycler_works(const World& world) {
+    return world.resident_count() > 0 && std::any_of(world.rooms().begin(), world.rooms().end(), [](const Room& r) {
+               return r.at.type == "recycler" && r.working();
+           });
+}
+
+void say(const std::string& line) {
+    re::log_line("autopilot: %s", line.c_str());
+    std::fprintf(stderr, "autopilot: %s\n", line.c_str());
+    std::fflush(stderr);
+}
+
+}  // namespace
+
+void Autopilot::click(int x, int y) {
+    send_({Input::Kind::kMove, x, y});
+    send_({Input::Kind::kPress, x, y});
+    send_({Input::Kind::kRelease, x, y});
+    wait_ = kAfterClick;
+}
+
+void Autopilot::click(const StationPlay& play, const Rect& r) {
+    const re::ViewRect at = play.layout().place(r);
+    click(at.x + at.w / 2, at.y + at.h / 2);
+}
+
+void Autopilot::menu(const FrontEnd& front, const Layout& layout) {
+    if (wait_ > 0) --wait_;
+    if (wait_ > 0 || front.animating() || front.started_mission() >= 0) return;
+    using Id = FrontEnd::Id;
+    const std::vector<FrontEnd::Control> controls = front.controls();
+    const auto press = [&](Id id, int row = -1) {
+        for (const FrontEnd::Control& c : controls) {
+            if (c.id != id || c.row != row || !c.enabled) continue;
+            click(static_cast<int>(layout.x + (c.hit.x + c.hit.w / 2.0f) * layout.scale),
+                  static_cast<int>(layout.y + (c.hit.y + c.hit.h / 2.0f) * layout.scale));
+            wait_ = kFramesPerSecond / 2;
+            return true;
+        }
+        return false;
+    };
+    switch (front.screen()) {
+        case Screen::kProfile:
+            // Forward works once a profile is chosen; without one, a new one is typed.
+            if (!press(Id::kForward) && !press(Id::kRow, 0)) press(Id::kNew);
+            break;
+        case Screen::kNewProfile:
+            for (const char* c = "Autopilot\r"; *c; ++c) send_({Input::Kind::kChar, 0, 0, *c});
+            break;
+        case Screen::kMain:
+            press(Id::kPlayMissions);
+            break;
+        case Screen::kMissions: {
+            if (press(Id::kForward)) break;  // the only row it ever chooses is mission 1
+            const std::vector<Mission> missions = front.missions();
+            for (size_t i = 0; i < missions.size(); ++i)
+                if (missions[i].folder == 1) press(Id::kRow, static_cast<int>(i));
+            break;
+        }
+        default:
+            failure_ = "a menu it does not know";
+            say(failure_);
+            finished_ = true;
+    }
+}
+
+CameraInput Autopilot::station(const StationPlay& play) {
+    if (finished_) return {};
+    const World& world = play.world;
+    if (world.round() > kTooLong || world.round() - last_click_round_ > kStuck) {
+        const Hand& hand = play.hand;
+        failure_ = "stuck in round " + std::to_string(world.round()) + ": speechcount " +
+                   std::to_string(play.script.variable("speechcount")) + ", stage " +
+                   std::to_string(play.script.variable("stage")) + ", " + std::to_string(world.portables.size()) +
+                   " crates on the floor, " + std::to_string(world.buffer.size()) + " in the buffer, slot " +
+                   std::to_string(hand.selected()) + (hand.unpacking() ? ", blueprint" : "") +
+                   (hand.draft() ? ", floor plan" : "") + (plan_ ? ", placing " + plan_->type : std::string());
+        say(failure_);
+        finished_ = true;
+        return {};
+    }
+    if (wait_ > 0) {
+        --wait_;
+        return keys_;
+    }
+    keys_ = CameraInput();
+    act(play);
+    return keys_;
+}
+
+std::optional<Autopilot::Point> Autopilot::find(const StationPlay& play, float height,
+                                                const std::function<bool(const Vec3&)>& wanted) {
+    const Layout& l = play.layout();
+    // Away from the energy display, the pattern buffer and the buttons at the edges, and beside the build window.
+    const re::ViewRect area = l.place({100, 40, l.ui_width - 150, l.ui_height - 70});
+    const bool window = play.hand.draft() || play.hand.menu();
+    const Rect corner = Hand::button(Hand::kDoor, l.ui_width, l.ui_height);
+    std::vector<Point> hits;
+    for (int y = area.y; y < area.y + area.h; y += 6)
+        for (int x = area.x; x < area.x + area.w; x += 6) {
+            if (window && l.ui_x(x) >= corner.x && l.ui_y(y) >= corner.y - 4) continue;
+            const std::optional<Vec3> at = pick(play.seen(), l.scene_x(x), l.scene_y(y), height);
+            if (at && wanted(*at)) hits.push_back({x, y});
+        }
+    if (hits.empty()) return std::nullopt;
+    // The hit nearest the middle of all, as far from the edges of what is asked for as can be.
+    long long sx = 0, sy = 0;
+    for (const Point& p : hits) sx += p[0], sy += p[1];
+    const int mx = static_cast<int>(sx / static_cast<long long>(hits.size())),
+              my = static_cast<int>(sy / static_cast<long long>(hits.size()));
+    return *std::min_element(hits.begin(), hits.end(), [&](const Point& a, const Point& b) {
+        return std::hypot(a[0] - mx, a[1] - my) < std::hypot(b[0] - mx, b[1] - my);
+    });
+}
+
+bool Autopilot::click_floor(const StationPlay& play, float height, float x, float y,
+                            const std::function<bool(const Vec3&)>& wanted) {
+    if (const std::optional<Point> p = find(play, height, wanted)) {
+        click((*p)[0], (*p)[1]);
+        return true;
+    }
+    // Held keys bring the point towards where the upper middle of the picture looks.
+    const Camera& camera = play.seen();
+    const std::optional<Vec3> look = pick(camera, kSceneWidth / 2, kSceneHeight * 3 / 10);
+    if (!look) return false;
+    const float dx = x * kCellSize - look->x, dy = y * kCellSize - look->y;
+    const float angle = camera.yaw * kPi / 1024;
+    const float ahead = -std::sin(angle) * dx - std::cos(angle) * dy,
+                aside = std::cos(angle) * dx - std::sin(angle) * dy;
+    keys_.forward = ahead > kCellSize;
+    keys_.back = ahead < -kCellSize;
+    keys_.right = aside > kCellSize;
+    keys_.left = aside < -kCellSize;
+    return false;
+}
+
+bool Autopilot::click_cell(const StationPlay& play, float height, int x, int y) {
+    return click_floor(play, height, x + 0.5f, y + 0.5f,
+                       [=](const Vec3& at) { return cell_of(at.x) == x && cell_of(at.y) == y; });
+}
+
+void Autopilot::act(const StationPlay& play) {
+    const World& world = play.world;
+    const MissionRun& script = play.script;
+    const Hand& hand = play.hand;
+    if (play.panel.end_shown()) {
+        finished_ = true;
+        if (script.result() != MissionRun::Result::kWon) failure_ = "the mission is lost: " + script.result_key();
+        say(failure_.empty() ? "mission 1 won in round " + std::to_string(world.round()) + ", " + script.result_key()
+                             : failure_);
+        return;
+    }
+    const std::optional<Trade>& trade = script.trade();
+    if (trade && trade->open) {
+        last_click_round_ = world.round();
+        const std::vector<Goods>& goods = trade->goods;
+        for (size_t i = 0; i < goods.size(); ++i)
+            if (goods[i].stock && world.energy.stored >= goods[i].price) return click(play, play.panel.trade_item(i));
+        return right_click();
+    }
+    if (const Message* m = script.shown()) {
+        last_click_round_ = world.round();
+        if (m->number != message_) {
+            message_ = m->number, reading_ = 0;
+            say("round " + std::to_string(world.round()) + ": message " +
+                (m->keys.empty() ? std::string("of the trader") : m->keys.front()) + ", energy " +
+                std::to_string(world.energy.stored));
+        }
+        if (++reading_ >= kRead) click(play, play.panel.tick_button());
+        return;
+    }
+
+    // Where the camera looks from, set up once and again after the script has moved it.
+    const Camera& camera = play.camera;
+    if (camera.gliding()) return;
+    const int turn = ((0 - camera.yaw + 1024) & 2047) - 1024, tilt = kPitch - camera.pitch;
+    if (std::abs(turn) > 24 || std::abs(tilt) > 24 || -camera.position.z < camera.max_height - 100) {
+        const auto mouse = [](int off) { return std::max(-40.0f, std::min(40.0f, off * 0.25f)); };
+        keys_.look_x = -mouse(turn);
+        keys_.look_y = mouse(tilt);
+        keys_.up = -camera.position.z < camera.max_height - 100;
+        return;
+    }
+
+    if (hand.draft()) {
+        if (!finish_room(play)) right_click();
+    } else if (hand.unpacking()) {
+        if (!place_blueprint(play)) right_click();
+    } else if (hand.menu()) {
+        const std::vector<std::string> offered = hand.orders(world);
+        for (size_t i = 0; plan_ && i < offered.size(); ++i)
+            if (offered[i] == plan_->type)
+                return click(play,
+                             Hand::menu_row(static_cast<int>(i), play.layout().ui_width, play.layout().ui_height));
+        right_click();
+    } else if (hand.peep() >= 0) {
+        const auto& peeps = world.peeps();
+        const bool wanted = std::any_of(peeps.begin(), peeps.end(), [&](const Peep& p) {
+            return p.number == hand.peep() && p.number == hire_ && !p.resident &&
+                   world.energy.stored >= world.hire_price(p);
+        });
+        if (wanted) {
+            click(play, Hand::button(Hand::kHire, play.layout().ui_width, play.layout().ui_height));
+            last_click_round_ = world.round();
+            say("round " + std::to_string(world.round()) + ": hires a peep");
+        } else {
+            right_click();
+        }
+        hire_ = -1;
+    } else if (hand.selected() >= 0) {
+        if (hand.selected() >= static_cast<int>(world.buffer.size()) ||
+            !handle_slot(play, static_cast<size_t>(hand.selected())))
+            right_click();
+    } else if (!start_something(play)) {
+        last_click_round_ = world.round();  // nothing to do but wait
+    }
+}
+
+bool Autopilot::finish_room(const StationPlay& play) {
+    const Hand& hand = play.hand;
+    const RoomPlacement draft = *hand.draft();  // a copy: Accept drops the hand's
+    if (!plan_ || plan_->type != draft.type || plan_->x != draft.x || plan_->y != draft.y) return false;
+    const int w = play.layout().ui_width, h = play.layout().ui_height;
+    if (hand.tool().empty()) {  // the drawn plan is as wanted: on to the furniture
+        click(play, Hand::button(Hand::kAccept, w, h));
+        return true;
+    }
+    for (const Fitting& f : plan_->fittings) {
+        const bool there = std::any_of(draft.fittings.begin(), draft.fittings.end(),
+                                       [&](const Fitting& d) { return d.type == f.type && d.x == f.x && d.y == f.y; });
+        if (there) continue;
+        if (hand.tool() != f.type) {
+            const Hand::Button row = f.type == "door"                             ? Hand::kDoor
+                                     : f.type == room_furniture(draft.type).at(0) ? Hand::kBunk
+                                                                                  : Hand::kCouch;
+            click(play, Hand::button(row, w, h));
+        } else if (f.type != "door" && hand.turns() != f.quarter_turns) {
+            send_({Input::Kind::kChar, 0, 0, 'r'});
+        } else {
+            click_cell(play, kBlueprintHeight, f.x, f.y);
+        }
+        return true;
+    }
+    if (play.world.energy.stored < play.world.price(plan_->fittings)) return true;  // waits for the energy
+    click(play, Hand::button(Hand::kAccept, w, h));
+    last_click_round_ = play.world.round();
+    say("round " + std::to_string(play.world.round()) + ": accepts " + draft.type);
+    return true;
+}
+
+bool Autopilot::place_blueprint(const StationPlay& play) {
+    const World& world = play.world;
+    const Hand& hand = play.hand;
+    const int slot = hand.selected();
+    if (slot >= 0 && slot < static_cast<int>(world.buffer.size()) &&
+        world.buffer[static_cast<size_t>(slot)].type == "scutter_crate") {
+        // Its droid on a free cell, a row in the middle of the near half.
+        for (int x = 1; x < kSegmentCellsAlong - 1; ++x)
+            if (world.free_cell(Deck::kSub, x, 11)) {
+                if (click_cell(play, 0, x, 11)) last_click_round_ = world.round();
+                return true;
+            }
+        return false;
+    }
+    if (!plan_) return false;
+    if (room_scalable(plan_->type)) {
+        if (!hand.corner()) {
+            click_cell(play, kBlueprintHeight, plan_->x, plan_->y);
+        } else {
+            click_cell(play, kBlueprintHeight, plan_->x + plan_->along - 1, plan_->y + plan_->across - 1);
+        }
+        return world.can_place(*plan_);
+    }
+    if (!world.can_place(*plan_)) return false;
+    if (hand.turns() != plan_->quarter_turns) {
+        send_({Input::Kind::kChar, 0, 0, 'r'});
+        return true;
+    }
+    const Footprint f = room_footprint(*plan_);
+    const int x = plan_->x, y = plan_->y;
+    // As the hand lays the blueprint: its middle under the pointer.
+    if (click_floor(play, kBlueprintHeight, x + f.along / 2.0f, y + f.across / 2.0f, [=](const Vec3& at) {
+            return cell_of(at.x - (f.along - 1) * kCellSize / 2) == x &&
+                   cell_of(at.y - (f.across - 1) * kCellSize / 2) == y;
+        })) {
+        last_click_round_ = world.round();
+        say("round " + std::to_string(world.round()) + ": places " + plan_->type);
+    }
+    return true;
+}
+
+// The chosen crate of the pattern buffer. false if nothing can be done with it now.
+bool Autopilot::handle_slot(const StationPlay& play, size_t slot) {
+    const World& world = play.world;
+    const PortablePlacement& crate = world.buffer[slot];
+    const int w = play.layout().ui_width, h = play.layout().ui_height;
+    if (crate.type == "junk") {
+        if (!recycler_works(world)) return false;
+        for (const Room& room : world.rooms())
+            if (room.at.type == "recycler" && room.working()) {
+                if (click_cell(play, 0, room.at.x, room.at.y)) last_click_round_ = world.round();
+                return true;
+            }
+        return false;
+    }
+    // A second click on the slot unpacks.
+    click(play, Hand::slot(static_cast<int>(slot), w, h));
+    last_click_round_ = world.round();
+    return true;
+}
+
+// Nothing is chosen: the next thing to click. false if there is nothing to do but wait.
+bool Autopilot::start_something(const StationPlay& play) {
+    const World& world = play.world;
+    const int w = play.layout().ui_width, h = play.layout().ui_height;
+    plan_.reset();
+    if (world.offered_segment() == world.segments()) {
+        const int end = world.wide() - 1;
+        if (click_floor(play, 0, end + 0.5f, 8.5f, [=](const Vec3& at) {
+                return cell_of(at.x) == end && cell_of(at.y) >= 2 && cell_of(at.y) < 14;
+            }))
+            say("round " + std::to_string(world.round()) + ": opens a segment");
+        return true;
+    }
+    const bool recycler = recycler_works(world);
+    // Crates on the floor into the pattern buffer, junk only once it can be used up.
+    for (const PortablePlacement& p : world.portables) {
+        if (world.buffer.size() >= kBufferSlots || p.deck != Deck::kSub || (p.type == "junk" && !recycler)) continue;
+        if (click_cell(play, 58, p.x, p.y)) last_click_round_ = world.round();
+        return true;
+    }
+    for (size_t slot = 0; slot < world.buffer.size(); ++slot) {
+        const PortablePlacement& crate = world.buffer[slot];
+        if (crate.type == "junk" && !recycler) continue;
+        if (crate.type == "hard_plan_crate") {
+            plan_ = spot(world, crate.content);
+            if (!plan_) continue;
+        } else if (crate.type != "junk" && crate.type != "technology_crate" && crate.type != "scutter_crate") {
+            continue;
+        }
+        click(play, Hand::slot(static_cast<int>(slot), w, h));
+        return true;
+    }
+    // More of what the technology offers, one at a time: two dine-o-mats, lavotrons and berths.
+    for (const std::string& type : play.hand.orders(world)) {
+        if (world.standing(type) > 1 || under_way(world, type)) continue;
+        plan_ = spot(world, type);
+        if (!plan_ || world.energy.stored < world.list_price("hard_plan_crate", type)) continue;
+        right_click();  // with nothing chosen it opens the build menu
+        return true;
+    }
+    // Salt hogs to work, one Grey for the sick bay.
+    for (const Peep& p : world.peeps()) {
+        if (p.resident || p.deck != Deck::kSub || hidden(world, p) || world.energy.stored < world.hire_price(p))
+            continue;
+        if (!((p.race == "salt_hog" && play.script.variable("speechcount") >= 12 && residents(world, "salt_hog") < 6) ||
+              (p.race == "grey" && world.count("sick_bay") && !residents(world, "grey"))))
+            continue;
+        hire_ = p.number;
+        click_cell(play, 40, p.x, p.y);
+        return true;
+    }
+    return false;
+}
+
+}  // namespace startopia

@@ -10,7 +10,7 @@ As of 2026-12-22, for the mission cards and the autopilot. Goals, order, traps a
 | (A, F) | reported by at least two independent sources, named in brackets |
 | (once: A) | one source only, check before building on it |
 
-W and G share text and count as one source. "Deck" is one deck of one segment (48 in total), "segment" all three decks. Nothing here has been driven in our engine yet, except mission 1 (`mission_1_is_won`, [mission1.md](mission1.md)).
+W and G share text and count as one source. "Deck" is one deck of one segment (48 in total), "segment" all three decks. Nothing here has been driven in our engine yet, except mission 1 (`mission_1_is_won`, [mission1.md](mission1.md); with a player's inputs only: [durchspielen.md](durchspielen.md)).
 
 ## What every mission shares
 

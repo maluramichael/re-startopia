@@ -12,7 +12,7 @@ An own engine that reads the data of the player's StarTopia installation. No cod
 | `engine/menu` | the screens from start to mission choice and the display options, as a `Frame` | `formats`, `gfx` |
 | `engine/world` | the simulation (`world`, `scuzzers`, `class_data`, see [Simulation](#simulation)), the start of a mission (`mission`), the first station segment (`station`) and the station from outside (`exterior`) as 3D scenes, the game camera (`camera`) | `formats`, `gfx` |
 | `engine/platform` | the window with its modes, mouse and keyboard, including background mode; `startopia.ini` (`settings`); sound output (waveOut) | anvil (`re/background.h`) |
-| `app` | `startopia.exe`: command line (`options`), wiring, the station while played (`station_play`: camera ticks and game rounds) | `engine` |
+| `app` | `startopia.exe`: command line (`options`), wiring, the station while played (`station_play`: camera ticks and game rounds), the autopilot of `-autopilot` (`autopilot`, see [durchspielen.md](durchspielen.md)) | `engine` |
 | `launcher` | `re-startopia-launcher.exe`: one table (`model`) with a row per switch and ini key, a window built from it | `engine`, `app/options` |
 | `tests` | `startopia_test.exe` on anvil's test frame | `engine` |
 

@@ -33,6 +33,7 @@ const std::vector<Field>& fields() {
         {3, "shot", "-shot", Kind::kText, false, "Write one picture to", "", nullptr},
         {3, "quit", "-quit", Kind::kCheck, false, "Quit after one frame", "0", nullptr},
         {3, "background", "-background", Kind::kCheck, false, "Hidden and silent", "0", nullptr},
+        {3, "autopilot", "-autopilot", Kind::kCheck, false, "Autopilot plays mission 1", "0", nullptr},
     };
     return list;
 }

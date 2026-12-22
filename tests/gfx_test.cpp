@@ -122,6 +122,12 @@ RE_TEST_DATA(app_shot) {
     check(write_bmp(expected, frame) && read_file(shot) == read_file(expected), "the shot shows the texture");
 }
 
+// The autopilot plays from the first menu to the win screen of mission 1. It only sees the game as const, so all it
+// can do is what a player does: pointer, buttons, typed characters and camera keys.
+RE_TEST_DATA(autopilot_wins_mission_1) {
+    check(run_app("-game \"" + game_dir + "/app\" -autopilot -background"), "mission 1 is won");
+}
+
 // Esc in a mission opens the pause menu (-pause starts with it open): the picture shows it over the station.
 RE_TEST_DATA(app_pause_menu) {
     char temp[MAX_PATH];

@@ -1,6 +1,6 @@
 # Mission 1: was sie braucht und was die Engine kann
 
-Stand 2026-12-22. Grundlage ist das Skript `missions/01/mish01.txt` mit seinen Includes. Die Schritte nennen nur die
+Stand 2026-12-22. Denselben Weg mit den Eingaben eines Spielers geht der Autopilot ([durchspielen.md](durchspielen.md)). Grundlage ist das Skript `missions/01/mish01.txt` mit seinen Includes. Die Schritte nennen nur die
 Bedingungen und Kommandos, keine Spieltexte. „Testlauf“ heißt `mission_1_is_won` (`tests/mission_test.cpp`): ein
 Spieler, der nur tut, was die Oberfläche anbietet, gewinnt die Mission.
 

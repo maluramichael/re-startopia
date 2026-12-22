@@ -83,7 +83,6 @@ public:
     // Text of FrontEnd.txt, "Section.Key"; the name itself when the file has none.
     std::string text(const std::string& name) const;
 
-private:
     enum class Id {
         kNone,
         kNew,
@@ -117,6 +116,10 @@ private:
         int row;  // kRow: index in the list
     };
 
+    // What can be clicked on the screen that shows now.
+    std::vector<Control> controls() const { return controls(screen_); }
+
+private:
     // An animation in progress, in seconds. Phases: the widgets of `shown` fade out, the ship opens from the arm
     // `from` and closes on `to`, the widgets of the new screen fade in. `intro` fades in from black instead.
     struct Anim {
@@ -126,7 +129,6 @@ private:
         double t = 0;
     };
 
-    std::vector<Control> controls() const { return controls(screen_); }
     std::vector<Control> controls(Screen screen) const;
     void changed(Screen before);
     void draw_widgets(Image& target, Screen screen) const;

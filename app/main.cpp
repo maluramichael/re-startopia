@@ -2,7 +2,7 @@
 //   startopia [-game <dir>] [-renderer d3d9|gdi|auto] [-language <name>] [-profiles <file>] [-skipintro]
 //             [-mode window|borderless|fullscreen] [-res <w>x<h>] [-uiscale <n>] [-integer 0|1] [-borders blur|black]
 //             [-background] [-quit] [-shot <file.bmp>] [-station <mission> [-outside] [-pause]]
-//             [texture]
+//             [-autopilot] [texture]
 // -shot and -quit draw one frame and end; both imply background mode, which is silent. A texture path (relative to the
 // game folder) shows that texture instead of the menus, -station the first segment of a mission, with -outside the
 // whole station from outside, with -pause under the pause menu that Esc opens. In the station: cursor keys or the mouse
@@ -10,6 +10,9 @@
 // click beams a crate into the pattern buffer, puts it down or unpacks it; r turns the blueprint, the right button
 // drops it. A plan of free size takes two corners; a click on an edge or corner resizes it, one inside moves it, and
 // Accept goes on to bunks and a door, Accept again builds. A click on the finished room furnishes it anew.
+// -autopilot plays from the menus to the win screen of mission 1 with the inputs of a player (autopilot.h), at the
+// speed of the game; Esc ends it. With -background it runs as fast as it can, silent and unseen, -shot writes the last
+// picture, and the exit code is 0 if the mission was won.
 // Window: startopia.ini beside the exe (platform/settings.h), the switches above go before it, unattended runs do not
 // read it. Alt+Enter and Options of the main menu change it and write it.
 #include <windows.h>
@@ -28,6 +31,7 @@
 #include <re/mem_limit.h>
 #include <re/viewport.h>
 
+#include "autopilot.h"
 #include "core/bytes.h"
 #include "formats/dds.h"
 #include "formats/tfa.h"
@@ -68,7 +72,7 @@ std::string default_profiles() {
 
 int run(const Options& o) {
     const std::string dir = game_folder(o.game);
-    const bool menu = o.texture.empty() && !o.station, one_frame = o.quit || !o.shot.empty();
+    const bool menu = o.texture.empty() && !o.station, one_frame = (o.quit || !o.shot.empty()) && !o.autopilot;
     Image picture = decode_dds(read_file(dir + "/data/Screens/backdrop texture.tga.ddt"));
     std::unique_ptr<StationPlay> station;
     if (o.station) {
@@ -84,6 +88,7 @@ int run(const Options& o) {
     for (const auto& entry : o.settings) set(settings, entry.first, entry.second);
     const auto windowed_size = [&] {
         if (settings.width > 0 && settings.height > 0) return SIZE{settings.width, settings.height};
+        if (o.autopilot) return SIZE{1280, 720};  // the same clicks on every computer
         // The game's own screens at a whole multiple of 640x480, else a texture.
         return menu || o.station ? start_window_size() : SIZE{1024, 768};
     };
@@ -168,7 +173,9 @@ int run(const Options& o) {
         window.pump();
         if (!one_frame) draw(nullptr);
         // A shot must not depend on what the player has saved.
-        const std::string profiles = !o.profiles.empty() ? o.profiles : one_frame ? "" : default_profiles();
+        const std::string profiles = !o.profiles.empty()        ? o.profiles
+                                     : one_frame || o.autopilot ? ""
+                                                                : default_profiles();
         front = std::make_unique<FrontEnd>(dir, o.language, profiles);
         if (!one_frame) front->set_animated(true);
         front->set_display(
@@ -261,6 +268,14 @@ int run(const Options& o) {
     // The station is drawn as fast as the screen takes pictures (Present waits for it): the camera moves 24 times a
     // second, the pictures in between blend it. The menus draw when something changed.
     double menu_clock = 0;  // when the menu last moved on, 0 while it stands still
+    // Speech over chime: each has its voice, the last of a kind wins.
+    const auto sound_station = [&] {
+        for (const std::string& file : station->take_sounds()) {
+            if (o.background) continue;
+            Voice& voice = file.find("/Speech/") != std::string::npos ? speech : effect;
+            voice.play(decode_tfa(read_file(dir + "/" + file)), false);
+        }
+    };
     const auto idle = [&] {
         window.confine(station && !station->paused() && settings.mouse_capture);
         if (!station) {
@@ -286,18 +301,66 @@ int run(const Options& o) {
         station->set_layout(layout());
         station->run(window.hwnd());
         draw(nullptr);
-        // Speech over chime: each has its voice, the last of a kind wins.
-        for (const std::string& file : station->take_sounds()) {
-            if (o.background) continue;
-            Voice& voice = file.find("/Speech/") != std::string::npos ? speech : effect;
-            voice.play(decode_tfa(read_file(dir + "/" + file)), false);
-        }
+        sound_station();
         return true;
     };
-    if (station) {
-        window.run([&] { draw(nullptr); }, play, idle);
-        return 0;
-    }
+    // The window's loop with the player's inputs, or with the autopilot's in their place.
+    const auto loop = [&](const std::function<void(const Input&)>& handle) {
+        const auto paint = [&] { draw(nullptr); };
+        if (!o.autopilot) {
+            window.run(paint, handle, idle);
+            return 0;
+        }
+        Autopilot pilot(handle);
+        constexpr double kPicture = 1.0 / Autopilot::kFramesPerSecond;
+        const StationPlay* flown = nullptr;
+        long long pictures = 0;  // of the station that is flown
+        DWORD next = GetTickCount();
+        const auto fly = [&] {
+            if (pilot.finished()) return idle();
+            if (!station) {
+                if (front->animating()) front->advance(kPicture);
+                pilot.menu(*front, layout());
+            } else {
+                if (flown != station.get()) flown = station.get(), pictures = 0;
+                // Half a picture on, so that the tick is due whatever the rounding.
+                station->clock = (static_cast<double>(++pictures) + 0.5) * kPicture;
+                station->set_layout(layout());
+                station->run(window.hwnd());
+                station->settle(*station->clock);
+                sound_station();
+                station->keys = pilot.station(*station);
+            }
+            if (!o.background) {
+                draw(nullptr);
+                next += static_cast<DWORD>(1000 * kPicture);
+                const int early = static_cast<int>(next - GetTickCount());
+                if (early > 0)
+                    Sleep(static_cast<DWORD>(early));
+                else if (early < -500)
+                    next = GetTickCount();
+            }
+            if (!pilot.finished()) return true;
+            if (station) station->release_clock();
+            if (o.background) {
+                Image shot;
+                if (!o.shot.empty() && (!draw(&shot) || !write_bmp(o.shot, shot)))
+                    re::log_line("cannot write %s", o.shot.c_str());
+                window.close();
+            }
+            return true;
+        };
+        // While it plays, the player's hands are off: only Esc ends it.
+        window.run(
+            paint,
+            [&](const Input& input) {
+                if (pilot.finished()) return handle(input);
+                if (input.kind == Input::Kind::kEscape) window.close();
+            },
+            fly);
+        return pilot.finished() && pilot.failure().empty() ? 0 : 1;
+    };
+    if (station) return loop(play);
     if (!menu) {
         window.run([&] { draw(nullptr); });
         return 0;
@@ -320,57 +383,54 @@ int run(const Options& o) {
         if (!o.background) music.play(decode_tfa(read_file(sfx + "music/menu.TFA")), true);
         InvalidateRect(window.hwnd(), nullptr, FALSE);
     };
-    window.run([&] { draw(nullptr); },
-               [&](const Input& input) {
-                   if (station) return play(input);
-                   if (input.kind == Input::Kind::kEscape) return window.close();
-                   // The wheel is for the station; a mission that did not load ignores everything.
-                   if (front->started_mission() >= 0 || input.kind >= Input::Kind::kWheel) return;
-                   const Layout at = layout();
-                   const int x = at.scene_x(input.x), y = at.scene_y(input.y);
-                   switch (input.kind) {
-                       case Input::Kind::kMove:
-                           front->move(x, y);
-                           break;
-                       case Input::Kind::kPress:
-                           front->press(x, y);
-                           break;
-                       case Input::Kind::kRelease:
-                           click(front->release(x, y));
-                           break;
-                       case Input::Kind::kChar:
-                           front->type(input.c);
-                           break;
-                       default:
-                           break;
-                   }
-                   if (front->quit()) {
-                       window.close();
-                       return;
-                   }
-                   if (front->take_display_change()) apply_choice();
-                   if (front->started_mission() >= 0) {
-                       const int mission = front->started_mission();
-                       re::log_line("mission %02d chosen", mission);
-                       music.stop();
-                       // The loading screen stands while the station is read.
-                       picture = decode_tga(read_file(dir + "/data/Screens/loading screen.tga"));
-                       loading = true;
-                       InvalidateRect(window.hwnd(), nullptr, FALSE);
-                       UpdateWindow(window.hwnd());
-                       // ponytail: the tutorials need rooms that are not known yet; they stay at the loading screen.
-                       try {
-                           station = std::make_unique<StationPlay>(dir, mission, false, o.language);
-                           running = mission;
-                           loading = false;
-                       } catch (const std::exception& e) {
-                           re::log_line("mission %02d: %s", mission, e.what());
-                       }
-                   }
-                   InvalidateRect(window.hwnd(), nullptr, FALSE);
-               },
-               idle);
-    return 0;
+    return loop([&](const Input& input) {
+        if (station) return play(input);
+        if (input.kind == Input::Kind::kEscape) return window.close();
+        // The wheel is for the station; a mission that did not load ignores everything.
+        if (front->started_mission() >= 0 || input.kind >= Input::Kind::kWheel) return;
+        const Layout at = layout();
+        const int x = at.scene_x(input.x), y = at.scene_y(input.y);
+        switch (input.kind) {
+            case Input::Kind::kMove:
+                front->move(x, y);
+                break;
+            case Input::Kind::kPress:
+                front->press(x, y);
+                break;
+            case Input::Kind::kRelease:
+                click(front->release(x, y));
+                break;
+            case Input::Kind::kChar:
+                front->type(input.c);
+                break;
+            default:
+                break;
+        }
+        if (front->quit()) {
+            window.close();
+            return;
+        }
+        if (front->take_display_change()) apply_choice();
+        if (front->started_mission() >= 0) {
+            const int mission = front->started_mission();
+            re::log_line("mission %02d chosen", mission);
+            music.stop();
+            // The loading screen stands while the station is read.
+            picture = decode_tga(read_file(dir + "/data/Screens/loading screen.tga"));
+            loading = true;
+            InvalidateRect(window.hwnd(), nullptr, FALSE);
+            UpdateWindow(window.hwnd());
+            // ponytail: the tutorials need rooms that are not known yet; they stay at the loading screen.
+            try {
+                station = std::make_unique<StationPlay>(dir, mission, false, o.language);
+                running = mission;
+                loading = false;
+            } catch (const std::exception& e) {
+                re::log_line("mission %02d: %s", mission, e.what());
+            }
+        }
+        InvalidateRect(window.hwnd(), nullptr, FALSE);
+    });
 }
 
 }  // namespace

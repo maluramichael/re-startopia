@@ -111,7 +111,8 @@ RE_TEST(launcher_has_a_control_for_every_switch_and_setting) {
         const std::string id = entry.first == "width" || entry.first == "height" ? "resolution" : entry.first;
         check(ids.count(id) == 1, "the launcher has the setting " + entry.first);
     }
-    check(one_time == std::set<std::string>{"station", "outside", "pause", "texture", "shot", "quit", "background"},
+    check(one_time == std::set<std::string>{"station", "outside", "pause", "texture", "shot", "quit", "background",
+                                            "autopilot"},
           "only these count for one start");
 }
 
@@ -134,11 +135,13 @@ RE_TEST(launcher_command_line_is_read_by_the_engine) {
     set_field("shot", "a picture.bmp");
     set_field("quit", "1");
     set_field("background", "1");
+    set_field("autopilot", "1");
     const Options o = engine_reads(values);
     check(o.game == "C:\\Games\\Star \"Topia\"\\" && o.language == "German" && o.profiles == "my profiles.txt",
           "paths");
     check(o.skip_intro && o.renderer == "gdi" && o.station == 3 && o.outside && o.pause, "switches");
-    check(o.texture == "data/a b.ddt" && o.shot == "a picture.bmp" && o.quit && o.background, "developer switches");
+    check(o.texture == "data/a b.ddt" && o.shot == "a picture.bmp" && o.quit && o.background && o.autopilot,
+          "developer switches");
     Settings s;
     for (const auto& entry : o.settings) set(s, entry.first, entry.second);
     check(s.window == WindowMode::kBorderless && s.width == 1920 && s.height == 1080 && s.ui_scale == 2 &&

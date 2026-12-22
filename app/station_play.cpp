@@ -57,9 +57,19 @@ long long StationPlay::counter() {
 }
 
 double StationPlay::seconds() const {
+    if (clock) return *clock;
     LARGE_INTEGER rate;
     QueryPerformanceFrequency(&rate);
     return static_cast<double>((paused_ ? paused_ : counter()) - since_) / static_cast<double>(rate.QuadPart);
+}
+
+void StationPlay::release_clock() {
+    keys.reset();
+    if (!clock) return;
+    LARGE_INTEGER rate;
+    QueryPerformanceFrequency(&rate);
+    since_ = counter() - static_cast<long long>(*clock * static_cast<double>(rate.QuadPart));
+    clock.reset();
 }
 
 void StationPlay::escape() {
@@ -102,11 +112,16 @@ void StationPlay::draw_pause(std::vector<Layer>& out) {
     }
 }
 
-Frame StationPlay::view(double seconds, bool opening) {
+void StationPlay::settle(double seconds) {
     // One tick behind the clock: the camera of the tick before and the one now, the share of the way by the time.
     shown_ = Camera::between(before_, camera,
                              static_cast<float>(std::max(
                                  0.0, std::min(1.0, seconds * Camera::kTicksPerSecond - static_cast<double>(ticks_)))));
+    panel.update(script, seconds);
+}
+
+Frame StationPlay::view(double seconds, bool opening) {
+    settle(seconds);
     Frame out;
     out.scale = layout_.scale, out.x = layout_.x, out.y = layout_.y;
     if (exterior) {
@@ -117,7 +132,6 @@ Frame StationPlay::view(double seconds, bool opening) {
                                    figures(world, static_cast<float>(std::max(0.0, std::min(1.0, into)))));
         if (!panel.end_shown()) hand.draw(world, out.layers);
     }
-    panel.update(script, seconds);
     panel.draw(world, script, out.layers);
     if (paused_) draw_pause(out.layers);
     if (pointed_) {
@@ -170,6 +184,7 @@ void StationPlay::key(char c) {
 }
 
 CameraInput StationPlay::read(HWND hwnd) {
+    if (keys) return *keys;
     CameraInput in;
     in.wheel = wheel;
     wheel = 0;

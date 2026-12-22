@@ -24,7 +24,7 @@ $DataEnv = ""                          # eigener Testrahmen: Spielordner als Umg
 $BuildTarget = @()                     # nur diese Ziele bauen (z. B. die Testprogramme), leer = alles
 $TestEnv = @{}                         # weitere Variablen für den Testlauf, z. B. @{ SPIEL_TEST_MEM_MB = "3072" }
 $BuildLock = ""                        # Mutex von tools/build.ps1, z. B. "Global\SPIEL-build"
-$AsanOptions = ""                      # z. B. "quarantine_size_mb=32"; nie continue_on_error=1 (endet mit 0)
+$AsanOptions = "quarantine_size_mb=32" # sonst reichen der 32-Bit-Exe im Autopilot-Fall die Adressen nicht; nie continue_on_error=1
 $TidySkip = "[\\/]third_party[\\/]"  # ohne Lint: Fremdcode (z. B. Lua); Hook-Nachbauten z. B. "third_party|^src/.*/game/"
 
 $repo = Split-Path -Parent $PSScriptRoot

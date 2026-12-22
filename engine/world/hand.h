@@ -54,6 +54,10 @@ public:
     bool menu() const { return menu_; }
     const std::optional<RoomPlacement>& draft() const { return draft_; }  // the room being furnished
     int peep() const { return peep_; }                                    // number of the peep clicked on, -1: none
+    const std::string& tool() const { return tool_; }                     // what a click sets down in the floor plan
+    int turns() const { return turns_; }                                  // quarter turns of the blueprint or piece
+    bool corner() const { return corner_.has_value(); }                   // the first corner of a plan is set
+    std::vector<std::string> orders(const World& world) const;            // the rows of the build menu
 
     // kHire hires the chosen visitor or fires the chosen resident. kDoor, kBunk (the first piece of the room) and
     // kCouch (the second) are rows of the build window, kAccept and kDecline its buttons.
@@ -75,7 +79,6 @@ private:
     bool furnish(const Camera& camera);
     bool adjust(const Camera& camera, const World& world);
     std::optional<RoomPlacement> reshaped(const Camera& camera) const;  // the drawn plan while it is taken up
-    std::vector<std::string> orders(const World& world) const;
     const Image& picture(const std::string& key, const Rect& size, const std::string& label, const Image* icon,
                          uint32_t colour, uint32_t back);
     const Image& art(const std::string& file);

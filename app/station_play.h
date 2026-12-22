@@ -5,6 +5,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -27,6 +28,10 @@ struct StationPlay {
 
     // What the camera sees, with the panel and the pointer over it; seconds since the mission began.
     Frame view(double seconds, bool opening);
+    // What view() settles before it draws: the panel and the camera the next click is measured against.
+    void settle(double seconds);
+    const Camera& seen() const { return shown_; }
+    const Layout& layout() const { return layout_; }
 
     // How the window is laid out: set before the mouse and the picture.
     void set_layout(const Layout& layout) {
@@ -71,6 +76,11 @@ struct StationPlay {
     std::unique_ptr<Exterior> exterior;
     Camera camera;
     int wheel = 0;  // notches turned since the last tick
+    // The autopilot's: keys held in place of the keyboard's, and its own clock in place of the computer's.
+    std::optional<CameraInput> keys;
+    std::optional<double> clock;
+    // Back to the computer's clock, going on from where the own one stands.
+    void release_clock();
 
 private:
     CameraInput read(HWND hwnd);

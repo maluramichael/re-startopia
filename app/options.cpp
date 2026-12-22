@@ -53,6 +53,8 @@ Options parse(int argc, const char* const* argv) {
             o.quit = true;
         else if (a == "-background")
             o.background = true;
+        else if (a == "-autopilot")
+            o.autopilot = true;
         else if (!a.empty() && a[0] != '-')
             o.texture = a;
         else

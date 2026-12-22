@@ -1,0 +1,63 @@
+// The autopilot of -autopilot (handbook chapter 30): it plays from the first menu to the win screen of mission 1. It
+// reads the screen (the state of menus, panels and world) and answers only with what a player has: pointer, buttons,
+// typed characters and held camera keys, which the program handles as if they came from the window.
+#pragma once
+#include <functional>
+#include <optional>
+#include <string>
+
+#include "menu/front_end.h"
+#include "platform/window.h"
+#include "station_play.h"
+
+namespace startopia {
+
+class Autopilot {
+public:
+    // The pictures a second the program runs while the autopilot plays: its clock, whatever the screen does.
+    static constexpr int kFramesPerSecond = 24;
+
+    // send: hands an input to the program as the window does.
+    explicit Autopilot(std::function<void(const Input&)> send) : send_(std::move(send)) {}
+
+    // One picture's worth of playing in the menus.
+    void menu(const FrontEnd& front, const Layout& layout);
+    // The same in a mission: at most one click, and the camera keys held until the next picture.
+    CameraInput station(const StationPlay& play);
+
+    bool finished() const { return finished_; }
+    // Why it gave up, empty while all is well.
+    const std::string& failure() const { return failure_; }
+
+private:
+    using Point = std::array<int, 2>;  // window pixels
+
+    // A visible floor pixel whose ray, at this height, meets what is asked for; nothing if the camera has to move.
+    std::optional<Point> find(const StationPlay& play, float height, const std::function<bool(const Vec3&)>& wanted);
+    // Clicks that spot, or holds the keys that bring the grid point (x, y in cells) into view. true once clicked.
+    bool click_floor(const StationPlay& play, float height, float x, float y,
+                     const std::function<bool(const Vec3&)>& wanted);
+    bool click_cell(const StationPlay& play, float height, int x, int y);
+    void click(int x, int y);
+    void click(const StationPlay& play, const Rect& interface_rect);
+    void right_click() { send_({Input::Kind::kCancel}); }
+
+    void act(const StationPlay& play);
+    bool finish_room(const StationPlay& play);  // the open floor plan
+    bool place_blueprint(const StationPlay& play);
+    bool handle_slot(const StationPlay& play, size_t slot);
+    bool start_something(const StationPlay& play);
+
+    std::function<void(const Input&)> send_;
+    int wait_ = 0;     // pictures to let pass before the next click
+    int message_ = 0;  // number of the message being read
+    int reading_ = 0;  // pictures it has been on screen
+    CameraInput keys_;
+    std::optional<RoomPlacement> plan_;  // the room being placed or furnished
+    int hire_ = -1;                      // number of the peep it wants to hire
+    int last_click_round_ = 0;           // the last round with something to do, or nothing to do but wait
+    bool finished_ = false;
+    std::string failure_;
+};
+
+}  // namespace startopia
