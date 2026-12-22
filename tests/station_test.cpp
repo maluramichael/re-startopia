@@ -365,6 +365,57 @@ RE_TEST_DATA(station_both_segments) {
     same_on_the_card(both, open, "both segments");
 }
 
+// Crates in the picture of what they hold, rubbish between them, the light of the beam and the prices over a place.
+RE_TEST_DATA(station_crates_look_like_what_they_hold) {
+    const std::string dir = game_dir + "/app";
+    MissionStart start = load_mission(dir, 1);
+    start.portables.clear();
+    StationScene scene(dir, start);
+    Camera camera;
+    camera.position = {8 * kCellSize, 13 * kCellSize, -900};
+    camera.pitch = 250;
+    const auto look = [&](const std::vector<PortablePlacement>& crates, double seconds = 100,
+                          const std::vector<PriceTag>& prices = {}) {
+        scene.place(start.rooms, crates, {{1, Deck::kSub, 11, 9}, {2, Deck::kSub, 11, 10}});
+        Image out(kSceneWidth, kSceneHeight);
+        draw_scene(scene.view(camera, seconds, true, std::nullopt, {}, prices), out);
+        return out;
+    };
+    const auto differ = [](const Image& a, const Image& b) {
+        int n = 0;
+        for (size_t i = 0; i < a.px.size(); ++i) n += a.px[i] != b.px[i];
+        return n;
+    };
+    const Image plan = look({{"hard_plan_crate", "port", 8, 10}}), droid = look({{"scutter_crate", "1", 8, 10}}),
+                unknown = look({{"bomb_crate", "", 8, 10}}), junk = look({{"junk", "", 8, 10}});
+    check(differ(plan, droid) > 1000 && differ(plan, unknown) > 1000, "each kind has its picture");
+    check(differ(plan, junk) > 1000, "junk is no crate");
+    std::vector<PortablePlacement> all;
+    int x = 3;
+    for (const char* type : {"hard_plan_crate", "scutter_crate", "technology_crate", "junk", "furniture_crate",
+                             "medical_supply_crate", "black_market_goods_crate", "damaged_goods_crate", "junk"})
+        all.push_back({type, "", ++x, 10});
+    look(all);
+
+    // Beamed down in round 60: the light is there from second 10 to 15.
+    const std::vector<PortablePlacement> landed{{"scutter_crate", "1", 8, 10, Deck::kSub, 0, 60}};
+    check(differ(look(landed, 9.9), droid) < 200, "not before");
+    const Image lit = look(landed, 10.5), prices = look(landed, 20, {{-500, 6.5f, 8.5f, 114}, {500, 9.5f, 8.5f, 114}});
+    check(differ(lit, droid) > 5000, "the light under it");
+    check(differ(look(landed, 15.1), droid) < 200, "gone again");
+    int red = 0, yellow = 0;
+    for (const uint32_t p : prices.px) {
+        const int r = p >> 16 & 255, g = p >> 8 & 255;
+        red += r > 200 && g < 120, yellow += r > 200 && g > 200;
+    }
+    check(red > 100 && yellow > 100, "paid in red, earned in yellow");
+    if (const char* folder = std::getenv("STARTOPIA_SHOTS")) {
+        check(write_bmp(std::string(folder) + "/crate_landing.bmp", lit), "write");
+        check(write_bmp(std::string(folder) + "/crate_prices.bmp", prices), "write");
+        check(write_bmp(std::string(folder) + "/crates.bmp", look(all)), "write");
+    }
+}
+
 // The player's first actions in mission 1, clicked through the station camera: beam a crate into the pattern buffer,
 // unpack it, place the room, and so on to the charger.
 RE_TEST_DATA(station_mission_1_crates_become_rooms) {
