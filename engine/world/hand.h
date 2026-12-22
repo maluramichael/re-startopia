@@ -20,6 +20,8 @@ namespace startopia {
 
 // Where the ray through a pixel meets the floor, or a level so far above it: grid coordinates, nothing if it does not.
 std::optional<Vec3> pick(const Camera& camera, int x, int y, float height = 0);
+// pick() the other way round: the design pixel a point of the grid (z: minus its height) shows at. Nothing behind.
+std::optional<std::array<int, 2>> screen_of(const Camera& camera, const Vec3& grid);
 
 class Hand {
 public:
@@ -48,6 +50,15 @@ public:
     void unpack(World& world);  // the selected crate: a plan shows its blueprint, a technology is learnt
     // The rooms there are to draw: those of the world, the one being furnished as planned.
     std::vector<RoomPlacement> rooms(const World& world) const;
+    // The state of the original's cursor that tutorials wait for (its g_009bf8a0): 0x55 a plan is held, 0x56 the drawn
+    // plan lies and waits for Accept, 0x57 its first corner is set, 0x58 a side or corner is taken up, 0 else.
+    int cursor(const World& world) const;
+    // What was done since the last call that the script may wait for (MissionRun::did); each is read once.
+    std::vector<std::string> take_actions() {
+        std::vector<std::string> out;
+        out.swap(actions_);
+        return out;
+    }
     // The blueprint under the pointer while one is shown.
     std::optional<Ghost> ghost(const Camera& camera, const World& world) const;
     // Slots, buttons and windows, over the picture; nothing while there is nothing to choose.
@@ -76,6 +87,11 @@ public:
     // kHire hires the chosen visitor, kFire fires the chosen resident. kAccept and kDecline are those of the build
     // window.
     enum Button { kUnpack, kRotate, kCancel, kAccept, kHire, kFire, kDecline };
+    // Where the Accept button of the build window is, while it is shown.
+    std::optional<Rect> accept_button(const World& world) const {
+        if (!shown(world, kAccept)) return std::nullopt;
+        return button(kAccept, ui_.ui_width, ui_.ui_height);
+    }
     // Where they are in a window this many interface pixels large.
     static Rect slot(int index, int ui_width = kScreenWidth, int ui_height = kScreenHeight);
     static Rect button(Button which, int ui_width = kScreenWidth, int ui_height = kScreenHeight);
@@ -129,6 +145,7 @@ private:
     int editing_ = -1;  // index of that room, -1: draft_ is a new one
     int factory_ = -1;
     std::string tool_;  // the piece to set down; none while the plan itself is still open
+    std::vector<std::string> actions_;
     std::string dir_;
     Texts texts_;
     Font font_;

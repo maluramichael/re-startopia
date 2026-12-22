@@ -180,6 +180,21 @@ hold. `set x .. after say ..` hangs a command on a message: it runs when the pla
 incoming calls and objectives are messages too. An unknown condition or command throws when the mission is loaded.
 What mission 1 needs step by step: [mission1.md](mission1.md).
 
+### Tutorials
+
+Die Skripte `30` bis `34` führen mit `tutorial "tutorial_tutorialNN" set <Variable> <Wert> [Bedingung]` (Original `0x4EEFF0`, Panel `0x56CEB0`). Es gibt höchstens ein Panel, das nächste ersetzt es. Ist die Bedingung erfüllt, bekommt die Variable den Wert und das Panel verschwindet. Die Bedingungen:
+
+| Im Skript | Erfüllt, wenn |
+| --- | --- |
+| nichts | rechte Maustaste auf dem Panel (vermutet: das Original prüft nur ein Klick-Flag, die Texte nennen die rechte Taste) |
+| `special <Wert>` | der Skriptwert ist nicht 0 |
+| `special placeroom [n]` | der Zeiger hat den Zustand (`0x9BF8A0`): ohne `n` oder 0 = Plan liegt und wartet auf Accept (`0x56`), 1 = Plan am Zeiger (`0x55`), 2 = erste Ecke gesetzt (`0x57`), 3 = Seite oder Ecke aufgenommen (`0x58`). Die Bedeutung der Zustände ist aus den Tutorialtexten erschlossen. |
+| `message N` | die Meldung mit der Nummer N ist weg |
+| `"Knopfname"` | der Knopf wird gedrückt (`opencratebutton`, `roompanelokbutton`) |
+| `findportable`, `findpeep`, `findroom` | das Fenster dazu geht auf; gibt es nichts Passendes, gilt die rechte Taste |
+
+Das Panel steht wie im Original mittig, 0,175 der Bildhöhe von oben, mit weißer Linie zum Ziel (Kiste, Knopf). Aussehen nach Aufnahmen des Originals von Hand gezeichnet. `pbuffer <Variable>` schreibt die Zahl der Kisten im Puffer in die Variable (vermutet aus der Verwendung), `evaporate <Typ> <n>` entfernt Kisten.
+
 ## Interface
 
 `world/panel` draws what belongs to the mission (energy, V button, messages, trader, win and lose screen),

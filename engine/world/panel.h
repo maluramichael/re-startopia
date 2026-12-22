@@ -50,8 +50,8 @@ public:
     int slide() const;
     // The left button at a point in interface pixels. true if the panel took it.
     bool press(World& world, MissionRun& script, int x, int y);
-    // The right button closes the trader's window. true if it did.
-    bool cancel(MissionRun& script);
+    // The right button closes the trader's window, on the tutorial panel it dismisses that. true if it did.
+    bool cancel(MissionRun& script, int x, int y);
     // Before each picture: the typewriter, and the sounds that are due. seconds: the mission's clock.
     void update(const MissionRun& script, double seconds);
     void draw(const World& world, const MissionRun& script, std::vector<Layer>& out);
@@ -73,6 +73,7 @@ public:
     Rect alien_button() const;
     Rect camera_ball() const;
     Rect camera_slider() const;
+    Rect tutorial_window() const;
     Rect message_window() const;
     Rect tick_button() const;
     Rect cross_button() const;
@@ -100,6 +101,7 @@ private:
     void draw_hud(const World& world, std::vector<Layer>& out);
     void draw_counters(const World& world, const MissionRun& script, std::vector<Layer>& out);
     void draw_column(const MissionRun& script, std::vector<Layer>& out);
+    void draw_tutorial(const MissionRun& script, std::vector<Layer>& out);
     void draw_message(const MissionRun& script, std::vector<Layer>& out);
     void draw_trade(const World& world, const MissionRun& script, std::vector<Layer>& out);
     void draw_end(const MissionRun& script, std::vector<Layer>& out);

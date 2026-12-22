@@ -127,7 +127,7 @@ struct Player {
                 if (stock != script.trade()->goods[i].stock) ++bought;
             }
         }
-        panel.cancel(script);
+        panel.cancel(script, 0, 0);
     }
     // Luxury goods from the factory, which sell for nearly twice what they cost there.
     void manufacture() {
@@ -164,7 +164,7 @@ struct Player {
                     }
                     click(panel.trade_item(i));
                 }
-            panel.cancel(script);
+            panel.cancel(script, 0, 0);
             return;
         }
         if (world.offered_segment() == world.segments()) {

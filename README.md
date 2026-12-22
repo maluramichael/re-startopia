@@ -38,7 +38,7 @@ All pictures are taken by the engine itself (`pwsh -File tools/shots.ps1`).
 
 ## Not there yet
 
-- Missions 4 to 10, the tutorials, the sandbox and multiplayer.
+- Missions 4 to 10, tutorials 2 to 5, the sandbox and multiplayer.
 - Mission 3 without the cargo hold and spoiling goods.
 - Names and several slots for saved games: there is one per mission and profile.
 - Mission 2 without its extras: vermin, contagious and exploding patients, the furniture that treats hard cases, and rooms on the entertainment deck.

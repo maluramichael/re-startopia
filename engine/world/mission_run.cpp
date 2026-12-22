@@ -35,12 +35,12 @@ size_t after_at(const Words& w) {
     return w.size();
 }
 
-constexpr const char* kCommands[] = {"title",       "disallow",      "place_room", "placeroom", "exterior_graphics",
-                                     "clear",       "placeportable", "set",        "discover",  "place_peep",
-                                     "say",         "say2",          "sayx",       "unsayx",    "cam_pos",
-                                     "unlock",      "trader",        "incoming",   "trigger",   "win",
-                                     "lose",        "addenergy",     "disable",    "allow",     "status_message",
-                                     "show_counter"};
+constexpr const char* kCommands[] = {"title",        "disallow",      "place_room", "placeroom", "exterior_graphics",
+                                     "clear",        "placeportable", "set",        "discover",  "place_peep",
+                                     "say",          "say2",          "sayx",       "unsayx",    "cam_pos",
+                                     "unlock",       "trader",        "incoming",   "trigger",   "win",
+                                     "lose",         "addenergy",     "disable",    "allow",     "status_message",
+                                     "show_counter", "tutorial",      "pbuffer",    "evaporate"};
 
 int need_named(const std::string& name) {
     constexpr const char* kNames[] = {"mind",  "body", "soul",   "love",       "nourishment",
@@ -128,6 +128,12 @@ void MissionRun::step(World& world) {
                                            [&](const std::unique_ptr<Term>& t) { return eval(world, *t) != 0; }))
             run(world, i);
     }
+    if (tutorial_ && ((tutorial_->wait == Tutorial::Wait::kValue && value(world, {tutorial_->what}) != 0) ||
+                      (tutorial_->wait == Tutorial::Wait::kCursor && cursor_ == tutorial_->number) ||
+                      (tutorial_->wait == Tutorial::Wait::kMessage &&
+                       std::none_of(messages_.begin(), messages_.end(),
+                                    [&](const Message& m) { return m.id == tutorial_->number; }))))
+        finish_tutorial();
 }
 
 void MissionRun::run(World& world, size_t block) {
@@ -221,7 +227,24 @@ bool MissionRun::command(World& world, size_t block, const Words& w) {
         world.energy.stored = std::max(0, world.energy.stored + eval(world, *parse_term(w, 1)));
     } else if ((name == "win" || name == "lose") && result_ == Result::kRunning) {
         result_ = name == "win" ? Result::kWon : Result::kLost;
-        result_key_ = lower(w.at(1));
+        result_key_ = w.size() > 1 ? lower(w[1]) : "";  // the tutorials name no text
+    } else if (name == "tutorial") {
+        tutorial(world, w);
+    } else if (name == "pbuffer") {
+        // Assumption from its use: the number of crates in the pattern buffer goes into the variable.
+        variables_[lower(w.at(1))] = static_cast<int>(world.buffer.size());
+    } else if (name == "evaporate") {
+        const std::string type = lower(w.at(1));
+        for (int left = arg(2); left > 0; --left) {
+            const auto is = [&](const PortablePlacement& p) { return p.type == type; };
+            const auto floor = std::find_if(world.portables.begin(), world.portables.end(), is);
+            if (floor != world.portables.end()) {
+                world.remove_portable(static_cast<size_t>(floor - world.portables.begin()));
+                continue;
+            }
+            const auto held = std::find_if(world.buffer.begin(), world.buffer.end(), is);
+            if (held != world.buffer.end()) world.buffer.erase(held);
+        }
     }
     // title, place_room, exterior_graphics and clear: the start of the mission reads them (load_mission).
     return true;
@@ -253,6 +276,7 @@ int MissionRun::value(const World& world, const Words& w) const {
     const std::string& name = w[0];
     if (name == "turn") return world.round() * kTurnsPerRound;
     if (name == "cargoexists") return world.cargo(w[1], w[2]);
+    if (name == "pbuffer_size") return static_cast<int>(world.buffer.size());
     if (name == "peepstat") return peep_statistic(world, w);
     if (name == "array") {
         const int i = std::stoi(w[2]);
@@ -318,6 +342,66 @@ int MissionRun::eval(const World& world, const Term& t) const {
         default:
             return a > b;
     }
+}
+
+void MissionRun::tutorial(const World& world, const Words& w) {
+    Tutorial t;
+    t.key = lower(w.at(1));
+    size_t i = 2;
+    if (i < w.size() && lower(w[i]) == "set") {
+        t.variable = lower(w.at(i + 1));
+        t.value = std::stoi(w.at(i + 2));
+        i += 3;
+    }
+    if (i < w.size()) {
+        const std::string word = lower(w[i]);
+        const std::string next = i + 1 < w.size() ? lower(w[i + 1]) : "";
+        if (word == "special" && next == "placeroom") {
+            // The number picks the state: a plan laid down, held, being drawn, being resized.
+            constexpr int kStates[] = {0x56, 0x55, 0x57, 0x58, 0x59};
+            const int n = i + 2 < w.size() ? std::stoi(w[i + 2]) : 0;
+            t.wait = Tutorial::Wait::kCursor;
+            t.number = kStates[n >= 0 && n < 5 ? n : 0];
+        } else if (word == "special") {
+            t.wait = Tutorial::Wait::kValue;
+            t.what = next;
+        } else if (word == "message") {
+            t.wait = Tutorial::Wait::kMessage;
+            t.number = std::stoi(next);
+        } else {
+            t.wait = Tutorial::Wait::kDid;
+            t.what = word;
+            for (size_t n = i + 1; n < w.size() && word.compare(0, 4, "find") == 0; ++n) t.what += " " + lower(w[n]);
+            // With nothing of the kind to point at the original waits for the right button.
+            if (word == "findportable" && std::none_of(world.portables.begin(), world.portables.end(),
+                                                       [&](const PortablePlacement& p) { return p.type == next; }))
+                t.wait = Tutorial::Wait::kClick;
+        }
+    }
+    tutorial_ = std::move(t);
+}
+
+void MissionRun::finish_tutorial() {
+    if (!tutorial_) return;
+    if (!tutorial_->variable.empty()) variables_[tutorial_->variable] = tutorial_->value;
+    tutorial_.reset();
+}
+
+void MissionRun::dismiss_tutorial() {
+    if (tutorial_ && tutorial_->wait == Tutorial::Wait::kClick) finish_tutorial();
+}
+
+void MissionRun::did(const std::string& what) {
+    // "findportable scutter_crate" names no content: any will do.
+    if (tutorial_ && tutorial_->wait == Tutorial::Wait::kDid &&
+        (what + " ").compare(0, tutorial_->what.size() + 1, tutorial_->what + " ") == 0)
+        finish_tutorial();
+}
+
+void MissionRun::cursor(int state) {
+    cursor_ = state;
+    // At once: the state may be another one before the next round.
+    if (tutorial_ && tutorial_->wait == Tutorial::Wait::kCursor && state == tutorial_->number) finish_tutorial();
 }
 
 void MissionRun::post(Message message) {

@@ -141,6 +141,12 @@ std::vector<std::string> MissionPanel::wrap(const std::string& text, int width) 
     return lines;
 }
 
+// The original's: centred, TUTORIAL_AWAY_FROM_TOP (0.175 of the screen) down to its middle, 766 x 215 at 1280x720.
+Rect MissionPanel::tutorial_window() const {
+    const int w = ui_.ui_width * 3 / 5, h = ui_.ui_height * 3 / 10;
+    return {(ui_.ui_width - w) / 2, ui_.ui_height * 175 / 1000 - h / 2, w, h};
+}
+
 Rect MissionPanel::message_window() const {
     return {ui_.ui_width * 41 / 100 - 128, (ui_.ui_height - 256) / 2, 256, 256};
 }
@@ -271,7 +277,11 @@ Rect MissionPanel::camera_slider() const {
     return {59, 37, 10, 31};
 }
 
-bool MissionPanel::cancel(MissionRun& script) {
+bool MissionPanel::cancel(MissionRun& script, int x, int y) {
+    if (script.tutorial() && !end_shown_ && tutorial_window().contains(x, y)) {
+        script.dismiss_tutorial();
+        return true;
+    }
     const std::optional<Trade>& trade = script.trade();
     if (!trade || !trade->open) return false;
     script.close_trade();
@@ -324,6 +334,7 @@ void MissionPanel::draw(const World& world, const MissionRun& script, std::vecto
     draw_hud(world, out);
     draw_counters(world, script, out);
     draw_column(script, out);
+    draw_tutorial(script, out);
     draw_message(script, out);
     draw_trade(world, script, out);
 }
@@ -446,6 +457,28 @@ void MissionPanel::draw_column(const MissionRun& script, std::vector<Layer>& out
     if (trade && !trade->open)
         add(out, {0, ui_.ui_height - 119, 32, 33},
             element("arona", "", 32, 33, [&](Image& image) { draw_sprite(image, icons, {51, 155, 32, 33}, 0, 0); }));
+}
+
+// A dark pane with a raised rim, the words in its middle; drawn by eye after recordings of the original.
+void MissionPanel::draw_tutorial(const MissionRun& script, std::vector<Layer>& out) {
+    const std::optional<Tutorial>& tutorial = script.tutorial();
+    if (!tutorial) return;
+    const std::string& key = tutorial->key;
+    const Rect at = tutorial_window();
+    add(out, at, element("tutorial", key + " " + std::to_string(at.w), at.w, at.h, [&](Image& image) {
+            // Premultiplied by alpha, as all pictures.
+            fill(image, {0, 0, at.w, at.h}, 0x90121214u);
+            fill(image, {at.w / 24, 7, at.w - at.w / 12, 1}, 0xC0505058u);
+            fill(image, {at.w / 24, at.h - 8, at.w - at.w / 12, 1}, 0xC0505058u);
+            fill(image, {at.w / 24, 7, 1, at.h - 14}, 0xC0505058u);
+            fill(image, {at.w - at.w / 24 - 1, 7, 1, at.h - 14}, 0xC0505058u);
+            const std::vector<std::string> lines = wrap(texts_.get(key), std::min(at.w - at.w / 8, 520));
+            int y = (at.h - static_cast<int>(lines.size()) * kLineHeight) / 2;
+            for (const std::string& line : lines) {
+                centred(font_, image, line, at.w / 2, y, kWhite);
+                y += kLineHeight;
+            }
+        }));
 }
 
 void MissionPanel::draw_message(const MissionRun& script, std::vector<Layer>& out) {

@@ -74,6 +74,16 @@ std::optional<Vec3> pick(const Camera& camera, int x, int y, float height) {
     return Vec3{eye.x + angle * kRingRadius, eye.y + t * ray.y, -height};
 }
 
+std::optional<std::array<int, 2>> screen_of(const Camera& camera, const Vec3& grid) {
+    const Vec3 eye = camera.position;
+    const float angle = (grid.x - eye.x) / kRingRadius, radius = kRingRadius + grid.z;
+    const Vec3 to{radius * std::sin(angle), grid.y - eye.y, radius * std::cos(angle) - (eye.z + kRingRadius)};
+    const float depth = dot(to, camera.forward());
+    if (depth <= 1) return std::nullopt;
+    return std::array<int, 2>{static_cast<int>(kSceneWidth / 2.0f + Camera::kFocal * dot(to, camera.right()) / depth),
+                              static_cast<int>(kSceneHeight / 2.0f + Camera::kFocal * dot(to, camera.down()) / depth)};
+}
+
 Hand::Hand(const std::string& game_dir, const std::string& language)
     : dir_(game_dir + "/data/"), texts_(game_dir, language), applications_(game_dir, language) {
     font_ = Font(decode_tga(read_file(dir_ + "JohnTestFont1.tga")), kFontCell);
@@ -160,6 +170,13 @@ bool Hand::shown(const World& world, Button which) const {
     return draft_ && !grab_;
 }
 
+int Hand::cursor(const World& world) const {
+    if (grab_) return grab_->sides ? 0x58 : 0x55;
+    if (draft_) return tool_.empty() ? 0x56 : 0;
+    if (corner_) return 0x57;
+    return unpacking_ && !drawing_plan(world) && !crate_selected(world, "scutter_crate") ? 0x55 : 0;
+}
+
 void Hand::cancel(const World& world) {
     const bool anything =
         opened(world) >= 0 || selected_ >= 0 || peep_ >= 0 || unpacking_ || draft_ || menu_ || factory_ >= 0;
@@ -233,6 +250,7 @@ void Hand::menu_press(const Camera& camera, const World& world) {
     }
     const PortablePlacement& p = world.portables[static_cast<size_t>(crate)];
     opened_ = Opened{p.x, p.y, ui_x_, ui_y_};
+    actions_.push_back("findportable " + p.type + (p.content.empty() ? "" : " " + p.content));
 }
 
 // ponytail: the crate goes through the pattern buffer, so that needs a free slot; the original unpacks it where it is.
@@ -413,7 +431,10 @@ bool Hand::press(const Camera& camera, World& world) {
             if (!draft_) return false;
             const RoomPlacement& draft = *draft_;
             if (tool_.empty()) {  // the plan is confirmed, on to the furniture
-                if (world.can_place(draft)) tool_ = room_furniture(draft.type).at(0);
+                if (world.can_place(draft)) {
+                    tool_ = room_furniture(draft.type).at(0);
+                    actions_.push_back("roompanelokbutton");
+                }
                 return false;
             }
             bool built = false;
@@ -423,7 +444,7 @@ bool Hand::press(const Camera& camera, World& world) {
                 built = world.refit(static_cast<size_t>(editing_), draft.fittings);
             else
                 built = world.build(static_cast<size_t>(selected_), draft);
-            if (built) cancel(world);
+            if (built) cancel(world), actions_.push_back("roompanelokbutton");
             return built;
         }
         const bool planned = draft_.has_value();
@@ -464,7 +485,11 @@ bool Hand::press(const Camera& camera, World& world) {
     if (numbered(world, peep_) && alien_at(ui_.ui_width).contains(ui_x_, ui_y_)) return false;
     if (const std::optional<Rect> window = crate_window(world)) {
         const std::optional<Rect> icon = crate_icon(world);
-        if (icon && icon->contains(ui_x_, ui_y_)) return unpack_opened(world);
+        if (icon && icon->contains(ui_x_, ui_y_)) {
+            const bool unpacked = unpack_opened(world);
+            if (!opened_) actions_.push_back("opencratebutton");
+            return unpacked;
+        }
         if (window->contains(ui_x_, ui_y_)) return false;
         opened_.reset();
     }

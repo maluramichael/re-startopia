@@ -37,6 +37,8 @@ StationPlay::StationPlay(const std::string& game_dir, int number, bool outside, 
         camera.go_outside();
     }
     before_ = shown_ = camera;
+    white_ = Image(1, 1);
+    white_.at(0, 0) = 0xFFFFFFFFu;
     cursor_ = decode_tga(read_file(game_dir + "/data/cursors/mouse.tga"));
 }
 
@@ -119,6 +121,7 @@ Frame StationPlay::view(double seconds, bool opening) {
     out.scale = layout_.scale, out.x = layout_.x, out.y = layout_.y;
     if (!exterior && !panel.end_shown()) hand.draw(world, out.layers);
     panel.draw(world, script, out.layers);
+    if (!exterior && !panel.end_shown()) draw_pointer(out.layers);
     if (exterior) {
         out.triangles = exterior->view(shown_, seconds);
     } else {
@@ -145,6 +148,40 @@ Frame StationPlay::view(double seconds, bool opening) {
     return out;
 }
 
+// The original's white line from the tutorial panel to what it speaks of: down, across, down.
+void StationPlay::draw_pointer(std::vector<Layer>& out) {
+    if (!script.tutorial()) return;
+    const Tutorial& t = *script.tutorial();
+    std::optional<std::array<int, 2>> to;  // window pixels
+    const auto at_rect = [&](const Rect& r) {
+        const re::ViewRect v = layout_.place(r);
+        to = std::array<int, 2>{v.x + v.w / 2, v.y + v.h / 2};
+    };
+    if (t.what == "opencratebutton" && hand.crate_icon(world)) {
+        at_rect(*hand.crate_icon(world));
+    } else if (t.what == "roompanelokbutton" && hand.accept_button(world)) {
+        at_rect(*hand.accept_button(world));
+    } else if (t.what.compare(0, 13, "findportable ") == 0) {
+        for (const PortablePlacement& p : world.portables) {
+            const std::string name = p.type + " " + (p.content.empty() ? "" : p.content + " ");
+            if (p.deck != Deck::kSub || name.compare(0, t.what.size() - 12, t.what.substr(13) + " ") != 0) continue;
+            const Vec3 middle{(p.x + 0.5f) * kCellSize, (p.y + 0.5f) * kCellSize, -100};
+            if (const auto seen = screen_of(shown_, middle))
+                to = std::array<int, 2>{static_cast<int>(layout_.x + (*seen)[0] * layout_.scale),
+                                        static_cast<int>(layout_.y + (*seen)[1] * layout_.scale)};
+            break;
+        }
+    }
+    if (!to) return;
+    const re::ViewRect from = layout_.place(panel.tutorial_window());
+    const int x0 = from.x + from.w / 2, y0 = from.y + from.h, x1 = (*to)[0], y1 = (*to)[1];
+    if (y1 <= y0) return;  // behind the panel
+    const int y = (y0 + y1) / 2, w = std::max(2, static_cast<int>(layout_.ui * 3));
+    out.push_back({&white_, {x0, y0, w, y - y0}});
+    out.push_back({&white_, {std::min(x0, x1), y, std::abs(x1 - x0) + w, w}});
+    out.push_back({&white_, {x1, y, w, y1 - y}});
+}
+
 void StationPlay::press() {
     if (paused_) return;
     const int x = layout_.ui_x(mouse_x_), y = layout_.ui_y(mouse_y_);
@@ -156,19 +193,27 @@ void StationPlay::press() {
         redraw();
         return;
     }
-    if (!exterior && hand.press(shown_, world)) redraw();
+    if (exterior) return;
+    if (hand.press(shown_, world)) redraw();
+    tell_script();
 }
 
 void StationPlay::cancel() {
-    if (paused_ || panel.cancel(script)) return;
+    if (paused_ || panel.cancel(script, layout_.ui_x(mouse_x_), layout_.ui_y(mouse_y_))) return;
     const bool planned = hand.draft().has_value();
     hand.menu_press(shown_, world);
+    tell_script();
     if (planned) redraw();
 }
 
 bool StationPlay::merchant_docked() const {
     const std::optional<Trade>& trade = script.trade();
     return trade && trade->merchant;
+}
+
+void StationPlay::tell_script() {
+    for (const std::string& what : hand.take_actions()) script.did(what);
+    script.cursor(hand.cursor(world));
 }
 
 void StationPlay::redraw() {
@@ -182,6 +227,7 @@ void StationPlay::key(char c) {
     if (paused_) return;
     if (c == 'r') hand.rotate();
     if (c == 'u') hand.unpack(world);
+    tell_script();
 }
 
 CameraInput StationPlay::read(Window& window) {

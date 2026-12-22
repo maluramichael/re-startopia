@@ -49,6 +49,21 @@ struct Trade {
     bool merchant = false;  // a ship at the star dock, not Arona over the pattern buffer
 };
 
+// A step of a tutorial ("tutorial key set variable value [condition]"): the panel at the top of the screen, and what
+// the player has to do before the variable gets its value (the exe, 0x4EEFF0). There is at most one; the next command
+// takes its place.
+struct Tutorial {
+    // kClick: the right button on the panel. kValue: a script value is not 0. kCursor: the Hand's cursor is in a state
+    // (Hand::cursor). kMessage: the message with that id is gone. kDid: the interface reports `what`.
+    enum class Wait { kClick, kValue, kCursor, kMessage, kDid };
+    std::string key;  // of the mission's texts
+    std::string variable;
+    int value = 0;
+    Wait wait = Wait::kClick;
+    std::string what;  // kValue: the value; kDid: a widget of the original, or "find<kind> <type> [content]"
+    int number = 0;    // kCursor: the state; kMessage: the id
+};
+
 class MissionRun {
 public:
     enum class Result { kRunning, kWon, kLost };
@@ -79,6 +94,14 @@ public:
     void open_trade() {
         if (trade_) trade_->open = true;
     }
+    const std::optional<Tutorial>& tutorial() const { return tutorial_; }
+    // The right button on the tutorial panel: done if it waits for nothing else.
+    void dismiss_tutorial();
+    // What the player just did, with the original's name for the widget ("opencratebutton", "roompanelokbutton") or
+    // "find<kind> <type> [content]" for a window that was opened.
+    void did(const std::string& what);
+    // The Hand's cursor, after every input and before every round.
+    void cursor(int state);
     // Where the script wants the camera, once: the five numbers of cam_pos.
     std::optional<std::array<int, 5>> take_camera();
     Result result() const { return result_; }
@@ -104,6 +127,8 @@ private:
     void say(const World& world, const Words& w, size_t from, std::vector<Words> after);
     void trader(World& world, const Words& w);
     void place_peep(World& world, const Words& w);
+    void tutorial(const World& world, const Words& w);
+    void finish_tutorial();
 
     std::string folder_;  // of the mission, for the trader's lists
     std::vector<Block> blocks_;
@@ -112,6 +137,8 @@ private:
     std::vector<Message> messages_;
     std::optional<Trade> trade_;
     std::optional<std::array<int, 5>> camera_;
+    std::optional<Tutorial> tutorial_;
+    int cursor_ = 0;
     Result result_ = Result::kRunning;
     std::string result_key_;
     int numbers_ = 0;

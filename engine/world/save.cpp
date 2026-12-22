@@ -100,6 +100,10 @@ static void archive(Archive& a, Message& m) {
     a(m.number, m.keys, m.choice, m.trade, m.sticky, m.id, m.hidden, m.expires, m.answer, m.after);
 }
 
+static void archive(Archive& a, Tutorial& t) {
+    a(t.key, t.variable, t.value, t.wait, t.what, t.number);
+}
+
 static void archive(Archive& a, Goods& g) {
     a(g.type, g.content, g.price, g.stock, g.offer, g.wanted, g.bought);
 }
@@ -140,7 +144,8 @@ void MissionRun::archive(Archive& a) {
     a(blocks);
     if (blocks != static_cast<int>(blocks_.size())) a.fail("of another mission script");
     for (Block& block : blocks_) a(block.disabled);
-    a(variables_, arrivals_, messages_, trade_, camera_, result_, result_key_, numbers_, counters_, dice_.state);
+    a(variables_, arrivals_, messages_, trade_, camera_, result_, result_key_, numbers_, counters_, dice_.state,
+      tutorial_, cursor_);
 }
 
 void MissionPanel::archive(Archive& a) {

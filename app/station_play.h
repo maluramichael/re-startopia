@@ -99,6 +99,9 @@ private:
     bool over_interface(const std::vector<Layer>& layers) const;
     void redraw();
     bool merchant_docked() const;  // a ship lies at the star dock
+    void draw_pointer(std::vector<Layer>& out);
+    // What the player did with the Hand, and the state of its cursor: tutorials wait for both.
+    void tell_script();
     void archive(Archive& a);
 
     int drawn_ = 0;        // the world's revision the scene shows
@@ -118,7 +121,7 @@ private:
     Choice choice_ = Choice::kNone;
     std::vector<std::string> hovered_;  // the name of what the pointer is on
     double hovered_since_ = 0;
-    Image cursor_;
+    Image cursor_, white_;
 };
 
 }  // namespace startopia
