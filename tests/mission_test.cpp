@@ -138,6 +138,26 @@ public:
         check(write_bmp(std::string(folder) + "/" + name + ".bmp", picture), "write " + name);
     }
 
+    // The README's wide view of the running station (tools/shots.ps1), without a message window.
+    void gallery(const World& world, MissionRun& script, MissionPanel& panel) {
+        const char* folder = std::getenv("STARTOPIA_SHOTS");
+        if (!folder) return;
+        scene_.place(hand_.rooms(world), world.portables, world.litter(), world.segments());
+        float x = 0, y = 0;
+        for (const Room& r : world.rooms()) x += r.at.x + 2, y += r.at.y + 2;
+        const float cell = kCellSize / static_cast<float>(world.rooms().size());
+        Camera camera;
+        camera.position = {400, y * cell, -2000};
+        camera.yaw = 1536, camera.pitch = 150;  // along the ring, into the second segment
+        Frame frame;
+        frame.scale = layout_.scale, frame.x = layout_.x, frame.y = layout_.y;
+        frame.triangles = scene_.view(camera, 0, true, std::nullopt, figures(world, 0));
+        panel.draw(world, script, frame.layers);
+        Image picture(layout_.width, layout_.height);
+        compose(frame, picture);
+        check(write_bmp(std::string(folder) + "/gallery_station.bmp", picture), "write gallery_station");
+    }
+
 private:
     StationScene scene_;
     Hand hand_;
@@ -185,6 +205,7 @@ RE_TEST_DATA(mission_1_is_won) {
                 }
             }
             player.act();
+            if (world.round() == 360 * World::kRoundsPerSecond) pictures.gallery(world, script, panel);
         }
         if (script.variable("speechcount") != spoken || script.variable("stage") != stage) {
             spoken = script.variable("speechcount"), stage = script.variable("stage");

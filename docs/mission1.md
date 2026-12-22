@@ -43,7 +43,6 @@ Spieler, der nur tut, was die Oberfläche anbietet, gewinnt die Mission.
 - Möbel ohne Aufgabe in dieser Mission (Uhr, Projektor, Lampe) werden nicht angeboten.
 - Nicht gemessen und deshalb angenommen: Energie je verwertetem Müll (500), Dauer einer Behandlung (20 s),
   Sterberate Kranker, Recycler arbeitet ab einem Salt Hog, Preis eines Plans gleich `CostToBuild`.
-- Die Zahlen zu Skill, Dedication und Loyalty im Alien-Fenster sind fest.
 - Die Skriptkommandos `title`, `disallow`, `place_room` (nach dem Start), `exterior_graphics` und `clear` tun nichts.
 - „Next Level“ führt in die Missionswahl.
 - Speichern und Laden fehlt.

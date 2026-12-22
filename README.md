@@ -6,9 +6,9 @@
 
 An own engine for StarTopia (Mucky Foot, 2001), written in C++ for Windows XP and later. It reads the data files of your own copy of the game. It contains no code from the original executables and no game data.
 
-## Status
+**Where it stands:** work in progress. Mission 1, "The Groulien Workers Party", can be played from the main menu to the win screen. Nothing after it can be played yet.
 
-The engine starts into the menus of the game: profiles, main menu and mission choice, with music and button sounds. Only the first mission can be played, and it can be won. Choosing mission 1 leads from the loading screen into the first segment of its station, textured and lit like the original, where the camera moves (`-station 1` starts there, mission 1 only so far). There a click beams a crate into the pattern buffer, and a plan crate unpacks into a blueprint that places the port, lavotron, dine-o-mat or recharger (`r` turns it, the right button cancels). The berth's floor plan is drawn with two clicks on opposite corners, can be resized by its edges and corners or moved, and is then furnished with bunks and a door. Scuzzers out of their crates build the rooms, carry, repair and clean; salt hogs arrive through the port, use the rooms and can be hired and fired with a click. It reads all textures, models, texts and sounds of an installation.
+## Status
 
 <!-- status:start -->
 **Features: 46 of 96 (48 %).** Data 7/9, Graphics 6/9, Interface 11/16, Station 12/21, Aliens 5/12, Economy 1/5, Conflict 0/4, Missions 2/11, Modes 0/3, Game 0/2, Extras 2/4. As of 2026-12-22 20:18, details in [docs/progress.md](docs/progress.md).
@@ -16,37 +16,76 @@ The engine starts into the menus of the game: profiles, main menu and mission ch
 ![Progress](docs/progress.svg)
 <!-- status:end -->
 
-## Build
+## What works
 
-Visual Studio 2022 with the components "MSVC v141 x86/x64" and "C++ Windows XP Support", CMake 3.20 or newer.
+- **Mission 1 from start to finish.** VAL's messages with speech, the mission goals, the second station segment, the trader, the sick bay and the win screen.
+- **Building.** Beam crates into the pattern buffer, place blueprints, draw a berth in any size, resize or move the plan and furnish it. Scuzzers build, carry, repair and clean.
+- **Aliens.** Visitors arrive through the port, queue for the Dine-o-Mat, the Lavotron and their bunks, and can be hired and fired. Skill, dedication and loyalty set the price.
+- **Watch it play itself.** `-autopilot` goes from the first menu to the win screen of mission 1 with pointer, buttons and keys only, without helps.
+- **Modern screens.** Any window size up to 4K and beyond, window, borderless or full screen, a wider 3D view on wide screens and a scaled interface. Direct3D 9 with a software fallback.
+- **A launcher** with every setting and start switch of the engine.
+
+![The station of mission 1 while it runs](docs/images/station.jpg)
+
+| ![Alien information window](docs/images/hire.jpg) | ![Drawing a berth](docs/images/berth.jpg) | ![The station from outside](docs/images/outside.jpg) |
+| --- | --- | --- |
+| Hire the Salt Hogs who arrive | Draw a berth, then furnish it | The station from outside |
+
+All pictures are taken by the engine itself (`pwsh -File tools/shots.ps1`).
+
+## Not there yet
+
+- Missions 2 to 10, the tutorials, the sandbox and multiplayer.
+- Saving and loading.
+- The entertainment deck and the bio deck, combat, research, factories and the rest of the economy. The trader only sells to you.
+- Sound effects and music during a mission (there is speech, and music in the menus). No intro films.
+- A few numbers of mission 1, such as the recycler's yield and how long a treatment takes, are estimates and not yet measured against the original.
+
+## Install and play
+
+There is no download yet, so you build it yourself. You need:
+
+- an installed copy of StarTopia (the folder that holds `data` and `text`)
+- Visual Studio 2022 with the components "MSVC v141 x86/x64" and "C++ Windows XP Support"
+- CMake 3.20 or newer
 
 ```
-pwsh -File tools/build.ps1
-```
-
-The programs end up in `.local/bin`.
-
-`re-startopia-launcher.exe` is the way to play: a small window with the game folder, the language, the display settings and every start switch of the engine, then **Play**. It writes `startopia.ini` beside the programs.
-
-```
+pwsh -File tools/build.ps1 -NoTest
 .local\bin\re-startopia-launcher.exe
-``` The tests use an installation under `.local/game/app`; without it the cases that need game data are skipped.
-
-```
-.local\bin\startopia.exe -game "C:\path\to\StarTopia"
 ```
 
-`-language German` picks another language of your installation, `-renderer gdi` the software renderer, `-shot picture.bmp` draws one frame without showing a window. Esc closes the menus and opens the pause menu in a mission (`-pause` starts with it open). `-station 1` shows the first station segment of mission 1 (`-station 1 -outside` the station from outside, with the same camera keys), and a texture path as argument shows that texture, instead of the menus.
+In the launcher, choose the game folder and press **Play**. It writes `startopia.ini` beside the programs. Without the launcher: `.local\bin\startopia.exe -game "C:\path\to\StarTopia"`.
 
-The game runs in any window size up to 4K and beyond. The 3D view fills the window and shows more to the sides on wide screens; menus, panels, pointer and text are scaled by a factor chosen from the window size. Alt+Enter switches between window and borderless full screen. Options in the main menu chooses window, borderless or full screen, the size and the interface scale, and writes them to `startopia.ini` beside the exe. The same on the command line: `-mode window|borderless|fullscreen`, `-res 2560x1440`, `-uiscale 2`, `-integer 0` (fractional interface scale), `-borders black` (beside the loading screen, blurred by default).
+## Controls
 
-## Autopilot
+| Input | Effect |
+| --- | --- |
+| Cursor keys, or the mouse at a screen edge | move the camera |
+| Insert, Delete, mouse wheel | camera height |
+| Middle button or right Ctrl, held | look around |
+| Left click | beam, place and unpack crates, pick an alien, press buttons |
+| `r` | turn the blueprint |
+| Right button | drop the blueprint or close what is open; on the empty floor the build menu |
+| Esc | pause menu |
+| Alt+Enter | window or full screen |
 
-```
-.local\bin\startopia.exe -autopilot -game "C:\path\to\StarTopia"
-```
+## Command line
 
-The program plays itself from the first menu to the win screen of mission 1: it chooses a profile and the mission, reads the messages, beams crates, builds, trades and hires. It does so with the pointer, the mouse buttons, typed keys and the camera keys only, which go to the same handlers as the input of a player; the game is read-only to it. **Helps: none.** It runs at the speed of the game (Esc ends it). With `-background` it runs hidden and silent in about half a minute, `-shot win.bmp` writes the win screen, and the exit code is 0 if the mission was won. It does not play further than mission 1.
+| Switch | Effect |
+| --- | --- |
+| `-autopilot` | plays mission 1 by itself; with `-background` hidden and silent in about half a minute, exit code 0 on a win |
+| `-mode window\|borderless\|fullscreen`, `-res 2560x1440` | window |
+| `-uiscale 2`, `-integer 0`, `-borders black` | interface scale, fractional scale, borders of the loading screen |
+| `-language German` | another language of your installation |
+| `-renderer gdi` | software renderer |
+| `-station 1`, `-outside`, `-pause` | start in the station of mission 1, see it from outside, start paused |
+| `-shot picture.bmp` | draw one frame without showing a window (with `-autopilot` the last one) |
+
+A texture path as argument shows that texture instead of the menus. How the autopilot works: [docs/durchspielen.md](docs/durchspielen.md) (German).
+
+## Development
+
+`pwsh -File tools/build.ps1` builds and runs the tests; the programs end up in `.local/bin`. The tests use an installation under `.local/game/app`; without it the cases that need game data are skipped.
 
 ## Layout
 
