@@ -402,7 +402,7 @@ RE_TEST_DATA(saved_game_from_the_pause_menu) {
     check(a.px == b.px, "and look the same");
 
     // What is no saved game of this version is refused.
-    const auto refused = [&](Bytes bad) {
+    const auto refused = [&](const Bytes& bad) {
         try {
             StationPlay::load(dir, bad);
         } catch (const std::exception&) {

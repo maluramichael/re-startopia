@@ -94,6 +94,7 @@ private:
     template <class K, class T>
     void one(std::map<K, T>& v) {
         std::vector<K> keys;
+        keys.reserve(v.size());
         for (const auto& entry : v) keys.push_back(entry.first);
         one(keys);
         if (loading()) v.clear();
