@@ -2,7 +2,7 @@ re-startopia is a new engine for StarTopia (Mucky Foot, 2001). This is the first
 
 ## What you can do
 
-- Watch the logos and the introduction (skip with a key or a click), choose a profile and play **mission 1** from the main menu to the win screen.
+- Logos and introduction films (the launcher skips them by default, untick "Skip intro films" to watch), then choose a profile and play **mission 1** from the main menu to the win screen.
 - Beam crates, place blueprints, draw a berth in any size and furnish it, hire salt hogs and trade.
 - Any window size up to 4K and beyond, window, borderless or full screen, a wider 3D view on wide screens.
 - Save and load in a mission (Esc), one saved game per mission.
