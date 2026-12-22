@@ -408,17 +408,19 @@ bool Hand::press(const Camera& camera, World& world) {
             return false;
         }
         if (which == kAccept) {
+            if (!draft_) return false;
+            const RoomPlacement& draft = *draft_;
             if (tool_.empty()) {  // the plan is confirmed, on to the furniture
-                if (world.can_place(*draft_)) tool_ = room_furniture(draft_->type).at(0);
+                if (world.can_place(draft)) tool_ = room_furniture(draft.type).at(0);
                 return false;
             }
             bool built = false;
             if (!order_.empty())
-                built = world.order(*draft_);
+                built = world.order(draft);
             else if (editing_ >= 0)
-                built = world.refit(static_cast<size_t>(editing_), draft_->fittings);
+                built = world.refit(static_cast<size_t>(editing_), draft.fittings);
             else
-                built = world.build(static_cast<size_t>(selected_), *draft_);
+                built = world.build(static_cast<size_t>(selected_), draft);
             if (built) cancel(world);
             return built;
         }
