@@ -52,9 +52,9 @@ public:
     const std::vector<Message>& messages() const { return messages_; }
     // The one the message window shows: the oldest the player has not closed. nullptr: none.
     const Message* shown() const;
-    void tick(World& world);    // on the shown message
-    void cross(World& world);   // on a shown choice
-    void reopen();              // the V button: the closed sticky messages come back
+    void tick(World& world);   // on the shown message
+    void cross(World& world);  // on a shown choice
+    void reopen();             // the V button: the closed sticky messages come back
     const std::optional<Trade>& trade() const { return trade_; }
     // One of the goods into the pattern buffer's place on the floor. false if sold out or too dear.
     bool buy(World& world, size_t item);

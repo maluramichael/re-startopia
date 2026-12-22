@@ -144,7 +144,7 @@ struct RoomType {
 };
 constexpr RoomType kRoomTypes[] = {{"port", {4, 4}, 1},    {"collector", {6, 8}, 1}, {"collector_node", {2, 2}, 3},
                                    {"charger", {1, 1}, 3}, {"vendor", {3, 3}, 3},    {"lavotron", {2, 3}, 3},
-                                   {"berth", {0, 0}, 1},    {"recycler", {6, 8}, 1}, {"satcom", {2, 2}, 1},
+                                   {"berth", {0, 0}, 1},   {"recycler", {6, 8}, 1},  {"satcom", {2, 2}, 1},
                                    {"sick_bay", {0, 0}, 3}};
 
 const RoomType* room_type(const std::string& name) {
@@ -156,8 +156,8 @@ const RoomType* room_type(const std::string& name) {
 }  // namespace
 
 PortablePlacement placed_portable(const std::vector<std::string>& w) {
-    return {lower(w.at(1)), w.size() > 6 ? lower(w[6]) : "", number(w, 2), number(w, 3), deck(w, 4),
-            w.size() > 5 ? number(w, 5) : 0};
+    return {lower(w.at(1)), w.size() > 6 ? lower(w[6]) : "", number(w, 2), number(w, 3),
+            deck(w, 4),     w.size() > 5 ? number(w, 5) : 0};
 }
 
 bool room_known(const std::string& type) {

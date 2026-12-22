@@ -97,9 +97,7 @@ std::vector<std::string> room_furniture(const std::string& room) {
 }
 
 World::World(const std::string& game_dir, int mission, const MissionStart& start)
-    : portables(start.portables),
-      data_(load_class_data(game_dir, mission)),
-      locked_(start.locked_decks) {
+    : portables(start.portables), data_(load_class_data(game_dir, mission)), locked_(start.locked_decks) {
     for (auto& deck : cells_) deck.assign(static_cast<size_t>(kRingCells) * kSegmentCellsAcross, -1);
     node_spend_ = data_.number("COLLECTOR_NODE_SPEND");
     node_seconds_ = data_.number("COLLECTOR_NODE_STORE");
@@ -204,8 +202,7 @@ bool World::put_down(size_t slot, Deck deck, int x, int y) {
     // Junk dropped onto a recycler that works becomes energy. It takes Groulien Salt Hogs to run it (handbook).
     const Room* under = room_at(deck, x, y);
     if (under && under->at.type == "recycler" && under->working() && buffer[slot].type == "junk" &&
-        std::any_of(peeps_.begin(), peeps_.end(),
-                    [](const Peep& p) { return p.resident && p.race == "salt_hog"; })) {
+        std::any_of(peeps_.begin(), peeps_.end(), [](const Peep& p) { return p.resident && p.race == "salt_hog"; })) {
         energy.stored += kJunkEnergy;
         buffer.erase(buffer.begin() + static_cast<std::ptrdiff_t>(slot));
         use(static_cast<size_t>(under - rooms_.data()));
@@ -321,7 +318,8 @@ int World::cargo(const std::string& type, const std::string& content) const {
     const auto is = [&](const PortablePlacement& p) {
         return p.type == type && (content.empty() || p.content == content);
     };
-    auto total = std::count_if(portables.begin(), portables.end(), is) + std::count_if(buffer.begin(), buffer.end(), is);
+    auto total =
+        std::count_if(portables.begin(), portables.end(), is) + std::count_if(buffer.begin(), buffer.end(), is);
     for (const Scuzzer& s : scuzzers_) total += s.load && is(*s.load);
     return static_cast<int>(total);
 }

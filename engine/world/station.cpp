@@ -330,7 +330,8 @@ void build_free(Builder& scene, const std::string& data, const RoomPlacement& ro
     for (int j = 0; j < f.across; ++j)
         for (int i = 0; i < f.along; ++i) {
             const int x = room.x + i, y = room.y + j;
-            if (!taken[static_cast<size_t>(j * f.along + i)]) scene.model(folder, file, at(x, y, 0), {"Scene Root/floor"});
+            if (!taken[static_cast<size_t>(j * f.along + i)])
+                scene.model(folder, file, at(x, y, 0), {"Scene Root/floor"});
             // The sides of the cell that are sides of the room: north, east, south, west.
             const bool edge[4] = {j == 0, i == f.along - 1, j == f.across - 1, i == 0};
             for (int side = 0; side < 4; ++side) {
@@ -559,8 +560,7 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
         const Vec3 shift = at.rotate(pit_centre);
         at.offset = {at.offset.x - shift.x, at.offset.y - shift.y, 0};
         for (int cy = room.y; built && pit && cy < room.y + f.across && cy < kSegmentCellsAcross; ++cy)
-            for (int cx = room.x; cx < room.x + f.along && cx < wide; ++cx)
-                covered.at(cy * wide + cx) = true;
+            for (int cx = room.x; cx < room.x + f.along && cx < wide; ++cx) covered.at(cy * wide + cx) = true;
         scene.model(folder, model.file, at, model.only);
         if (built && room.type == "collector") collectors.push_back(at.offset);
         if (built && room.type == "collector_node") nodes.push_back(at.offset);

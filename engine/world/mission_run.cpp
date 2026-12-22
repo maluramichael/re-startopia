@@ -10,7 +10,7 @@
 namespace startopia {
 namespace {
 
-constexpr int kTurnsPerRound = 4;  // the script counts 24 turns a second
+constexpr int kTurnsPerRound = 4;         // the script counts 24 turns a second
 constexpr int kShortMessageRounds = 120;  // "say !"
 constexpr size_t kNoBlock = static_cast<size_t>(-1);
 
@@ -34,16 +34,16 @@ size_t after_at(const Words& w) {
     return w.size();
 }
 
-constexpr const char* kCommands[] = {"title",    "disallow", "place_room", "placeroom", "exterior_graphics",
-                                     "clear",    "placeportable", "set",   "discover",  "place_peep",
-                                     "say",      "say2",     "sayx",       "unsayx",    "cam_pos",
-                                     "unlock",   "trader",   "incoming",   "trigger",   "win",
-                                     "lose",     "addenergy", "disable"};
+constexpr const char* kCommands[] = {"title",  "disallow",      "place_room", "placeroom", "exterior_graphics",
+                                     "clear",  "placeportable", "set",        "discover",  "place_peep",
+                                     "say",    "say2",          "sayx",       "unsayx",    "cam_pos",
+                                     "unlock", "trader",        "incoming",   "trigger",   "win",
+                                     "lose",   "addenergy",     "disable"};
 
 // Average of a need or the number of the peeps the words ask for: "race grey allset resident mood mind roger".
 int peep_statistic(const World& world, const Words& w) {
-    constexpr const char* kNeedNames[] = {"mind", "body", "soul",   "love",        "nourishment",
-                                          "sleep", "fun", "toilet", "drunkenness"};
+    constexpr const char* kNeedNames[] = {"mind",  "body", "soul",   "love",       "nourishment",
+                                          "sleep", "fun",  "toilet", "drunkenness"};
     std::vector<std::string> races;
     bool residents_only = false;
     int need = -1;
@@ -283,15 +283,24 @@ int MissionRun::eval(const World& world, const Term& t) const {
     if (t.kind == Term::Kind::kValue) return value(world, t.value);
     const int a = eval(world, *t.left), b = eval(world, *t.right);
     switch (t.kind) {
-        case Term::Kind::kAdd: return a + b;
-        case Term::Kind::kSub: return a - b;
-        case Term::Kind::kMul: return a * b;
-        case Term::Kind::kDiv: return b ? a / b : a;  // as the original
-        case Term::Kind::kMod: return b ? a % b : 0;
-        case Term::Kind::kEqual: return a == b;
-        case Term::Kind::kNotEqual: return a != b;
-        case Term::Kind::kLess: return a < b;
-        default: return a > b;
+        case Term::Kind::kAdd:
+            return a + b;
+        case Term::Kind::kSub:
+            return a - b;
+        case Term::Kind::kMul:
+            return a * b;
+        case Term::Kind::kDiv:
+            return b ? a / b : a;  // as the original
+        case Term::Kind::kMod:
+            return b ? a % b : 0;
+        case Term::Kind::kEqual:
+            return a == b;
+        case Term::Kind::kNotEqual:
+            return a != b;
+        case Term::Kind::kLess:
+            return a < b;
+        default:
+            return a > b;
     }
 }
 

@@ -94,9 +94,8 @@ struct Player {
         const int salts = static_cast<int>(std::count_if(world.peeps().begin(), world.peeps().end(), [](const Peep& p) {
             return p.resident && p.race == "salt_hog";
         }));
-        const int greys = static_cast<int>(std::count_if(world.peeps().begin(), world.peeps().end(), [](const Peep& p) {
-            return p.resident && p.race == "grey";
-        }));
+        const int greys = static_cast<int>(std::count_if(world.peeps().begin(), world.peeps().end(),
+                                                         [](const Peep& p) { return p.resident && p.race == "grey"; }));
         for (const Peep& p : world.peeps()) {
             if (p.resident) continue;
             if ((p.race == "salt_hog" && script.variable("speechcount") >= 12 && salts < 6) ||
@@ -132,8 +131,8 @@ RE_TEST_DATA(mission_1_is_won) {
     std::string left;
     for (const Message& m : script.messages())
         for (const std::string& key : m.keys) left += key + " ";
-    check(script.result() == MissionRun::Result::kWon,
-          "not won: speechcount " + std::to_string(spoken) + ", stage " + std::to_string(stage) + ", round " +
-              std::to_string(world.round()) + ", listed " + left);
+    check(script.result() == MissionRun::Result::kWon, "not won: speechcount " + std::to_string(spoken) + ", stage " +
+                                                           std::to_string(stage) + ", round " +
+                                                           std::to_string(world.round()) + ", listed " + left);
     check(script.result_key() == "lev01_win01", script.result_key());
 }

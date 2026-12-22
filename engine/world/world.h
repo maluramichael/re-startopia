@@ -15,7 +15,7 @@ namespace startopia {
 
 constexpr int kRingCells = 16 * kSegmentCellsAlong;
 constexpr int kGridAlong = 4 * kSegmentCellsAlong;  // walkers' cell numbers: room for the segments a mission opens
-constexpr int kBufferSlots = 10;  // of the pattern buffer
+constexpr int kBufferSlots = 10;                    // of the pattern buffer
 // A room takes this much work a cell of its floor; a scuzzer does SCUTTER_BUILD_RATE (15) x 4 of it a round.
 constexpr int kWorkPerCell = 255, kWorkPerRound = 60;
 
