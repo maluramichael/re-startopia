@@ -357,8 +357,9 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
             if (changed) redraw();
             return changed;
         };
-        const PortablePlacement crate = world.portables.at(0);
-        check(crate.content == "berth", "the next plan is the berth");
+        // As the script does once the port stands.
+        const PortablePlacement crate{"hard_plan_crate", "berth", 12, 19, Deck::kSub, 600};
+        world.add_portable(crate);
         point_at(crate.x + 0.5f, crate.y + 0.5f, 0);
         check(hand.press(camera, world), "crate beamed in");
         const int slot =
@@ -447,8 +448,9 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
         {"port", 8, 7, 4, 4}, {"lavotron", 5, 2, 3, 2}, {"vendor", 10, 2, 3, 3}, {"charger", 14, 12, 1, 1}};
     for (const Spot& spot : spots) {
         if (spot.type != std::string("port")) {
-            const PortablePlacement crate = world.portables.at(0);
-            check(crate.content == spot.type, "the next plan is " + std::string(spot.type));
+            // As the script does once the room before stands.
+            const PortablePlacement crate{"hard_plan_crate", spot.type, 12, 19, Deck::kSub, 600};
+            world.add_portable(crate);
             point_at(crate.x + 0.5f, crate.y + 0.5f, 0);
             check(hand.press(camera, world), "crate beamed in");
         }
@@ -499,8 +501,9 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
         }(),
         "rooms_built_d3d9");
 
-    // The lavotron's plan turned the arrivals on: a salt hog comes through the port, is hired with two clicks and
-    // lives in the rooms that were just built.
+    // The script turns the arrivals on with the lavotron's plan: a salt hog comes through the port, is hired with two
+    // clicks and lives in the rooms that were just built.
+    world.set_arrivals("salt_hog", 10, 15);
     for (int round = 0; round < 20000 && world.peeps().empty(); ++round) world.step();
     check(!world.peeps().empty(), "a salt hog arrives");
     Peep before = world.peeps().front();

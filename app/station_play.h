@@ -12,6 +12,7 @@
 #include "gfx/layout.h"
 #include "world/exterior.h"
 #include "world/hand.h"
+#include "world/mission_run.h"
 #include "world/station.h"
 #include "world/world.h"
 
@@ -56,11 +57,10 @@ struct StationPlay {
     void run(HWND hwnd);
     // Time since the mission began, what the animations run on.
     double seconds() const;
-    // The opening block has run: the crates stand in the station.
-    bool opened() const;
 
-    MissionStart start;
+    MissionStart start;  // without its crates: the script sets them down
     World world;
+    MissionRun script;
     StationScene scene;
     Hand hand;
     std::unique_ptr<Exterior> exterior;
@@ -83,7 +83,7 @@ private:
     long long ticks_ = 0;
     Camera before_;  // the camera one tick ago
     Camera shown_;   // the camera of the last picture
-    bool looking_ = false, touched_ = false;
+    bool looking_ = false;
     POINT anchor_ = {};
 
     Layout layout_;

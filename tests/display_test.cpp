@@ -273,6 +273,8 @@ RE_TEST_DATA(display_resolutions) {
     check(front.screen() == Screen::kMain, "main menu");
 
     StationPlay station(dir, 1);
+    // The crates of the opening block, which the script would set down after its first words.
+    for (const PortablePlacement& crate : load_mission(dir, 1).portables) station.world.add_portable(crate);
     while (!station.world.portables.empty() && station.world.beam_in(0)) {
     }
     check(station.world.buffer.size() == 3, "three crates in the buffer");

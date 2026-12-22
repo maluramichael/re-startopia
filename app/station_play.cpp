@@ -10,10 +10,6 @@
 namespace startopia {
 namespace {
 
-// ponytail: the original glides to cam_pos when the script has spoken three times; until the script runs it does so
-// after this many ticks, unless the player has moved the camera.
-constexpr int kOpeningTicks = 30 * Camera::kTicksPerSecond;
-
 // The pause menu of the original: four wide buttons under each other (FrontEnd.txt, section Pause).
 constexpr int kPauseButtons = 4;
 constexpr Rect kPauseButton[kPauseButtons] = {
@@ -25,17 +21,22 @@ bool held(int key) {
     return GetKeyState(key) < 0;
 }
 
+MissionStart without_crates(MissionStart start) {
+    start.portables.clear();
+    return start;
+}
+
 }  // namespace
 
 StationPlay::StationPlay(const std::string& game_dir, int mission, bool outside, const std::string& language)
-    : start(load_mission(game_dir, mission)),
+    : start(without_crates(load_mission(game_dir, mission))),
       world(game_dir, mission, start),
+      script(game_dir, mission),
       scene(game_dir, start, GetTickCount()),
       hand(game_dir) {
     if (outside) {
         exterior = std::make_unique<Exterior>(game_dir, start);
         camera.go_outside();
-        start.cam_pos.reset();  // a point of the sub deck
     }
     before_ = shown_ = camera;
     font_ = Font(decode_tga(read_file(game_dir + "/data/JohnTestFont1.tga")), kFontCell);
@@ -134,7 +135,7 @@ void StationPlay::press() {
             }
         return;
     }
-    if (!exterior && hand.press(shown_, world, opened())) redraw();
+    if (!exterior && hand.press(shown_, world)) redraw();
 }
 
 void StationPlay::cancel() {
@@ -200,16 +201,14 @@ CameraInput StationPlay::read(HWND hwnd) {
     return in;
 }
 
-bool StationPlay::opened() const {
-    return ticks_ >= kOpeningTicks;
-}
-
 void StationPlay::run(HWND hwnd) {
     if (paused_) return;
     const double now = seconds();
     // As the original: it catches up with the clock, at most ten rounds per picture.
     const long long rounds = static_cast<long long>(now * World::kRoundsPerSecond);
-    for (int n = 0; n < 10 && world.round() < rounds; ++n) world.step();
+    for (int n = 0; n < 10 && world.round() < rounds; ++n) world.step(), script.step(world);
+    const std::optional<std::array<int, 5>> look = script.take_camera();
+    if (look && !exterior) camera.glide_to(*look);  // a point of the sub deck
     // What the scuzzers did.
     if (world.revision() != drawn_) redraw();
     const long long due = static_cast<long long>(now * Camera::kTicksPerSecond);
@@ -217,11 +216,7 @@ void StationPlay::run(HWND hwnd) {
     ticks_ = std::max(ticks_, due - 10);
     for (; ticks_ < due; ++ticks_) {
         before_ = camera;
-        const CameraInput in = read(hwnd);
-        touched_ = touched_ || in.forward || in.back || in.left || in.right || in.up || in.down || in.wheel ||
-                   in.look_x != 0 || in.look_y != 0;
-        if (ticks_ == kOpeningTicks && !touched_ && start.cam_pos) camera.glide_to(*start.cam_pos);
-        camera.tick(in);
+        camera.tick(read(hwnd));
     }
 }
 

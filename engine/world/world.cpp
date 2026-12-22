@@ -13,6 +13,8 @@ constexpr int kCollectorHolds = 100000;  // per working collector; a sandbox has
 constexpr int kDrainPerRound = 40;       // COLLECTOR_DRAIN 240 a second, taken from what is stored beyond that
 constexpr int kPowerRate = 8;            // ROOM_POWER_RATE
 constexpr int kCollectorStrength = 16, kNodeStrength = 4;  // ENERGY_COLLECTOR(_NODE)_STRENGTH
+// ponytail: what a piece of junk brings in the recycler is not measured in the original.
+constexpr int kJunkEnergy = 500;
 
 int& cell(std::vector<int>& deck, int x, int y) {
     return deck[static_cast<size_t>(y) * kRingCells + static_cast<size_t>(x)];
@@ -97,10 +99,7 @@ std::vector<std::string> room_furniture(const std::string& room) {
 World::World(const std::string& game_dir, int mission, const MissionStart& start)
     : portables(start.portables),
       data_(load_class_data(game_dir, mission)),
-      locked_(start.locked_decks),
-      later_plans_(start.later_plans),
-      later_arrivals_(start.arrivals),
-      most_peeps_(start.most_peeps) {
+      locked_(start.locked_decks) {
     for (auto& deck : cells_) deck.assign(static_cast<size_t>(kRingCells) * kSegmentCellsAcross, -1);
     node_spend_ = data_.number("COLLECTOR_NODE_SPEND");
     node_seconds_ = data_.number("COLLECTOR_NODE_STORE");
@@ -201,7 +200,19 @@ bool World::beam_in(size_t portable) {
 }
 
 bool World::put_down(size_t slot, Deck deck, int x, int y) {
-    if (slot >= buffer.size() || !free_cell(deck, x, y)) return false;
+    if (slot >= buffer.size()) return false;
+    // Junk dropped onto a recycler that works becomes energy. It takes Groulien Salt Hogs to run it (handbook).
+    const Room* under = room_at(deck, x, y);
+    if (under && under->at.type == "recycler" && under->working() && buffer[slot].type == "junk" &&
+        std::any_of(peeps_.begin(), peeps_.end(),
+                    [](const Peep& p) { return p.resident && p.race == "salt_hog"; })) {
+        energy.stored += kJunkEnergy;
+        buffer.erase(buffer.begin() + static_cast<std::ptrdiff_t>(slot));
+        use(static_cast<size_t>(under - rooms_.data()));
+        ++revision_;
+        return true;
+    }
+    if (!free_cell(deck, x, y)) return false;
     PortablePlacement crate = buffer[slot];
     crate.deck = deck, crate.x = x, crate.y = y;
     portables.push_back(crate);
@@ -211,7 +222,9 @@ bool World::put_down(size_t slot, Deck deck, int x, int y) {
 
 bool World::unpack(size_t slot, int x, int y, Deck deck, int quarter_turns) {
     if (slot >= buffer.size()) return false;
-    if (buffer[slot].type == "scutter_crate") {
+    if (buffer[slot].type == "technology_crate") {
+        discover(buffer[slot].content);
+    } else if (buffer[slot].type == "scutter_crate") {
         if (!free_cell(deck, x, y)) return false;
         Scuzzer s;
         s.deck = deck, s.x = s.from_x = x, s.y = s.from_y = y;
@@ -236,30 +249,8 @@ void World::add_site(const RoomPlacement& at) {
     reorder();
 }
 
-void World::finished(const Room& room) {
-    if (room_scalable(room.at.type)) {
-        bunks_wanted_ = true;
-        if (fitted("bunk") > 4) next_plan(), bunks_wanted_ = false;
-    } else {
-        next_plan();
-    }
+void World::finished(const Room&) {
     reorder();
-}
-
-// ponytail: the script sets the next plan crate down once the room it asked for stands. Until the script runs the
-// world does that, leaving out the rooms it cannot build yet.
-void World::next_plan() {
-    while (!later_plans_.empty()) {
-        const PortablePlacement next = later_plans_.front();
-        later_plans_.erase(later_plans_.begin());
-        if (!room_known(next.content)) continue;
-        portables.push_back(next);
-        ++revision_;
-        // The script turns arrivals on in the same breath.
-        for (const Arrivals& a : later_arrivals_)
-            if (a.after == next.content) set_arrivals(a.race, a.every, most_peeps_[a.race]);
-        break;
-    }
 }
 
 int World::price(const std::vector<Fitting>& after, const std::vector<Fitting>& before) const {
@@ -301,7 +292,6 @@ bool World::refit(size_t room, const std::vector<Fitting>& fittings) {
         !afford(price(fittings, rooms_[room].at.fittings)))
         return false;
     rooms_[room].at.fittings = fittings;
-    if (bunks_wanted_ && fitted("bunk") > 4) next_plan(), bunks_wanted_ = false;
     return true;
 }
 
@@ -316,6 +306,48 @@ int World::fitted(const std::string& type) const {
 int World::count(const std::string& type) const {
     return static_cast<int>(
         std::count_if(rooms_.begin(), rooms_.end(), [&](const Room& r) { return r.at.type == type && r.built(); }));
+}
+
+int World::standing(const std::string& type) const {
+    return static_cast<int>(
+        std::count_if(rooms_.begin(), rooms_.end(), [&](const Room& r) { return r.at.type == type; }));
+}
+
+int World::sites() const {
+    return static_cast<int>(std::count_if(rooms_.begin(), rooms_.end(), [](const Room& r) { return !r.built(); }));
+}
+
+int World::cargo(const std::string& type, const std::string& content) const {
+    const auto is = [&](const PortablePlacement& p) {
+        return p.type == type && (content.empty() || p.content == content);
+    };
+    auto total = std::count_if(portables.begin(), portables.end(), is) + std::count_if(buffer.begin(), buffer.end(), is);
+    for (const Scuzzer& s : scuzzers_) total += s.load && is(*s.load);
+    return static_cast<int>(total);
+}
+
+int World::list_price(const std::string& type, const std::string& content) const {
+    if (type == "hard_plan_crate") return data_.room(content).cost_to_build;
+    if (type == "scutter_crate") return 1000;
+    throw std::runtime_error("no price for " + type);
+}
+
+void World::add_portable(const PortablePlacement& p) {
+    portables.push_back(p);
+    ++revision_;
+}
+
+bool World::can_order(const std::string& type) const {
+    // The technology of the berth is called "@berths", the others like their room.
+    return knows(type == "berth" ? "@berths" : "@" + type);
+}
+
+bool World::order(const RoomPlacement& at) {
+    if (!can_order(at.type) || !can_place(at)) return false;
+    if (room_scalable(at.type) && !sound(at, at.fittings)) return false;
+    if (!afford(data_.room(at.type).cost_to_build + price(at.fittings))) return false;
+    add_site(at);
+    return true;
 }
 
 bool World::open_segment() {

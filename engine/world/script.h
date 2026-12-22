@@ -24,7 +24,7 @@ std::vector<ScriptBlock> load_mission_script(const std::string& game_dir, int mi
 
 // An expression of a condition or of "set x (...)", parsed once.
 struct Term {
-    enum class Kind { kNumber, kValue, kAdd, kSub, kMul, kDiv, kEqual, kLess, kGreater };
+    enum class Kind { kNumber, kValue, kAdd, kSub, kMul, kDiv, kMod, kEqual, kNotEqual, kLess, kGreater };
     Kind kind = Kind::kNumber;
     int number = 0;
     // kValue: the name and its arguments in lower case: {"port_count"}, {"array", "ownsubdeck", "1"},
@@ -33,7 +33,8 @@ struct Term {
     std::unique_ptr<Term> left, right;
 };
 
-// The whole of words from `from` on. Throws on anything it does not know.
+// The whole of words from `from` on. A line that begins with a comparison is unary as in the original: "= x" and
+// "!= x" compare x with 0, "> n" and "< n" the turn with n. Throws on anything it does not know.
 std::unique_ptr<Term> parse_term(const Words& words, size_t from = 0);
 
 }  // namespace startopia

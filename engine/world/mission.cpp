@@ -90,8 +90,7 @@ void apply(MissionStart& start, const Words& w) {
         const int quarters = turn == "east" ? 1 : turn == "south" ? 2 : turn == "west" ? 3 : 0;
         start.rooms.push_back({lower(w.at(6)), number(w, 1), number(w, 2), deck(w, 5), quarters});
     } else if (command == "placeportable") {
-        start.portables.push_back(
-            {lower(w.at(1)), w.size() > 6 ? lower(w[6]) : "", number(w, 2), number(w, 3), deck(w, 4), number(w, 5)});
+        start.portables.push_back(placed_portable(w));
     }
 }
 
@@ -156,6 +155,11 @@ const RoomType* room_type(const std::string& name) {
 
 }  // namespace
 
+PortablePlacement placed_portable(const std::vector<std::string>& w) {
+    return {lower(w.at(1)), w.size() > 6 ? lower(w[6]) : "", number(w, 2), number(w, 3), deck(w, 4),
+            w.size() > 5 ? number(w, 5) : 0};
+}
+
 bool room_known(const std::string& type) {
     return room_type(type) != nullptr;
 }
@@ -190,25 +194,7 @@ MissionStart load_mission(const std::string& game_dir, int number_of_mission) {
     for (const Block& block : blocks) {
         const bool camera = std::any_of(block.commands.begin(), block.commands.end(),
                                         [](const Words& w) { return lower(w[0]) == "cam_pos"; });
-        if (block.label != ":autorun" && (opened || !camera)) {
-            for (const Words& w : block.commands) {
-                if (lower(w[0]) != "placeportable" || w.size() <= 6 || lower(w[1]) != "hard_plan_crate") continue;
-                const std::string content = lower(w[6]);
-                const auto same = [&](const PortablePlacement& p) { return p.content == content; };
-                if (std::none_of(start.portables.begin(), start.portables.end(), same) &&
-                    std::none_of(start.later_plans.begin(), start.later_plans.end(), same))
-                    start.later_plans.push_back(
-                        {"hard_plan_crate", content, number(w, 2), number(w, 3), deck(w, 4), number(w, 5)});
-                // The arrivals the same block turns on; a million is the scripts' word for never.
-                for (const Words& set : block.commands) {
-                    if (set.size() != 3 || lower(set[0]) != "set" || !rate(lower(set[1]), "_every") || set[2][0] == '(')
-                        continue;
-                    const std::string race = lower(set[1]).substr(0, set[1].size() - 6);
-                    if (number(set, 2) < 1000000) start.arrivals.push_back({race, content, number(set, 2)});
-                }
-            }
-            continue;
-        }
+        if (block.label != ":autorun" && (opened || !camera)) continue;
         if (block.label != ":autorun") opened = true;
         for (const Words& w : block.commands) apply(start, w);
     }

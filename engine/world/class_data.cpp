@@ -59,7 +59,12 @@ void read_moods(ClassData& data, const std::string& path) {
         std::istringstream numbers(line.substr(0, open));
         std::vector<int> values;
         for (int v = 0; numbers >> v;) values.push_back(v);
-        if (!values.empty()) data.moods[block][script_word(line.substr(open + 1, close - open - 1))] = values;
+        if (values.empty()) continue;
+        // The moods files call two races otherwise than the scripts do.
+        std::string peep = script_word(line.substr(open + 1, close - open - 1));
+        if (peep == "zedem") peep = "zedem_monk";
+        if (peep == "scientist") peep = "turakken";
+        data.moods[block][peep] = values;
     }
 }
 

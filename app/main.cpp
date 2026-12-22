@@ -224,7 +224,7 @@ int run(const Options& o) {
         // A single picture shows the models at the start of their animation.
         const double start = now();
         station->set_layout(layout());
-        const Frame frame = station->view(one_frame ? 0 : station->seconds(), station->opened());
+        const Frame frame = station->view(one_frame ? 0 : station->seconds(), true);
         const double built = now();
         const bool ok = renderer->draw_frame(frame, out);
         pace.building += built - start;

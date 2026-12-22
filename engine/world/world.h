@@ -3,8 +3,8 @@
 // (docs/architecture.md, "Energy" and "Scuzzers").
 #pragma once
 #include <array>
-#include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -79,6 +79,8 @@ struct Peep : Walker {
     int target = -1;  // the room it walks to or is in
     int busy = 0;     // rounds in the room
     int since = -1;   // the round it began to wait beside the room, -1: not waiting
+    // The diseases it has, one bit each, bit 0 for being ill at all (the script's "infected"); 0: healthy.
+    int diseases = 0;
 };
 
 struct Litter {
@@ -120,10 +122,32 @@ public:
     // The crate in buffer[slot] goes back onto the floor. false if the cell is not free.
     bool put_down(size_t slot, Deck deck, int x, int y);
     // The hard plan crate in buffer[slot] becomes its room, at no cost, for the scuzzers to build. A scuzzer crate
-    // becomes a scuzzer on the free cell. false if the crate is neither or there is no place for it.
+    // becomes a scuzzer on the free cell, a technology crate its technology. false if the crate is none of these or
+    // there is no place for it.
     bool unpack(size_t slot, int x, int y, Deck deck, int quarter_turns);
     // Finished rooms of one type: the mission's port_count, berth_count, lavotron_count, vendor_count, charger_count.
     int count(const std::string& type) const;
+    int standing(const std::string& type) const;  // those still being built as well
+    int sites() const;                            // rooms the scuzzers have still to build: blueprint_count
+    // Portables of the type on the floor, in the pattern buffer and on a scuzzer. An empty content: any. This is the
+    // script's cargoexists and junk_count.
+    int cargo(const std::string& type, const std::string& content = "") const;
+    // What a trader's crate is worth: a room's plans its CostToBuild, a scuzzer 1000 (as the original's window shows).
+    int list_price(const std::string& type, const std::string& content) const;
+    // The script's placeportable.
+    void add_portable(const PortablePlacement& p);
+    // Technology the player knows: "@berths", "@vendor". discover, or a technology crate unpacked.
+    bool knows(const std::string& tech) const { return techs_.count(tech) > 0; }
+    void discover(const std::string& tech) { techs_.insert(tech); }
+    // Whether the build menu offers the room: its technology is known.
+    bool can_order(const std::string& type) const;
+    // A room from the build menu, without a crate: for CostToBuild and what is in it, for the scuzzers to build.
+    bool order(const RoomPlacement& at);
+    // The script's place_peep: it comes out of the port. skill 0 to 5; diseases as Peep::diseases.
+    void add_peep(const std::string& race, bool resident, int body, int diseases);
+    // curedsofar and deathssofar: by disease, 0 counts all of them.
+    int cured(int disease) const { return cured_.at(static_cast<size_t>(disease)); }
+    int deaths(int disease) const { return deaths_.at(static_cast<size_t>(disease)); }
     // The mission's scutter_count.
     int scutter_count() const { return static_cast<int>(scuzzers_.size()); }
     const std::vector<Scuzzer>& scuzzers() const { return scuzzers_; }
@@ -196,7 +220,7 @@ private:
 
     void run(Room& room);
     bool afford(int cost);
-    void next_plan();
+    void appear(Peep p);  // at the port
     // One step of a walk towards the nearest of the cells: 1 there, 0 under way, -1 no way.
     int approach(Walker& w, const std::vector<int>& goals);
     // Turns somebody beside the room towards it.
@@ -215,6 +239,9 @@ private:
     void count_use(Deck deck, int cell);
     void finished(const Room& room);
     void reorder();
+    // Sick bay: the patient's round, false once it has died.
+    bool sick(Peep& p);
+    bool doctor_in(int room) const;
     void add_site(const RoomPlacement& at);
 
     // scuzzers.cpp
@@ -231,18 +258,16 @@ private:
 
     ClassData data_;
     std::vector<Deck> locked_;
-    std::vector<PortablePlacement> later_plans_;
-    bool bunks_wanted_ = false;  // the script waits for five bunks before it sets the next plan down
+    std::set<std::string> techs_;
+    std::array<int, 32> cured_{}, deaths_{};
     std::vector<Room> rooms_;
     std::vector<Scuzzer> scuzzers_;
     std::vector<Peep> peeps_;
-    std::vector<Arrivals> later_arrivals_;
     struct Intake {
         std::string race;
         int every = 0, most = 0, wait = 0;  // wait: seconds until the next one
     };
     std::vector<Intake> intakes_;
-    std::map<std::string, int> most_peeps_;
     int arrived_ = 0, departed_ = 0;
     std::vector<Litter> litter_;
     std::vector<Order> orders_;

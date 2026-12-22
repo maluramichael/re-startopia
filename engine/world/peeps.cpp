@@ -151,27 +151,43 @@ void World::arrive() {
     for (Intake& in : intakes_) {
         if (!in.every || peep_count(in.race) >= in.most || --in.wait > 0) continue;
         in.wait = in.every;
-        const std::vector<int> cells = ports(Deck::kSub);
-        if (cells.empty()) continue;
-        count_use(Deck::kSub, cells.front());
+        if (ports(Deck::kSub).empty()) continue;
         Peep p;
-        p.number = ++numbers_;
         p.race = in.race;
-        p.x = p.from_x = cells.front() % kGridAlong;
-        p.y = p.from_y = cells.front() / kGridAlong;
-        change(p, data_.mood("MOOD_AT_BIRTH", p.race));
-        p.money = (data_.mood("POOREST", p.race)[0] + data_.mood("RICHEST", p.race)[0]) / 2;
-        peeps_.push_back(p);
-        ++arrived_;
+        appear(p);
     }
+}
+
+void World::appear(Peep p) {
+    const std::vector<int> cells = ports(Deck::kSub);
+    // Without a working port it steps out in the middle of the deck.
+    const int cell = cells.empty() ? (kSegmentCellsAcross / 2) * kGridAlong + kSegmentCellsAlong / 2 : cells.front();
+    count_use(Deck::kSub, cell);
+    p.number = ++numbers_;
+    p.x = p.from_x = cell % kGridAlong;
+    p.y = p.from_y = cell / kGridAlong;
+    change(p, data_.mood("MOOD_AT_BIRTH", p.race));
+    p.money = (data_.mood("POOREST", p.race)[0] + data_.mood("RICHEST", p.race)[0]) / 2;
+    peeps_.push_back(p);
+    ++arrived_;
+}
+
+void World::add_peep(const std::string& race, bool resident, int body, int diseases) {
+    Peep p;
+    p.race = race;
+    p.resident = resident;
+    p.diseases = diseases;
+    appear(p);
+    if (body >= 0) peeps_.back().needs[kBody] = std::min(body, kNeedMost);
 }
 
 // Once a second.
 void World::feel(Peep& p) {
     change(p, data_.mood("MOOD_INC_DEFAULT", p.race));
     if (p.job == Peep::Job::kUse) {
-        const Service& used = *service(rooms_[static_cast<size_t>(p.target)].at.type);
-        if (used.need != kNourishment) change(p, data_.mood(used.mood, p.race));  // the machine pays out at the end
+        const Service* used = service(rooms_[static_cast<size_t>(p.target)].at.type);
+        // The machine pays out at the end.
+        if (used && used->need != kNourishment) change(p, data_.mood(used->mood, p.race));
     }
     for (const Bad& bad : kBad)
         if (p.needs[bad.need] < data_.mood(bad.cutoff, p.race)[0]) change(p, data_.mood(bad.mood, p.race));
@@ -179,6 +195,20 @@ void World::feel(Peep& p) {
 
 // What to do next: leave, or go to the room for the lowest need that has one.
 void World::choose(Peep& p) {
+    // The ill and, while somebody is ill, a hired Grey go to the nearest sick bay.
+    const bool doctor = p.resident && p.race == "grey" &&
+                        std::any_of(peeps_.begin(), peeps_.end(), [](const Peep& o) { return o.diseases != 0; });
+    if (p.diseases || doctor) {
+        for (int i = 0; i < static_cast<int>(rooms_.size()); ++i) {
+            const Room& r = rooms_[static_cast<size_t>(i)];
+            if (r.at.type != "sick_bay" || !r.working()) continue;
+            p.job = Peep::Job::kGo;
+            p.target = i;
+            p.since = -1;
+            return;
+        }
+        if (p.diseases) return;
+    }
     if (!p.resident && p.needs[kMind] <= data_.mood("CUTOFF_LEAVE", p.race)[0]) {
         p.job = Peep::Job::kLeave;
         return;
@@ -222,9 +252,44 @@ void World::choose(Peep& p) {
     p.since = -1;
 }
 
+bool World::doctor_in(int room) const {
+    return std::any_of(peeps_.begin(), peeps_.end(), [&](const Peep& p) {
+        return p.resident && p.race == "grey" && p.job == Peep::Job::kUse && p.target == room;
+    });
+}
+
+// ponytail: of the original's sick bay only what mission 1 needs: an ill peep and a hired Grey meet in one, after a
+// while the peep is healthy. Untreated it loses a point of body a round and dies at none; the times are not measured.
+bool World::sick(Peep& p) {
+    constexpr int kTreatment = 20 * kRoundsPerSecond;
+    if (p.job == Peep::Job::kUse) {
+        if (doctor_in(p.target) && ++p.busy >= kTreatment) {
+            for (int bit = 0; bit < 32; ++bit)
+                if (p.diseases >> bit & 1) ++cured_[static_cast<size_t>(bit)];
+            p.diseases = 0;
+            p.needs[kBody] = kNeedMost;
+            p.job = Peep::Job::kIdle;
+        }
+        return true;
+    }
+    if (--p.needs[kBody] <= 0) {
+        for (int bit = 0; bit < 32; ++bit)
+            if (p.diseases >> bit & 1) ++deaths_[static_cast<size_t>(bit)];
+        return false;
+    }
+    return true;
+}
+
 bool World::run(Peep& p) {
     if (round_ % kRoundsPerSecond == 0) feel(p);
+    if (p.diseases && !sick(p)) return false;
 
+    if (p.job == Peep::Job::kUse && rooms_[static_cast<size_t>(p.target)].at.type == "sick_bay") {
+        // The doctor stays as long as there is somebody to treat.
+        if (!p.diseases && std::none_of(peeps_.begin(), peeps_.end(), [](const Peep& o) { return o.diseases != 0; }))
+            p.job = Peep::Job::kIdle;
+        return true;
+    }
     if (p.job == Peep::Job::kUse) {
         const Room& room = rooms_[static_cast<size_t>(p.target)];
         const Service& used = *service(room.at.type);
@@ -275,6 +340,13 @@ bool World::run(Peep& p) {
     if (there <= 0) {
         if (there < 0) p.job = Peep::Job::kIdle;
         p.since = -1;
+        return true;
+    }
+    if (room.at.type == "sick_bay") {
+        p.job = Peep::Job::kUse;
+        p.busy = 0;
+        ++room.uses;
+        use(static_cast<size_t>(p.target));
         return true;
     }
     // Beside the room: in the order of coming, as many as it has places.

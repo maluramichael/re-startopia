@@ -1,0 +1,432 @@
+#include "world/mission_run.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdio>
+#include <stdexcept>
+
+#include "core/bytes.h"
+
+namespace startopia {
+namespace {
+
+constexpr int kTurnsPerRound = 4;  // the script counts 24 turns a second
+constexpr int kShortMessageRounds = 120;  // "say !"
+constexpr size_t kNoBlock = static_cast<size_t>(-1);
+
+std::string lower(std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+bool number_word(const std::string& s) {
+    return !s.empty() && std::all_of(s.begin(), s.end(), [](unsigned char c) { return std::isdigit(c) != 0; });
+}
+
+bool ends_with(const std::string& s, const std::string& end) {
+    return s.size() > end.size() && s.compare(s.size() - end.size(), end.size(), end) == 0;
+}
+
+// "set x [value] after say ..." and "trigger :l after say ...": where "after" stands, or the size.
+size_t after_at(const Words& w) {
+    for (size_t i = 2; i < w.size(); ++i)
+        if (lower(w[i]) == "after") return i;
+    return w.size();
+}
+
+constexpr const char* kCommands[] = {"title",    "disallow", "place_room", "placeroom", "exterior_graphics",
+                                     "clear",    "placeportable", "set",   "discover",  "place_peep",
+                                     "say",      "say2",     "sayx",       "unsayx",    "cam_pos",
+                                     "unlock",   "trader",   "incoming",   "trigger",   "win",
+                                     "lose",     "addenergy", "disable"};
+
+// Average of a need or the number of the peeps the words ask for: "race grey allset resident mood mind roger".
+int peep_statistic(const World& world, const Words& w) {
+    constexpr const char* kNeedNames[] = {"mind", "body", "soul",   "love",        "nourishment",
+                                          "sleep", "fun", "toilet", "drunkenness"};
+    std::vector<std::string> races;
+    bool residents_only = false;
+    int need = -1;
+    for (size_t i = 1; i + 1 < w.size(); ++i) {
+        if (w[i] == "race") {
+            continue;
+        } else if (w[i] == "allset" && w[i + 1] == "resident") {
+            residents_only = true, ++i;
+        } else if (w[i] == "mood") {
+            ++i;
+            for (int n = 0; n < kNeeds; ++n)
+                if (w[i] == kNeedNames[n]) need = n;
+            if (need < 0) throw std::runtime_error("unknown mood in peepstat: " + w[i]);
+        } else {
+            races.push_back(w[i]);
+        }
+    }
+    int count = 0, sum = 0;
+    for (const Peep& p : world.peeps()) {
+        if (residents_only && !p.resident) continue;
+        if (std::find(races.begin(), races.end(), p.race) == races.end()) continue;
+        ++count;
+        if (need >= 0) sum += p.needs[static_cast<size_t>(need)];
+    }
+    if (need < 0) return count;
+    return count ? sum / count : 0;
+}
+
+}  // namespace
+
+MissionRun::MissionRun(const std::string& game_dir, int mission) {
+    char folder[32];
+    std::snprintf(folder, sizeof(folder), "/missions/%02d/", mission);
+    folder_ = game_dir + folder;
+    for (ScriptBlock& read : load_mission_script(game_dir, mission)) {
+        Block block;
+        block.label = read.label;
+        for (const Words& condition : read.conditions) block.conditions.push_back(parse_term(condition));
+        for (const Words& w : read.commands) {
+            const std::string name = lower(w[0]);
+            if (std::none_of(std::begin(kCommands), std::end(kCommands), [&](const char* c) { return name == c; }))
+                throw std::runtime_error("unknown mission script command: " + name);
+            const size_t end = after_at(w);
+            if (name == "set" && end > 2) parse_term(Words(w.begin() + 2, w.begin() + end));
+        }
+        block.commands = std::move(read.commands);
+        blocks_.push_back(std::move(block));
+    }
+}
+
+void MissionRun::step(World& world) {
+    for (size_t i = 0; i < messages_.size();) {
+        const Message& m = messages_[i];
+        if (m.sticky || m.expires < 0 || world.round() < m.expires) {
+            ++i;
+            continue;
+        }
+        if (!m.answer.empty()) variables_[m.answer] = kTimedOut;
+        if (m.trade && trade_ && !trade_->open) trade_.reset();
+        remove(world, i);
+    }
+    if (trade_ && world.round() >= trade_->departs) {
+        messages_.erase(std::remove_if(messages_.begin(), messages_.end(), [](const Message& m) { return m.trade; }),
+                        messages_.end());
+        trade_.reset();
+    }
+    for (size_t i = 0; i < blocks_.size(); ++i) {
+        Block& block = blocks_[i];
+        if (!block.disabled && std::all_of(block.conditions.begin(), block.conditions.end(),
+                                           [&](const std::unique_ptr<Term>& t) { return eval(world, *t) != 0; }))
+            run(world, i);
+    }
+}
+
+void MissionRun::run(World& world, size_t block) {
+    // A command that fails ends the block.
+    for (const Words& w : blocks_[block].commands)
+        if (!command(world, block, w)) return;
+}
+
+bool MissionRun::command(World& world, size_t block, const Words& w) {
+    const std::string name = lower(w[0]);
+    const auto arg = [&](size_t i) { return std::stoi(w.at(i)); };
+    const size_t end = after_at(w);
+    const std::vector<Words> later{Words(w.begin(), w.begin() + static_cast<std::ptrdiff_t>(end))};
+
+    if ((name == "set" || name == "trigger") && end < w.size()) {
+        say(world, w, end + 1, later);
+    } else if (name == "set") {
+        set(world, lower(w.at(1)), Words(w.begin() + 2, w.end()));
+    } else if (name == "trigger") {
+        const std::string label = lower(w.at(1));
+        for (size_t i = 0; i < blocks_.size(); ++i)
+            if (blocks_[i].label == label && depth_ < 4) {
+                ++depth_;
+                run(world, i);
+                --depth_;
+                break;
+            }
+    } else if (name == "disable") {
+        if (block != kNoBlock) blocks_[block].disabled = true;
+    } else if (name == "say" || name == "say2" || name == "sayx") {
+        say(world, w, 0, {});
+    } else if (name == "unsayx") {
+        const int id = arg(1);
+        for (size_t i = 0; i < messages_.size();) {
+            Message& m = messages_[i];
+            if (!m.sticky || m.id != id) {
+                ++i;
+                continue;
+            }
+            m.sticky = false;
+            if (m.hidden) {
+                remove(world, i);
+            } else {
+                m.expires = world.round() + 1;
+                ++i;
+            }
+        }
+    } else if (name == "incoming") {
+        Message m;
+        for (size_t i = 2; i < w.size(); ++i) {
+            const std::string word = lower(w[i]);
+            if (word == "respond") {
+                m.answer = lower(w.at(++i));
+                m.choice = true;
+            } else if (word == "within") {
+                m.expires = world.round() + arg(++i) / kTurnsPerRound;
+            } else if (word == "icon" || word == "skill") {
+                ++i;
+            } else if (word != "broadcast") {
+                m.keys.push_back(word);
+            }
+        }
+        post(m);
+    } else if (name == "placeportable") {
+        const PortablePlacement p = placed_portable(w);
+        if (p.type == "litter")
+            world.drop_litter(p.deck, p.x, p.y);
+        else
+            world.add_portable(p);
+    } else if (name == "place_peep") {
+        const std::string race = lower(w.at(1));
+        bool resident = false;
+        int body = -1, diseases = 0;
+        for (size_t i = 2; i < w.size(); ++i) {
+            const std::string word = lower(w[i]);
+            if (word == "resident") {
+                resident = true;
+            } else if (word == "skill" || word == "loyalty" || word == "dedication") {
+                ++i;
+            } else if (word == "mood") {
+                if (lower(w.at(i + 1)) == "body") body = arg(i + 2);
+                i += 2;
+            } else if (word == "infected") {
+                if (i + 1 < w.size()) ++i;
+                diseases |= 1;
+            } else if (number_word(word) && i + 1 == w.size() && diseases) {
+                diseases |= 1 << arg(i);  // which illness it is
+            }
+        }
+        world.add_peep(race, resident, body, diseases);
+    } else if (name == "discover") {
+        world.discover(lower(w.at(1)));
+    } else if (name == "cam_pos") {
+        camera_ = std::array<int, 5>{arg(1), arg(2), arg(3), arg(4), arg(5)};
+    } else if (name == "unlock") {
+        world.offer_segment(arg(1));
+    } else if (name == "trader") {
+        trader(world, w);
+    } else if (name == "addenergy") {
+        world.energy.stored = std::max(0, world.energy.stored + eval(world, *parse_term(w, 1)));
+    } else if ((name == "win" || name == "lose") && result_ == Result::kRunning) {
+        result_ = name == "win" ? Result::kWon : Result::kLost;
+        result_key_ = lower(w.at(1));
+    }
+    // title, disallow, place_room, exterior_graphics and clear: the start of the mission reads them (load_mission).
+    return true;
+}
+
+void MissionRun::set(World& world, const std::string& name, const Words& value) {
+    const int v = value.empty() ? 1 : eval(world, *parse_term(value));
+    if (name == "energy") {
+        world.energy.stored = v;
+        return;
+    }
+    for (const bool every : {false, true}) {
+        const std::string suffix = every ? "_every" : "_max";
+        if (!ends_with(name, suffix)) continue;
+        const std::string race = name.substr(0, name.size() - suffix.size());
+        std::array<int, 2>& to = arrivals_[race];  // every, most
+        to[every ? 0 : 1] = v;
+        world.set_arrivals(race, to[0], to[1]);
+    }
+    variables_[name] = v;
+}
+
+int MissionRun::variable(const std::string& name) const {
+    const auto found = variables_.find(name);
+    return found == variables_.end() ? 0 : found->second;
+}
+
+int MissionRun::value(const World& world, const Words& w) const {
+    const std::string& name = w[0];
+    if (name == "turn") return world.round() * kTurnsPerRound;
+    if (name == "cargoexists") return world.cargo(w[1], w[2]);
+    if (name == "peepstat") return peep_statistic(world, w);
+    if (name == "array") {
+        const int i = std::stoi(w[2]);
+        if (w[1] == "ownsubdeck") return i < world.segments() ? 1 : 0;  // the player is number 1
+        if (w[1] == "curedsofar") return world.cured(i);
+        if (w[1] == "deathssofar") return world.deaths(i);
+        throw std::runtime_error("unknown array in a mission script: " + w[1]);
+    }
+    if (name[0] == '@') return world.knows(name);
+    if (name == "energy") return world.energy.stored;
+    if (name == "curedsofar") return world.cured(0);
+    if (name == "deathssofar") return world.deaths(0);
+    if (name == "segmentdecks") return world.segments();
+    if (name == "normal_peep_count") return static_cast<int>(world.peeps().size());
+    if (name == "resident_count") return world.resident_count();
+    if (name == "scutter_count") return world.scutter_count();
+    if (name == "junk_count") return world.cargo("junk");
+    if (name == "bunk_count") return world.fitted("bunk");
+    if (name == "blueprint_count") return world.sites();
+    if (ends_with(name, "_count")) {
+        std::string what = name.substr(0, name.size() - 6);
+        const std::string standing = "not_destroyed_";
+        if (what.compare(0, standing.size(), standing) == 0) return world.standing(what.substr(standing.size()));
+        return room_known(what) ? world.count(what) : world.peep_count(what);
+    }
+    return variable(name);
+}
+
+int MissionRun::eval(const World& world, const Term& t) const {
+    if (t.kind == Term::Kind::kNumber) return t.number;
+    if (t.kind == Term::Kind::kValue) return value(world, t.value);
+    const int a = eval(world, *t.left), b = eval(world, *t.right);
+    switch (t.kind) {
+        case Term::Kind::kAdd: return a + b;
+        case Term::Kind::kSub: return a - b;
+        case Term::Kind::kMul: return a * b;
+        case Term::Kind::kDiv: return b ? a / b : a;  // as the original
+        case Term::Kind::kMod: return b ? a % b : 0;
+        case Term::Kind::kEqual: return a == b;
+        case Term::Kind::kNotEqual: return a != b;
+        case Term::Kind::kLess: return a < b;
+        default: return a > b;
+    }
+}
+
+void MissionRun::post(Message message) {
+    message.number = ++numbers_;
+    messages_.push_back(std::move(message));
+}
+
+// w from `from` on is "say [!] [important] [arona] [n] key ...".
+void MissionRun::say(const World& world, const Words& w, size_t from, std::vector<Words> after) {
+    Message m;
+    m.after = std::move(after);
+    m.sticky = lower(w.at(from)) == "sayx";
+    bool expires = false;
+    for (size_t i = from + 1; i < w.size(); ++i) {
+        const std::string word = lower(w[i]);
+        if (word == "!")
+            expires = true;
+        else if (word == "important")
+            m.sticky = true;
+        else if (number_word(word))
+            m.id = std::stoi(word);
+        else if (word != "arona")
+            m.keys.push_back(word);
+    }
+    if (expires) m.expires = world.round() + kShortMessageRounds;
+    post(std::move(m));
+}
+
+void MissionRun::remove(World& world, size_t index) {
+    const std::vector<Words> after = std::move(messages_[index].after);
+    messages_.erase(messages_.begin() + static_cast<std::ptrdiff_t>(index));
+    for (const Words& w : after) command(world, kNoBlock, w);
+}
+
+const Message* MissionRun::shown() const {
+    for (const Message& m : messages_)
+        if (!m.hidden) return &m;
+    return nullptr;
+}
+
+void MissionRun::tick(World& world) {
+    for (size_t i = 0; i < messages_.size(); ++i) {
+        Message& m = messages_[i];
+        if (m.hidden) continue;
+        if (m.trade && trade_) trade_->open = true;
+        if (!m.answer.empty()) variables_[m.answer] = kYes;
+        if (m.sticky)
+            m.hidden = true;
+        else
+            remove(world, i);
+        return;
+    }
+}
+
+void MissionRun::cross(World& world) {
+    for (size_t i = 0; i < messages_.size(); ++i) {
+        const Message& m = messages_[i];
+        if (m.hidden) continue;
+        if (!m.choice) return;
+        if (m.trade) trade_.reset();
+        if (!m.answer.empty()) variables_[m.answer] = kNo;
+        remove(world, i);
+        return;
+    }
+}
+
+void MissionRun::reopen() {
+    for (Message& m : messages_) m.hidden = false;
+}
+
+void MissionRun::trader(World& world, const Words& w) {
+    const Bytes bytes = read_file(folder_ + w.at(1));
+    const std::string text(bytes.begin(), bytes.end());
+    Trade trade;
+    trade.departs = world.round() + std::stoi(w.at(2)) * World::kRoundsPerSecond;
+    int percent = 100, stock = 1;
+    bool goods = false;
+    for (size_t at = 0; at < text.size();) {
+        size_t end = text.find('\n', at);
+        if (end == std::string::npos) end = text.size();
+        std::vector<std::string> field{""};
+        for (const char c : text.substr(at, end - at)) {
+            if (c == ',')
+                field.push_back("");
+            else if (c != '\r')
+                field.back() += c;
+        }
+        at = end + 1;
+        field.resize(std::max<size_t>(field.size(), 3));
+        if (field[0] == "sell range") percent = std::stoi(field[1]);
+        if (field[0] == "stock range") stock = std::stoi(field[1]);
+        if (goods && !field[0].empty()) {
+            // A scuzzer crate holds "1" in the scripts, "scutter" in the lists.
+            const std::string content = field[0] == "scutter_crate" ? "1" : lower(field[1]);
+            trade.goods.push_back({field[0], content, 0, stock});
+        }
+        if (field[0] == "type") goods = true;
+    }
+    for (Goods& g : trade.goods) g.price = world.list_price(g.type, g.content) * percent / 100;
+    trade_ = std::move(trade);
+    Message m;
+    m.choice = m.trade = true;
+    m.keys = {lower(w.at(3))};
+    post(m);
+}
+
+bool MissionRun::buy(World& world, size_t item) {
+    if (!trade_ || item >= trade_->goods.size()) return false;
+    Goods& g = trade_->goods[item];
+    if (!g.stock || world.energy.stored < g.price) return false;
+    // It is beamed down where the script sets its own crates down, or as near to that as there is room.
+    for (int radius = 0; radius < kSegmentCellsAcross; ++radius)
+        for (int y = 18 - radius; y <= 18 + radius; ++y)
+            for (int x = 12 - radius; x <= 12 + radius; ++x) {
+                if (!world.free_cell(Deck::kSub, x, y)) continue;
+                world.energy.stored -= g.price;
+                --g.stock;
+                world.add_portable({g.type, g.content, x, y, Deck::kSub, 0});
+                return true;
+            }
+    return false;
+}
+
+void MissionRun::close_trade() {
+    if (!trade_) return;
+    trade_->open = false;
+    if (std::all_of(trade_->goods.begin(), trade_->goods.end(), [](const Goods& g) { return !g.stock; }))
+        trade_.reset();
+}
+
+std::optional<std::array<int, 5>> MissionRun::take_camera() {
+    const std::optional<std::array<int, 5>> out = camera_;
+    camera_.reset();
+    return out;
+}
+
+}  // namespace startopia

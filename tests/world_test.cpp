@@ -249,8 +249,6 @@ RE_TEST(world_crates_go_through_the_buffer) {
     MissionStart start = two_rooms(1000);
     start.locked_decks = {Deck::kMid};
     start.portables = {{"scutter_crate", "1", 6, 6, Deck::kSub, 0}, {"hard_plan_crate", "port", 12, 19, Deck::kSub, 0}};
-    start.later_plans = {{"hard_plan_crate", "berth", 12, 18, Deck::kSub, 0},
-                         {"hard_plan_crate", "vendor", 12, 18, Deck::kSub, 0}};
     World world(made_up_game(), 1, start);
     check(!world.can_place({"vendor", 5, 5, Deck::kSub, 0}), "a crate is in the way");
     check(!world.can_place({"vendor", 5, 5, Deck::kMid, 0}), "a deck the mission keeps shut");
@@ -266,10 +264,8 @@ RE_TEST(world_crates_go_through_the_buffer) {
     check(!world.unpack(0, 4, 4, Deck::kSub, 0), "over the crate that was put down");
     check(world.unpack(0, 8, 4, Deck::kSub, 0), "the port");
     check(world.count("port") == 0 && world.buffer.empty() && world.energy.stored == 1000, "placed at no cost");
-    check(world.portables.size() == 1, "the next plan waits for the port to stand");
     add_scuzzer(world, 8, 20);
     check(rounds_until(world, [&] { return world.count("port") == 1; }) > 0, "built");
-    check(world.portables.size() == 2 && world.portables.back().content == "berth", "the next plan crate, the berth");
 
     for (int i = 0; i < kBufferSlots; ++i) world.buffer.push_back(world.portables.front());
     check(!world.beam_in(0), "the buffer holds ten");
@@ -408,7 +404,6 @@ RE_TEST(world_scuzzers_recharge) {
 RE_TEST(world_berth_with_five_bunks) {
     MissionStart start = two_rooms(5000);
     start.portables = {{"hard_plan_crate", "berth", 6, 6, Deck::kSub, 0}};
-    start.later_plans = {{"hard_plan_crate", "lavotron", 12, 18, Deck::kSub, 0}};
     World world(made_up_game(), 1, start);
     check(world.beam_in(0), "beamed in");
 
@@ -435,13 +430,11 @@ RE_TEST(world_berth_with_five_bunks) {
     add_scuzzer(world, 8, 20);
     check(rounds_until(world, [&] { return world.count("berth") == 1; }) > 0, "built");
     check(world.count("berth") == 1 && world.fitted("bunk") == 4 && world.room_at(Deck::kSub, 5, 25), "it stands");
-    check(world.portables.empty(), "the script waits for a fifth bunk");
 
     std::vector<Fitting> more = plan.fittings;
     more.push_back({"bunk", 5, 21, 0});
     int stored = world.energy.stored;  // the node has taken its share while the scuzzer built
     check(world.refit(2, more) && world.energy.stored == stored - 500 && world.fitted("bunk") == 5, "the fifth bunk");
-    check(world.portables.size() == 1 && world.portables[0].content == "lavotron", "the next plan");
     more.pop_back();
     stored = world.energy.stored;
     check(world.refit(2, more) && world.energy.stored == stored + 125, "recycled");
@@ -451,13 +444,9 @@ RE_TEST(world_berth_with_five_bunks) {
     check(!world.refit(2, more) && world.energy.stored == 499 && world.fitted("bunk") == 4, "too dear");
 }
 
-// The rooms of mission 1's first act, built the way a player does it; the fifth bunk brings the lavotron's plan and
-// with it the salt hogs.
+// The rooms of mission 1's first act, built the way a player does it, and then the salt hogs come.
 RE_TEST(world_peeps_use_the_basic_rooms) {
     MissionStart start = two_rooms(60000);
-    start.later_plans = {{"hard_plan_crate", "lavotron", 12, 9, Deck::kSub, 0}};
-    start.arrivals = {{"salt_hog", "lavotron", 20}};
-    start.most_peeps = {{"salt_hog", 4}};
     World world(made_up_game(), 1, start);
     add_scuzzer(world, 8, 28);
     add_scuzzer(world, 9, 28);
@@ -474,17 +463,10 @@ RE_TEST(world_peeps_use_the_basic_rooms) {
     world.buffer.push_back({"hard_plan_crate", "berth", 0, 0, Deck::kSub, 0});
     check(world.can_place(berth), "room for the berth");
     check(world.build(world.buffer.size() - 1, berth), "the berth");
-    check(rounds_until(
-              world,
-              [&] {
-                  if (world.portables.empty())
-                      check(world.peeps().empty(), "nobody comes before the script turns arrivals on");
-                  return !world.portables.empty();
-              },
-              8000) >= 0,
-          "five bunks bring the lavotron's plan");
-    check(world.portables.size() == 1 && world.portables[0].content == "lavotron", "the lavotron's plan");
-    check(world.beam_in(0) && world.unpack(world.buffer.size() - 1, 12, 9, Deck::kSub, 0), "set up");
+    check(rounds_until(world, [&] { return world.fitted("bunk") == 5; }, 8000) >= 0, "the berth stands");
+    check(world.peeps().empty(), "nobody comes before the script turns arrivals on");
+    unpack("lavotron", 12, 9);
+    world.set_arrivals("salt_hog", 20, 4);
 
     bool toilet = false, meal = false, sleep = false, charge = false;
     std::map<int, Peep> before;

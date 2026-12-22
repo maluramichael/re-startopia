@@ -1,0 +1,99 @@
+// Plays a mission script against the World: conditions and commands once a round, the messages of VAL and the others,
+// traders, and the end of the mission (docs/architecture.md, "Mission script"). No window, no sound: the application
+// shows the messages and reads their keys from the mission's texts.
+#pragma once
+#include <array>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "world/script.h"
+#include "world/world.h"
+
+namespace startopia {
+
+struct Message {
+    int number = 0;                 // stays the same while it is listed
+    std::vector<std::string> keys;  // of the mission's texts, one after the other
+    bool choice = false;            // a tick and a cross instead of a tick
+    bool trade = false;             // the tick opens the trader's window
+    bool sticky = false;            // sayx: stays until the script takes it back
+    int id = 0;                     // what unsayx names
+    bool hidden = false;            // closed by the player, to be opened again with the V button
+    int expires = -1;               // the round it goes by itself, -1: never
+    std::string answer;             // the variable that gets the answer of a choice
+    std::vector<Words> after;       // commands that run when it leaves ("... after say")
+};
+
+struct Goods {
+    std::string type, content;  // a portable: "hard_plan_crate", "sick_bay"
+    int price = 0, stock = 0;
+};
+
+struct Trade {
+    std::vector<Goods> goods;
+    int departs = 0;    // round
+    bool open = false;  // the player accepted and the window is up
+};
+
+class MissionRun {
+public:
+    enum class Result { kRunning, kWon, kLost };
+    // The values of an answered choice, "yes", "no" and "timed_out" in the scripts.
+    static constexpr int kYes = 2, kNo = 1, kTimedOut = -1;
+
+    // Reads and checks the whole script; throws on a condition or command it does not know.
+    MissionRun(const std::string& game_dir, int mission);
+
+    void step(World& world);  // after every World::step()
+
+    const std::vector<Message>& messages() const { return messages_; }
+    // The one the message window shows: the oldest the player has not closed. nullptr: none.
+    const Message* shown() const;
+    void tick(World& world);    // on the shown message
+    void cross(World& world);   // on a shown choice
+    void reopen();              // the V button: the closed sticky messages come back
+    const std::optional<Trade>& trade() const { return trade_; }
+    // One of the goods into the pattern buffer's place on the floor. false if sold out or too dear.
+    bool buy(World& world, size_t item);
+    void close_trade();
+    // Where the script wants the camera, once: the five numbers of cam_pos.
+    std::optional<std::array<int, 5>> take_camera();
+    Result result() const { return result_; }
+    const std::string& result_key() const { return result_key_; }  // the text of the win or lose screen
+    int variable(const std::string& name) const;
+
+private:
+    struct Block {
+        std::string label;
+        std::vector<std::unique_ptr<Term>> conditions;
+        std::vector<Words> commands;
+        bool disabled = false;
+    };
+
+    void run(World& world, size_t block);
+    bool command(World& world, size_t block, const Words& w);
+    void set(World& world, const std::string& name, const Words& value);
+    int value(const World& world, const Words& name) const;
+    int eval(const World& world, const Term& term) const;
+    void post(Message message);
+    void remove(World& world, size_t index);  // and runs what was waiting for it
+    void say(const World& world, const Words& w, size_t from, std::vector<Words> after);
+    void trader(World& world, const Words& w);
+
+    std::string folder_;  // of the mission, for the trader's lists
+    std::vector<Block> blocks_;
+    std::map<std::string, int> variables_;
+    std::map<std::string, std::array<int, 2>> arrivals_;  // race: every, most
+    std::vector<Message> messages_;
+    std::optional<Trade> trade_;
+    std::optional<std::array<int, 5>> camera_;
+    Result result_ = Result::kRunning;
+    std::string result_key_;
+    int numbers_ = 0;
+    int depth_ = 0;  // of triggers
+};
+
+}  // namespace startopia

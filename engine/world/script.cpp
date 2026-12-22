@@ -73,7 +73,7 @@ public:
     Parser(const Words& words, size_t from) : w_(words), at_(from) {}
 
     std::unique_ptr<Term> parse() {
-        std::unique_ptr<Term> term = comparison();
+        std::unique_ptr<Term> term = unary();
         if (at_ != w_.size()) fail();
         return term;
     }
@@ -99,9 +99,32 @@ private:
         return out;
     }
 
+    static std::unique_ptr<Term> turn() {
+        auto out = std::make_unique<Term>();
+        out->kind = Term::Kind::kValue, out->value = {"turn"};
+        return out;
+    }
+
+    std::unique_ptr<Term> unary() {
+        if (take("=")) return join(Term::Kind::kNotEqual, sum(), std::make_unique<Term>());
+        if (take("!")) {
+            take("=");
+            return join(Term::Kind::kEqual, sum(), std::make_unique<Term>());
+        }
+        if (take(">")) return join(Term::Kind::kGreater, turn(), sum());
+        if (take("<")) return join(Term::Kind::kLess, turn(), sum());
+        return comparison();
+    }
     std::unique_ptr<Term> comparison() {
         std::unique_ptr<Term> left = sum();
-        if (take("=")) return join(Term::Kind::kEqual, std::move(left), sum());
+        if (take("=")) {
+            take("=");
+            return join(Term::Kind::kEqual, std::move(left), sum());
+        }
+        if (take("!")) {
+            take("=");
+            return join(Term::Kind::kNotEqual, std::move(left), sum());
+        }
         if (take("<")) return join(Term::Kind::kLess, std::move(left), sum());
         if (take(">")) return join(Term::Kind::kGreater, std::move(left), sum());
         return left;
@@ -111,7 +134,7 @@ private:
         while (true) {
             if (take("+"))
                 out = join(Term::Kind::kAdd, std::move(out), product());
-            else if (take("-"))
+            else if (take("-") || take("minus"))
                 out = join(Term::Kind::kSub, std::move(out), product());
             else
                 return out;
@@ -124,6 +147,8 @@ private:
                 out = join(Term::Kind::kMul, std::move(out), factor());
             else if (take("/"))
                 out = join(Term::Kind::kDiv, std::move(out), factor());
+            else if (take("%"))
+                out = join(Term::Kind::kMod, std::move(out), factor());
             else
                 return out;
         }
@@ -140,9 +165,9 @@ private:
             out->number = std::stoi(word);
             return out;
         }
-        // The script's words for an answer: "reply01 = no".
-        if (word == "no" || word == "yes") {
-            out->number = word == "yes";
+        // The script's words for the answer of a choice: "reply01 = no".
+        if (word == "no" || word == "yes" || word == "timed_out") {
+            out->number = word == "yes" ? 2 : word == "no" ? 1 : -1;
             return out;
         }
         if (word.empty() || !(std::isalpha(static_cast<unsigned char>(word[0])) || word[0] == '@' || word[0] == '_'))
@@ -185,7 +210,7 @@ Words script_words(const std::string& line) {
             break;
         } else if (c == ' ' || c == '\t' || c == '\r') {
             end_word();
-        } else if (std::string("()=<>+*/").find(c) != std::string::npos || (c == '-' && word.empty())) {
+        } else if (std::string("()=<>+*/%").find(c) != std::string::npos || (c == '-' && word.empty())) {
             end_word();
             out.emplace_back(1, c);
         } else {
