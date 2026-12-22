@@ -1,6 +1,10 @@
 .local/
 .tmp/
 tmp-ghidra/
+# Ghidra-Projekte gehören nach ../re-startopia-ghidra
+*.gpr
+*.rep/
+*.gar
 CLAUDE.local.md
 .claude/settings*.json
 .claude/worktrees/

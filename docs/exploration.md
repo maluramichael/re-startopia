@@ -56,6 +56,14 @@ Die Grenzen zwischen den Bereichen sind grob aus den Fundstellen der Quellpfade 
 
 `StarTopia.exe` aus dem halboffiziellen 1.02 (2004) ist ein Neubau mit Visual C++ .NET (Linker 7.0, `.text` 4,76 MB) aus demselben Quelltext mit Schattenpuffern. Ziel des Nachbaus ist er nicht. Als zweite Übersetzung derselben Quellen kann er beim Lesen einer unklaren Funktion helfen.
 
+## Ghidra-Projekt
+
+Stand 22.12.2026. Das Projekt zur Exe liegt in einem eigenen privaten Repo `re-startopia-ghidra` neben der Engine, mit der Exe selbst, deshalb nicht öffentlich. `uv run tools/ghidra.py build` baut es aus Exe und Textdateien neu auf, `find <Adresse|Name>` zeigt Aufrufer, Disassemblat und Dekompilat.
+
+- 22.102 Funktionen, nachdem auch die nur über Zeigertabellen erreichten angelegt sind (virtuelle Methoden, Ausnahme-Stücke).
+- Benannt: 37 Funktionen und die Globals aus diesen Docs, dazu die Stellwerte. Die Exe meldet jeden mit Name, Vorgabe und Objekt an; bei `int` und `float` liegt der Wert bei Objekt + 0x20 (805 Werte mit Vorgabe im Kommentar).
+- Structs: Raumtabelle (42 Einträge zu 0x41 Byte ab `0x785F48`), Anfang von Spieler (Energiekonto) und Raum.
+
 ## Daten
 
 586 MB installiert.

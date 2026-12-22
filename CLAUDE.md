@@ -7,6 +7,7 @@ Eigene Engine für StarTopia (Mucky Foot, 2001) in C++. Sie liest die Original-S
 - Basisbranch `master`, nur eigene Dateien per Pfad committen (`git add <pfade>`). Keine Merge-Commits, kein Force-Push.
 - `origin` pusht auf den eigenen Server und auf das öffentliche GitHub-Repo: jeder Push ist eine Veröffentlichung.
 - Alles Eingecheckte ist öffentlich, auch diese Datei: keine Zugangsdaten, Rechnernamen, internen Adressen oder Benutzerpfade. Was nicht raus soll, liegt unter `.local/` oder in `CLAUDE.local.md`.
+- Wie sich das Original verhält, nie raten: zuerst im Ghidra-Projekt `../re-startopia-ghidra` nachsehen (`uv run tools/ghidra.py find <Adresse|Name>`, dort README lesen). Was dabei herauskommt, sofort dorthin zurückschreiben (`name`, `comment`, Structs in `types/`), mit `assumption:`, wenn es nicht belegt ist. Aus dem Repo nichts hierher kopieren.
 - Keine fremden Projekte oder Personen nennen und keinen Fremdcode übernehmen. Fremde Quellen nur lesen, Wissen in eigenen Worten.
 - Nie einchecken: Spieldateien, entpackte Archive, Exes, DLLs, Speicherabbilder, Ghidra-Projekte, abgeschriebene Spieltexte.
 - `docs/` auf Deutsch mit echten Umlauten, ohne Em-Dashes. README, LICENSE und NOTICE englisch. Belegt und vermutet trennen.
@@ -20,6 +21,7 @@ Eigene Engine für StarTopia (Mucky Foot, 2001) in C++. Sie liest die Original-S
 | | |
 |---|---|
 | Exe, Daten, Weg | `docs/exploration.md` |
+| Funktionen, Globals, Structs des Originals | `../re-startopia-ghidra` (eigenes privates Repo), `docs/exploration.md` |
 | Missionen: was wo passiert | `docs/levels.md` |
 | Spielmechanik: Decks, Rassen, Gebäude, Handel, Kampf | `docs/mechanik.md` |
 | Plan, Epic und Karten | `docs/plan.md` |
