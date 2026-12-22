@@ -1,5 +1,6 @@
 add_library(startopia_engine STATIC
   core/bytes.cpp
+  formats/bink.cpp
   formats/dds.cpp
   formats/pose.cpp
   formats/ssm.cpp
