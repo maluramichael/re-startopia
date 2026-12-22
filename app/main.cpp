@@ -245,17 +245,34 @@ int run(const Options& o) {
     // (-station) it ends the program.
     int running = o.station;
     std::function<void()> leave = [&] { window.close(); };
-    // One saved game per mission, in the player's folder. A hidden run and the autopilot neither read nor write any.
-    // ponytail: slots, names and one set per profile come with "Play Saved Game" of the main menu.
+    // One saved game per mission and profile; without menus (-station) one per mission in the player's folder. A hidden
+    // run and the autopilot neither read nor write any.
+    // ponytail: names and several per mission come with the original's pause menu.
     const std::string saves = o.background || o.autopilot ? "" : user_folder();
-    const auto save_file = [&] {
+    const auto save_file = [&]() -> std::string {
+        if (front) return front->save_file(running);
+        if (saves.empty()) return "";
         char name[32];
         std::snprintf(name, sizeof(name), "mission%02d.sav", running);
         return saves + name;
     };
+    // Puts a mission in place of what runs. Throws if it cannot be played, and leaves that as it is.
+    const auto begin = [&](int mission) {
+        station = std::make_unique<StationPlay>(dir, mission, o.outside && mission == o.station, o.language);
+        running = mission;
+        renderer->forget_textures();
+    };
+    const auto load_saved = [&](int mission) {
+        const std::string file = front ? front->save_file(mission) : save_file();
+        auto loaded = StationPlay::load(dir, read_file(file), o.language);
+        if (loaded->mission != mission) throw std::runtime_error("saved game: of another mission");
+        station = std::move(loaded);
+        running = mission;
+        renderer->forget_textures();
+    };
     const auto play = [&](const Input& input) {
         station->set_layout(layout());
-        const bool saving = !saves.empty() && !station->exterior;
+        const bool saving = !save_file().empty() && !station->exterior;
         if (input.kind == Input::Kind::kEscape) station->offer_saves(saving, saving && path_exists(save_file()));
         switch (input.kind) {
             case Input::Kind::kEscape:
@@ -285,27 +302,21 @@ int run(const Options& o) {
                 break;
             case StationPlay::Choice::kLoad:
                 try {
-                    auto loaded = StationPlay::load(dir, read_file(save_file()), o.language);
-                    if (loaded->mission != running) throw std::runtime_error("saved game: of another mission");
-                    station = std::move(loaded);
-                    renderer->forget_textures();
+                    load_saved(running);
                 } catch (const std::exception& e) {
                     re::log_line("%s: %s", save_file().c_str(), e.what());
                     station->offer_saves(true, false);
                 }
                 break;
             case StationPlay::Choice::kRestart:
-                station = std::make_unique<StationPlay>(dir, running, o.outside && running == o.station, o.language);
-                renderer->forget_textures();
+                begin(running);
                 break;
             case StationPlay::Choice::kNextMission:
-                if (auto next = StationPlay::next_level(dir, running, o.language)) {
-                    station = std::move(next);
-                    ++running;
-                    renderer->forget_textures();
-                } else {
-                    leave();  // back to the choice of a mission
-                }
+                // After the last one that can be played, back to the choice of a mission.
+                if (const int next = next_mission(running))
+                    begin(next);
+                else
+                    leave();
                 break;
             case StationPlay::Choice::kQuitMission:
                 leave();
@@ -328,6 +339,10 @@ int run(const Options& o) {
             voice.play(decode_tfa(read_file(dir + "/" + file)), false);
         }
     };
+    // The next mission is open from the moment of the victory, however its screen is left.
+    const auto note_victory = [&] {
+        if (front && station->script.result() == MissionRun::Result::kWon) front->won(running);
+    };
     const auto idle = [&] {
         window.confine(station && !station->paused() && settings.mouse_capture);
         if (!station) {
@@ -349,6 +364,7 @@ int run(const Options& o) {
         }
         station->set_layout(layout());
         station->run(window);
+        note_victory();
         draw(nullptr);
         sound_station();
         return true;
@@ -376,6 +392,7 @@ int run(const Options& o) {
                 station->clock = (static_cast<double>(++pictures) + 0.5) * kPicture;
                 station->set_layout(layout());
                 station->run(window);
+                note_victory();
                 station->settle(*station->clock);
                 sound_station();
                 station->keys = pilot.station(*station);
@@ -462,19 +479,24 @@ int run(const Options& o) {
         if (front->take_display_change()) apply_choice();
         if (front->started_mission() >= 0) {
             const int mission = front->started_mission();
-            re::log_line("mission %02d chosen", mission);
+            re::log_line("mission %02d chosen%s", mission, front->from_save() ? ", from its saved game" : "");
             music.stop();
             // The loading screen stands while the station is read.
             picture = decode_tga(read_file(dir + "/data/Screens/loading screen.tga"));
             loading = true;
             window.redraw_now();
-            // ponytail: the tutorials need rooms that are not known yet; they stay at the loading screen.
+            // ponytail: the tutorials need rooms that are not known yet; as with a damaged saved game the player is
+            // back at the missions.
             try {
-                station = std::make_unique<StationPlay>(dir, mission, false, o.language);
-                running = mission;
+                if (front->from_save())
+                    load_saved(mission);
+                else
+                    begin(mission);
                 loading = false;
             } catch (const std::exception& e) {
                 re::log_line("mission %02d: %s", mission, e.what());
+                loading = false;
+                leave();
             }
         }
         window.redraw();

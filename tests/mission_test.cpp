@@ -10,7 +10,9 @@
 #include <re/test.h>
 
 #include "gfx/bmp.h"
+#include "menu/front_end.h"
 #include "platform.h"
+#include "platform/files.h"
 #include "station_play.h"
 #include "world/hand.h"
 #include "world/mission_run.h"
@@ -528,4 +530,94 @@ RE_TEST_DATA(saved_game_from_the_pause_menu) {
     check(refused(Bytes(file.begin(), file.end() - 1)), "cut off");
     check(refused(Bytes(file.begin(), file.begin() + 10)), "cut off in the header");
     check(refused({}), "empty");
+}
+
+// Two players of one computer: each has saved games and opened missions of its own, and both are there again when the
+// program starts anew.
+RE_TEST_DATA(saved_games_and_progress_of_a_profile) {
+    const std::string dir = game_dir + "/app", list = temp_folder() + "startopia-test-profiles.txt";
+    using Id = FrontEnd::Id;
+    const auto press = [](FrontEnd& front, Id id, int row = -1) {
+        for (const FrontEnd::Control& c : front.controls())
+            if (c.id == id && c.row == row && c.enabled) {
+                front.click(c.hit.x + c.hit.w / 2, c.hit.y + c.hit.h / 2);
+                return true;
+            }
+        return false;
+    };
+    const auto rows = [](const FrontEnd& front) {
+        const std::vector<FrontEnd::Control> all = front.controls();
+        return std::count_if(all.begin(), all.end(), [](const FrontEnd::Control& c) { return c.id == Id::kRow; });
+    };
+    const auto enter = [&](FrontEnd& front, int profile) {
+        return press(front, Id::kRow, profile) && press(front, Id::kForward) && front.screen() == Screen::kMain;
+    };
+    const auto create = [&](FrontEnd& front, const char* name) {
+        press(front, Id::kNew);
+        for (const char* c = name; *c; ++c) front.type(*c);
+        front.type('\r');
+    };
+    // A list as the first versions wrote it, names only.
+    const std::string old = "Ann\n";
+    check(write_file(list, Bytes(old.begin(), old.end())), "the list of profiles");
+
+    Bytes saved;
+    std::string file, other;
+    {
+        FrontEnd front(dir, "English", list);
+        create(front, "ann");
+        check(front.profiles() == std::vector<std::string>({"Ann", "ann"}), "both profiles");
+        check(press(front, Id::kForward), "the new one is chosen");
+        other = front.save_file(1);
+        check(press(front, Id::kBack) && enter(front, 0), "the first one");
+        file = front.save_file(1);
+        std::remove(file.c_str());
+        std::remove(other.c_str());
+        check(!file.empty() && file != other && front.save_file(2) != file, "a file for each profile and mission");
+
+        check(press(front, Id::kLoad) && front.screen() == Screen::kLoad, "Play Saved Game");
+        check(rows(front) == 0 && !press(front, Id::kForward), "nothing is saved yet");
+        check(press(front, Id::kBack) && front.screen() == Screen::kMain, "back to the main menu");
+        check(front.missions().size() == 6, "only the first mission is open");
+
+        StationPlay station(dir, 1);
+        for (int round = 0; round < 500; ++round) {
+            station.world.step(), station.script.step(station.world);
+            if (round % 12 == 0 && station.script.shown()) station.script.tick(station.world);
+        }
+        station.clock = 500.5 / World::kRoundsPerSecond;
+        saved = station.save();
+        check(write_file(front.save_file(1), saved), "saved");
+        front.won(1);
+        check(front.missions().size() == 7 && front.missions().back().folder == 2, "winning opens mission 2");
+        check(next_mission(1) == 2 && next_mission(2) == 0, "which is the last one that can be played");
+        front.won(1);
+        front.won(30);
+        check(front.missions().size() == 7, "nothing else opens more");
+    }
+    {
+        FrontEnd front(dir, "English", list);
+        check(enter(front, 1) && front.missions().size() == 6 && front.saves().empty(),
+              "the other profile has nothing");
+        check(press(front, Id::kBack) && enter(front, 0), "back to the first");
+        check(front.missions().size() == 7, "mission 2 is still open");
+        check(press(front, Id::kLoad) && rows(front) == 1 && !press(front, Id::kForward), "one saved game");
+        check(press(front, Id::kRow, 0) && press(front, Id::kForward), "it is chosen and started");
+        check(front.started_mission() == 1 && front.from_save(), "from the saved game");
+        const auto loaded = StationPlay::load(dir, read_file(front.save_file(front.started_mission())));
+        check(loaded->world.round() == 500, "the mission goes on in its round");
+        loaded->clock = 500.5 / World::kRoundsPerSecond;
+        check(loaded->save() == saved, "as it was");
+
+        front.return_to_missions();
+        check(press(front, Id::kRow, 6) && press(front, Id::kForward), "mission 2 from the list");
+        check(front.started_mission() == 2 && !front.from_save(), "from its beginning");
+        front.return_to_missions();
+        check(press(front, Id::kBack) && press(front, Id::kBack) && press(front, Id::kDelete) && press(front, Id::kYes),
+              "the profile is deleted");
+        check(!path_exists(file), "and its saved game with it");
+        create(front, "Ann");
+        check(press(front, Id::kForward) && front.missions().size() == 6, "a new one of that name starts anew");
+    }
+    std::remove(list.c_str());
 }
