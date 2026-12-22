@@ -11,6 +11,7 @@
   "bits_lowest_first",
   "camera_between_two_ticks_blends",
   "camera_glides_to_cam_pos",
+  "camera_goes_far_outside_on_the_bio_deck",
   "camera_keys_move_like_the_original",
   "camera_looks_around",
   "camera_stays_inside_the_station",
