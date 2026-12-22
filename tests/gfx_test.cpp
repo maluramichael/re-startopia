@@ -136,6 +136,22 @@ RE_TEST_DATA(app_shot) {
     check(write_bmp(expected, frame) && read_file(shot) == read_file(expected), "the shot shows the texture");
 }
 
+// The real start: two seconds of each film, then the menu. With -playintro the program fails if a film's sound does not
+// reach the sound output.
+RE_TEST_DATA(app_plays_the_films) {
+    const std::string temp = temp_folder(), plain = temp + "menu.bmp", after = temp + "menu-after-films.bmp";
+    std::remove(plain.c_str());
+    std::remove(after.c_str());
+    const std::string base = "-game \"" + game_dir + "/app\" -shot ";
+    check(run_app(base + "\"" + plain + "\""), "menu shot");
+    const auto start = std::chrono::steady_clock::now();
+    check(run_app(base + "\"" + after + "\" -playintro 2"), "films with sound, then the menu");
+    const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - start;
+    check(seconds.count() >= 4, "both films were shown");
+    const Bytes a = read_file(plain), b = read_file(after);
+    check(!a.empty() && a == b, "the menu comes after them");
+}
+
 // The autopilot plays from the first menu to the win screen of mission 1. It only sees the game as const, so all it
 // can do is what a player does: pointer, buttons, typed characters and camera keys.
 RE_TEST_DATA(autopilot_wins_mission_1) {

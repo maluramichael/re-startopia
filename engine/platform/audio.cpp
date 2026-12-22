@@ -1,6 +1,9 @@
 #include "platform/audio.h"
 
+#include <algorithm>
 #include <utility>
+
+#include <re/background.h>
 
 namespace startopia {
 
@@ -8,6 +11,9 @@ void Voice::play(Audio audio, bool loop) {
     stop();
     audio_ = std::move(audio);
     if (audio_.samples.empty()) return;
+    // A test run is silent, but its sounds take their time.
+    if (re::background_mode("STARTOPIA_BACKGROUND"))
+        std::fill(audio_.samples.begin(), audio_.samples.end(), int16_t{0});
     WAVEFORMATEX format = {};
     format.wFormatTag = WAVE_FORMAT_PCM;
     format.nChannels = static_cast<WORD>(audio_.channels);
@@ -28,6 +34,16 @@ void Voice::play(Audio audio, bool loop) {
         header_.dwLoops = 0xFFFFFFFF;
     }
     if (waveOutWrite(out_, &header_, sizeof header_) != MMSYSERR_NOERROR) stop();
+}
+
+double Voice::played() const {
+    MMTIME time = {};
+    time.wType = TIME_SAMPLES;
+    if (!out_ || waveOutGetPosition(out_, &time, sizeof time) != MMSYSERR_NOERROR) return 0;
+    // A driver may answer in another unit than asked for.
+    if (time.wType == TIME_SAMPLES) return static_cast<double>(time.u.sample) / audio_.rate;
+    if (time.wType == TIME_BYTES) return static_cast<double>(time.u.cb) / (audio_.rate * audio_.channels * 2.0);
+    return 0;
 }
 
 void Voice::stop() {

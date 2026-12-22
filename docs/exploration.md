@@ -72,7 +72,7 @@ Stand 22.12.2026. Das Projekt zur Exe liegt in einem eigenen privaten Repo `re-s
 | --- | ---: | ---: | --- | --- |
 | `.tfa` | 1.209 | 382 | Sprache, Geräusche, Musik | eigener Delta-Codec, eigener Leser nötig |
 | `.ddt` | 1.203 | 75 | Texturen | gewöhnliches DDS: 804 DXT1, 278 unkomprimiert 32 Bit, 121 DXT3 |
-| `.bik` | 7 | 72 | Filme | Bink |
+| `.bik` | 7 | 72 | Filme | Bink Revision i, eigener Leser |
 | `.ssm` | 139 | 44 | Modelle mit Skelett und Animation | Aufbau noch nicht gegen alle Dateien geprüft |
 | `.tga` | 27 | 12 | Bilder | Standard |
 | `.txt` | 231 | 1,6 | Missionsskripte, Stellwerte, Texte | Klartext |

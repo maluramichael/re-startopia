@@ -6,13 +6,13 @@ An own engine that reads the data of the player's StarTopia installation. No cod
 
 | Path | Content | Depends on |
 | --- | --- | --- |
-| `engine/core` | whole-file reading, a bounds-checked byte reader and the clock | nothing |
+| `engine/core` | whole-file reading, bounds-checked readers for bytes and bits, and the clock | nothing |
 | `engine/formats` | one reader per file format, data only, no drawing | `core`, `gfx/image.h` |
 | `engine/gfx` | `Image`, the `Renderer` interface (Direct3D 9, software), what a picture is made of (`frame`), where it goes in the window (`layout`), sprites and bitmap fonts (`canvas`), a triangle rasteriser (`raster`), BMP writer | `formats`, anvil (`re/viewport.h`) |
 | `engine/menu` | the screens from start to mission choice and the display options, as a `Frame` | `formats`, `gfx` |
 | `engine/world` | the simulation (`world`, `scuzzers`, `class_data`, see [Simulation](#simulation)), the start of a mission (`mission`), the first station segment (`station`) and the station from outside (`exterior`) as 3D scenes, the game camera (`camera`) | `formats`, `gfx` |
 | `engine/platform` | the window with its modes, mouse and keyboard, including background mode; `startopia.ini` (`settings`); sound output (waveOut); folders (`files`). Win32 and, for macOS, SDL ([macos.md](macos.md)) | anvil (`re/background.h`, `re/sdl`) |
-| `app` | `startopia.exe`: command line (`options`), wiring, the station while played (`station_play`: camera ticks and game rounds), the autopilot of `-autopilot` (`autopilot`, see [durchspielen.md](durchspielen.md)) | `engine` |
+| `app` | `startopia.exe`: command line (`options`), wiring, the station while played (`station_play`: camera ticks and game rounds), the films before the menu (`films`), the autopilot of `-autopilot` (`autopilot`, see [durchspielen.md](durchspielen.md)) | `engine` |
 | `launcher` | `re-startopia-launcher.exe`: one table (`model`) with a row per switch and ini key, a window built from it | `engine`, `app/options` |
 | `tests` | `startopia_test.exe` on anvil's test frame | `engine` |
 
@@ -27,6 +27,7 @@ Shared code of the sibling projects comes from [anvil](https://github.com/malura
 | `*.txt` | Windows-1252 with CRLF: string tables, data tables, mission scripts, lists | `formats/text` (lines with section, key, value) |
 | `*.tga` | uncompressed true colour TGA, 24 or 32 bit: fonts, cursor, loading screen | `formats/tga` |
 | `*.tfa` | own sound compression, see below | `formats/tfa` |
+| `*.bik` | films, see below | `formats/bink` |
 
 ### SSM
 
@@ -66,6 +67,23 @@ A field 0 to 14 adds that step of the current row to the prediction. Five rows o
 
 The stream ends with a marker of up to 20 bytes. All 1209 files of an installation decode to their announced length. The `.tfb` files beside some of them are not read.
 
+### Bink films
+
+The seven `.bik` files are Bink revision `i`; `formats/bink` reads only what they use (no alpha, no grey, at most one sound track of the RDFT kind). Everything is little endian, bits are taken lowest first (`core/bits.h`).
+
+**File:** `BIKi`, `u32` file size, number of pictures, largest picture, number of pictures again, width, height, rate and its divider, flags, number of sound tracks. With a track: 4 bytes, `u16` sample rate, `u16` flags (`0x2000` stereo, `0x1000` cosine kind), `u32` id. Then the offsets of all pictures and of the end, the lowest bit marks a key picture. A picture is, with a track, the `u32` length of its sound and the sound, then the video.
+
+**Video:** a `u32`, then three planes: brightness, red difference, blue difference (these at half the size), each ending on a multiple of 32 bits. A plane is coded in blocks of 8x8. What the blocks need is stored apart from them, in nine sources: kind of block, kind inside a double block, colours, bits of two-colour blocks, movement x and y, first frequency of whole blocks, the same of differences, lengths of runs. A plane begins with the codes of the sources, and before each row of blocks every used-up source gets a new batch (its count has as many bits as `most + 511`, `most` being the values a row can need; an empty batch is the last).
+
+- **Codes:** values of 4 bits in one of 16 prefix codes plus an order of the values, either named or shuffled by merging. Colours are two such values, the code of the upper one depends on the upper one before.
+- **Blocks:** 0 as before, 1 double (16x16 from one of 3, 5, 6, 8, 9), 2 moved, 3 runs along one of 16 paths, 4 moved plus small differences, 5 frequencies, 6 one colour, 7 moved plus frequencies, 8 two colours, 9 plain.
+- **Frequencies and differences** come bit plane by bit plane. A list of groups (20 places, 16, 4, 1) says for each plane where something new appears (`PlaceTree`).
+- **Factors** of the 16 qualities are computed, not stored: a base table times the scale of the cosine transform times the quality. Twenty of the 2048 are off by one in the format and corrected by a list.
+
+**Sound:** pieces of 2048 (22050 Hz stereo) or 4096 values (44100 Hz stereo), stereo taken as one mono stream of twice the rate. Two floating point values, a volume (steps of 0.0664 decades) for each band of hearing, then the frequencies in runs of a common bit size. The piece is the real transform of that; its first sixteenth fades over from the end of the piece before.
+
+**Checked** against ffmpeg by `bink_films_match_the_reference`: all 7626 pictures bit for bit, the sound within one step of 16 bits (0.1 % of the samples, rounding). ffmpeg is needed only to write the checksums (`tools/bink_reference.py`). From planes to colours (BT.601, television levels, colour differences not smoothed) is an assumption about the original.
+
 ### Fonts and sprites
 
 A font is a TGA sheet with glyphs in rows of fixed height, starting at `!`; a glyph ends at the first empty column. The glyphs are white with a black shadow baked in, the caller's colour replaces the white. The sprite sheets of the interface are premultiplied by their alpha: `out = source + target * (1 - alpha)`.
@@ -90,6 +108,14 @@ A font is a TGA sheet with glyphs in rows of fixed height, starting at `!`; a gl
 - Observed: the order of takes and the fades. Assumed: the exact speed curve, whether the original's time runs by clock or by frame (a run with 30 ms extra per frame took about twice as long, so it is not purely clock), the fade shape of the opening.
 
 Fixed pixels of each screen are compared with the original in `front_end_click_to_mission_1`, whole pictures with `tools/oracle_compare.py` (the masks and what they hide are listed in `tools/oracle/masks.txt`).
+
+## Films
+
+`app/films` shows `Intro/eidos.bik` and `Intro/startopia.bik` before the menu, in the order of the original (`0x4AE4F0`, list at `0x78AD80`). Like there, either mouse button, Esc, Enter or space leaves the film that runs, and a missing one is left out. A film is fitted into the window, at 640x480 that is the original's place. The pictures follow the clock, the sound runs beside it in one piece; the second film is read while the first runs. Every film writes a line to the log: pictures and seconds of its sound that were mixed.
+
+They run at every start into the menus unless `-skipintro` or `skip_intro=1` in `startopia.ini` says otherwise. The launcher's box is on from the start, so a start from there skips them. Runs of one picture (`-shot`, `-quit`) and the autopilot leave them out; `-playintro <seconds>` shows them there too, for a test (`app_plays_the_films`).
+
+The other five films (`credits3a`, `3b`, `3c`, `2`, `1`, without sound) belong to the background of the credits, which are not built yet.
 
 ## Missions
 

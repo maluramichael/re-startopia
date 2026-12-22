@@ -38,7 +38,8 @@ All pictures are taken by the engine itself (`pwsh -File tools/shots.ps1`).
 - Missions 2 to 10, the tutorials, the sandbox and multiplayer.
 - Saving and loading.
 - The entertainment deck and the bio deck, combat, research, factories and the rest of the economy. The trader only sells to you.
-- Sound effects and music during a mission (there is speech, and music in the menus). No intro films.
+- Sound effects and music during a mission (there is speech, and music in the menus).
+- The credits.
 - A few numbers of mission 1, such as the recycler's yield and how long a treatment takes, are estimates and not yet measured against the original.
 
 ## Install and play

@@ -22,6 +22,8 @@ public:
     // Replaces whatever this voice plays. Without a usable sound device nothing is heard and nothing fails.
     void play(Audio audio, bool loop);
     void stop();
+    // Seconds of the present sound that the output has taken, also in background mode, where nothing is heard.
+    double played() const;
 
 private:
 #ifdef _WIN32

@@ -90,8 +90,9 @@ public:
     void run(std::function<void()> paint, std::function<void(const Input&)> input = nullptr,
              std::function<bool()> idle = nullptr);
     void close();
-    // Handles pending messages without waiting.
-    void pump();
+    bool is_open() const;
+    // Handles pending messages without waiting, the player's inputs with input.
+    void pump(std::function<void(const Input&)> input = nullptr);
 
     // width and height: the client area of a window, the display mode of full screen; 0 keeps the window's last size
     // or the desktop's mode. A display mode that is refused leaves borderless.

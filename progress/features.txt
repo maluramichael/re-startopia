@@ -13,7 +13,7 @@ Data | Read class data and tuning values | world_reads_class_data_and_tuning
 Data | Read TGA images | front_end_click_to_mission_1
 Data | Decode sounds and speech | tfa_predicts_from_the_last_two_samples,tfa_rejects_a_short_stream,tfa_menu_sounds,data_sounds_all
 Data | Read fonts | front_end_click_to_mission_1
-Data | Play intro videos | -
+Data | Play intro videos | bits_lowest_first,bink_rejects_other_files,bink_films_match_the_reference,bink_survives_damage,app_plays_the_films
 
 Graphics | Direct3D 9 renderer with software fallback | gfx_soft_blit,gfx_d3d9_readback
 Graphics | Hidden background mode and screenshots | gfx_background_window,app_shot

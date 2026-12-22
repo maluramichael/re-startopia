@@ -47,8 +47,13 @@ Options parse(int argc, const char* const* argv) {
                 throw std::runtime_error("bad value for " + a + ": " + value);
             }
         } else if (a == "-skipintro")
-            o.skip_intro = true;  // there are no intro films yet; the switch of the original is accepted already
-        else if (a == "-quit")
+            o.skip_intro = true;
+        else if (a == "-playintro" && has_value) {
+            const std::string value = argv[++i];
+            if (value.empty() || value.find_first_not_of("0123456789") != std::string::npos)
+                throw std::runtime_error("-playintro takes a number of seconds");
+            o.play_intro = std::atof(value.c_str());
+        } else if (a == "-quit")
             o.quit = true;
         else if (a == "-background")
             o.background = true;

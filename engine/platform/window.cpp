@@ -249,12 +249,18 @@ void Window::run(std::function<void()> paint, std::function<void(const Input&)> 
     idle_ = nullptr;
 }
 
-void Window::pump() {
+bool Window::is_open() const {
+    return hwnd_ != nullptr;
+}
+
+void Window::pump(std::function<void(const Input&)> input) {
+    input_ = std::move(input);
     MSG msg;
     while (PeekMessageA(&msg, nullptr, 0, 0, PM_REMOVE)) {
         TranslateMessage(&msg);
         DispatchMessageA(&msg);
     }
+    input_ = nullptr;
 }
 
 LRESULT CALLBACK Window::proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -286,12 +292,12 @@ LRESULT Window::handle(UINT msg, WPARAM wp, LPARAM lp) {
         case WM_LBUTTONDOWN:
         case WM_LBUTTONUP:
             if (msg == WM_LBUTTONDOWN) armed_ = true;
+            if (msg == WM_LBUTTONUP) ReleaseCapture();
             if (input_) {
                 const auto kind = msg == WM_MOUSEMOVE     ? Input::Kind::kMove
                                   : msg == WM_LBUTTONDOWN ? Input::Kind::kPress
                                                           : Input::Kind::kRelease;
                 if (kind == Input::Kind::kPress) SetCapture(hwnd);
-                if (kind == Input::Kind::kRelease) ReleaseCapture();
                 input_({kind, static_cast<short>(LOWORD(lp)), static_cast<short>(HIWORD(lp))});
             }
             return 0;

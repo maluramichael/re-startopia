@@ -2,11 +2,15 @@
 // Typed text is not pushed: sdl2-compat 2.32 crashes on a pushed SDL_TEXTINPUT.
 #include <SDL.h>
 
+#include <chrono>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <re/test.h>
 
+#include "core/clock.h"
+#include "films.h"
 #include "gfx/renderer.h"
 #include "platform/window.h"
 
@@ -38,6 +42,14 @@ SDL_Event wheel(int notches) {
     return e;
 }
 
+// While it lives, SDL has no screen: a window outside background mode would show on the desktop.
+struct DummyScreen {
+    DummyScreen() { SDL_setenv("SDL_VIDEODRIVER", "dummy", 1); }
+    ~DummyScreen() { SDL_setenv("SDL_VIDEODRIVER", "", 1); }
+    DummyScreen(const DummyScreen&) = delete;
+    DummyScreen& operator=(const DummyScreen&) = delete;
+};
+
 }  // namespace
 
 RE_TEST(sdl_background_has_no_window) {
@@ -60,7 +72,7 @@ RE_TEST(sdl_typed_letters) {
 }
 
 RE_TEST(sdl_window_input) {
-    SDL_setenv("SDL_VIDEODRIVER", "dummy", 1);
+    const DummyScreen screen;
     {
         Window window("test", 640, 480, false);
         check(window.client_size().w == 640 && window.client_size().h == 480, "the size asked for");
@@ -100,5 +112,34 @@ RE_TEST(sdl_window_input) {
         check(paints > 0, "painted");
         check(changes == 1 && window.mode() == WindowMode::kBorderless, "Alt+Enter");
     }
-    SDL_setenv("SDL_VIDEODRIVER", "", 1);
+}
+
+// A click leaves the first film, Enter the second; other keys do not.
+RE_TEST_DATA(sdl_films_are_left_by_the_player) {
+    const DummyScreen screen;
+    Window window("test", 640, 480, false);
+    const auto renderer = make_gdi_renderer(window);
+    check(std::string(SDL_GetCurrentVideoDriver()) == "dummy", "nothing shows");
+    window.pump();
+    std::vector<std::string> files;
+    for (const std::string& film : intro_films()) files.push_back(game_dir + "/app/Intro/" + film);
+    files.insert(files.begin() + 1, game_dir + "/app/Intro/missing.bik");
+    std::thread player([] {
+        const auto send = [](SDL_Event e) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(700));
+            SDL_PushEvent(&e);
+        };
+        send(key(SDLK_F1));
+        send(button(SDL_MOUSEBUTTONDOWN, SDL_BUTTON_LEFT, 5, 5));
+        send(button(SDL_MOUSEBUTTONUP, SDL_BUTTON_LEFT, 5, 5));
+        std::this_thread::sleep_for(std::chrono::seconds(3));  // the second film is read
+        send(key(SDLK_RETURN));
+    });
+    const double start = clock_seconds();
+    const bool heard = play_films(files, 0, window, *renderer);
+    const double seconds = clock_seconds() - start;
+    player.join();
+    check(heard, "sound of both");
+    check(seconds > 1.4 && seconds < 15, "left after the inputs, not at the end: " + std::to_string(seconds) + " s");
+    check(window.is_open(), "the window stays");
 }

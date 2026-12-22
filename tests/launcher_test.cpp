@@ -136,11 +136,13 @@ RE_TEST(launcher_command_line_is_read_by_the_engine) {
     set_field("quit", "1");
     set_field("background", "1");
     set_field("autopilot", "1");
+    set_field("playintro", "3");
     const Options o = engine_reads(values);
     check(o.game == "C:\\Games\\Star \"Topia\"\\" && o.language == "German" && o.profiles == "my profiles.txt",
           "paths");
     check(o.skip_intro && o.renderer == "gdi" && o.station == 3 && o.outside && o.pause, "switches");
-    check(o.texture == "data/a b.ddt" && o.shot == "a picture.bmp" && o.quit && o.background && o.autopilot,
+    check(o.texture == "data/a b.ddt" && o.shot == "a picture.bmp" && o.quit && o.background && o.autopilot &&
+              o.play_intro == 3,
           "developer switches");
     Settings s;
     for (const auto& entry : o.settings) set(s, entry.first, entry.second);
@@ -149,7 +151,8 @@ RE_TEST(launcher_command_line_is_read_by_the_engine) {
           "display settings");
 
     const Options plain = engine_reads(launcher::load(""));
-    check(plain.game.empty() && plain.station == 0 && !plain.quit && plain.shot.empty() && plain.skip_intro,
+    check(plain.game.empty() && plain.station == 0 && !plain.quit && plain.shot.empty() && plain.skip_intro &&
+              plain.play_intro < 0,
           "defaults");
 }
 

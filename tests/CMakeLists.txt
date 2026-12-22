@@ -1,5 +1,5 @@
-add_executable(startopia_test camera_test.cpp formats_test.cpp front_end_test.cpp tfa_test.cpp gfx_test.cpp station_test.cpp world_test.cpp mission_test.cpp
-  display_test.cpp ../app/station_play.cpp ../app/options.cpp)
+add_executable(startopia_test bink_test.cpp camera_test.cpp formats_test.cpp front_end_test.cpp tfa_test.cpp gfx_test.cpp station_test.cpp world_test.cpp mission_test.cpp
+  display_test.cpp ../app/station_play.cpp ../app/options.cpp ../app/films.cpp)
 target_link_libraries(startopia_test PRIVATE startopia_engine)
 # The screenshot case plays the station as the program does.
 target_include_directories(startopia_test PRIVATE ${CMAKE_SOURCE_DIR}/app)

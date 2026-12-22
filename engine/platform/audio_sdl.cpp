@@ -76,6 +76,12 @@ void Voice::play(Audio audio, bool loop) {
     mixer.tracks.push_back(track_);
 }
 
+double Voice::played() const {
+    if (!track_) return 0;
+    const std::lock_guard<std::mutex> lock(Track::mixer().mutex);
+    return track_->at / track_->audio.rate;
+}
+
 void Voice::stop() {
     if (!track_) return;
     Track::Mixer& mixer = Track::mixer();

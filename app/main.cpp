@@ -1,5 +1,6 @@
 // startopia.exe: the game. Without a texture it starts into the menus, like the original.
 //   startopia [-game <dir>] [-renderer d3d9|gdi|auto] [-language <name>] [-profiles <file>] [-skipintro]
+//             [-playintro <s>]
 //             [-mode window|borderless|fullscreen] [-res <w>x<h>] [-uiscale <n>] [-integer 0|1] [-borders blur|black]
 //             [-background] [-quit] [-shot <file.bmp>] [-station <mission> [-outside] [-pause]]
 //             [-autopilot] [texture]
@@ -13,14 +14,19 @@
 // -autopilot plays from the menus to the win screen of mission 1 with the inputs of a player (autopilot.h), at the
 // speed of the game; Esc ends it. With -background it runs as fast as it can, silent and unseen, -shot writes the last
 // picture, and the exit code is 0 if the mission was won.
+// The films before the menu run at every start from the menus, unless -skipintro or skip_intro=1 in startopia.ini says
+// otherwise; runs that draw one picture and the autopilot leave them out. -playintro shows them in any run, each for so
+// many seconds (0: to its end), and makes it an error if their sound is not played.
 // Window: startopia.ini beside the exe (platform/settings.h), the switches above go before it, unattended runs do not
 // read it. Alt+Enter and Options of the main menu change it and write it.
 #ifdef _WIN32
 #include <windows.h>
 #endif
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <memory>
 #include <stdexcept>
@@ -37,6 +43,7 @@
 #include "autopilot.h"
 #include "core/bytes.h"
 #include "core/clock.h"
+#include "films.h"
 #include "formats/dds.h"
 #include "formats/tfa.h"
 #include "formats/tga.h"
@@ -69,6 +76,13 @@ std::unique_ptr<Renderer> make_renderer(const std::string& kind, Window& window)
 // In the player's folder: the installation is often not writable.
 std::string default_profiles() {
     return user_folder() + "profiles.txt";
+}
+
+// Not one of the Settings: the launcher, which has it on from the start, keeps it.
+bool skips_films(const std::string& ini) {
+    for (const auto& line : load_lines(ini))
+        if (line.first == "skip_intro") return line.second == "1";
+    return false;
 }
 
 int run(const Options& o) {
@@ -161,6 +175,15 @@ int run(const Options& o) {
         return ok;
     };
 
+    const bool wants_films = o.play_intro >= 0 || (!o.skip_intro && !skips_films(ini) && !one_frame && !o.autopilot);
+    if (menu && wants_films) {
+        std::vector<std::string> films;
+        for (const std::string& film : intro_films()) films.push_back(dir + "/Intro/" + film);
+        const bool heard = play_films(films, std::max(0.0, o.play_intro), window, *renderer);
+        if (o.play_intro >= 0 && !heard) throw std::runtime_error("the sound of a film was not played");
+        if (!window.is_open()) return 0;
+        settings.window = stored.window = window.mode();  // Alt+Enter during a film
+    }
     if (menu) {
         picture = decode_tga(read_file(dir + "/data/Screens/loading screen.tga"));
         window.pump();
@@ -428,6 +451,13 @@ int start(int argc, const char* const* argv) {
     try {
         const Options o = parse(argc, argv);
         background = o.background;
+        // The sound output asks for it by itself.
+        if (background)
+#ifdef _WIN32
+            _putenv_s("STARTOPIA_BACKGROUND", "1");
+#else
+            setenv("STARTOPIA_BACKGROUND", "1", 1);
+#endif
         if (!background) re::log_open("startopia.log");
         return run(o);
     } catch (const std::exception& e) {

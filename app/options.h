@@ -10,7 +10,8 @@ namespace startopia {
 struct Options {
     std::string game, renderer = "auto", shot, texture, language = "English", profiles;
     bool background = false, quit = false, skip_intro = false, autopilot = false;
-    int station = 0;  // mission number, 0: none
+    double play_intro = -1;  // seconds of each film shown in any run, 0: all of them, -1: not asked for
+    int station = 0;         // mission number, 0: none
     bool outside = false, pause = false;
     std::vector<std::pair<std::string, std::string>> settings;  // switches that go before startopia.ini
 };

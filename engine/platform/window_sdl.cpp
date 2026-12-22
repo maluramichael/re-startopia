@@ -294,8 +294,15 @@ void Window::handle_events() {
     }
 }
 
-void Window::pump() {
+bool Window::is_open() const {
+    return open_;
+}
+
+void Window::pump(std::function<void(const Input&)> input) {
+    input_ = std::move(input);
+    if (sdl_ && input_) sdl_->window.set_cursor_hidden(true);
     handle_events();
+    input_ = nullptr;
 }
 
 void Window::run(std::function<void()> paint, std::function<void(const Input&)> input, std::function<bool()> idle) {

@@ -12,7 +12,7 @@ const std::vector<Field>& fields() {
     static const std::vector<Field> list = {
         {0, "game", "-game", Kind::kFolder, true, "Game folder", "", nullptr},
         {0, "language", "-language", Kind::kChoice, true, "Language", "English", nullptr},
-        {0, "skip_intro", "-skipintro", Kind::kCheck, true, "Skip intro films (none yet)", "1", nullptr},
+        {0, "skip_intro", "-skipintro", Kind::kCheck, true, "Skip intro films", "1", nullptr},
         {0, "profiles", "-profiles", Kind::kText, true, "Profile list file", "", nullptr},
         {1, "window", "-mode", Kind::kChoice, true, "Window", "windowed",
          "windowed=Window|borderless=Borderless full screen|fullscreen=Full screen"},
@@ -33,6 +33,7 @@ const std::vector<Field>& fields() {
         {3, "shot", "-shot", Kind::kText, false, "Write one picture to", "", nullptr},
         {3, "quit", "-quit", Kind::kCheck, false, "Quit after one frame", "0", nullptr},
         {3, "background", "-background", Kind::kCheck, false, "Hidden and silent", "0", nullptr},
+        {3, "playintro", "-playintro", Kind::kText, false, "Show so many seconds of each film", "", nullptr},
         {3, "autopilot", "-autopilot", Kind::kCheck, false, "Autopilot plays mission 1", "0", nullptr},
     };
     return list;
