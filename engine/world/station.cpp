@@ -691,6 +691,7 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
         at.offset = portable_position(portable);
         parts->landings.push_back({at.offset, portable.landed});
         if (portable.type == "junk") {
+            crates.skin.clear();
             rubbish(crates, data, true, portable.x + portable.y * 7, at);
             continue;
         }
