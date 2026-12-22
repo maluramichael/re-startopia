@@ -143,8 +143,8 @@ public:
         const char* folder = std::getenv("STARTOPIA_SHOTS");
         if (!folder) return;
         scene_.place(hand_.rooms(world), world.portables, world.litter(), world.segments());
-        float x = 0, y = 0;
-        for (const Room& r : world.rooms()) x += r.at.x + 2, y += r.at.y + 2;
+        float y = 0;
+        for (const Room& r : world.rooms()) y += r.at.y + 2;
         const float cell = kCellSize / static_cast<float>(world.rooms().size());
         Camera camera;
         camera.position = {400, y * cell, -2000};
