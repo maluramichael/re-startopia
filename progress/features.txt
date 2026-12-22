@@ -48,7 +48,7 @@ Station | Textures and light of the first segment like the original | station_mi
 Station | Hull, bio doors, hub and space seen from outside | station_exterior
 Station | Collector plasma ball and lightning, node ring, blinking lights | station_mission_1
 Station | Three decks of sixteen segments | -
-Station | Open and close segment doors | -
+Station | Open and close segment doors | mission_1_is_won
 Station | Game rounds and world state | world_rooms_take_their_cells,world_mission_1_energy
 Station | Energy and power supply | world_energy_runs_out,world_mission_1_energy
 Station | Segment upkeep and energy from content visitors | -
@@ -74,7 +74,7 @@ Aliens | Disease and medical care | -
 Aliens | Crime, arrest and prison | -
 Aliens | Spies and bombs | -
 
-Economy | Trading with Arona Daal | -
+Economy | Trading with Arona Daal | mission_1_is_won
 Economy | Star dock and merchant ships | -
 Economy | Factory production | -
 Economy | Research and technology tree | -
@@ -85,7 +85,7 @@ Conflict | Diplomacy and alliances | -
 Conflict | Combat and rally points | -
 Conflict | Capture and defend segments | -
 
-Missions | Mission scripts, goals, victory and defeat | -
+Missions | Mission scripts, goals, victory and defeat | mission_1_is_won
 Missions | Mission 1: The Groulien Workers Party | -
 Missions | Mission 2: The Grey Council | -
 Missions | Mission 3: The Targ Collective | -
