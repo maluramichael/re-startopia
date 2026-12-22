@@ -79,6 +79,8 @@
   "tfa_menu_sounds",
   "tfa_predicts_from_the_last_two_samples",
   "tfa_rejects_a_short_stream",
+  "tutorial_1_is_finished",
+  "tutorial_scripts_load",
   "world_applications",
   "world_berth_with_five_bunks",
   "world_crates_go_through_the_buffer",
