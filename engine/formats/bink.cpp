@@ -204,8 +204,8 @@ struct QuantTable {
         for (size_t kind = 0; kind < 2; ++kind)
             for (size_t quality = 0; quality < 16; ++quality)
                 for (int i = 0; i < 64; ++i)
-                    factors[kind][quality][static_cast<size_t>(i)] = static_cast<uint32_t>(
-                        kBase[kind][i] * wave(i / 8) * wave(i % 8) * 4096 * kSixths[quality] / 6 * kExcess + 0.5);
+                    factors[kind][quality][static_cast<size_t>(i)] = static_cast<uint32_t>(std::llround(
+                        kBase[kind][i] * wave(i / 8) * wave(i % 8) * 4096 * kSixths[quality] / 6 * kExcess));
         for (const auto& off : kOff) factors[off.kind][off.quality][off.place] += static_cast<uint32_t>(off.by);
     }
 };
@@ -489,7 +489,7 @@ private:
         }
     }
 
-    uint8_t* at(int x, int y) { return &now_.px[static_cast<size_t>((y * now_.stride + x) * 8)]; }
+    uint8_t* at(int x, int y) { return &now_.px[(static_cast<size_t>(y) * now_.stride + x) * 8]; }
 
     // A block that needs nothing of the last picture.
     Pixels fresh(int kind) {
@@ -559,7 +559,7 @@ private:
             if (left < 0 || top < 0 || left + 8 > before_.stride || top + 8 > before_.rows)
                 fail("a block comes from outside the picture");
         }
-        const uint8_t* from = &before_.px[static_cast<size_t>(top * before_.stride + left)];
+        const uint8_t* from = &before_.px[static_cast<size_t>(top) * before_.stride + left];
         Block add{};
         if (kind == kMovedDiffer) add = read_differences(in_, static_cast<int>(in_.bits(7)));
         if (kind == kMovedFrequencies) {

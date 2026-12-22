@@ -112,7 +112,7 @@ RE_TEST(launcher_has_a_control_for_every_switch_and_setting) {
         check(ids.count(id) == 1, "the launcher has the setting " + entry.first);
     }
     check(one_time == std::set<std::string>{"station", "outside", "pause", "texture", "shot", "quit", "background",
-                                            "autopilot"},
+                                            "playintro", "autopilot"},
           "only these count for one start");
 }
 
