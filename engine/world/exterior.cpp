@@ -42,6 +42,13 @@ struct Face3 {
     const std::array<float, 3>* ambient;  // nullptr: not lit
 };
 
+// A blinking light of the hull (flat grid) or of the hub (from the ring's centre).
+struct OutsideLight {
+    Blink rule;
+    bool hub;
+    std::vector<Face3> faces;
+};
+
 struct Planet {
     Vec3 centre;
     std::vector<Face3> faces;  // counted from the centre
@@ -95,6 +102,7 @@ struct Exterior::Parts {
     std::vector<Face3> hub;               // counted from the ring's centre
     std::vector<Face3> stars;             // counted from the camera, the far ones first
     std::vector<Planet> planets;          // in front of the stars
+    std::vector<OutsideLight> lights;
 };
 
 Exterior::~Exterior() = default;
@@ -118,8 +126,19 @@ Exterior::Exterior(const std::string& game_dir, const MissionStart& start) {
         }
         return out;
     };
-    // "name*50/100+33" are window lights that blink; they need their clock, only "*100/100" is always on.
+    // "name*50/100+33" are window lights that blink: unlit, added to the picture while their clock says so. The
+    // original draws hull and hub at x = 0, so the place adds nothing to their clock.
     const auto blinking = [](const Mesh& mesh) { return mesh.name.find('*') != std::string::npos; };
+    const auto light = [&](const std::string& folder, const Mesh& mesh, bool on_hub, auto place, auto turned) {
+        std::vector<const Image*> glows;
+        glows.reserve(mesh.submeshes.size());
+        for (const Submesh& s : mesh.submeshes)
+            glows.push_back(s.texture.empty() ? nullptr : &load_glow(parts->textures, data, folder, s.texture));
+        OutsideLight out{blink(mesh.name, 0), on_hub, {}};
+        const std::vector<bool> blend(glows.size(), true);
+        emit(mesh, glows, blend, nullptr, place, turned, out.faces, out.faces);
+        parts->lights.push_back(std::move(out));
+    };
 
     // The hull is moved and stretched so that "outer lower" is one segment long.
     const Model shell = load_ssm(read_file(torus + "singlehull inout.SSM"));
@@ -138,26 +157,19 @@ Exterior::Exterior(const std::string& game_dir, const MissionStart& start) {
     const Model derelict = load_ssm(read_file(torus + "singlehull inout messed.SSM"));
     for (int segment = 0; segment < kSegments; ++segment) {
         const float along = segment * kSegmentLength;
+        const auto place = [&](const Vec3& p) {
+            return Vec3{(p.x - low) * stretch + along, p.y * kAcross - kHullShift, p.z};
+        };
+        const auto turned = [](const Vec3& n, const Vec3& p) { return bent_normal(n, p.x); };
         for (const Mesh& mesh : (segment == 0 ? shell : derelict).meshes) {
-            const bool lamp = mesh.name.find("*100/100") != std::string::npos;
-            if (blinking(mesh) && !lamp) continue;
+            if (blinking(mesh)) {
+                light(torus, mesh, false, place, turned);
+                continue;
+            }
             std::vector<bool> blend;
-            auto seen = pictures(torus, mesh, blend);
-            if (lamp)
-                for (size_t k = 0; k < seen.size(); ++k) {
-                    Image& glow = parts->textures["+" + mesh.submeshes[k].texture];
-                    if (glow.px.empty()) glow = *seen[k], make_glow(glow);
-                    seen[k] = &glow;
-                    blend[k] = true;
-                }
+            const auto seen = pictures(torus, mesh, blend);
             const bool indoors = segment == 0 && (mesh.name == "inner" || mesh.name == "floor");
-            emit(
-                mesh, seen, blend,
-                lamp      ? nullptr
-                : indoors ? &kInside
-                          : &kOutside,
-                [&](const Vec3& p) { return Vec3{(p.x - low) * stretch + along, p.y * kAcross - kHullShift, p.z}; },
-                [](const Vec3& n, const Vec3& p) { return bent_normal(n, p.x); }, parts->hull, parts->hull_glass);
+            emit(mesh, seen, blend, indoors ? &kInside : &kOutside, place, turned, parts->hull, parts->hull_glass);
         }
     }
 
@@ -188,12 +200,15 @@ Exterior::Exterior(const std::string& game_dir, const MissionStart& start) {
     }
 
     for (const Mesh& mesh : load_ssm(read_file(hub + "hub.SSM")).meshes) {
-        if (blinking(mesh)) continue;
+        const auto place = [](const Vec3& p) { return Vec3{p.x, p.y + kHubAcross, p.z}; };
+        const auto turned = [](const Vec3& n, const Vec3&) { return n; };
+        if (blinking(mesh)) {
+            light(hub, mesh, true, place, turned);
+            continue;
+        }
         std::vector<bool> blend;
         const auto seen = pictures(hub, mesh, blend);
-        emit(
-            mesh, seen, blend, &kOutside, [](const Vec3& p) { return Vec3{p.x, p.y + kHubAcross, p.z}; },
-            [](const Vec3& n, const Vec3&) { return n; }, parts->hub, parts->hull_glass);
+        emit(mesh, seen, blend, &kOutside, place, turned, parts->hub, parts->hull_glass);
     }
 
     // The sky around the camera: the far stars, the near ones, and the planets in front of both.
@@ -267,16 +282,22 @@ std::vector<Triangle> Exterior::view(const Camera& camera, double seconds) const
             },
             [&](const Vec3& n) { return turn(n, spin); });
     }
-    add(
-        parts_->hub,
-        [&](const Vec3& p) {
-            const Vec3 t = turn(p, place);
-            return from_eye({t.x, t.y, t.z - kRingRadius});
-        },
-        as_is);
+    const auto axle = [&](const Vec3& p) {
+        const Vec3 t = turn(p, place);
+        return from_eye({t.x, t.y, t.z - kRingRadius});
+    };
+    add(parts_->hub, axle, as_is);
     const auto ring = [&](const Vec3& p) { return from_eye(bend(p, eye.x)); };
     add(parts_->hull, ring, as_is);
     add(parts_->hull_glass, ring, as_is);
+    // Lights last: added colour goes over what is already there.
+    for (const OutsideLight& light : parts_->lights) {
+        if (!light.rule.lit(seconds)) continue;
+        if (light.hub)
+            add(light.faces, axle, as_is);
+        else
+            add(light.faces, ring, as_is);
+    }
     return out;
 }
 

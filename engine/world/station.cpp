@@ -104,23 +104,11 @@ struct Moving {
     double rate;  // frames a second
 };
 
-// A light that blinks, a mesh named "name*50/100+33": lit while (place + 4 * rounds of the game + 33) % 100 is at
-// most 50, the game doing 6 rounds a second. place shifts it by where its model stands along the ring.
-struct Blink {
-    int on, period, shift;
+// A blinking light and what it draws.
+struct BlinkingLight {
+    Blink rule;
     std::vector<WorldTriangle> triangles;
-
-    bool lit(double seconds) const { return (std::llround(std::max(seconds, 0.0) * 24) + shift) % period <= on; }
 };
-
-Blink blink(const std::string& name, const Vec3& place) {
-    int on = 0, period = 0, offset = 0;
-    const size_t star = name.find('*');
-    if (std::sscanf(name.c_str() + star, "*%d/%d+%d", &on, &period, &offset) != 3 || period <= 0 || offset < 0)
-        throw std::runtime_error("unreadable blinking mesh name " + name);
-    const int x = static_cast<int>(std::lround(bend(place, 0).x));
-    return {on, period, (((x / 2 + x) & 0xFFF) * period >> 12) + offset, {}};
-}
 
 // The mesh's triangles in world coordinates; joints is null for a mesh that stands still. unlit: in the picture's own
 // colours, without the lamps.
@@ -163,7 +151,7 @@ class Builder {
 public:
     Builder(const std::string& data, std::map<std::string, Image>& textures, std::map<std::string, Model>& models,
             std::vector<Lamp>& lamps, std::vector<WorldTriangle>& out, std::vector<Moving>& moving,
-            std::vector<Blink>& blinking)
+            std::vector<BlinkingLight>& blinking)
         : data_(data),
           textures_(textures),
           models_(models),
@@ -217,7 +205,7 @@ public:
                 }))
                 continue;
             if (blinks) {
-                Blink light = blink(mesh.name, at.offset);
+                BlinkingLight light{blink(mesh.name, bend(at.offset, 0).x), {}};
                 for (size_t k = 0; k < mesh.submeshes.size(); ++k) {
                     const Submesh& s = mesh.submeshes[k];
                     if (s.texture.empty()) continue;
@@ -276,7 +264,7 @@ private:
     std::vector<Lamp>& lamps_;
     std::vector<WorldTriangle>& out_;
     std::vector<Moving>& moving_;
-    std::vector<Blink>& blinking_;
+    std::vector<BlinkingLight>& blinking_;
     std::map<std::string, Model>& models_;
 };
 
@@ -395,7 +383,7 @@ struct StationScene::Parts {
     std::vector<Lamp> lamps;
     std::vector<WorldTriangle> triangles, opening;
     std::vector<Moving> moving;
-    std::vector<Blink> blinking;
+    std::vector<BlinkingLight> blinking;
     std::unique_ptr<Effects> effects;
     std::array<Model, Figure::kModels> actors;
     Model crate;
@@ -677,8 +665,8 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
     // See-through surfaces write no depth: they go over everything solid.
     std::stable_partition(out.begin(), out.end(), [](const Triangle& t) { return !t.blend; });
     // Lights last: added colour goes over what is already there.
-    for (const Blink& light : parts_->blinking)
-        if (light.lit(seconds))
+    for (const BlinkingLight& light : parts_->blinking)
+        if (light.rule.lit(seconds))
             for (const WorldTriangle& t : light.triangles) add(t);
     parts_->effects->add(camera, seconds, out);
     return out;

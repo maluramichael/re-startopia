@@ -286,14 +286,38 @@ RE_TEST_DATA(station_exterior) {
     check(first.px == second.px, "two runs draw the same picture");
     draw_scene(outside.view(camera, kAsPictured + 20), turned);
     check(first.px != turned.px, "space and sun turn");
+    // The window lights below the player's segment blink: "*50/100+0" goes out between the clock's 50 and 51. Space
+    // and sun hardly move in the 1/24 s between them.
+    Image on(kSceneWidth, kSceneHeight), off(kSceneWidth, kSceneHeight), on_again(kSceneWidth, kSceneHeight);
+    draw_scene(outside.view(camera, 1049 / 24.0), on_again);
+    draw_scene(outside.view(camera, 1050 / 24.0), on);
+    draw_scene(outside.view(camera, 1051 / 24.0), off);
+    const auto changed = [](const Image& a, const Image& b) {
+        int count = 0;
+        for (int y = 150; y < 250; ++y)
+            for (int x = 230; x < 410; ++x) {
+                const uint32_t p = a.at(x, y), q = b.at(x, y);
+                for (int shift = 0; shift < 24; shift += 8)
+                    if (std::abs(static_cast<int>(p >> shift & 255) - static_cast<int>(q >> shift & 255)) > 24) {
+                        ++count;
+                        break;
+                    }
+            }
+        return count;
+    };
+    check(changed(on_again, on) == 0, "the lights stand while their clock says so");
+    check(changed(on, off) > 10, "the window lights blink");
     check(lit(first, 280, 195, 370, 245, 31, 12, 18), "the hull is lit like the original's");
     check(lit(first, 560, 60, 620, 140, 26, 11, 16), "the other segments are derelict like the original's");
     check(lit(first, 265, 168, 378, 195, 35, 18, 21), "the window lights of the player's segment");
     check(lit(first, 420, 25, 480, 100, 32, 30, 35), "the window glass lets through like the original's");
     check(lit(first, 560, 190, 635, 245, 15, 2, 4), "the planet stands where the original's does");
     same_on_the_card(outside.view(camera, kAsPictured), first, "d3d9-exterior");
-    if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
+    if (const char* folder = std::getenv("STARTOPIA_SHOTS")) {
         check(write_bmp(std::string(folder) + "/exterior.bmp", first), "write exterior");
+        check(write_bmp(std::string(folder) + "/exterior-on.bmp", on), "write exterior");
+        check(write_bmp(std::string(folder) + "/exterior-off.bmp", off), "write exterior");
+    }
 }
 
 // The player's first actions in mission 1, clicked through the station camera: beam a crate into the pattern buffer,

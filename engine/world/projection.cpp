@@ -1,7 +1,10 @@
 #include "world/projection.h"
 
+#include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <fstream>
+#include <stdexcept>
 
 #include "core/bytes.h"
 #include "formats/dds.h"
@@ -75,6 +78,20 @@ const Image& load_glow(std::map<std::string, Image>& textures, const std::string
         make_glow(it->second);
     }
     return it->second;
+}
+
+bool Blink::lit(double seconds) const {
+    return (std::llround(std::max(seconds, 0.0) * 24) + shift) % period <= on;
+}
+
+Blink blink(const std::string& name, float x) {
+    int on = 0, period = 0, offset = 0;
+    const size_t star = name.find('*');
+    if (star == std::string::npos || std::sscanf(name.c_str() + star, "*%d/%d+%d", &on, &period, &offset) != 3 ||
+        period <= 0 || offset < 0)
+        throw std::runtime_error("unreadable blinking mesh name " + name);
+    const int at = static_cast<int>(std::lround(x));
+    return {on, period, (((at / 2 + at) & 0xFFF) * period >> 12) + offset};
 }
 
 }  // namespace startopia

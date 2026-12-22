@@ -44,4 +44,15 @@ void make_glow(Image& image);
 const Image& load_glow(std::map<std::string, Image>& textures, const std::string& data, const std::string& folder,
                        const std::string& name);
 
+// A light that blinks, a mesh named "name*50/100+33": lit while (place + 4 * rounds of the game + 33) % 100 is at
+// most 50, the game doing 6 rounds a second.
+struct Blink {
+    int on, period, shift;
+
+    bool lit(double seconds) const;
+};
+
+// x: where the mesh's model is drawn along the ring, which gives the place.
+Blink blink(const std::string& name, float x);
+
 }  // namespace startopia
