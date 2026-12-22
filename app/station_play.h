@@ -1,7 +1,6 @@
 // The station while it is played: keys and mouse move the camera, 24 ticks a second, and the station runs
 // its rounds, 6 a second. Pictures come as fast as the screen takes them; between two ticks the camera is blended.
 #pragma once
-#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -23,7 +22,7 @@ namespace startopia {
 
 struct StationPlay {
     // outside: the station from outside instead of the first segment, as the original shows it from the bio deck.
-    // language: the folder of text/ the pause menu reads. number: of the mission. seed: of the floor, else the clock's.
+    // language: the folder of text/ the interface reads. number: of the mission. seed: of the floor, else the clock's.
     StationPlay(const std::string& game_dir, int number, bool outside = false, const std::string& language = "English",
                 std::optional<uint32_t> seed = std::nullopt);
 
@@ -60,20 +59,17 @@ struct StationPlay {
     // Sound files below the game folder that are due: speech, chimes.
     std::vector<std::string> take_sounds() { return panel.take_sounds(); }
 
-    // Esc: the pause menu opens, and closes again. The mission's clock stands still meanwhile and the station takes
-    // nothing but the menu.
+    // Pauses, and goes on again. The mission's clock stands still meanwhile and the station takes no input: the pause
+    // menu (menu/front_end) lies over it.
     void escape();
     bool paused() const { return paused_ != 0; }
-    // What the player chose in the pause menu; take() reads it once.
-    enum class Choice { kNone, kSave, kLoad, kRestart, kQuitMission, kNextMission, kQuitGame };
+    // What the player chose on the screen that ends a mission; take() reads it once.
+    enum class Choice { kNone, kRestart, kQuitMission, kNextMission };
     Choice take() {
         const Choice c = choice_;
         choice_ = Choice::kNone;
         return c;
     }
-
-    // Which of Save and Load the pause menu offers; without this neither.
-    void offer_saves(bool save, bool load) { can_save_ = save, can_load_ = load; }
 
     // Runs the rounds and ticks that are due. Keys and mouse count only while the window is in front.
     void run(Window& window);
@@ -99,17 +95,10 @@ struct StationPlay {
 
 private:
     CameraInput read(Window& window);
-    void draw_pause(std::vector<Layer>& out);
     // Whether the pointer is on a picture of the interface.
     bool over_interface(const std::vector<Layer>& layers) const;
-    // The pause menu is in the middle of the window.
-    Rect pause_rect(int index) const;
-    const Image& pause_button(int index, bool pointed);
     void redraw();
-    bool offered(int index) const;
     void archive(Archive& a);
-
-    bool can_save_ = false, can_load_ = false;
 
     int drawn_ = 0;  // the world's revision the scene shows
 
@@ -127,10 +116,7 @@ private:
     Choice choice_ = Choice::kNone;
     std::vector<std::string> hovered_;  // the name of what the pointer is on
     double hovered_since_ = 0;
-    Font font_;
-    std::string pause_text_[6];  // the buttons of the pause menu, top to bottom
-    Image dim_, cursor_;
-    std::map<int, Image> pause_pictures_;  // by index and look; a renderer may keep them by address
+    Image cursor_;
 };
 
 }  // namespace startopia

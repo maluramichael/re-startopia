@@ -1,5 +1,6 @@
-// The menus from the start to the choice of a mission: profile, main menu, mission selection. No window: input goes in,
-// a 640x480 picture and sound names come out, so tests can click through it.
+// The menus on the ship: from the start to the choice of a mission (profile, main menu, mission selection) and the
+// pause menu of a mission. No window: input goes in, a 640x480 picture and sound names come out, so tests can click
+// through it.
 #pragma once
 #include <map>
 #include <string>
@@ -13,7 +14,22 @@
 
 namespace startopia {
 
-enum class Screen { kProfile, kNewProfile, kDeleteProfile, kMain, kQuit, kMissions, kLoad, kDisplay };
+enum class Screen {
+    kProfile,
+    kNewProfile,
+    kDeleteProfile,
+    kMain,
+    kQuit,
+    kMissions,
+    kLoad,
+    kDisplay,
+    kPause,
+    kPauseQuitMission,  // "Are you sure", after Quit Mission
+    kPauseQuitGame      // and after Quit StarTopia
+};
+
+// What the player chose in the pause menu.
+enum class PauseChoice { kNone, kResume, kSave, kLoad, kQuitMission, kQuitGame };
 
 // What the Options button offers to change about the window and the interface.
 struct DisplayChoice {
@@ -65,10 +81,22 @@ public:
     }
     // After a mission was left: the list of missions again.
     void return_to_missions() {
-        started_ = -1;
         selected_mission_ = -1;
-        screen_ = Screen::kMissions;
-        anim_ = {};
+        leave_mission(Screen::kMissions);
+    }
+    // Quit Mission of the pause menu leads to the main menu, as in the original.
+    void return_to_main() { leave_mission(Screen::kMain); }
+
+    // Opens the pause menu of a mission, with Save and Load offered or greyed out. Animated, it comes up from black.
+    void pause(bool can_save, bool can_load);
+    void offer_saves(bool save, bool load) { can_save_ = save, can_load_ = load; }
+    // Esc in the pause menu: from its first screen back to the mission, from the others back to the first.
+    void escape();
+    // take_pause() reads the choice once.
+    PauseChoice take_pause() {
+        const PauseChoice c = choice_;
+        choice_ = PauseChoice::kNone;
+        return c;
     }
     // The chosen profile has won that mission: the next one is open.
     void won(int folder);
@@ -117,7 +145,9 @@ public:
         kUserMissions,
         kWindowMode,
         kSize,
-        kScale
+        kScale,
+        kSave,
+        kQuitMission
     };
     enum class Look { kWide, kSmall, kBack, kForward, kCheck, kRow };
     struct Control {
@@ -143,7 +173,14 @@ private:
     };
 
     std::vector<Control> controls(Screen screen) const;
+    void leave_mission(Screen to) {
+        started_ = -1;
+        screen_ = to;
+        paused_ = false;
+        anim_ = {};
+    }
     void changed(Screen before);
+    void draw_title(Image& target) const;
     void draw_widgets(Image& target, Screen screen) const;
     const Control* find(const std::vector<Control>& list, int x, int y) const;
     Sound act(Id id, int row);
@@ -163,7 +200,10 @@ private:
     bool display_changed_ = false;
     Anim anim_;
     bool animated_ = false;
-    Font font_;
+    Font font_, title_;
+    bool paused_ = false, can_save_ = false, can_load_ = false;  // paused_: the menu of a mission
+    double paused_for_ = 0;                                      // seconds, for the blinking title
+    PauseChoice choice_ = PauseChoice::kNone;
     Screen screen_ = Screen::kProfile;
     int selected_profile_ = -1, selected_mission_ = -1, selected_save_ = -1;
     int mouse_x_ = 0, mouse_y_ = 0;

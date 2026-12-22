@@ -19,6 +19,10 @@ namespace {
 // Screen positions of the original at 640x480, taken from its code and checked against its pictures.
 constexpr Rect kProfileList{217, 165, 218, 183}, kMissionList{221, 137, 218, 183}, kNameBox{208, 203, 218, 29};
 constexpr int kRowHeight = 14, kListRows = 12, kFontCell = 12, kMaxName = 20;
+// "Paused" over the pause menu (exe 0x6AC3F0): in titlefont1, centred in the top 50 lines, black around white, 2048 ms
+// on and 2048 ms off.
+constexpr int kTitleCell = 42, kTitleTop = 4;
+constexpr double kBlink = 2.048;
 
 // The folders of the campaign's missions in the order of the menu.
 constexpr int kCampaign[] = {1, 2, 3, 11, 12, 5, 6, 7, 8, 9};
@@ -41,9 +45,9 @@ constexpr Rect kListSprite{11, 1, 225, 189}, kScrollSprite{238, 4, 15, 182};  //
 
 // The arm of the avatar that holds up a screen: a take of data/Avatar/avatar.SSM.
 const char* arm_of(Screen s) {
-    return s == Screen::kMissions || s == Screen::kLoad ? "leftarm1out"
-           : s == Screen::kNewProfile                   ? "rightarm2out"
-                                                        : "rightarm1out";
+    return s == Screen::kMissions || s == Screen::kLoad                                                ? "leftarm1out"
+           : s == Screen::kNewProfile || s == Screen::kPauseQuitMission || s == Screen::kPauseQuitGame ? "rightarm2out"
+                                                                                                       : "rightarm1out";
 }
 
 // Timing of the original's animations, measured from its pictures (docs/architecture.md, Front end).
@@ -83,14 +87,18 @@ int next_mission(int folder) {
 FrontEnd::FrontEnd(const std::string& game_dir, const std::string& language, std::string profile_file)
     : profile_file_(std::move(profile_file)), avatar_(game_dir) {
     // Patch1.txt carries the strings the 1.1 patch added.
-    for (const char* file : {"/FrontEnd.txt", "/Patch1.txt"})
-        for (const TextLine& line : parse_text(read_file(game_dir + "/text/" + language + file)))
+    // interface.txt, for "Paused", comes only in English: other languages show that word.
+    const std::string folder = game_dir + "/text/" + language;
+    const std::string interface = path_exists(folder + "/interface.txt") ? folder : game_dir + "/text/English";
+    for (const std::string& file : {folder + "/FrontEnd.txt", folder + "/Patch1.txt", interface + "/interface.txt"})
+        for (const TextLine& line : parse_text(read_file(file)))
             if (!line.key.empty()) texts_[line.section + "." + line.key] = line.value;
     const std::string data = game_dir + "/data/";
     wide_ = decode_dds(read_file(data + "Interface/FrontEnd/32buttons.tga.ddt"));
     list_ = decode_dds(read_file(data + "Interface/FrontEnd/32buttons-1.tga.ddt"));
     cursor_ = decode_tga(read_file(data + "cursors/mouse.tga"));
     font_ = Font(decode_tga(read_file(data + "JohnTestFont1.tga")), kFontCell);
+    title_ = Font(decode_tga(read_file(data + "titlefont1.tga")), kTitleCell);
     std::ifstream in(profile_file_);
     for (std::string line; std::getline(in, line);) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
@@ -202,6 +210,19 @@ std::vector<FrontEnd::Control> FrontEnd::controls(Screen screen) const {
             wide(Id::kYes, 235, "General.Yes");
             wide(Id::kNo, 270, "General.No");
             break;
+        case Screen::kPause:
+            add(Id::kSave, Look::kWide, {217, 130, 219, 29}, text("Pause.SaveGame"), can_save_, -1);
+            add(Id::kLoad, Look::kWide, {217, 165, 219, 29}, text("Pause.LoadGame"), can_load_, -1);
+            wide(Id::kOptions, 200, "Pause.Options");
+            wide(Id::kQuitMission, 235, "Pause.ExitMission");
+            wide(Id::kQuitGame, 270, "Pause.ExitGame");
+            back(Id::kBack, 258, 360);
+            break;
+        case Screen::kPauseQuitMission:
+        case Screen::kPauseQuitGame:
+            add(Id::kYes, Look::kSmall, {200, 251, 106, 29}, text("General.Yes"), true, -1);
+            add(Id::kNo, Look::kSmall, {333, 251, 106, 29}, text("General.No"), true, -1);
+            break;
         case Screen::kMain:
             wide(Id::kPlayMissions, 130, "Play.Missions");
             wide(Id::kSandbox, 165, "Play.Sandbox");
@@ -299,6 +320,10 @@ Sound FrontEnd::act(Id id, int row) {
             screen_ = Screen::kProfile;
             return Sound::kBack;
         case Id::kYes:
+            if (screen_ == Screen::kPauseQuitMission || screen_ == Screen::kPauseQuitGame) {
+                choice_ = screen_ == Screen::kPauseQuitGame ? PauseChoice::kQuitGame : PauseChoice::kQuitMission;
+                return Sound::kForward;
+            }
             if (screen_ == Screen::kQuit) {
                 quit_ = true;
                 return Sound::kForward;
@@ -315,7 +340,7 @@ Sound FrontEnd::act(Id id, int row) {
             screen_ = Screen::kProfile;
             return Sound::kForward;
         case Id::kNo:
-            screen_ = screen_ == Screen::kQuit ? Screen::kMain : Screen::kProfile;
+            screen_ = paused_ ? Screen::kPause : screen_ == Screen::kQuit ? Screen::kMain : Screen::kProfile;
             return Sound::kBack;
         case Id::kForward:
             if (screen_ == Screen::kProfile) {
@@ -327,7 +352,11 @@ Sound FrontEnd::act(Id id, int row) {
             }
             return Sound::kForward;
         case Id::kBack:
-            if (screen_ == Screen::kProfile)
+            if (screen_ == Screen::kPause)
+                choice_ = PauseChoice::kResume;
+            else if (paused_)
+                screen_ = Screen::kPause;
+            else if (screen_ == Screen::kProfile)
                 quit_ = true;
             else
                 screen_ = screen_ == Screen::kMissions || screen_ == Screen::kLoad || screen_ == Screen::kDisplay
@@ -339,7 +368,13 @@ Sound FrontEnd::act(Id id, int row) {
             screen_ = Screen::kMissions;
             return Sound::kForward;
         case Id::kQuitGame:
-            screen_ = Screen::kQuit;
+            screen_ = paused_ ? Screen::kPauseQuitGame : Screen::kQuit;
+            return Sound::kStandard;
+        case Id::kQuitMission:
+            screen_ = Screen::kPauseQuitMission;
+            return Sound::kStandard;
+        case Id::kSave:
+            choice_ = PauseChoice::kSave;
             return Sound::kStandard;
         case Id::kTutorials:
             tutorials_ = !tutorials_;
@@ -349,6 +384,10 @@ Sound FrontEnd::act(Id id, int row) {
             user_missions_ = !user_missions_;
             return Sound::kStandard;  // none exist yet
         case Id::kLoad:
+            if (paused_) {
+                choice_ = PauseChoice::kLoad;
+                return Sound::kStandard;
+            }
             selected_save_ = -1;
             screen_ = Screen::kLoad;
             return Sound::kForward;
@@ -381,6 +420,27 @@ Sound FrontEnd::act(Id id, int row) {
             break;
     }
     return Sound::kNone;
+}
+
+void FrontEnd::pause(bool can_save, bool can_load) {
+    paused_ = true;
+    paused_for_ = 0;
+    offer_saves(can_save, can_load);
+    screen_ = Screen::kPause;
+    pressed_ = Id::kNone;
+    choice_ = PauseChoice::kNone;
+    anim_ = {};
+    if (animated_) anim_ = {true, true, screen_, arm_of(screen_), arm_of(screen_), 0};
+}
+
+void FrontEnd::escape() {
+    if (screen_ == Screen::kPause) {
+        choice_ = PauseChoice::kResume;
+        return;
+    }
+    const Screen before = screen_;
+    screen_ = Screen::kPause;
+    changed(before);
 }
 
 void FrontEnd::type(char c) {
@@ -436,6 +496,7 @@ void FrontEnd::changed(Screen before) {
 }
 
 void FrontEnd::advance(double seconds) {
+    paused_for_ += seconds;
     if (!anim_.active) return;
     anim_.t += seconds;
     const double end =
@@ -488,9 +549,14 @@ Frame FrontEnd::frame(const Layout& layout) const {
             for (RasterVertex& v : t.v)
                 for (float& c : v.light) c *= static_cast<float>(black);
     widgets_ = Image(kScreenWidth, kScreenHeight);
+    const bool title = paused_ && std::fmod(paused_for_, 2 * kBlink) < kBlink;
     if (widgets > 0) {
         draw_widgets(widgets_, screen);
         if (widgets < 1) dim(widgets_, widgets, true);
+    }
+    // The title stays while the ship moves from one screen to the next.
+    if (title) draw_title(widgets_);
+    if (widgets > 0 || title) {
         if (black < 1) dim(widgets_, black, false);
         out.layers.push_back({&widgets_, layout.design()});
     }
@@ -508,6 +574,14 @@ void FrontEnd::draw(Image& target) const {
     compose(frame(Layout()), target);
 }
 
+void FrontEnd::draw_title(Image& target) const {
+    const std::string title = text("Interface.Paused");
+    const int x = (kScreenWidth - title_.width(title)) / 2 + 1;
+    for (int dy = -1; dy <= 1; ++dy)
+        for (int dx = -1; dx <= 1; ++dx) title_.draw(target, title, x + dx, kTitleTop + dy, 0);
+    title_.draw(target, title, x, kTitleTop, kWhite);
+}
+
 void FrontEnd::draw_widgets(Image& target, Screen screen) const {
     if (screen == Screen::kProfile || screen == Screen::kMissions || screen == Screen::kLoad) {
         const Rect& list = screen == Screen::kProfile ? kProfileList : kMissionList;
@@ -521,6 +595,11 @@ void FrontEnd::draw_widgets(Image& target, Screen screen) const {
     if (screen == Screen::kDeleteProfile || screen == Screen::kQuit) {
         const std::string question = screen == Screen::kQuit ? text("General.Sure") : text("Profile.DeleteConfirm");
         font_.draw(target, question, 327 - font_.width(question) / 2, 190, kWhite);
+    }
+    if (screen == Screen::kPauseQuitMission || screen == Screen::kPauseQuitGame) {
+        const std::string question =
+            screen == Screen::kPauseQuitGame ? text("General.Sure") : text("General.SureYouWantToLeave");
+        font_.draw(target, question, 322 - font_.width(question) / 2, 206, kWhite);
     }
 
     for (const Control& c : controls(screen)) {

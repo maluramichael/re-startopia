@@ -79,7 +79,7 @@ A native macOS build for development, without the launcher: `sh tools/build-mac.
 | Left click | beam, place and unpack crates, pick an alien, press buttons |
 | `r` | turn the blueprint |
 | Right button | drop the blueprint or close what is open; on the empty floor the build menu |
-| Esc | pause menu, with Save and Load |
+| Esc | pause menu: save, load, options, quit |
 | Alt+Enter | window or full screen |
 
 ## Command line

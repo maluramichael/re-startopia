@@ -316,13 +316,11 @@ RE_TEST_DATA(display_resolutions) {
                   at + ": the station fills the sides");
 
         station.escape();
-        station.point(size.w / 2, size.h / 2);
-        write(drawn(d3d9.get(), station.view(1, true), size), "pause-" + at);
-        // Back, the lowest of the buttons, by the mouse.
-        const Pointer back = middle(l.place({217 + (l.ui_width - 640) / 2, 305 + (l.ui_height - 480) / 2, 219, 29}));
-        station.point(back.x, back.y);
-        station.press();
-        check(!station.paused(), at + ": Back under the mouse");
+        front.pause(false, false);
+        front.move(menu.scene_x(size.w / 2), menu.scene_y(size.h / 2));
+        write(drawn(d3d9.get(), front.frame(menu), size), "pause-" + at);
+        front.return_to_main();
+        station.escape();
         station.cancel();
     }
 }

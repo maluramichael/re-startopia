@@ -25,7 +25,7 @@ Graphics | Particle effects | -
 Graphics | Any resolution and UI scaling | display_interface_factor,display_hits,display_hit_edges,display_menu_click,display_d3d9_layers,display_resolutions
 Graphics | Fullscreen, borderless and window | display_window_modes,display_settings_file
 
-Interface | Pause menu in a mission | app_pause_menu
+Interface | Pause menu in a mission | app_pause_menu,front_end_pause_menu
 Interface | Main menu | front_end_click_to_mission_1,saved_games_and_progress_of_a_profile
 Interface | Player profiles | front_end_click_to_mission_1
 Interface | Mission selection | front_end_click_to_mission_1,saved_games_and_progress_of_a_profile

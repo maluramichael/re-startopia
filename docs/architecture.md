@@ -108,12 +108,12 @@ A font is a TGA sheet with glyphs in rows of fixed height, starting at `!`; a gl
 
 ## Front end
 
-`menu/front_end` holds the screens (profiles, new and delete profile, main menu, quit question, missions) and reacts to mouse and keys; it returns which button sound to play and, once a mission is started, its number. It knows nothing about windows, so tests click through it directly (mouse in design pixels, see [Windows and scaling](#windows-and-scaling)). Options leads to three buttons of our own for window, size and interface scale. Texts come from `text/<language>/FrontEnd.txt` and `Patch1.txt`. Profiles are one line each in `%APPDATA%\re-startopia\profiles.txt`: the name, a tab and how many missions of the campaign are won. A win opens the next mission of the profile, in the order of the campaign (folders 1, 2, 3, 11, 12, 5 to 9); the list shows only what the engine can play.
+`menu/front_end` holds the screens (profiles, new and delete profile, main menu, quit question, missions, pause menu) and reacts to mouse and keys; it returns which button sound to play and, once a mission is started, its number. It knows nothing about windows, so tests click through it directly (mouse in design pixels, see [Windows and scaling](#windows-and-scaling)). Options leads to three buttons of our own for window, size and interface scale. Texts come from `text/<language>/FrontEnd.txt` and `Patch1.txt`. Profiles are one line each in `%APPDATA%\re-startopia\profiles.txt`: the name, a tab and how many missions of the campaign are won. A win opens the next mission of the profile, in the order of the campaign (folders 1, 2, 3, 11, 12, 5 to 9); the list shows only what the engine can play.
 
 `menu/backdrop` draws what lies behind the widgets, as the original does: the flat picture `data/Screens/backdrop texture.tga.ddt` stretched over 640x480 (there is no 3D sky in the menus) and in front of it the whole avatar model `data/Avatar/avatar.SSM` through the rasteriser of `gfx/raster`. What looks like a station beside the screen is the avatar's own body.
 
 - Camera: at the origin of the model, looking along -y with z pointing down, focal length 340 pixels (the original passes 217600 / screen width). A pixel is sampled at its whole coordinates.
-- Each menu is one take of the avatar, held in its first frame: `rightarm1out` (profile, main menu, questions), `leftarm1out` (missions), `rightarm2out` (name box). The screen the arm holds lands on the widgets without any fitting.
+- Each menu is one take of the avatar, held in its first frame: `rightarm1out` (profile, main menu, questions), `leftarm1out` (missions), `rightarm2out` (name box, the questions of the pause menu). The screen the arm holds lands on the widgets without any fitting.
 - Light: the three lamps of the file (position in the space of the joints, so y and z reversed; values 5 to 7 are the colour), diffuse per vertex. How strong each lamp is and the ambient light are fitted to the original's pictures; its own formula is not known. The lower inner bevel of the frame is brighter in the original.
 - The glass (`screen.tga`) gets a dark gradient fixed to the lines of the picture.
 
@@ -403,7 +403,7 @@ The ring's radius is 65536 / 2 pi = 10430.
 | What | Factor | Place |
 | --- | --- | --- |
 | 3D view of the station | `min(width/640, height/480)` | centred, fills the window: wider screens show more to the sides, taller ones more above and below; nothing of the original's 640x480 is cut off |
-| interface (panel, pause menu, pointer) | `re::fit_view`: nearest whole factor that cuts at most about 10 %, fractional if rounding down would lose more than a quarter (1024x768: 1.6, 1920x1080: 2, 2560x1440: 3, 3840x2160: 4) | the panel keeps to the lower left corner, the pause menu to the middle |
+| interface (panel, pause menu, pointer) | `re::fit_view`: nearest whole factor that cuts at most about 10 %, fractional if rounding down would lose more than a quarter (1024x768: 1.6, 1920x1080: 2, 2560x1440: 3, 3840x2160: 4) | the panel keeps to the lower left corner; the pause menu scales like the menus |
 | menus | the interface factor | ship and buttons together in the middle; nebula and ship fill the window |
 | loading screen | fitted | beside it the picture blurred, or black |
 
@@ -411,7 +411,7 @@ The mouse is turned back with the same numbers (`Layout::scene_x`, `ui_x`): the 
 
 `Window` has three modes. Borderless covers the monitor; full screen additionally switches the display mode (`ChangeDisplaySettingsEx`, given back on Alt+Tab). Alt+Enter goes between windowed and the configured full mode. The pointer is held in the window while a mission is played (not in the pause menu; in a window only after a click). `startopia.ini` beside the exe holds `window`, `width`, `height`, `ui_scale`, `integer_scale`, `borders`, `mouse_capture`; unknown lines are kept (the launcher keeps `game`, `language`, `renderer`, `profiles` and `skip_intro` there and passes them as switches), the command line goes before the file, unattended runs do not read it. In background mode no display mode changes, the window stays off every monitor and the mouse is never held.
 
-Not built: the station map of the original's HUD, and its pause menu, which the original shows on the ship, with Options.
+Not built: the station map of the original's HUD.
 
 ## Invariants
 
@@ -422,7 +422,19 @@ Not built: the station map of the original's HUD, and its pause menu, which the 
 
 ## Pausenmenü
 
-Esc in einer Mission öffnet das Pausenmenü (`StationPlay::escape`), nochmal Esc oder Back schließt es. Die Uhr der Mission steht dabei still (`seconds()` friert ein, beim Schließen wird `since_` verschoben), Runden und Kamera laufen nicht, Tasten und rechte Maustaste werden ignoriert. Die Knöpfe stehen wie im Hauptmenü im Abstand von 35 ab 130 (Belegt: Abschnitt `[Pause]` in `FrontEnd.txt`: Save, Load, Restart Mission, Quit Mission, Quit StarTopia, Back). Save schreibt den Spielstand der Mission und schließt das Menü, Load setzt ihn fort (Abschnitt „Spielstände“); was gerade nicht geht, ist grau. Restart Mission lädt dieselbe Mission neu, Quit Mission führt in die Missionswahl zurück (ohne Menüs, bei `-station`, beendet es das Programm). Vermutet: Aussehen, Lage und Abdunkelung der Knöpfe (die Vorlage des Originals fehlt noch, `tools/oracle/scenarios/mission1.txt` schreibt sie als `pause`); Options des Originals fehlt noch. In den Menüs vor der Mission schließt Esc weiter das Fenster. Das Fenster meldet Esc als `Input::Kind::kEscape`, nur ohne Eingabefunktion schließt es selbst.
+Esc in einer Mission öffnet das Pausenmenü auf dem Schiff der Menüs (`FrontEnd::pause`), Esc oder Back auf der ersten Seite führt zurück ins Spiel. Die Uhr der Mission steht dabei still (`StationPlay::escape`: `seconds()` friert ein, beim Schließen wird `since_` verschoben), Runden und Kamera laufen nicht, die Station bekommt keine Eingaben.
+
+Belegt am Original (Orakel und Exe):
+
+- Knöpfe wie im Hauptmenü: Save, Load, Options, Quit Mission, Quit StarTopia, Zurück-Pfeil (`0x596F70`). Die Zeile `ReplayMission` in `FrontEnd.txt` liest die Exe nicht: Restart Mission gibt es nur auf dem Endbildschirm der Mission.
+- Beide Quit-Knöpfe fragen erst: Yes und No auf dem breiten Schirm, den auch das Namensfeld benutzt (`rightarm2out`), mit `General.SureYouWantToLeave` bzw. `General.Sure` (`0x5976C0`). Quit Mission führt ins Hauptmenü.
+- Esc schließt das Menü von der ersten Seite, von Options und von der Nachfrage führt es auf die erste Seite zurück.
+- Über allem blinkt `Interface.Paused` aus `interface.txt` in `titlefont1`, in den obersten 50 Zeilen mittig, schwarz umrandet, 2048 ms an und 2048 ms aus (`0x6AC3F0`).
+- Das Menü kommt wie beim Spielstart aus dem Schwarz.
+
+Unsere Abweichungen: Save und Load schreiben und lesen sofort den einen Spielstand der Mission (Abschnitt „Spielstände“), das Original zeigt dafür eigene Seiten mit Plätzen; was gerade nicht geht, ist grau. Options führt auf unsere Seite für Fenster und Oberfläche, das Original auf Video, Audio und Controls. Ohne Menüs (`-station`) beendet Quit Mission das Programm. Der Titel hat harte Kanten, im Original sind sie weich.
+
+In den Menüs vor der Mission schließt Esc weiter das Fenster. Das Fenster meldet Esc als `Input::Kind::kEscape`, nur ohne Eingabefunktion schließt es selbst.
 
 ## Spielstände
 

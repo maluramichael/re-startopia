@@ -495,7 +495,7 @@ RE_TEST_DATA(mission_panel_moves_the_camera) {
     check(station.panel.camera_button().y == closed.y, "and away again");
 }
 
-// Save and Load of the pause menu, through the file on disk.
+// Save and Load of the pause menu, through the file on disk. The menu itself: front_end_pause_menu.
 RE_TEST_DATA(saved_game_from_the_pause_menu) {
     const std::string dir = game_dir + "/app";
     const auto layout = make_layout(640, 480, 0, true, false);
@@ -516,20 +516,7 @@ RE_TEST_DATA(saved_game_from_the_pause_menu) {
     }
     check(station.world.round() > 350 && !station.world.buffer.empty(), "a mission under way");
 
-    const auto click = [&](int y) {
-        station.point(217 + 100, y + 10);
-        station.press();
-        return station.take();
-    };
-    station.escape();
-    check(click(130) == StationPlay::Choice::kNone && click(165) == StationPlay::Choice::kNone, "neither is offered");
-    station.offer_saves(true, false);
-    check(click(130) == StationPlay::Choice::kSave && click(165) == StationPlay::Choice::kNone, "only Save");
-    station.offer_saves(true, true);
-    check(click(165) == StationPlay::Choice::kLoad, "Load");
-    check(click(200) == StationPlay::Choice::kRestart && click(235) == StationPlay::Choice::kQuitMission &&
-              click(270) == StationPlay::Choice::kQuitGame,
-          "the other buttons");
+    station.escape();  // Save is chosen in the pause menu, while the mission stands still
 
     const std::string path = temp_folder() + "startopia-test.sav";
     const Bytes file = station.save();

@@ -53,6 +53,7 @@ Font::Font(Image image, int cell_height) : image_(std::move(image)), height_(cel
             // The two strokes of '"' are one glyph.
             if (code == '"' && !gap_skipped && x < image_.w) {
                 gap_skipped = true;
+                while (x + 1 < image_.w && !inked(x + 1)) ++x;  // the whole gap: 2 pixels in titlefont1
                 continue;
             }
             glyphs_[code++] = {left, top, x - left, cell_height};

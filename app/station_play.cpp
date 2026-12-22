@@ -5,7 +5,6 @@
 #include <re/log.h>
 
 #include "core/bytes.h"
-#include "formats/text.h"
 #include "formats/tga.h"
 #include "world/projection.h"
 #include "world/save.h"
@@ -13,13 +12,6 @@
 namespace startopia {
 namespace {
 
-// The pause menu of the original: wide buttons under each other (FrontEnd.txt, section Pause).
-enum PauseButton { kSaveGame, kLoadGame, kReplayMission, kExitMission, kExitGame, kBack, kPauseButtons };
-constexpr Rect kPauseButton[kPauseButtons] = {{217, 130, 219, 29}, {217, 165, 219, 29}, {217, 200, 219, 29},
-                                              {217, 235, 219, 29}, {217, 270, 219, 29}, {217, 305, 219, 29}};
-constexpr const char* kPauseKeys[kPauseButtons] = {"SaveGame",    "LoadGame", "ReplayMission",
-                                                   "ExitMission", "ExitGame", "Back"};
-constexpr int kFontCell = 12;
 // The original's TOOLTIP_DELAY.
 constexpr double kTooltipSeconds = 0.5;
 
@@ -45,13 +37,6 @@ StationPlay::StationPlay(const std::string& game_dir, int number, bool outside, 
         camera.go_outside();
     }
     before_ = shown_ = camera;
-    font_ = Font(decode_tga(read_file(game_dir + "/data/JohnTestFont1.tga")), kFontCell);
-    for (const TextLine& line : parse_text(read_file(game_dir + "/text/" + language + "/FrontEnd.txt")))
-        for (int i = 0; i < kPauseButtons; ++i)
-            if (line.section == "Pause" && line.key == kPauseKeys[i]) pause_text_[i] = line.value;
-    // Half dark over the whole picture (colours premultiplied by alpha).
-    dim_ = Image(1, 1);
-    dim_.at(0, 0) = 0x80000000u;
     cursor_ = decode_tga(read_file(game_dir + "/data/cursors/mouse.tga"));
 }
 
@@ -106,34 +91,9 @@ void StationPlay::escape() {
     } else {
         paused_ = clock_now();
         wheel = 0;
+        looking_ = false;
+        panel.release();
     }
-}
-
-bool StationPlay::offered(int index) const {
-    return index == kSaveGame ? can_save_ : index == kLoadGame ? can_load_ : true;
-}
-
-const Image& StationPlay::pause_button(int index, bool pointed) {
-    const bool usable = offered(index);
-    pointed = pointed && usable;
-    Image& image = pause_pictures_[index * 3 + (pointed ? 1 : usable ? 0 : 2)];
-    if (!image.px.empty()) return image;
-    const Rect& r = kPauseButton[index];
-    image = Image(r.w, r.h);
-    for (int y = 0; y < r.h; ++y)
-        for (int x = 0; x < r.w; ++x) {
-            const bool edge = x == 0 || y == 0 || x == r.w - 1 || y == r.h - 1;
-            image.at(x, y) = !edge ? 0xFF182028u : pointed ? 0xFFF0C040u : 0xFF607080u;
-        }
-    const std::string& label = pause_text_[index];
-    font_.draw(image, label, (r.w - font_.width(label)) / 2, (r.h - kFontCell) / 2, usable ? 0xFFFFFF : 0x607080);
-    return image;
-}
-
-Rect StationPlay::pause_rect(int index) const {
-    Rect r = kPauseButton[index];
-    r.x += (layout_.ui_width - kScreenWidth) / 2, r.y += (layout_.ui_height - kScreenHeight) / 2;
-    return r;
 }
 
 bool StationPlay::over_interface(const std::vector<Layer>& layers) const {
@@ -143,15 +103,6 @@ bool StationPlay::over_interface(const std::vector<Layer>& layers) const {
         return x >= 0 && y >= 0 && x < r.w && y < r.h &&
                layer.image->at(x * layer.image->w / r.w, y * layer.image->h / r.h) >> 24 > 1;
     });
-}
-
-void StationPlay::draw_pause(std::vector<Layer>& out) {
-    out.push_back({&dim_, {0, 0, layout_.width, layout_.height}});
-    for (int i = 0; i < kPauseButtons; ++i) {
-        const Rect r = pause_rect(i);
-        const bool over = r.contains(layout_.ui_x(mouse_x_), layout_.ui_y(mouse_y_));
-        out.push_back({&pause_button(i, over), layout_.place(r)});
-    }
 }
 
 void StationPlay::settle(double seconds) {
@@ -187,7 +138,6 @@ Frame StationPlay::view(double seconds, bool opening) {
         if (!name.empty() && seconds - hovered_since_ >= kTooltipSeconds)
             panel.draw_label(name, layout_.ui_x(mouse_x_), layout_.ui_y(mouse_y_), out.layers);
     }
-    if (paused_) draw_pause(out.layers);
     if (pointed_) {
         const re::ViewRect at = layout_.place({0, 0, cursor_.w, cursor_.h});
         out.layers.push_back({&cursor_, {mouse_x_, mouse_y_, at.w, at.h}});
@@ -196,18 +146,7 @@ Frame StationPlay::view(double seconds, bool opening) {
 }
 
 void StationPlay::press() {
-    if (paused_) {
-        for (int i = 0; i < kPauseButtons; ++i)
-            if (offered(i) && pause_rect(i).contains(layout_.ui_x(mouse_x_), layout_.ui_y(mouse_y_))) {
-                if (i == kSaveGame) choice_ = Choice::kSave;
-                if (i == kLoadGame) choice_ = Choice::kLoad;
-                if (i == kReplayMission) choice_ = Choice::kRestart;
-                if (i == kExitMission) choice_ = Choice::kQuitMission;
-                if (i == kExitGame) choice_ = Choice::kQuitGame;
-                if (i == kBack) escape();
-            }
-        return;
-    }
+    if (paused_) return;
     const int x = layout_.ui_x(mouse_x_), y = layout_.ui_y(mouse_y_);
     if (panel.press(world, script, x, y)) {
         const MissionPanel::End end = panel.take_end();

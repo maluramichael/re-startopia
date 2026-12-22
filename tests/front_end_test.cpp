@@ -1,3 +1,4 @@
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -193,4 +194,94 @@ RE_TEST_DATA(front_end_animation) {
     Image still;
     front.draw(still);
     check(after.px == still.px, "the end of the animation is the still screen");
+}
+
+// Only English has all the text files: the menus, the pause menu too, come up in the other languages all the same.
+RE_TEST_DATA(front_end_in_another_language) {
+    FrontEnd front(game_dir + "/app", "German", "");
+    front.pause(true, true);
+    Image picture;
+    front.draw(picture);
+    check(front.text("Interface.Paused") != "Interface.Paused", "the title has a text");
+}
+
+// Esc in a mission: the pause menu of the original, clicked through with the mouse of a window.
+RE_TEST_DATA(front_end_pause_menu) {
+    FrontEnd front(game_dir + "/app", "English", "");
+    for (const std::array<int, 2> size : {std::array<int, 2>{640, 480}, {1920, 1080}}) {
+        const std::string at = std::to_string(size[0]) + "x" + std::to_string(size[1]) + ": ";
+        const Layout l = make_layout(size[0], size[1], 0, true, true);
+        // The middle of a spot of the 640x480 design, as a window pixel and back the way the program does it.
+        const auto click = [&](int x, int y) {
+            const int px = static_cast<int>(std::lround(l.x + x * l.scale));
+            const int py = static_cast<int>(std::lround(l.y + y * l.scale));
+            front.click(l.scene_x(px), l.scene_y(py));
+            return front.take_pause();
+        };
+        const auto save = [&] { return click(326, 144); };
+        const auto load = [&] { return click(326, 179); };
+        const auto options = [&] { return click(326, 214); };
+        const auto quit_mission = [&] { return click(326, 249); };
+        const auto quit_game = [&] { return click(326, 284); };
+        const auto back = [&] { return click(284, 382); };
+        const auto yes = [&] { return click(254, 266); };
+        const auto no = [&] { return click(387, 266); };
+
+        front.pause(false, false);
+        check(front.screen() == Screen::kPause, at + "the pause menu");
+        check(save() == PauseChoice::kNone && load() == PauseChoice::kNone, at + "neither Save nor Load is offered");
+        front.offer_saves(true, false);
+        check(save() == PauseChoice::kSave && load() == PauseChoice::kNone, at + "only Save");
+        front.offer_saves(true, true);
+        check(load() == PauseChoice::kLoad, at + "Load");
+
+        check(options() == PauseChoice::kNone && front.screen() == Screen::kDisplay, at + "Options");
+        check(back() == PauseChoice::kNone && front.screen() == Screen::kPause, at + "back from Options");
+
+        check(quit_mission() == PauseChoice::kNone && front.screen() == Screen::kPauseQuitMission, at + "asks first");
+        check(no() == PauseChoice::kNone && front.screen() == Screen::kPause, at + "No");
+        quit_mission();
+        check(yes() == PauseChoice::kQuitMission, at + "Quit Mission");
+
+        front.pause(true, true);
+        quit_game();
+        check(front.screen() == Screen::kPauseQuitGame && !front.quit(), at + "Quit StarTopia asks too");
+        check(yes() == PauseChoice::kQuitGame, at + "Quit StarTopia");
+
+        front.pause(true, true);
+        check(back() == PauseChoice::kResume, at + "Back");
+        front.escape();
+        check(front.take_pause() == PauseChoice::kResume, at + "Esc");
+        quit_mission();
+        front.escape();
+        check(front.take_pause() == PauseChoice::kNone && front.screen() == Screen::kPause, at + "Esc from a question");
+    }
+    front.return_to_main();
+    check(front.screen() == Screen::kMain && front.started_mission() == -1, "left for the main menu");
+    front.click(326, 319);
+    check(front.screen() == Screen::kQuit, "the main menu asks as before");
+
+    // Over the two screens: "Paused" comes and goes with the clock. Pixels of the original's pictures.
+    front.pause(true, true);
+    front.move(620, 460);
+    checkpoints(front, "pause",
+                {{326, 122, 0x0D0D0F, 6},
+                 {230, 145, 0x091D1C, 4},
+                 {217, 145, 0x08887C, 4},
+                 {434, 285, 0x08887C, 4},
+                 {259, 382, 0x08887C, 4},
+                 // The stem of the title's P.
+                 {235, 14, 0xFFFFFF, 0},
+                 {236, 30, 0xFFFFFF, 0}});
+    Image lit, dark;
+    front.draw(lit);
+    front.advance(2.1);
+    front.draw(dark);
+    check(lit.px != dark.px, "the title blinks");
+    front.advance(2.0);
+    front.draw(dark);
+    check(lit.px == dark.px, "and comes back");
+    front.click(326, 249);
+    front.move(620, 460);
+    checkpoints(front, "quitmission", {{201, 260, 0x08887C, 4}, {334, 260, 0x08887C, 4}});
 }

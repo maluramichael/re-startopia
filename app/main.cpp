@@ -92,7 +92,6 @@ int run(const Options& o) {
     std::unique_ptr<StationPlay> station;
     if (o.station) {
         station = std::make_unique<StationPlay>(dir, o.station, o.outside, o.language);
-        if (o.pause) station->escape();
     } else if (!menu)
         picture = decode_dds(read_file(dir + "/" + o.texture));
 
@@ -119,10 +118,11 @@ int run(const Options& o) {
     std::unique_ptr<FrontEnd> front;
     bool loading = menu;  // the original's loading screen stands
     const auto client = [&] { return window.client_size(); };
-    // The station fills the window; the menus' ship is scaled with their buttons.
+    // The station fills the window; the menus' ship, the pause menu too, is scaled with their buttons.
+    const auto in_menu = [&] { return !station || station->paused(); };
     const auto layout = [&] {
         const WindowSize size = client();
-        return make_layout(size.w, size.h, settings.ui_scale, settings.integer_scale, !station);
+        return make_layout(size.w, size.h, settings.ui_scale, settings.integer_scale, in_menu());
     };
     // The loading screen is a 4:3 picture: beside it the same picture blurred, or black.
     Image borders;
@@ -156,6 +156,7 @@ int run(const Options& o) {
             if (menu) return renderer->draw_frame(loading_frame(), out);
             return renderer->draw(picture, re::fit_view(picture.w, picture.h, size.w, size.h, true), out);
         }
+        if (station->paused()) return renderer->draw_frame(front->frame(layout()), out);
         const auto now = [] { return 1000 * clock_seconds(); };
         // A single picture shows the models at the start of their animation.
         const double start = now();
@@ -184,19 +185,26 @@ int run(const Options& o) {
         if (!window.is_open()) return 0;
         settings.window = stored.window = window.mode();  // Alt+Enter during a film
     }
-    if (menu) {
-        picture = decode_tga(read_file(dir + "/data/Screens/loading screen.tga"));
-        window.pump();
-        if (!one_frame) draw(nullptr);
+    // -station has no menus before the mission, but the pause menu is one.
+    if (menu || station) {
+        if (menu) {
+            picture = decode_tga(read_file(dir + "/data/Screens/loading screen.tga"));
+            window.pump();
+            if (!one_frame) draw(nullptr);
+        }
         // A shot must not depend on what the player has saved.
-        const std::string profiles = !o.profiles.empty()        ? o.profiles
-                                     : one_frame || o.autopilot ? ""
-                                                                : default_profiles();
+        const std::string profiles = !o.profiles.empty()                 ? o.profiles
+                                     : one_frame || o.autopilot || !menu ? ""
+                                                                         : default_profiles();
         front = std::make_unique<FrontEnd>(dir, o.language, profiles);
         if (!one_frame) front->set_animated(true);
         front->set_display({static_cast<int>(settings.window), settings.width, settings.height, settings.ui_scale,
                             display_sizes(o.background)});
         loading = false;
+    }
+    if (station && o.pause) {
+        station->escape();
+        front->pause(false, false);
     }
 
     if (one_frame) {
@@ -244,13 +252,13 @@ int run(const Options& o) {
     // The mission that runs, for Restart Mission. Quit Mission goes back to the choice of a mission; without menus
     // (-station) it ends the program.
     int running = o.station;
-    std::function<void()> leave = [&] { window.close(); };
+    std::function<void(bool to_main)> leave = [&](bool) { window.close(); };
     // One saved game per mission and profile; without menus (-station) one per mission in the player's folder. A hidden
     // run and the autopilot neither read nor write any.
-    // ponytail: names and several per mission come with the original's pause menu.
+    // ponytail: names and several per mission come with the original's screens for Save and Load.
     const std::string saves = o.background || o.autopilot ? "" : user_folder();
     const auto save_file = [&]() -> std::string {
-        if (front) return front->save_file(running);
+        if (menu) return front->save_file(running);
         if (saves.empty()) return "";
         char name[32];
         std::snprintf(name, sizeof(name), "mission%02d.sav", running);
@@ -270,14 +278,84 @@ int run(const Options& o) {
         running = mission;
         renderer->forget_textures();
     };
-    const auto play = [&](const Input& input) {
-        station->set_layout(layout());
-        const bool saving = !save_file().empty() && !station->exterior;
-        if (input.kind == Input::Kind::kEscape) station->offer_saves(saving, saving && path_exists(save_file()));
+    const std::string sfx = dir + "/data/sfx/";
+    const auto click = [&](Sound sound) {
+        if (o.background || sound == Sound::kNone) return;
+        const char* name = sound == Sound::kBack      ? "backbutton"
+                           : sound == Sound::kForward ? "forwardbutton"
+                                                      : "standardbutton";
+        effect.play(decode_tfa(read_file(sfx + "hi/sfx/panel/frontend/" + name + ".TFA")), false);
+    };
+    // Mouse and keys on the menus' ship.
+    const auto front_input = [&](const Input& input) {
+        const Layout at = layout();
+        const int x = at.scene_x(input.x), y = at.scene_y(input.y);
         switch (input.kind) {
-            case Input::Kind::kEscape:
+            case Input::Kind::kMove:
+                front->move(x, y);
+                break;
+            case Input::Kind::kPress:
+                front->press(x, y);
+                break;
+            case Input::Kind::kRelease:
+                click(front->release(x, y));
+                break;
+            case Input::Kind::kChar:
+                front->type(input.c);
+                break;
+            default:
+                break;
+        }
+        if (front->take_display_change()) apply_choice();
+    };
+    const auto paused_input = [&](const Input& input) {
+        if (input.kind == Input::Kind::kEscape)
+            front->escape();
+        else
+            front_input(input);
+        switch (front->take_pause()) {
+            case PauseChoice::kResume:
                 station->escape();
                 break;
+            case PauseChoice::kSave:
+                // The menu stays open if it did not work.
+                if (write_file(save_file(), station->save()))
+                    station->escape();
+                else
+                    re::log_line("cannot write %s", save_file().c_str());
+                break;
+            case PauseChoice::kLoad:
+                try {
+                    load_saved(running);
+                } catch (const std::exception& e) {
+                    re::log_line("%s: %s", save_file().c_str(), e.what());
+                    front->offer_saves(true, false);
+                }
+                break;
+            case PauseChoice::kQuitMission:
+                leave(true);
+                break;
+            case PauseChoice::kQuitGame:
+                window.close();
+                break;
+            default:
+                break;
+        }
+        window.redraw();
+    };
+    const auto play = [&](const Input& input) {
+        if (station->paused()) return paused_input(input);
+        station->set_layout(layout());
+        switch (input.kind) {
+            case Input::Kind::kEscape: {
+                const bool saving = !save_file().empty() && !station->exterior;
+                station->escape();
+                front->pause(saving, saving && path_exists(save_file()));
+                const Pointer p = window.pointer();
+                front->move(layout().scene_x(p.x), layout().scene_y(p.y));
+                window.redraw();
+                return;
+            }
             case Input::Kind::kWheel:
                 station->wheel += input.wheel;
                 return;
@@ -293,21 +371,6 @@ int run(const Options& o) {
                 if (input.kind == Input::Kind::kRelease) station->release();
         }
         switch (station->take()) {
-            case StationPlay::Choice::kSave:
-                // The menu stays open if it did not work.
-                if (write_file(save_file(), station->save()))
-                    station->escape();
-                else
-                    re::log_line("cannot write %s", save_file().c_str());
-                break;
-            case StationPlay::Choice::kLoad:
-                try {
-                    load_saved(running);
-                } catch (const std::exception& e) {
-                    re::log_line("%s: %s", save_file().c_str(), e.what());
-                    station->offer_saves(true, false);
-                }
-                break;
             case StationPlay::Choice::kRestart:
                 begin(running);
                 break;
@@ -316,13 +379,10 @@ int run(const Options& o) {
                 if (const int next = next_mission(running))
                     begin(next);
                 else
-                    leave();
+                    leave(false);
                 break;
             case StationPlay::Choice::kQuitMission:
-                leave();
-                break;
-            case StationPlay::Choice::kQuitGame:
-                window.close();
+                leave(false);
                 break;
             default:
                 break;
@@ -344,9 +404,10 @@ int run(const Options& o) {
         if (front && station->script.result() == MissionRun::Result::kWon) front->won(running);
     };
     const auto idle = [&] {
-        window.confine(station && !station->paused() && settings.mouse_capture);
-        if (!station) {
-            if (!front || !front->animating()) {
+        window.confine(!in_menu() && settings.mouse_capture);
+        // The pause menu draws all the time: its title blinks.
+        if (in_menu()) {
+            if (!station && (!front || !front->animating())) {
                 menu_clock = 0;
                 return false;
             }
@@ -432,20 +493,15 @@ int run(const Options& o) {
         return 0;
     }
     // A background run stays silent, so nothing is loaded or opened for it.
-    const std::string sfx = dir + "/data/sfx/";
     if (!o.background) music.play(decode_tfa(read_file(sfx + "music/menu.TFA")), true);
-    const auto click = [&](Sound sound) {
-        if (o.background || sound == Sound::kNone) return;
-        const char* name = sound == Sound::kBack      ? "backbutton"
-                           : sound == Sound::kForward ? "forwardbutton"
-                                                      : "standardbutton";
-        effect.play(decode_tfa(read_file(sfx + "hi/sfx/panel/frontend/" + name + ".TFA")), false);
-    };
-    leave = [&] {
+    leave = [&](bool to_main) {
         station.reset();
         renderer->forget_textures();
         window.confine(false);
-        front->return_to_missions();
+        if (to_main)
+            front->return_to_main();
+        else
+            front->return_to_missions();
         if (!o.background) music.play(decode_tfa(read_file(sfx + "music/menu.TFA")), true);
         window.redraw();
     };
@@ -454,29 +510,11 @@ int run(const Options& o) {
         if (input.kind == Input::Kind::kEscape) return window.close();
         // The wheel is for the station; a mission that did not load ignores everything.
         if (front->started_mission() >= 0 || input.kind >= Input::Kind::kWheel) return;
-        const Layout at = layout();
-        const int x = at.scene_x(input.x), y = at.scene_y(input.y);
-        switch (input.kind) {
-            case Input::Kind::kMove:
-                front->move(x, y);
-                break;
-            case Input::Kind::kPress:
-                front->press(x, y);
-                break;
-            case Input::Kind::kRelease:
-                click(front->release(x, y));
-                break;
-            case Input::Kind::kChar:
-                front->type(input.c);
-                break;
-            default:
-                break;
-        }
+        front_input(input);
         if (front->quit()) {
             window.close();
             return;
         }
-        if (front->take_display_change()) apply_choice();
         if (front->started_mission() >= 0) {
             const int mission = front->started_mission();
             re::log_line("mission %02d chosen%s", mission, front->from_save() ? ", from its saved game" : "");
@@ -496,7 +534,7 @@ int run(const Options& o) {
             } catch (const std::exception& e) {
                 re::log_line("mission %02d: %s", mission, e.what());
                 loading = false;
-                leave();
+                leave(false);
             }
         }
         window.redraw();
