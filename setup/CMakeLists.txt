@@ -2,6 +2,12 @@
 # game files. The ids are those of resource.h.
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/payload-$<CONFIG>.rc"
      CONTENT "2000 RCDATA \"$<TARGET_FILE:startopia>\"\n2001 RCDATA \"$<TARGET_FILE:startopia_launcher>\"\n2002 RCDATA \"${PROJECT_SOURCE_DIR}/LICENSE\"\n2003 RCDATA \"${PROJECT_SOURCE_DIR}/NOTICE\"\n")
+# Ninja (tools/check.ps1) does not see that rc.exe reads the programs and would keep old ones in the setup; MSBuild
+# tracks the files by itself.
+if(CMAKE_GENERATOR STREQUAL "Ninja")
+  set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/payload-${CMAKE_BUILD_TYPE}.rc" PROPERTIES OBJECT_DEPENDS
+    "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/startopia.exe;${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/re-startopia-launcher.exe")
+endif()
 # The .rc already holds the manifest; as a source Ninja (tools/check.ps1) would embed it a second time (CVT1100).
 set_source_files_properties(setup.manifest PROPERTIES HEADER_FILE_ONLY ON)
 add_executable(startopia_setup WIN32 setup.cpp setup.rc resource.h setup.manifest ../launcher/model.cpp
