@@ -1,16 +1,17 @@
-# Prüft und baut die Engine bei jedem Push. Ein Setup und Releases gibt es noch nicht (Meilenstein M4).
+# Prüft und baut Engine, Launcher und Setup bei jedem Push; ein Tag v* legt das GitHub-Release an (tools/release.ps1).
 # Vorlage: re-playbook/templates/.github/workflows/build.yml.
 name: build
 
 on:
   push:
     branches: [master]
+    tags: ["v*"]
     paths-ignore: ["docs/**", "**.md", "progress/**", "LICENSE", "NOTICE"]
   pull_request:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write  # for gh release create on a tag
 
 concurrency:
   group: build-${{ github.ref }}
@@ -58,20 +59,34 @@ jobs:
           pwsh -File tools/check.ps1 -Full -Base $base
           if ($LASTEXITCODE -ne 0) { throw "tools/check.ps1 fehlgeschlagen" }
 
-      - name: Engine bauen, Tests ohne Spieldaten
+      # Version: for the tag v1.2.3 "1.2.3", else "dev-<commit>".
+      - name: Engine und Setup bauen, Tests ohne Spieldaten
         shell: pwsh
         run: |
-          pwsh -File tools/build.ps1
+          $version = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "dev-$($env:GITHUB_SHA.Substring(0, 7))" }
+          pwsh -File tools/build.ps1 -Version $version
           if ($LASTEXITCODE -ne 0) { throw "tools/build.ps1 fehlgeschlagen" }
 
       # x86, höchstens 5.1, nur Importe, die XP SP3 exportiert.
       - name: XP-Prüfung der Exes
         shell: pwsh
         run: |
-          foreach ($exe in "startopia.exe", "re-startopia-launcher.exe", "startopia_test.exe") {
+          foreach ($exe in "startopia.exe", "re-startopia-launcher.exe", "re-startopia-setup.exe", "startopia_test.exe") {
             python -I tools/xp_check.py ".local/bin/$exe"
             if ($LASTEXITCODE -ne 0) { throw "$exe läuft nicht auf XP" }
           }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: re-startopia-setup
+          path: .local/bin/re-startopia-setup.exe
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: re-startopia-portable
+          path: .local/bin/re-startopia-*-portable.zip
+          if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
         if: always()
@@ -79,3 +94,14 @@ jobs:
           name: test-results
           path: .local/bin/test-results.json
           if-no-files-found: ignore
+
+      - name: Release anlegen
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = $env:GITHUB_REF_NAME.TrimStart("v")
+          # LICENSE and NOTICE as assets of their own: Apache-2.0 asks for both with every distribution.
+          gh release create $env:GITHUB_REF_NAME ".local/bin/re-startopia-setup.exe" ".local/bin/re-startopia-$version-portable.zip" LICENSE NOTICE --title "re-startopia $version" --notes-file tools/release-notes.md
+          if ($LASTEXITCODE -ne 0) { throw "gh release create fehlgeschlagen" }

@@ -12,6 +12,9 @@ if(WIN32 AND (NOT CMAKE_SIZEOF_VOID_P EQUAL 4 OR (NOT RE_CHECK AND NOT CMAKE_GEN
   message(FATAL_ERROR "Configure with -A Win32 -T v141_xp only (tools/build.ps1)")
 endif()
 
+# The number in the launcher, the setup and the apps entry (tools/build.ps1 -Version).
+set(STARTOPIA_VERSION "${PROJECT_VERSION}" CACHE STRING "Version of the release")
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -58,5 +61,6 @@ add_subdirectory(engine)
 add_subdirectory(app)
 if(WIN32)
   add_subdirectory(launcher)
+  add_subdirectory(setup)
 endif()
 add_subdirectory(tests)

@@ -1,6 +1,6 @@
 # re-startopia
 
-Eigene Engine für StarTopia (Mucky Foot, 2001) in C++. Sie liest die Original-Spieldaten und baut das Spiel nach: kein Code aus der Original-Exe, keine Original-DLLs. Stand: Mission 1 ist vom Menü bis zum Siegbild spielbar, alles danach fehlt (`progress/features.txt`). README-Bilder: `pwsh -File tools/shots.ps1`.
+Eigene Engine für StarTopia (Mucky Foot, 2001) in C++. Sie liest die Original-Spieldaten und baut das Spiel nach: kein Code aus der Original-Exe, keine Original-DLLs. Stand: Mission 1 ist vom Menü bis zum Siegbild spielbar, alles danach fehlt (`progress/features.txt`). Setup und Releases auf GitHub. README-Bilder: `pwsh -File tools/shots.ps1`.
 
 ## Regeln
 
@@ -32,6 +32,7 @@ Eigene Engine für StarTopia (Mucky Foot, 2001) in C++. Sie liest die Original-S
 | Aufbau, Formate, Invarianten | `docs/architecture.md` |
 | Bauen und Testen | `pwsh -File tools/build.ps1` (Spieldaten kommen im Worktree aus dem Hauptarbeitsbaum) |
 | Bauen und Testen auf dem Mac | `sh tools/build-mac.sh -t [Filter]`, `docs/macos.md`; Spieldaten in `~/Games/startopia/app` |
+| Setup, Portable-Zip, Release | `docs/installer.md`, `tools/release.ps1`, Text in `tools/release-notes.md` |
 | Format, Lint, ASan, Leckprüfung | `pwsh -File tools/check.ps1 [-Full] [-All] [-Fix]`, läuft auch im Pre-Push-Hook |
 | XP-Importe prüfen | `uv run --no-project python -I tools/xp_check.py .local/bin/startopia.exe` (ebenso `re-startopia-launcher.exe`) |
 | Fortschritt | `progress/features.txt` pflegen, `tools/progress.py --record` nach vollem Testlauf |

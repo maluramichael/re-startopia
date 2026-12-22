@@ -43,13 +43,20 @@ All pictures are taken by the engine itself (`pwsh -File tools/shots.ps1`).
 - The credits.
 - A few numbers of mission 1, such as the recycler's yield and how long a treatment takes, are estimates and not yet measured against the original.
 
-## Install and play
+## Install
 
-There is no download yet, so you build it yourself. You need:
+You need your own installed copy of StarTopia and Windows XP or newer. No compiler needed.
 
-- an installed copy of StarTopia (the folder that holds `data` and `text`)
-- Visual Studio 2022 with the components "MSVC v141 x86/x64" and "C++ Windows XP Support"
-- CMake 3.20 or newer
+1. Download `re-startopia-setup.exe` from the [latest release](https://github.com/maluramichael/re-startopia/releases/latest) and run it. Windows may warn about the unsigned file: "More info", then "Run anyway".
+2. The setup looks for a GOG or Steam installation of the game. Otherwise choose the folder that holds `data`, `missions` and `text` with "Browse...".
+3. Click "Install". It installs for your user only, without admin rights, and only reads your copy of the game.
+4. Start "RE Startopia" from the Start menu and press **Play**.
+
+Uninstall through "Installed apps" of Windows. A portable zip is on the same release page.
+
+## Build from source
+
+Visual Studio 2022 with the components "MSVC v141 x86/x64" and "C++ Windows XP Support", CMake 3.20 or newer.
 
 ```
 pwsh -File tools/build.ps1 -NoTest
@@ -98,6 +105,7 @@ A texture path as argument shows that texture instead of the menus. How the auto
 | `engine/` | file readers, renderer, menus, window and sound |
 | `app/` | `startopia.exe` |
 | `launcher/` | `re-startopia-launcher.exe` |
+| `setup/` | `re-startopia-setup.exe` |
 | `tests/` | `startopia_test.exe` |
 | `docs/` | [architecture](docs/architecture.md), [progress](docs/progress.md), notes on the original game and the plan (German) |
 | `tools/` | build, checks, survey scripts |

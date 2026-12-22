@@ -116,9 +116,20 @@ std::string quote(const std::string& value) {
     return out + "\"";
 }
 
-bool game_found(const std::string& folder) {
-    const std::string file = folder + "/data/Screens/backdrop texture.tga.ddt";
-    return GetFileAttributesA(file.c_str()) != INVALID_FILE_ATTRIBUTES;
+std::string missing_file(const std::string& folder) {
+    static const char* const kNeeded[] = {"data/Screens/backdrop texture.tga.ddt",
+                                          "data/Screens/loading screen.tga",
+                                          "data/JohnTestFont1.tga",
+                                          "data/Avatar/avatar.SSM",
+                                          "data/sfx/music/menu.TFA",
+                                          "missions/01/mish01.txt"};
+    for (const char* file : kNeeded) {
+        WIN32_FILE_ATTRIBUTE_DATA found = {};
+        if (!GetFileAttributesExA((folder + "/" + file).c_str(), GetFileExInfoStandard, &found) ||
+            (found.nFileSizeLow == 0 && found.nFileSizeHigh == 0))
+            return file;
+    }
+    return {};
 }
 
 }  // namespace startopia::launcher

@@ -1,5 +1,5 @@
-add_executable(startopia_launcher WIN32 launcher.cpp model.cpp ../app/options.cpp launcher.rc)
+add_executable(startopia_launcher WIN32 launcher.cpp model.cpp winui.cpp ../app/options.cpp launcher.rc)
 set_target_properties(startopia_launcher PROPERTIES OUTPUT_NAME re-startopia-launcher LINK_FLAGS "/SUBSYSTEM:WINDOWS,5.01")
 target_include_directories(startopia_launcher PRIVATE ${CMAKE_SOURCE_DIR}/app)
-target_compile_definitions(startopia_launcher PRIVATE STARTOPIA_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(startopia_launcher PRIVATE STARTOPIA_VERSION="${STARTOPIA_VERSION}")
 target_link_libraries(startopia_launcher PRIVATE startopia_engine comctl32 shell32 ole32)

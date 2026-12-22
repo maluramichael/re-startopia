@@ -1,9 +1,11 @@
-# Baut startopia.exe und startopia_test.exe (Release, Win32, v141_xp) nach .local/bin und lässt den Test laufen.
-#   pwsh -File tools/build.ps1 [-NoTest] [-Game <Spielordner>]
+# Baut startopia.exe, Launcher, Setup und Test (Release, Win32, v141_xp) nach .local/bin, packt die portable Zip und
+# lässt den Test laufen.
+#   pwsh -File tools/build.ps1 [-NoTest] [-Game <Spielordner>] [-Version 1.2.3]
+# Ohne -Version bleibt die Versionsnummer aus dem CMake-Cache (bzw. die aus CMakeLists.txt).
 # Braucht Visual Studio 2022 mit "MSVC v141 x86/x64 (14.16)" und "C++ Windows XP Support for VS 2017 (v141)".
 # Der Spielordner enthält die Installation unter app/; ohne -Game gilt .local/game, im Worktree die des
 # Hauptarbeitsbaums. Ohne Spieldaten werden die Fälle mit Daten übersprungen.
-param([switch]$NoTest, [string]$Game = "")
+param([switch]$NoTest, [string]$Game = "", [string]$Version = "")
 $ErrorActionPreference = "Stop"
 # Der Rechner wird nebenher benutzt: niedrige Priorität, höchstens zwei schwere Builds gleichzeitig.
 (Get-Process -Id $PID).PriorityClass = 'BelowNormal'
@@ -23,8 +25,9 @@ $bin = Join-Path $repo ".local/bin"
 $gate = [System.Threading.Semaphore]::new(2, 2, "re-build")
 if (-not $gate.WaitOne(1800000)) { throw "nach 30 min noch zwei andere Builds: später erneut" }
 try {
-	if (-not (Test-Path (Join-Path $build "CMakeCache.txt"))) {
-		cmake -S $repo -B $build -G "Visual Studio 17 2022" -A Win32 -T v141_xp
+	if ($Version -or -not (Test-Path (Join-Path $build "CMakeCache.txt"))) {
+		$define = @(if ($Version) { "-DSTARTOPIA_VERSION=$Version" })
+		cmake -S $repo -B $build -G "Visual Studio 17 2022" -A Win32 -T v141_xp @define
 		if ($LASTEXITCODE -ne 0) { throw "CMake-Konfiguration fehlgeschlagen" }
 	}
 	cmake --build $build --config Release -- /m:4 /nologo /v:minimal /p:XPDeprecationWarning=false
@@ -33,8 +36,22 @@ try {
 finally { $null = $gate.Release(); $gate.Dispose() }
 
 New-Item -ItemType Directory -Force $bin | Out-Null
-Copy-Item @("startopia.exe", "re-startopia-launcher.exe", "startopia_test.exe").ForEach({ Join-Path $build "bin/Release/$_" }) $bin -Force
-Write-Host "gebaut: $bin/startopia.exe, $bin/re-startopia-launcher.exe, $bin/startopia_test.exe"
+$programs = "startopia.exe", "re-startopia-launcher.exe", "re-startopia-setup.exe", "startopia_test.exe"
+Copy-Item $programs.ForEach({ Join-Path $build "bin/Release/$_" }) $bin -Force
+Write-Host "gebaut in ${bin}: $($programs -join ', ')"
+
+# Portable Fassung: dieselben Exes wie im Setup als Zip zum Entpacken, ohne Registry und Startmenü.
+$number = (Select-String -Path (Join-Path $build "CMakeCache.txt") -Pattern '^STARTOPIA_VERSION:\w+=(.*)$').Matches[0].Groups[1].Value
+$stage = Join-Path $repo ".local/portable/re-startopia"
+if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+New-Item -ItemType Directory -Force $stage | Out-Null
+Copy-Item (Join-Path $bin "startopia.exe"), (Join-Path $bin "re-startopia-launcher.exe") $stage
+Copy-Item (Join-Path $repo "LICENSE") (Join-Path $stage "LICENSE.txt")
+Copy-Item (Join-Path $repo "NOTICE") (Join-Path $stage "NOTICE.txt")
+Copy-Item (Join-Path $repo "setup/portable-readme.txt") (Join-Path $stage "README.txt")
+$zip = Join-Path $bin "re-startopia-$number-portable.zip"
+Compress-Archive -Path $stage -DestinationPath $zip -Force
+Write-Host "portable: $zip"
 
 if (-not $NoTest) {
 	$env:STARTOPIA_BACKGROUND = "1"

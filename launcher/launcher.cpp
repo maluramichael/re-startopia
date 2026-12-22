@@ -8,7 +8,7 @@
 #include <windows.h>
 
 #include <commctrl.h>
-#include <shlobj.h>
+#include <objbase.h>
 
 #include <cstdlib>
 #include <string>
@@ -16,11 +16,11 @@
 
 #include <re/background.h>
 
-#include "gfx/bmp.h"
 #include "model.h"
 #include "options.h"
 #include "platform/files.h"
 #include "platform/window.h"
+#include "winui.h"
 
 // Themed controls; CMake's linker writes this into the manifest, with asInvoker.
 #pragma comment(linker,                                                                                          \
@@ -147,6 +147,7 @@ void fill_languages() {
         FindClose(search);
     }
     if (g_choices[i].empty()) add_choice(i, fields()[i].fallback, fields()[i].fallback);
+    SendMessageA(item(kField + static_cast<int>(i)), CB_SETCURSEL, 0, 0);  // a copy without the fallback
     set_value(i, fields()[i].fallback);
     set_value(i, chosen);
 }
@@ -154,7 +155,7 @@ void fill_languages() {
 void show_status() {
     const bool found = game_found(chosen_game());
     SetWindowTextA(item(kStatus),
-                   found ? "StarTopia found." : "No StarTopia here: choose the folder that holds data and text.");
+                   found ? "StarTopia found." : "No StarTopia here: choose the folder that holds data and missions.");
     EnableWindow(item(IDOK), found);
 }
 
@@ -280,15 +281,9 @@ void play() {
 }
 
 void browse() {
-    BROWSEINFOA info = {};
-    info.hwndOwner = g.hwnd;
-    info.lpszTitle = "The folder of your StarTopia installation";
-    info.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
-    PIDLIST_ABSOLUTE chosen = SHBrowseForFolderA(&info);
-    if (!chosen) return;
-    char path[MAX_PATH] = {};
-    if (SHGetPathFromIDListA(chosen, path)) SetWindowTextA(item(kField + static_cast<int>(index_of("game"))), path);
-    CoTaskMemFree(chosen);
+    std::string path;
+    if (pick_folder(g.hwnd, "The folder of your StarTopia installation", path))
+        SetWindowTextA(item(kField + static_cast<int>(index_of("game"))), path.c_str());
 }
 
 LRESULT CALLBACK procedure(HWND hwnd, UINT message, WPARAM wp, LPARAM lp) {
@@ -313,33 +308,6 @@ LRESULT CALLBACK procedure(HWND hwnd, UINT message, WPARAM wp, LPARAM lp) {
         default:
             return DefWindowProcA(hwnd, message, wp, lp);
     }
-}
-
-// The window's content as it looks, also while it lies outside the screen.
-bool write_picture(const std::string& path) {
-    RECT area = {};
-    GetWindowRect(g.hwnd, &area);
-    Image picture(area.right - area.left, area.bottom - area.top);
-    BITMAPINFO info = {};
-    info.bmiHeader.biSize = sizeof(info.bmiHeader);
-    info.bmiHeader.biWidth = picture.w;
-    info.bmiHeader.biHeight = -picture.h;
-    info.bmiHeader.biPlanes = 1;
-    info.bmiHeader.biBitCount = 32;
-    void* bits = nullptr;
-    const HDC screen = GetDC(nullptr);
-    const HDC memory = CreateCompatibleDC(screen);
-    const HBITMAP bitmap = CreateDIBSection(memory, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
-    const HGDIOBJ old = SelectObject(memory, bitmap);
-    const bool printed = bitmap && PrintWindow(g.hwnd, memory, 0);
-    GdiFlush();
-    for (size_t i = 0; printed && i < picture.px.size(); ++i)
-        picture.px[i] = static_cast<const uint32_t*>(bits)[i] | 0xFF000000u;
-    SelectObject(memory, old);
-    DeleteObject(bitmap);
-    DeleteDC(memory);
-    ReleaseDC(nullptr, screen);
-    return printed && write_bmp(path, picture);
 }
 
 Command read_command(int argc, char** argv) {
@@ -417,7 +385,7 @@ int run(HINSTANCE instance) {
     if (g.command.save) save_ini();
     if (!g.command.shot.empty()) {
         UpdateWindow(g.hwnd);
-        if (!write_picture(g.command.shot)) report("cannot write the picture");
+        if (!write_window_picture(g.hwnd, g.command.shot)) report("cannot write the picture");
     }
     if (g.command.play) play();
     if (g.command.quit) return g.exit_code;

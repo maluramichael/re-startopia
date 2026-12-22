@@ -41,7 +41,12 @@ std::string arguments(const std::vector<std::string>& values);
 // One argument, quoted by the rules of CommandLineToArgvW.
 std::string quote(const std::string& value);
 
-// Whether this folder holds an installation of StarTopia.
-bool game_found(const std::string& folder);
+// The first file the engine needs that this folder lacks or holds empty; empty if it is an installation of StarTopia.
+// Only the data counts, not startopia.exe: the engine reads none of it, so every version of it will do.
+std::string missing_file(const std::string& folder);
+
+inline bool game_found(const std::string& folder) {
+    return missing_file(folder).empty();
+}
 
 }  // namespace startopia::launcher
