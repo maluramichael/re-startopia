@@ -493,7 +493,7 @@ private:
 
     // A block that needs nothing of the last picture.
     Pixels fresh(int kind) {
-        Pixels out;
+        Pixels out{};
         const auto colour = [&] { return static_cast<uint8_t>(colours_.take()); };
         switch (kind) {
             case kRuns: {
