@@ -23,6 +23,7 @@ Eigene Engine für StarTopia (Mucky Foot, 2001) in C++. Sie liest die Original-S
 | Exe, Daten, Weg | `docs/exploration.md` |
 | Funktionen, Globals, Structs des Originals | `../re-startopia-ghidra` (eigenes privates Repo), `docs/exploration.md` |
 | Missionen: was wo passiert | `docs/levels.md` |
+| Lösungsweg je Mission, Fallen, Fehler des Originals; Quellen aus dem Netz | `docs/loesungsweg.md`, `docs/quellen.md` |
 | Spielmechanik: Decks, Rassen, Gebäude, Handel, Kampf | `docs/mechanik.md` |
 | Plan, Epic und Karten | `docs/plan.md` |
 | Original als Orakel, Takt der Spiellogik | `docs/oracle.md`, `tools/oracle/`, `tools/oracle_compare.py` |

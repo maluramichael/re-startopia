@@ -1,6 +1,6 @@
 # Missionen: was wo passiert
 
-Stand 18.12.2026. **Skript** heißt: aus den Missionsdateien der Installation gelesen. **Berichtet** heißt: aus Spielberichten zusammengetragen und noch nicht am Spiel geprüft. Spielmechanik, Gebäude und Rassen: `docs/mechanik.md`.
+Stand 22.12.2026. **Skript** heißt: aus den Missionsdateien der Installation gelesen. **Berichtet** heißt: aus Spielberichten zusammengetragen und noch nicht am Spiel geprüft. Spielmechanik, Gebäude und Rassen: `docs/mechanik.md`. Lösungsweg, Fallen und Fehler des Originals je Mission: `docs/loesungsweg.md`, Quellen dazu: `docs/quellen.md`.
 
 ## Zuordnung Menü, Ordner, Text
 
@@ -81,12 +81,14 @@ Weniger als zwei Scuzzer oder abgerissene Grundbauten: einmal Ersatz (berichtet)
 ### 6: The Karmarama Commune (Landwirtschaft, erster Gegner)
 
 - Teil 1: Biodeck umformen, Karmarama einstellen, 50 Nahrungskisten in 100 Rotationen an Arona liefern (berichtet).
-- Teil 2: Vor dem Gegenverwalter (Turakken, Skript) genug Sektionen auf allen drei Decks besetzen, berichtet sind vier ganze Segmente. Vorher wird ein Star Dock freigegeben (berichtet).
+- Teil 2: Vor dem Gegenverwalter (Turakken, Skript) genug Sektionen auf allen drei Decks besetzen, berichtet sind vier ganze Segmente mit je allen drei Decks, 20000 Energie je Schott. Vorher wird ein Star Dock freigegeben (berichtet).
 
 ### 7: The Kasvagorian Kingdom (Kampf)
 
 - Als Besetzer tarnen, handeln, ausbauen, aufrüsten, dann die anderen Verwalter vertreiben (Skript: nur noch ein Spieler).
+- Start zwischen zwei Besetzern, leere Segmente dazwischen, 15000 Energie je Schott (berichtet).
 - Nachbarsegment sichern, Security Control, Scuzzer und Fabrik (berichtet).
+- Fällt der letzte Energiesammler eines Besetzers, scheidet er aus (berichtet).
 - **Offen:** Auslöser und Zeitplan der Angriffe (Skript `mish06*.txt` auswerten).
 
 ### 8: The Zedem Conclave (Heiligtum, Wettlauf)
@@ -105,6 +107,7 @@ Weniger als zwei Scuzzer oder abgerissene Grundbauten: einmal Ersatz (berichtet)
 ### 10: The Siren Agency (Endkampf)
 
 - Grundbauten aus Kisten, dann gegen drei verbündete Verwalter die Station erobern (Skript).
+- Mit dem letzten Gegner endet die Mission noch nicht: alle 48 Sektionen müssen besetzt sein (Skript und berichtet).
 - **Offen:** Startlage, Angriffsverhalten, Ereignisse (Skript `mish09*.txt` auswerten).
 
 ## Tutorials
