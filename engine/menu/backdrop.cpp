@@ -15,7 +15,7 @@ namespace startopia {
 struct AvatarScene {
     Model model;
     std::map<std::string, Image> textures;
-    Image sky;
+    Image sky, white;
 };
 
 namespace {
@@ -45,30 +45,47 @@ void set_light(const std::vector<Light>& lamps, const Vec3& p, const Vec3& n, fl
     }
 }
 
-// The avatar in a pose of a take, over the nebula.
-Image draw_avatar(const AvatarScene& scene, const std::string& take, double frame) {
-    Image out(640, 480);
-    for (int y = 0; y < out.h; ++y)
-        for (int x = 0; x < out.w; ++x)
-            out.at(x, y) = scene.sky.at(x * scene.sky.w / out.w, y * scene.sky.h / out.h) | 0xFF000000u;
-    Image white(1, 1);
-    white.px[0] = 0xFFFFFFFFu;
-    Raster raster(out);
+// The depth buffer of the card holds 1 - kNear * q: the distances of the avatar, from 16 units on, fit that way. The
+// factor changes neither the picture nor the order.
+constexpr float kDepthScale = 16 / kNear;
+
+// The nebula behind everything: the original stretches it over its 640x480, here over what the window shows.
+void add_sky(const AvatarScene& scene, float left, float top, float right, float bottom, std::vector<Triangle>& out) {
+    const float cover = std::max({1.0f, (right - left) / 640, (bottom - top) / 480});
+    RasterVertex c[4];
+    for (int i = 0; i < 4; ++i) {
+        const float u = i == 1 || i == 2 ? 1.0f : 0.0f, v = i >= 2 ? 1.0f : 0.0f;
+        // Farthest: no depth at all. The texture ends half a texel inside, or its edges would blend into each other.
+        c[i] = {320 + (u - 0.5f) * 640 * cover,
+                240 + (v - 0.5f) * 480 * cover,
+                0,
+                1e-6f,
+                (0.5f + u * (scene.sky.w - 1)) / scene.sky.w,
+                (0.5f + v * (scene.sky.h - 1)) / scene.sky.h,
+                {1, 1, 1}};
+    }
+    out.push_back({{c[0], c[1], c[2]}, &scene.sky});
+    out.push_back({{c[0], c[2], c[3]}, &scene.sky});
+}
+
+// The avatar in a pose of a take.
+void add_avatar(const AvatarScene& scene, const std::string& take, double frame, std::vector<Triangle>& out) {
     for (const Mesh& mesh : scene.model.meshes) {
         if (mesh.animation.joints.empty()) continue;  // the parts again, unposed
         const std::vector<Affine> joints = pose(mesh.animation, take_moment(mesh.animation, take, frame));
         for (const Submesh& s : mesh.submeshes) {
             const bool glass = s.texture == "screen.tga";
-            const Image& texture = glass ? white : scene.textures.at(s.texture);
+            const Image& texture = glass ? scene.white : scene.textures.at(s.texture);
             std::vector<RasterVertex> vertices(s.vertices.size());
             for (size_t i = 0; i < s.vertices.size(); ++i) {
                 const Vertex& in = s.vertices[i];
                 const Vec3 p = skin_point(mesh, joints, in.point), n = skin_normal(mesh, joints, in.point, in.normal);
                 RasterVertex& v = vertices[i];
                 // A vertex at or behind the camera keeps q 0 and takes its faces out.
-                v.q = v.depth = p.y < -1 ? -1 / p.y : 0;
-                v.x = kSceneWidth / 2.0f + kCentre + kFocal * p.x * v.q;
-                v.y = kSceneHeight / 2.0f + kCentre + kFocal * p.z * v.q;
+                const float near = p.y < -1 ? -1 / p.y : 0;
+                v.x = kSceneWidth / 2.0f + kCentre + kFocal * p.x * near;
+                v.y = kSceneHeight / 2.0f + kCentre + kFocal * p.z * near;
+                v.q = v.depth = near * kDepthScale;
                 v.u = in.u;
                 v.v = in.v;
                 if (glass) {
@@ -81,12 +98,11 @@ Image draw_avatar(const AvatarScene& scene, const std::string& take, double fram
                 }
             }
             for (const Face& f : s.faces) {
-                const RasterVertex v[3] = {vertices[f.vertex[0]], vertices[f.vertex[1]], vertices[f.vertex[2]]};
-                if (v[0].q > 0 && v[1].q > 0 && v[2].q > 0) raster.triangle(v, texture);
+                const Triangle t{{vertices[f.vertex[0]], vertices[f.vertex[1]], vertices[f.vertex[2]]}, &texture};
+                if (t.v[0].q > 0 && t.v[1].q > 0 && t.v[2].q > 0) out.push_back(t);
             }
         }
     }
-    return out;
 }
 
 }  // namespace
@@ -96,6 +112,9 @@ Avatar::Avatar(const std::string& game_dir) {
     auto scene = std::make_shared<AvatarScene>();
     scene->model = load_ssm(read_file(dir + "avatar.SSM"));
     scene->sky = decode_dds(read_file(game_dir + "/data/Screens/backdrop texture.tga.ddt"));
+    scene->sky.smaller.clear();
+    scene->white = Image(1, 1);
+    scene->white.px[0] = 0xFFFFFFFFu;
     for (const Mesh& mesh : scene->model.meshes) {
         if (mesh.animation.joints.empty()) continue;
         for (const Submesh& s : mesh.submeshes)
@@ -120,9 +139,13 @@ double Avatar::rate() const {
     return first_animation(*scene_).frame_rate;
 }
 
-Image Avatar::render(const std::string& take, double frame) const {
+std::vector<Triangle> Avatar::scene(const std::string& take, double frame, float left, float top, float right,
+                                    float bottom) const {
+    std::vector<Triangle> out;
+    add_sky(*scene_, left, top, right, bottom, out);
     // A frame at the very end would blend back into the first one: stop on the last.
-    return draw_avatar(*scene_, take, std::min(std::max(frame, 0.0), static_cast<double>(frames(take) - 1)));
+    add_avatar(*scene_, take, std::min(std::max(frame, 0.0), static_cast<double>(frames(take) - 1)), out);
+    return out;
 }
 
 }  // namespace startopia

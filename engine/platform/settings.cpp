@@ -1,0 +1,115 @@
+#include "platform/settings.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <utility>
+#include <vector>
+
+namespace startopia {
+namespace {
+
+constexpr const char* kModes[] = {"windowed", "borderless", "fullscreen"};
+
+// The whole text as a number from 0 to 16384, else -1.
+int number(const std::string& text) {
+    if (text.empty() || text.size() > 5 || text.find_first_not_of("0123456789") != std::string::npos) return -1;
+    const int n = std::atoi(text.c_str());
+    return n <= 16384 ? n : -1;
+}
+
+std::string trimmed(const std::string& text) {
+    const size_t first = text.find_first_not_of(" \t\r"), last = text.find_last_not_of(" \t\r");
+    return first == std::string::npos ? "" : text.substr(first, last - first + 1);
+}
+
+std::vector<std::pair<std::string, std::string>> entries(const Settings& s) {
+    return {{"window", kModes[static_cast<int>(s.window)]}, {"width", std::to_string(s.width)},
+            {"height", std::to_string(s.height)},           {"ui_scale", std::to_string(s.ui_scale)},
+            {"integer_scale", s.integer_scale ? "1" : "0"}, {"borders", s.blur_borders ? "blur" : "black"},
+            {"mouse_capture", s.mouse_capture ? "1" : "0"}};
+}
+
+}  // namespace
+
+bool set(Settings& s, const std::string& key, const std::string& value) {
+    const auto flag = [&](bool& out) {
+        if (value != "0" && value != "1") return false;
+        out = value == "1";
+        return true;
+    };
+    const auto count = [&](int& out) {
+        const int n = number(value);
+        if (n < 0) return false;
+        out = n;
+        return true;
+    };
+    if (key == "window") {
+        for (int i = 0; i < 3; ++i)
+            if (value == kModes[i] || (i == 0 && value == "window")) {
+                s.window = static_cast<WindowMode>(i);
+                return true;
+            }
+        return false;
+    }
+    if (key == "width") return count(s.width);
+    if (key == "height") return count(s.height);
+    if (key == "ui_scale") return count(s.ui_scale);
+    if (key == "integer_scale") return flag(s.integer_scale);
+    if (key == "mouse_capture") return flag(s.mouse_capture);
+    if (key == "borders") {
+        if (value != "blur" && value != "black") return false;
+        s.blur_borders = value == "blur";
+        return true;
+    }
+    return false;
+}
+
+bool parse_size(const std::string& text, int& width, int& height) {
+    const size_t x = text.find('x');
+    if (x == std::string::npos) return false;
+    const int w = number(text.substr(0, x)), h = number(text.substr(x + 1));
+    if (w <= 0 || h <= 0) return false;
+    width = w, height = h;
+    return true;
+}
+
+Settings load_settings(const std::string& path) {
+    Settings s;
+    std::ifstream in(path);
+    for (std::string line; std::getline(in, line);) {
+        const size_t equals = line.find('=');
+        if (equals != std::string::npos) set(s, trimmed(line.substr(0, equals)), trimmed(line.substr(equals + 1)));
+    }
+    return s;
+}
+
+bool save_settings(const std::string& path, const Settings& settings) {
+    std::vector<std::pair<std::string, std::string>> missing = entries(settings);
+    std::string text;
+    {
+        std::ifstream in(path);
+        for (std::string line; std::getline(in, line);) {
+            const std::string key = trimmed(line.substr(0, line.find('=')));
+            for (auto it = missing.begin(); it != missing.end(); ++it)
+                if (line.find('=') != std::string::npos && key == it->first) {
+                    line = it->first + "=" + it->second;
+                    missing.erase(it);
+                    break;
+                }
+            text += line + "\n";
+        }
+    }
+    for (const auto& entry : missing) text += entry.first + "=" + entry.second + "\n";
+    // Written beside and moved over, so a crash leaves either the old or the new file.
+    const std::string next = path + ".new";
+    {
+        std::ofstream out(next, std::ios::trunc);
+        out << text;
+        if (!out) return false;
+    }
+    std::remove(path.c_str());
+    return std::rename(next.c_str(), path.c_str()) == 0;
+}
+
+}  // namespace startopia

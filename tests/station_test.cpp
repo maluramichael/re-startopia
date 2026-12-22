@@ -56,7 +56,9 @@ void same_on_the_card(const std::vector<Triangle>& triangles, const Image& soft,
     GetClientRect(window.hwnd(), &rc);
     check(rc.right == kSceneWidth && rc.bottom == kSceneHeight, "a window of the scene's size");
     Image drawn;
-    check(d3d9->draw_3d(triangles, {0, 0, kSceneWidth, kSceneHeight}, &drawn), "drawn");
+    Frame frame;
+    frame.triangles = triangles;
+    check(d3d9->draw_frame(frame, &drawn), "drawn");
     size_t off = 0;
     for (size_t i = 0; i < drawn.px.size() && i < soft.px.size(); ++i)
         for (int shift = 0; shift < 24; shift += 8)
@@ -322,13 +324,14 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
     };
     const auto redraw = [&] { scene.place(hand.rooms(world), world.portables, world.litter()); };
     const auto shot = [&](const char* name) {
-        std::vector<Triangle> view = scene.view(camera, 0, true, hand.ghost(camera, world), figures(world, 0));
-        hand.draw(world, view);
+        Frame frame;
+        frame.triangles = scene.view(camera, 0, true, hand.ghost(camera, world), figures(world, 0));
+        hand.draw(world, frame.layers);
         Image picture(kSceneWidth, kSceneHeight);
-        draw_scene(view, picture);
+        compose(frame, picture);
         if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
             check(write_bmp(std::string(folder) + "/" + name + ".bmp", picture), std::string("write ") + name);
-        return view;
+        return frame.triangles;
     };
 
     // The scuzzers build what was placed; a picture of each stage of the first room.
@@ -405,8 +408,9 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
     };
 
     std::vector<Triangle> view;
-    hand.draw(world, view);
-    check(view.empty(), "no bar while the buffer is empty");
+    std::vector<Layer> bar;
+    hand.draw(world, bar);
+    check(bar.empty(), "no bar while the buffer is empty");
 
     // Every crate of the opening goes into the buffer.
     while (!world.portables.empty()) {

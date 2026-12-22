@@ -12,6 +12,10 @@ struct Rect {
     bool contains(int px, int py) const { return px >= x && py >= y && px < x + w && py < y + h; }
 };
 
+// over laid on under, faded by opacity (0..255): colours premultiplied by alpha, the result's alpha says how much of
+// under and over together covers.
+uint32_t over(uint32_t under, uint32_t over, uint32_t opacity = 255);
+
 // Draws the part src of the atlas (colours premultiplied by alpha) at (x, y), faded by opacity (0..255). Clips both.
 void draw_sprite(Image& target, const Image& atlas, const Rect& src, int x, int y, int opacity = 255);
 

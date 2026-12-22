@@ -8,8 +8,8 @@
 #include <string>
 #include <vector>
 
-#include <re/viewport.h>
-
+#include "gfx/frame.h"
+#include "gfx/layout.h"
 #include "world/exterior.h"
 #include "world/hand.h"
 #include "world/station.h"
@@ -23,13 +23,18 @@ struct StationPlay {
     StationPlay(const std::string& game_dir, int mission, bool outside = false,
                 const std::string& language = "English");
 
-    // What the camera sees, with the panel over it; seconds since the mission began.
-    std::vector<Triangle> view(double seconds, bool opening);
+    // What the camera sees, with the panel and the pointer over it; seconds since the mission began.
+    Frame view(double seconds, bool opening);
 
-    // The mouse in pixels of the 640x480 picture, and what is done with it. The station from outside takes nothing.
+    // How the window is laid out: set before the mouse and the picture.
+    void set_layout(const Layout& layout) {
+        layout_ = layout;
+        hand.set_layout(layout);
+    }
+    // The mouse in window pixels, and what is done with it. The station from outside takes nothing.
     void point(int x, int y) {
-        x_ = x, y_ = y;
-        hand.point(x, y);
+        mouse_x_ = x, mouse_y_ = y, pointed_ = true;
+        hand.point(layout_.scene_x(x), layout_.scene_y(y), layout_.ui_x(x), layout_.ui_y(y));
     }
     void press();
     void cancel();
@@ -47,9 +52,8 @@ struct StationPlay {
         return c;
     }
 
-    // Runs the rounds and ticks that are due. view is where the picture lies in the window. Keys and mouse count only
-    // while the window is in front.
-    void run(HWND hwnd, const re::ViewRect& view);
+    // Runs the rounds and ticks that are due. Keys and mouse count only while the window is in front.
+    void run(HWND hwnd);
     // Time since the mission began, what the animations run on.
     double seconds() const;
     // The opening block has run: the crates stand in the station.
@@ -64,8 +68,10 @@ struct StationPlay {
     int wheel = 0;  // notches turned since the last tick
 
 private:
-    CameraInput read(HWND hwnd, const re::ViewRect& view);
-    void draw_pause(std::vector<Triangle>& out);
+    CameraInput read(HWND hwnd);
+    void draw_pause(std::vector<Layer>& out);
+    // The pause menu is in the middle of the window.
+    Rect pause_rect(int index) const;
     const Image& pause_button(int index, bool pointed);
     void redraw();
     static long long counter();
@@ -80,11 +86,13 @@ private:
     bool looking_ = false, touched_ = false;
     POINT anchor_ = {};
 
-    int x_ = 0, y_ = 0;  // the pointer, for the pause menu
+    Layout layout_;
+    int mouse_x_ = 0, mouse_y_ = 0;  // the pointer in window pixels, once there was one
+    bool pointed_ = false;
     Choice choice_ = Choice::kNone;
     Font font_;
     std::string pause_text_[4];  // the buttons of the pause menu, top to bottom
-    Image dim_;
+    Image dim_, cursor_;
     std::map<int, Image> pause_pictures_;  // by index and whether pointed at; a renderer may keep them by address
 };
 

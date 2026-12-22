@@ -35,17 +35,13 @@ const char* arm_of(Screen s) {
 // the buttons in its last quarter second.
 constexpr double kFade = 0.07, kIntro = 0.85, kIntroButtons = 0.25, kArmSpeed = 0.5;
 
-// target = target + (with - target) * t, over the opaque picture.
-void mix(Image& target, const Image& with, double t) {
-    const int k = static_cast<int>(std::lround(t * 256));
-    for (size_t i = 0; i < target.px.size(); ++i) {
-        const uint32_t a = target.px[i], b = with.px[i];
-        uint32_t out = 0xFF000000u;
-        for (int shift = 0; shift < 24; shift += 8) {
-            const int x = (a >> shift) & 0xFF, y = (b >> shift) & 0xFF;
-            out |= static_cast<uint32_t>(x + (y - x) * k / 256) << shift;
-        }
-        target.px[i] = out;
+// The picture's colours, and with alpha its coverage too, times k (0 to 1): colours premultiplied by alpha fade so.
+void dim(Image& image, double k, bool alpha) {
+    const uint32_t factor = static_cast<uint32_t>(std::lround(k * 256));
+    for (uint32_t& p : image.px) {
+        uint32_t out = alpha ? 0 : p & 0xFF000000u;
+        for (int shift = 0; shift < (alpha ? 32 : 24); shift += 8) out |= ((p >> shift & 0xFF) * factor / 256) << shift;
+        p = out;
     }
 }
 
@@ -74,7 +70,6 @@ FrontEnd::FrontEnd(const std::string& game_dir, const std::string& language, std
     list_ = decode_dds(read_file(data + "Interface/FrontEnd/32buttons-1.tga.ddt"));
     cursor_ = decode_tga(read_file(data + "cursors/mouse.tga"));
     font_ = Font(decode_tga(read_file(data + "JohnTestFont1.tga")), kFontCell);
-    for (const char* arm : {"rightarm1out", "leftarm1out", "rightarm2out"}) holds_[arm] = avatar_.render(arm, 0);
     std::ifstream in(profile_file_);
     for (std::string name; std::getline(in, name);)
         if (!name.empty()) profiles_.push_back(name);
@@ -136,6 +131,20 @@ std::vector<FrontEnd::Control> FrontEnd::controls(Screen screen) const {
             wide(Id::kQuitGame, 305, "General.ExitGame");
             back(Id::kBack, 258, 360);
             break;
+        case Screen::kDisplay: {
+            const auto value = [&](Id id, int y, const std::string& label) {
+                add(id, Look::kWide, {217, y, 219, 29}, label, true, -1);
+            };
+            constexpr const char* kModes[] = {"Windowed", "Borderless", "Full screen"};
+            value(Id::kWindowMode, 130, std::string("Window: ") + kModes[display_.window]);
+            value(Id::kSize, 165,
+                  "Size: " + (display_.width ? std::to_string(display_.width) + " x " + std::to_string(display_.height)
+                                             : std::string("Auto")));
+            value(Id::kScale, 200,
+                  "Interface: " + (display_.ui_scale ? std::to_string(display_.ui_scale) + "x" : std::string("Auto")));
+            back(Id::kBack, 258, 360);
+            break;
+        }
         case Screen::kMissions: {
             std::vector<std::string> titles;
             for (const Mission& m : missions()) titles.push_back(m.title);
@@ -226,7 +235,8 @@ Sound FrontEnd::act(Id id, int row) {
             if (screen_ == Screen::kProfile)
                 quit_ = true;
             else
-                screen_ = screen_ == Screen::kMissions ? Screen::kMain : Screen::kProfile;
+                screen_ =
+                    screen_ == Screen::kMissions || screen_ == Screen::kDisplay ? Screen::kMain : Screen::kProfile;
             return Sound::kBack;
         case Id::kPlayMissions:
             selected_mission_ = -1;
@@ -242,11 +252,31 @@ Sound FrontEnd::act(Id id, int row) {
         case Id::kUserMissions:
             user_missions_ = !user_missions_;
             return Sound::kStandard;  // none exist yet
-        // ponytail: these lead nowhere yet; sandbox, saves, multiplayer and options are cards of their own.
+        // ponytail: these lead nowhere yet; sandbox, saves and multiplayer are cards of their own.
         case Id::kSandbox:
         case Id::kLoad:
         case Id::kMulti:
+            return Sound::kStandard;
+        // ponytail: only the display of the original's options, on three buttons of our own.
         case Id::kOptions:
+            screen_ = Screen::kDisplay;
+            return Sound::kForward;
+        case Id::kWindowMode:
+            display_.window = (display_.window + 1) % 3;
+            display_changed_ = true;
+            return Sound::kStandard;
+        case Id::kSize: {
+            // Automatic, then the modes from small to large.
+            const std::pair<int, int> now{display_.width, display_.height};
+            const auto next = std::upper_bound(display_.sizes.begin(), display_.sizes.end(), now);
+            const std::pair<int, int> size = next == display_.sizes.end() ? std::pair<int, int>{0, 0} : *next;
+            display_.width = size.first, display_.height = size.second;
+            display_changed_ = true;
+            return Sound::kStandard;
+        }
+        case Id::kScale:
+            display_.ui_scale = (display_.ui_scale + 1) % 5;
+            display_changed_ = true;
             return Sound::kStandard;
         case Id::kNone:
             break;
@@ -315,51 +345,65 @@ void FrontEnd::advance(double seconds) {
     if (anim_.t >= end) anim_ = {};
 }
 
-void FrontEnd::draw(Image& target) const {
+Frame FrontEnd::frame(const Layout& layout) const {
     // What the picture is made of right now: the avatar, which screen's widgets over it, how strongly, and a fade
     // from black.
-    double widgets = 1, black = 1;
+    double widgets = 1, black = 1, take_frame = 0;
     Screen screen = screen_;
-    if (!anim_.active) {
-        target = holds_.at(arm_of(screen_));
-    } else if (anim_.intro) {
-        target = holds_.at(anim_.to);
+    std::string take = arm_of(screen_);
+    if (anim_.active && anim_.intro) {
+        take = anim_.to;
         black = std::pow(std::min(1.0, anim_.t / kIntro), 1.5);
         widgets = std::min(1.0, std::max(0.0, (anim_.t - (kIntro - kIntroButtons)) / kIntroButtons));
-    } else {
+    } else if (anim_.active) {
         const double rate = avatar_.rate() * kArmSpeed;
         const int open = anim_.from == anim_.to ? 0 : avatar_.frames(anim_.from + "toopen");
         const int close = anim_.from == anim_.to ? 0 : avatar_.frames("opento" + anim_.to);
         const double t = anim_.t - kFade;  // since the widgets were gone
         if (t < 0) {
-            target = holds_.at(anim_.from);
+            take = anim_.from;
             screen = anim_.shown;
             widgets = 1 + t / kFade;
         } else if (t * rate < open) {
-            target = avatar_.render(anim_.from + "toopen", t * rate);
+            take = anim_.from + "toopen", take_frame = t * rate;
             widgets = 0;
         } else if (t * rate < open + close) {
-            target = avatar_.render("opento" + anim_.to, t * rate - open);
+            take = "opento" + anim_.to, take_frame = t * rate - open;
             widgets = 0;
         } else {
-            target = holds_.at(anim_.to);
+            take = anim_.to;
             widgets = std::min(1.0, (t * rate - open - close) / (rate * kFade));
         }
     }
-    if (widgets >= 1) {
-        draw_widgets(target, screen);
-    } else if (widgets > 0) {
-        Image with = target;
-        draw_widgets(with, screen);
-        mix(target, with, widgets);
+
+    Frame out;
+    out.scale = layout.scale, out.x = layout.x, out.y = layout.y;
+    const float left = -layout.x / layout.scale, top = -layout.y / layout.scale;
+    out.triangles = avatar_.scene(take, take_frame, left, top, left + layout.width / layout.scale,
+                                  top + layout.height / layout.scale);
+    if (black < 1)
+        for (Triangle& t : out.triangles)
+            for (RasterVertex& v : t.v)
+                for (float& c : v.light) c *= static_cast<float>(black);
+    widgets_ = Image(kScreenWidth, kScreenHeight);
+    if (widgets > 0) {
+        draw_widgets(widgets_, screen);
+        if (widgets < 1) dim(widgets_, widgets, true);
+        if (black < 1) dim(widgets_, black, false);
+        out.layers.push_back({&widgets_, layout.design()});
     }
-    if (black < 1) {
-        Image dark(target.w, target.h);
-        std::fill(dark.px.begin(), dark.px.end(), 0xFF000000u);
-        mix(dark, target, black);
-        target = std::move(dark);
-    }
-    draw_sprite(target, cursor_, {0, 0, cursor_.w, cursor_.h}, mouse_x_, mouse_y_);
+    // The pointer lies where the mouse is, also beside the 640x480 of the widgets.
+    const re::ViewRect cursor{static_cast<int>(std::lround(layout.x + mouse_x_ * layout.scale)),
+                              static_cast<int>(std::lround(layout.y + mouse_y_ * layout.scale)),
+                              static_cast<int>(std::lround(cursor_.w * layout.ui)),
+                              static_cast<int>(std::lround(cursor_.h * layout.ui))};
+    out.layers.push_back({&cursor_, cursor});
+    return out;
+}
+
+void FrontEnd::draw(Image& target) const {
+    target = Image(kScreenWidth, kScreenHeight);
+    compose(frame(Layout()), target);
 }
 
 void FrontEnd::draw_widgets(Image& target, Screen screen) const {

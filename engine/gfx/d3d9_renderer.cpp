@@ -5,6 +5,7 @@
 
 #include <cstring>
 #include <map>
+#include <vector>
 
 #include "gfx/renderer.h"
 
@@ -25,6 +26,7 @@ public:
 
     ~D3d9Renderer() override {
         release(texture_);
+        for (IDirect3DTexture9*& layer : layers_) release(layer);
         for (auto& entry : textures_) release(entry.second);
         release(device_);
         release(d3d_);
@@ -54,33 +56,22 @@ public:
     const char* name() const override { return "d3d9"; }
 
     bool draw(const Image& tex, const re::ViewRect& dst, Image* shot) override {
-        if (!ready() || !upload(tex)) return false;
+        if (!ready() || !upload(texture_, tex)) return false;
         device_->Clear(0, nullptr, D3DCLEAR_TARGET, 0xFF000000, 1.0f, 0);
         if (FAILED(device_->BeginScene())) return false;
         set_states();
-        // Pre-transformed quad, shifted by half a pixel so that pixel centres sample like blit_nearest.
-        struct Quad {
-            float x, y, z, rhw, u, v;
-        };
-        const float x0 = dst.x - 0.5f, y0 = dst.y - 0.5f, x1 = x0 + dst.w, y1 = y0 + dst.h;
-        // At fractional scales pixel centres can fall exactly on a texel border. blit_nearest then takes the upper
-        // texel; the GPU gets the same by a nudge of 1/256 texel.
-        const float u = 1.0f / (256.0f * tex.w), v = 1.0f / (256.0f * tex.h);
-        const Quad quad[4] = {
-            {x0, y0, 0, 1, u, v}, {x1, y0, 0, 1, 1 + u, v}, {x0, y1, 0, 1, u, 1 + v}, {x1, y1, 0, 1, 1 + u, 1 + v}};
-        device_->SetFVF(D3DFVF_XYZRHW | D3DFVF_TEX1);
-        device_->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(Quad));
+        device_->SetTexture(0, texture_);
+        draw_quad(tex, dst);
         device_->EndScene();
         if (shot && !read_back(*shot)) return false;
         return SUCCEEDED(device_->Present(nullptr, nullptr, nullptr, nullptr));
     }
 
-    bool draw_3d(const std::vector<Triangle>& triangles, const re::ViewRect& dst, Image* shot) override {
+    bool draw_frame(const Frame& frame, Image* shot) override {
         if (!ready()) return false;
         device_->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0xFF000000, 1.0f, 0);
         if (FAILED(device_->BeginScene())) return false;
-        set_scene_states(dst);
-        const float sx = static_cast<float>(dst.w) / kSceneWidth, sy = static_cast<float>(dst.h) / kSceneHeight;
+        set_scene_states();
         std::vector<SceneVertex> batch;
         const Image* bound = nullptr;
         bool blending = false, ok = true;
@@ -93,23 +84,51 @@ public:
                                      sizeof(SceneVertex));
             batch.clear();
         };
-        for (const Triangle& t : triangles) {
+        for (const Triangle& t : frame.triangles) {
             // 16-bit index limits of old cards: a draw call stays below 64k vertices.
             if (t.texture != bound || t.blend != blending || batch.size() > 60000) flush();
             bound = t.texture;
             if (t.blend != blending) set_blending(blending = t.blend);
             for (const RasterVertex& v : t.v) {
                 const auto channel = [](float f) { return static_cast<int>(f < 1 ? f * 255 + 0.5f : 255.0f); };
-                batch.push_back({dst.x + v.x * sx - 0.5f, dst.y + v.y * sy - 0.5f, 1 - kNear * v.q, v.q,
-                                 D3DCOLOR_XRGB(channel(v.light[0]), channel(v.light[1]), channel(v.light[2])), v.u,
-                                 v.v});
+                batch.push_back(
+                    {frame.x + v.x * frame.scale - 0.5f, frame.y + v.y * frame.scale - 0.5f, 1 - kNear * v.q, v.q,
+                     D3DCOLOR_XRGB(channel(v.light[0]), channel(v.light[1]), channel(v.light[2])), v.u, v.v});
             }
         }
         flush();
+        if (!frame.layers.empty()) {
+            // Over everything, texel by texel, by the picture's alpha; what has none is left out.
+            set_states();
+            device_->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+            device_->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
+            device_->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+            device_->SetRenderState(D3DRS_ALPHATESTENABLE, TRUE);
+            device_->SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATEREQUAL);
+            device_->SetRenderState(D3DRS_ALPHAREF, 1);
+            device_->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+            device_->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
+            // Uploaded every time: a layer's picture changes at will. Few and small, so this costs little.
+            if (layers_.size() < frame.layers.size()) layers_.resize(frame.layers.size());
+            for (size_t i = 0; i < frame.layers.size(); ++i) {
+                const Layer& layer = frame.layers[i];
+                if (!upload(layers_[i], *layer.image, D3DFMT_A8R8G8B8)) {
+                    ok = false;
+                    continue;
+                }
+                device_->SetTexture(0, layers_[i]);
+                draw_quad(*layer.image, layer.dst);
+            }
+        }
         device_->EndScene();
         if (!ok) return false;
         if (shot && !read_back(*shot)) return false;
         return SUCCEEDED(device_->Present(nullptr, nullptr, nullptr, nullptr));
+    }
+
+    void forget_textures() override {
+        for (auto& entry : textures_) release(entry.second);
+        textures_.clear();
     }
 
 private:
@@ -155,15 +174,30 @@ private:
         return SUCCEEDED(device_->Reset(&pp));
     }
 
-    bool upload(const Image& tex) {
+    bool upload(IDirect3DTexture9*& texture, const Image& tex, D3DFORMAT format = D3DFMT_X8R8G8B8) {
         D3DSURFACE_DESC desc = {};
-        if (texture_ && (FAILED(texture_->GetLevelDesc(0, &desc)) || desc.Width != static_cast<UINT>(tex.w) ||
-                         desc.Height != static_cast<UINT>(tex.h)))
-            release(texture_);
-        if (!texture_ &&
-            FAILED(device_->CreateTexture(tex.w, tex.h, 1, 0, D3DFMT_X8R8G8B8, D3DPOOL_MANAGED, &texture_, nullptr)))
+        if (texture && (FAILED(texture->GetLevelDesc(0, &desc)) || desc.Width != static_cast<UINT>(tex.w) ||
+                        desc.Height != static_cast<UINT>(tex.h)))
+            release(texture);
+        if (!texture && FAILED(device_->CreateTexture(tex.w, tex.h, 1, 0, format, D3DPOOL_MANAGED, &texture, nullptr)))
             return false;
-        return fill(texture_, tex);
+        return fill(texture, tex);
+    }
+
+    // The bound texture, the size of tex, into dst: a pre-transformed quad, shifted by half a pixel so that pixel
+    // centres sample like blit_nearest.
+    void draw_quad(const Image& tex, const re::ViewRect& dst) {
+        struct Quad {
+            float x, y, z, rhw, u, v;
+        };
+        const float x0 = dst.x - 0.5f, y0 = dst.y - 0.5f, x1 = x0 + dst.w, y1 = y0 + dst.h;
+        // At fractional scales pixel centres can fall exactly on a texel border. blit_nearest then takes the upper
+        // texel; the GPU gets the same by a nudge of 1/256 texel.
+        const float u = 1.0f / (256.0f * tex.w), v = 1.0f / (256.0f * tex.h);
+        const Quad quad[4] = {
+            {x0, y0, 0, 1, u, v}, {x1, y0, 0, 1, 1 + u, v}, {x0, y1, 0, 1, u, 1 + v}, {x1, y1, 0, 1, 1 + u, 1 + v}};
+        device_->SetFVF(D3DFVF_XYZRHW | D3DFVF_TEX1);
+        device_->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(Quad));
     }
 
     void set_states() {
@@ -180,7 +214,6 @@ private:
         device_->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
         device_->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
         device_->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
-        device_->SetTexture(0, texture_);
     }
 
     // Triangle::blend: colour over what is there, no depth written, no texel left out.
@@ -192,16 +225,13 @@ private:
         device_->SetRenderState(D3DRS_ALPHATESTENABLE, !on);
     }
 
-    void set_scene_states(const re::ViewRect& dst) {
+    void set_scene_states() {
         set_states();
         device_->SetRenderState(D3DRS_ZENABLE, D3DZB_TRUE);
         set_blending(false);
         device_->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
         device_->SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATEREQUAL);
         device_->SetRenderState(D3DRS_ALPHAREF, 128);
-        const RECT inside = {dst.x, dst.y, dst.x + dst.w, dst.y + dst.h};
-        device_->SetScissorRect(&inside);
-        device_->SetRenderState(D3DRS_SCISSORTESTENABLE, TRUE);
         device_->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
         device_->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
         device_->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
@@ -217,8 +247,8 @@ private:
         device_->SetFVF(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1);
     }
 
-    // Uploaded once. ponytail: keyed by the address of the picture, so a scene keeps its textures while it is drawn;
-    // drop the cache here when scenes get replaced at run time.
+    // Uploaded once, keyed by the address of the picture: a scene keeps its textures while it is drawn
+    // (forget_textures when it goes).
     IDirect3DTexture9* scene_texture(const Image& image) {
         IDirect3DTexture9*& texture = textures_[&image];
         if (texture) return texture;
@@ -277,12 +307,15 @@ private:
         return ok;
     }
 
+    HWND window() const override { return hwnd_; }
+
     HWND hwnd_;
     HMODULE dll_ = nullptr;
     IDirect3D9* d3d_ = nullptr;
     IDirect3DDevice9* device_ = nullptr;
     IDirect3DTexture9* texture_ = nullptr;
     std::map<const Image*, IDirect3DTexture9*> textures_;
+    std::vector<IDirect3DTexture9*> layers_;  // by place in Frame::layers
     D3DPRESENT_PARAMETERS pp_ = {};
 };
 

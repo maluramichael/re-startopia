@@ -45,6 +45,7 @@ StationPlay::StationPlay(const std::string& game_dir, int mission, bool outside,
     // Half dark over the whole picture (colours premultiplied by alpha).
     dim_ = Image(1, 1);
     dim_.at(0, 0) = 0x80000000u;
+    cursor_ = decode_tga(read_file(game_dir + "/data/cursors/mouse.tga"));
 }
 
 long long StationPlay::counter() {
@@ -84,49 +85,48 @@ const Image& StationPlay::pause_button(int index, bool pointed) {
     return image;
 }
 
-void StationPlay::draw_pause(std::vector<Triangle>& out) {
-    // Flat and in front of everything.
-    const auto add = [&](const Rect& r, const Image& image) {
-        RasterVertex c[4];
-        for (int i = 0; i < 4; ++i) {
-            const int cx = i == 1 || i == 2, cy = i >= 2;
-            c[i] = {static_cast<float>(r.x + cx * r.w),
-                    static_cast<float>(r.y + cy * r.h),
-                    1 / kNear,
-                    1 / kNear,
-                    static_cast<float>(cx),
-                    static_cast<float>(cy),
-                    {1, 1, 1}};
-        }
-        out.push_back({{c[0], c[1], c[2]}, &image, true});
-        out.push_back({{c[0], c[2], c[3]}, &image, true});
-    };
-    add({0, 0, kSceneWidth, kSceneHeight}, dim_);
-    for (int i = 0; i < kPauseButtons; ++i) add(kPauseButton[i], pause_button(i, kPauseButton[i].contains(x_, y_)));
+Rect StationPlay::pause_rect(int index) const {
+    Rect r = kPauseButton[index];
+    r.x += (layout_.ui_width - kScreenWidth) / 2, r.y += (layout_.ui_height - kScreenHeight) / 2;
+    return r;
 }
 
-std::vector<Triangle> StationPlay::view(double seconds, bool opening) {
+void StationPlay::draw_pause(std::vector<Layer>& out) {
+    out.push_back({&dim_, {0, 0, layout_.width, layout_.height}});
+    for (int i = 0; i < kPauseButtons; ++i) {
+        const Rect r = pause_rect(i);
+        const bool over = r.contains(layout_.ui_x(mouse_x_), layout_.ui_y(mouse_y_));
+        out.push_back({&pause_button(i, over), layout_.place(r)});
+    }
+}
+
+Frame StationPlay::view(double seconds, bool opening) {
     // One tick behind the clock: the camera of the tick before and the one now, the share of the way by the time.
     shown_ = Camera::between(before_, camera,
                              static_cast<float>(std::max(
                                  0.0, std::min(1.0, seconds * Camera::kTicksPerSecond - static_cast<double>(ticks_)))));
+    Frame out;
+    out.scale = layout_.scale, out.x = layout_.x, out.y = layout_.y;
     if (exterior) {
-        std::vector<Triangle> outside = exterior->view(shown_, seconds);
-        if (paused_) draw_pause(outside);
-        return outside;
+        out.triangles = exterior->view(shown_, seconds);
+    } else {
+        const double into = seconds * World::kRoundsPerSecond - world.round();
+        out.triangles = scene.view(shown_, seconds, opening, hand.ghost(shown_, world),
+                                   figures(world, static_cast<float>(std::max(0.0, std::min(1.0, into)))));
+        hand.draw(world, out.layers);
     }
-    const double into = seconds * World::kRoundsPerSecond - world.round();
-    std::vector<Triangle> out = scene.view(shown_, seconds, opening, hand.ghost(shown_, world),
-                                           figures(world, static_cast<float>(std::max(0.0, std::min(1.0, into)))));
-    hand.draw(world, out);
-    if (paused_) draw_pause(out);
+    if (paused_) draw_pause(out.layers);
+    if (pointed_) {
+        const re::ViewRect at = layout_.place({0, 0, cursor_.w, cursor_.h});
+        out.layers.push_back({&cursor_, {mouse_x_, mouse_y_, at.w, at.h}});
+    }
     return out;
 }
 
 void StationPlay::press() {
     if (paused_) {
         for (int i = 0; i < kPauseButtons; ++i)
-            if (kPauseButton[i].contains(x_, y_)) {
+            if (pause_rect(i).contains(layout_.ui_x(mouse_x_), layout_.ui_y(mouse_y_))) {
                 if (i == 0) choice_ = Choice::kRestart;
                 if (i == 1) choice_ = Choice::kQuitMission;
                 if (i == 2) choice_ = Choice::kQuitGame;
@@ -155,7 +155,7 @@ void StationPlay::key(char c) {
     if (c == 'u') hand.unpack(world);
 }
 
-CameraInput StationPlay::read(HWND hwnd, const re::ViewRect& view) {
+CameraInput StationPlay::read(HWND hwnd) {
     CameraInput in;
     in.wheel = wheel;
     wheel = 0;
@@ -174,9 +174,9 @@ CameraInput StationPlay::read(HWND hwnd, const re::ViewRect& view) {
     GetCursorPos(&p);
     if (held(VK_RCONTROL) || held(VK_MBUTTON)) {
         // The pointer stays where it was; its travel turns the view.
-        if (looking_ && view.w > 0 && view.h > 0) {
-            in.look_x = static_cast<float>(p.x - anchor_.x) * kSceneWidth / view.w;
-            in.look_y = static_cast<float>(p.y - anchor_.y) * kSceneHeight / view.h;
+        if (looking_) {
+            in.look_x = static_cast<float>(p.x - anchor_.x) / layout_.scale;
+            in.look_y = static_cast<float>(p.y - anchor_.y) / layout_.scale;
             SetCursorPos(anchor_.x, anchor_.y);
         } else {
             anchor_ = p;
@@ -188,13 +188,13 @@ CameraInput StationPlay::read(HWND hwnd, const re::ViewRect& view) {
     RECT client = {};
     GetClientRect(hwnd, &client);
     ScreenToClient(hwnd, &p);
-    if (PtInRect(&client, p) && view.w > 0 && view.h > 0) {
-        // In pixels of the 640x480 picture only the outermost ones scroll, as in the original.
-        const int x = (p.x - view.x) * kSceneWidth / view.w, y = (p.y - view.y) * kSceneHeight / view.h;
-        in.left = in.left || x <= 1;
-        in.right = in.right || x >= kSceneWidth - 1;
-        in.forward = in.forward || y <= 1;
-        in.back = in.back || y >= kSceneHeight - 1;
+    if (PtInRect(&client, p)) {
+        // Only the outermost pixels of the original's 640x480 scroll; here those of the window, one design pixel wide.
+        const float edge = layout_.scale;
+        in.left = in.left || p.x < 2 * edge;
+        in.right = in.right || p.x >= client.right - edge;
+        in.forward = in.forward || p.y < 2 * edge;
+        in.back = in.back || p.y >= client.bottom - edge;
     }
     return in;
 }
@@ -203,7 +203,7 @@ bool StationPlay::opened() const {
     return ticks_ >= kOpeningTicks;
 }
 
-void StationPlay::run(HWND hwnd, const re::ViewRect& view) {
+void StationPlay::run(HWND hwnd) {
     if (paused_) return;
     const double now = seconds();
     // As the original: it catches up with the clock, at most ten rounds per picture.
@@ -216,7 +216,7 @@ void StationPlay::run(HWND hwnd, const re::ViewRect& view) {
     ticks_ = std::max(ticks_, due - 10);
     for (; ticks_ < due; ++ticks_) {
         before_ = camera;
-        const CameraInput in = read(hwnd, view);
+        const CameraInput in = read(hwnd);
         touched_ = touched_ || in.forward || in.back || in.left || in.right || in.up || in.down || in.wheel ||
                    in.look_x != 0 || in.look_y != 0;
         if (ticks_ == kOpeningTicks && !touched_ && start.cam_pos) camera.glide_to(*start.cam_pos);

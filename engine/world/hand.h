@@ -1,6 +1,7 @@
 // What the player does with crates in the station view: the pointer over the floor, the pattern buffer and the
-// blueprint of the room in a plan crate (docs/architecture.md, "Building"). Pointer positions are pixels of the
-// kSceneWidth x kSceneHeight picture.
+// blueprint of the room in a plan crate (docs/architecture.md, "Building"). The pointer is given twice: in design
+// pixels of the scene, for what lies on the floor, and in interface pixels for the panel, which keeps to the lower left
+// corner of the window.
 // ponytail: just enough panel to click this; the game's interface is its own piece of work.
 #pragma once
 #include <map>
@@ -9,6 +10,8 @@
 #include <vector>
 
 #include "gfx/canvas.h"
+#include "gfx/frame.h"
+#include "gfx/layout.h"
 #include "world/station.h"
 #include "world/world.h"
 
@@ -21,7 +24,10 @@ class Hand {
 public:
     explicit Hand(const std::string& game_dir);
 
-    void point(int x, int y) { x_ = x, y_ = y; }
+    void point(int x, int y) { point(x, y, x, y); }
+    void point(int x, int y, int ui_x, int ui_y) { x_ = x, y_ = y, ui_x_ = ui_x, ui_y_ = ui_y; }
+    // The window as it is laid out, for where the panel goes. Without it: 640x480.
+    void set_layout(const Layout& layout) { ui_ = layout; }
     // The left button at the pointer: a button or slot of the panel, else the floor. crates: whether the crates on the
     // floor are there to be seen. true if what rooms() or the world's crates show changed.
     //
@@ -38,7 +44,7 @@ public:
     // The blueprint under the pointer while one is shown.
     std::optional<Ghost> ghost(const Camera& camera, const World& world) const;
     // Slots and buttons, over the picture; nothing while there is nothing to choose.
-    void draw(const World& world, std::vector<Triangle>& out);
+    void draw(const World& world, std::vector<Layer>& out);
 
     int selected() const { return selected_; }  // slot, -1: none
     bool unpacking() const { return unpacking_; }
@@ -47,8 +53,9 @@ public:
 
     // kHire hires the chosen visitor or fires the chosen resident.
     enum Button { kUnpack, kRotate, kCancel, kBunk, kDoor, kAccept, kHire };
-    static Rect slot(int index);
-    static Rect button(Button which);
+    // Where they are in a window this many interface pixels high.
+    static Rect slot(int index, int ui_height = kScreenHeight);
+    static Rect button(Button which, int ui_height = kScreenHeight);
 
 private:
     bool shown(const World& world, Button which) const;
@@ -61,7 +68,8 @@ private:
     const Image& picture(const std::string& key, const Rect& size, const std::string& label, const Image* icon,
                          bool marked);
 
-    int x_ = 0, y_ = 0, selected_ = -1, turns_ = 0, peep_ = -1;
+    int x_ = 0, y_ = 0, ui_x_ = 0, ui_y_ = 0, selected_ = -1, turns_ = 0, peep_ = -1;
+    Layout ui_;
     bool unpacking_ = false;
     std::optional<std::array<int, 2>> corner_;  // the first one of a plan of free size
     std::optional<RoomPlacement> draft_;

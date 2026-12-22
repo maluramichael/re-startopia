@@ -3,8 +3,10 @@
 #pragma once
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "gfx/image.h"
+#include "gfx/raster.h"
 
 namespace startopia {
 
@@ -18,8 +20,11 @@ public:
     // Reads data/Avatar and data/Screens below game_dir. Throws if a file is missing or broken.
     explicit Avatar(const std::string& game_dir);
 
-    // 640x480 picture of a take, `frame` frames after its start; the last frame is held past the end.
-    Image render(const std::string& take, double frame) const;
+    // A take `frame` frames after its start, the last frame held past the end, in front of the nebula: triangles in
+    // design pixels of the 640x480 picture for drawing in order. The window shows the design area from (left, top) to
+    // (right, bottom): the nebula covers it without distortion. The textures live as long as this object.
+    std::vector<Triangle> scene(const std::string& take, double frame, float left, float top, float right,
+                                float bottom) const;
     // The frames of a take. Throws for an unknown take.
     int frames(const std::string& take) const;
     // Frames a second of the model file.

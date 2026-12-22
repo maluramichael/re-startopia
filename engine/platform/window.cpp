@@ -1,23 +1,67 @@
 #include "platform/window.h"
 
+#include <algorithm>
 #include <stdexcept>
 
 #include <re/background.h>
+
+#include "gfx/layout.h"
 
 namespace startopia {
 namespace {
 
 const char kClassName[] = "StartopiaEngineWindow";
+constexpr DWORD kWindowedStyle = WS_OVERLAPPEDWINDOW, kFullStyle = WS_POPUP;
+constexpr UINT kEnterFullscreen = WM_APP + 1;  // full screen again after Alt+Tab, outside the activation
 
-// Own pixels instead of the blurry upscaling of Windows at 125 % and more. Exists since Vista, so looked up.
+MONITORINFOEXA monitor_of(HWND hwnd) {
+    MONITORINFOEXA info = {};
+    info.cbSize = sizeof(info);
+    GetMonitorInfoA(MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY), &info);
+    return info;
+}
+
+// The window's rectangle around a client area of this size.
+SIZE framed(int width, int height) {
+    RECT rc = {0, 0, width, height};
+    AdjustWindowRect(&rc, kWindowedStyle, FALSE);
+    return {rc.right - rc.left, rc.bottom - rc.top};
+}
+
+}  // namespace
+
+// Exists since Vista, so looked up.
 void set_dpi_aware() {
     using Fn = BOOL(WINAPI*)();
     if (auto fn = reinterpret_cast<Fn>(GetProcAddress(GetModuleHandleA("user32.dll"), "SetProcessDPIAware"))) fn();
 }
 
-}  // namespace
+SIZE start_window_size() {
+    set_dpi_aware();
+    RECT work = {};
+    SystemParametersInfoA(SPI_GETWORKAREA, 0, &work, 0);
+    int scale = 1;
+    for (int k = 2; k <= 16; ++k) {
+        const SIZE s = framed(kScreenWidth * k, kScreenHeight * k);
+        if (s.cx <= work.right - work.left && s.cy <= work.bottom - work.top) scale = k;
+    }
+    return {kScreenWidth * scale, kScreenHeight * scale};
+}
 
-Window::Window(const char* title, int client_width, int client_height, bool background) {
+std::vector<std::pair<int, int>> display_sizes() {
+    std::vector<std::pair<int, int>> out;
+    DEVMODEA mode = {};
+    mode.dmSize = sizeof(mode);
+    for (DWORD i = 0; EnumDisplaySettingsA(nullptr, i, &mode); ++i)
+        if (mode.dmPelsWidth >= kScreenWidth && mode.dmPelsHeight >= kScreenHeight)
+            out.emplace_back(static_cast<int>(mode.dmPelsWidth), static_cast<int>(mode.dmPelsHeight));
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
+}
+
+Window::Window(const char* title, int client_width, int client_height, bool background)
+    : background_(background), width_(client_width), height_(client_height) {
     set_dpi_aware();
     HINSTANCE inst = GetModuleHandleA(nullptr);
     WNDCLASSA wc = {};
@@ -30,12 +74,10 @@ Window::Window(const char* title, int client_width, int client_height, bool back
     wc.lpszClassName = kClassName;
     RegisterClassA(&wc);  // fails for a second window, which is fine
 
-    const DWORD style = WS_OVERLAPPEDWINDOW;
-    RECT rc = {0, 0, client_width, client_height};
-    AdjustWindowRect(&rc, style, FALSE);
+    const SIZE size = framed(client_width, client_height);
     const int pos = background ? re::kBackgroundPos : CW_USEDEFAULT;
-    hwnd_ = CreateWindowExA(background ? WS_EX_NOACTIVATE : 0, kClassName, title, style, pos, pos, rc.right - rc.left,
-                            rc.bottom - rc.top, nullptr, nullptr, inst, this);
+    hwnd_ = CreateWindowExA(background ? WS_EX_NOACTIVATE : 0, kClassName, title, kWindowedStyle, pos, pos, size.cx,
+                            size.cy, nullptr, nullptr, inst, this);
     if (!hwnd_) throw std::runtime_error("cannot create the window");
     if (background)
         SetWindowPos(hwnd_, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
@@ -44,11 +86,82 @@ Window::Window(const char* title, int client_width, int client_height, bool back
 }
 
 Window::~Window() {
+    release_mouse();
+    restore_display();
     if (hwnd_) DestroyWindow(hwnd_);
 }
 
 void Window::close() {
     if (hwnd_) DestroyWindow(hwnd_);
+}
+
+// Puts the desktop's display mode back after a full screen.
+void Window::restore_display() {
+    if (!display_changed_) return;
+    display_changed_ = false;
+    ChangeDisplaySettingsA(nullptr, 0);
+}
+
+void Window::set_mode(WindowMode mode, int width, int height) {
+    if (!hwnd_) return;
+    if (mode_ == WindowMode::kWindowed && !IsIconic(hwnd_)) GetWindowRect(hwnd_, &windowed_);
+    const WindowMode before = mode_;
+    mode_ = mode;
+    width_ = width, height_ = height;
+    release_mouse();
+    armed_ = mode != WindowMode::kWindowed;
+    restore_display();
+    const UINT flags = SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_SHOWWINDOW;
+    if (mode == WindowMode::kWindowed) {
+        SetWindowLongPtrA(hwnd_, GWL_STYLE, kWindowedStyle | WS_VISIBLE);
+        const SIZE size = width > 0 && height > 0
+                              ? framed(width, height)
+                              : SIZE{windowed_.right - windowed_.left, windowed_.bottom - windowed_.top};
+        int left = windowed_.left, top = windowed_.top;
+        if (before != WindowMode::kWindowed && !background_) {
+            // Back to where it was, on the screen even if its size grew meanwhile.
+            const RECT work = monitor_of(hwnd_).rcWork;
+            left = std::max(work.left, std::min<LONG>(left, work.right - size.cx));
+            top = std::max(work.top, std::min<LONG>(top, work.bottom - size.cy));
+        }
+        SetWindowPos(hwnd_, background_ ? HWND_BOTTOM : HWND_NOTOPMOST, left, top, size.cx, size.cy, flags);
+        return;
+    }
+    if (mode == WindowMode::kFullscreen && !background_) {
+        // ponytail: a real mode switch under a borderless window instead of Direct3D's exclusive device; make the
+        // device exclusive if a card ever needs it for its frame rate.
+        const MONITORINFOEXA monitor = monitor_of(hwnd_);
+        DEVMODEA wanted = {};
+        wanted.dmSize = sizeof(wanted);
+        wanted.dmPelsWidth = static_cast<DWORD>(width_), wanted.dmPelsHeight = static_cast<DWORD>(height_);
+        wanted.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT;
+        const bool chosen = width > 0 && height > 0;
+        display_changed_ = chosen && ChangeDisplaySettingsExA(monitor.szDevice, &wanted, nullptr, CDS_FULLSCREEN,
+                                                              nullptr) == DISP_CHANGE_SUCCESSFUL;
+    }
+    SetWindowLongPtrA(hwnd_, GWL_STYLE, kFullStyle | WS_VISIBLE);
+    const RECT screen = monitor_of(hwnd_).rcMonitor;
+    SetWindowPos(hwnd_, background_ ? HWND_BOTTOM : HWND_TOP, background_ ? re::kBackgroundPos : screen.left,
+                 background_ ? re::kBackgroundPos : screen.top, screen.right - screen.left, screen.bottom - screen.top,
+                 flags);
+}
+
+void Window::release_mouse() {
+    if (confined_) ClipCursor(nullptr);
+    confined_ = false;
+}
+
+void Window::confine(bool wanted) {
+    if (!hwnd_) return;
+    if (!mouse_capture_wanted(wanted, armed_, GetForegroundWindow() == hwnd_, IsIconic(hwnd_) != 0, background_)) {
+        release_mouse();
+        return;
+    }
+    RECT rc = {};
+    GetClientRect(hwnd_, &rc);
+    MapWindowPoints(hwnd_, nullptr, reinterpret_cast<POINT*>(&rc), 2);
+    RECT now = {};
+    if (!confined_ || !GetClipCursor(&now) || !EqualRect(&now, &rc)) confined_ = ClipCursor(&rc) != 0;
 }
 
 void Window::run(std::function<void()> paint, std::function<void(const Input&)> input, std::function<bool()> idle) {
@@ -83,62 +196,116 @@ LRESULT CALLBACK Window::proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_NCCREATE) {
         const auto* create = reinterpret_cast<const CREATESTRUCTA*>(lp);
         SetWindowLongPtrA(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(create->lpCreateParams));
+        reinterpret_cast<Window*>(create->lpCreateParams)->hwnd_ = hwnd;
+    }
+    // Larger than the monitor is allowed, for pictures at 4K. Comes before WM_NCCREATE.
+    if (msg == WM_GETMINMAXINFO) {
+        auto* info = reinterpret_cast<MINMAXINFO*>(lp);
+        info->ptMaxTrackSize = info->ptMaxSize = {16384, 16384};
+        return 0;
     }
     auto* self = reinterpret_cast<Window*>(GetWindowLongPtrA(hwnd, GWLP_USERDATA));
+    return self && self->hwnd_ ? self->handle(msg, wp, lp) : DefWindowProcA(hwnd, msg, wp, lp);
+}
+
+LRESULT Window::handle(UINT msg, WPARAM wp, LPARAM lp) {
+    const HWND hwnd = hwnd_;
     switch (msg) {
         case WM_PAINT:
             ValidateRect(hwnd, nullptr);
-            if (self && self->paint_) self->paint_();
+            if (paint_) paint_();
             return 0;
         case WM_ERASEBKGND:
             return 1;
         case WM_MOUSEMOVE:
         case WM_LBUTTONDOWN:
         case WM_LBUTTONUP:
-            if (self && self->input_) {
+            if (msg == WM_LBUTTONDOWN) armed_ = true;
+            if (input_) {
                 const auto kind = msg == WM_MOUSEMOVE     ? Input::Kind::kMove
                                   : msg == WM_LBUTTONDOWN ? Input::Kind::kPress
                                                           : Input::Kind::kRelease;
                 if (kind == Input::Kind::kPress) SetCapture(hwnd);
                 if (kind == Input::Kind::kRelease) ReleaseCapture();
-                self->input_({kind, static_cast<short>(LOWORD(lp)), static_cast<short>(HIWORD(lp))});
+                input_({kind, static_cast<short>(LOWORD(lp)), static_cast<short>(HIWORD(lp))});
             }
             return 0;
         case WM_RBUTTONDOWN:
-            if (self && self->input_) self->input_({Input::Kind::kCancel});
+            armed_ = true;
+            if (input_) input_({Input::Kind::kCancel});
             return 0;
         case WM_MOUSEWHEEL:
-            if (self && self->input_) {
+            if (input_) {
                 // Precision touchpads send fractions of a notch.
-                self->wheel_ += GET_WHEEL_DELTA_WPARAM(wp);
-                const int notches = self->wheel_ / WHEEL_DELTA;
-                self->wheel_ -= notches * WHEEL_DELTA;
-                if (notches) self->input_({Input::Kind::kWheel, 0, 0, 0, notches});
+                wheel_ += GET_WHEEL_DELTA_WPARAM(wp);
+                const int notches = wheel_ / WHEEL_DELTA;
+                wheel_ -= notches * WHEEL_DELTA;
+                if (notches) input_({Input::Kind::kWheel, 0, 0, 0, notches});
             }
             return 0;
         case WM_CHAR:
-            if (self && self->input_ && wp != VK_ESCAPE)
-                self->input_({Input::Kind::kChar, 0, 0, static_cast<char>(wp)});
+            if (input_ && wp != VK_ESCAPE) input_({Input::Kind::kChar, 0, 0, static_cast<char>(wp)});
             return 0;
         case WM_SETCURSOR:
-            if (self && self->input_ && !self->pointer_ && LOWORD(lp) == HTCLIENT) {
+            if (input_ && LOWORD(lp) == HTCLIENT) {
                 SetCursor(nullptr);
                 return TRUE;
             }
             return DefWindowProcA(hwnd, msg, wp, lp);
         case WM_KEYDOWN:
             if (wp == VK_ESCAPE) {
-                if (self && self->input_)
-                    self->input_({Input::Kind::kEscape});
+                if (input_)
+                    input_({Input::Kind::kEscape});
                 else
                     DestroyWindow(hwnd);
             }
             return 0;
-        case WM_DESTROY:
-            if (self) {
-                self->hwnd_ = nullptr;
-                if (self->paint_) PostQuitMessage(0);
+        case WM_SYSKEYDOWN:
+            // Alt+Enter, once however long it is held (bit 29: Alt, bit 30: repeated).
+            if (wp == VK_RETURN && (lp & (1 << 29))) {
+                if (!(lp & (1 << 30))) {
+                    if (mode_ == WindowMode::kWindowed)
+                        set_mode(full_, full_width_, full_height_);
+                    else
+                        set_mode(WindowMode::kWindowed, 0, 0);
+                    if (changed_) changed_();
+                }
+                return 0;
             }
+            return DefWindowProcA(hwnd, msg, wp, lp);
+        case WM_SYSCHAR:
+            return wp == VK_RETURN ? 0 : DefWindowProcA(hwnd, msg, wp, lp);  // no beep
+        case WM_ACTIVATE:
+            if (LOWORD(wp) == WA_INACTIVE) release_mouse(), armed_ = mode_ != WindowMode::kWindowed;
+            return DefWindowProcA(hwnd, msg, wp, lp);
+        case WM_KILLFOCUS:
+        case WM_ENTERSIZEMOVE:
+            release_mouse();
+            armed_ = mode_ != WindowMode::kWindowed;
+            return DefWindowProcA(hwnd, msg, wp, lp);
+        case WM_ACTIVATEAPP:
+            // Full screen gives the desktop back while another program is in front.
+            if (mode_ == WindowMode::kFullscreen && !background_) {
+                if (!wp) {
+                    release_mouse();
+                    restore_display();
+                    ShowWindow(hwnd, SW_MINIMIZE);
+                } else {
+                    PostMessageA(hwnd, kEnterFullscreen, 0, 0);
+                }
+            }
+            return 0;
+        case kEnterFullscreen:
+            if (mode_ == WindowMode::kFullscreen) {
+                ShowWindow(hwnd, SW_RESTORE);
+                set_mode(mode_, width_, height_);
+            }
+            return 0;
+        case WM_DESTROY:
+            release_mouse();
+            restore_display();
+            hwnd_ = nullptr;
+            if (paint_) PostQuitMessage(0);
             return 0;
         default:
             return DefWindowProcA(hwnd, msg, wp, lp);

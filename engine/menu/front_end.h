@@ -3,16 +3,25 @@
 #pragma once
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "gfx/canvas.h"
+#include "gfx/frame.h"
+#include "gfx/layout.h"
 #include "menu/backdrop.h"
 
 namespace startopia {
 
-constexpr int kScreenWidth = 640, kScreenHeight = 480;
+enum class Screen { kProfile, kNewProfile, kDeleteProfile, kMain, kQuit, kMissions, kDisplay };
 
-enum class Screen { kProfile, kNewProfile, kDeleteProfile, kMain, kQuit, kMissions };
+// What the Options button offers to change about the window and the interface.
+struct DisplayChoice {
+    int window = 0;                          // 0 windowed, 1 borderless, 2 full screen
+    int width = 0, height = 0;               // of the window or the display mode, 0: chosen by itself
+    int ui_scale = 0;                        // 0: as large as fits
+    std::vector<std::pair<int, int>> sizes;  // the display's modes
+};
 
 enum class Sound { kNone, kStandard, kForward, kBack };
 
@@ -36,7 +45,20 @@ public:
     }
     // A typed character (Windows-1252), '\b' or '\r'.
     void type(char c);
+    // The menu in a window laid out by a menu layout: the avatar and the nebula fill it, the widgets lie on the screen
+    // the avatar holds. Mouse positions go in as design pixels (Layout::scene_x, scene_y). The pictures of the layers
+    // stay until the next call.
+    Frame frame(const Layout& layout) const;
+    // The same at 640x480, in software.
     void draw(Image& target) const;
+    // The choice of window and interface under Options; take_display_change() says once that the player changed it.
+    void set_display(DisplayChoice choice) { display_ = std::move(choice); }
+    const DisplayChoice& display() const { return display_; }
+    bool take_display_change() {
+        const bool changed = display_changed_;
+        display_changed_ = false;
+        return changed;
+    }
     // After a mission was left: the list of missions again.
     void return_to_missions() {
         started_ = -1;
@@ -80,7 +102,10 @@ private:
         kQuitGame,
         kRow,
         kTutorials,
-        kUserMissions
+        kUserMissions,
+        kWindowMode,
+        kSize,
+        kScale
     };
     enum class Look { kWide, kSmall, kBack, kForward, kCheck, kRow };
     struct Control {
@@ -115,7 +140,9 @@ private:
     std::vector<std::string> profiles_;
     Image wide_, list_, cursor_;
     Avatar avatar_;
-    std::map<std::string, Image> holds_;  // the avatar holding up a screen, by take
+    mutable Image widgets_;  // the widgets of the last frame, over nothing
+    DisplayChoice display_;
+    bool display_changed_ = false;
     Anim anim_;
     bool animated_ = false;
     Font font_;

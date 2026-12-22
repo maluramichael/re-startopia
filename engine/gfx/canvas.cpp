@@ -9,18 +9,18 @@ constexpr int kFirstChar = '!';
 constexpr uint32_t kInk = 0x20;    // a column is empty when no pixel's alpha is above this
 constexpr uint32_t kSolid = 0x80;  // text is drawn without soft edges, as the original does
 
+}  // namespace
+
 // The game's atlases carry their colours already weighted with the alpha: they are added to what shows through.
-uint32_t blend(uint32_t under, uint32_t over, uint32_t opacity) {
+uint32_t over(uint32_t under, uint32_t over, uint32_t opacity) {
     const uint32_t a = (over >> 24) * opacity / 255;
-    uint32_t out = 0xFF000000u;
+    uint32_t out = (a + ((under >> 24) * (255 - a) + 127) / 255) << 24;
     for (int shift = 0; shift < 24; shift += 8) {
         const uint32_t d = under >> shift & 255, s = (over >> shift & 255) * opacity / 255;
         out |= std::min(255u, s + (d * (255 - a) + 127) / 255) << shift;
     }
     return out;
 }
-
-}  // namespace
 
 void draw_sprite(Image& target, const Image& atlas, const Rect& src, int x, int y, int opacity) {
     for (int row = 0; row < src.h; ++row) {
@@ -30,7 +30,7 @@ void draw_sprite(Image& target, const Image& atlas, const Rect& src, int x, int 
             const int sx = src.x + col, tx = x + col;
             if (sx < 0 || sx >= atlas.w || tx < 0 || tx >= target.w) continue;
             const uint32_t pixel = atlas.at(sx, sy);
-            if (pixel >> 24) target.at(tx, ty) = blend(target.at(tx, ty), pixel, opacity);
+            if (pixel >> 24) target.at(tx, ty) = over(target.at(tx, ty), pixel, static_cast<uint32_t>(opacity));
         }
     }
 }

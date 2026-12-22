@@ -1,5 +1,6 @@
 // startopia.exe: the game. Without a texture it starts into the menus, like the original.
 //   startopia [-game <dir>] [-renderer d3d9|gdi|auto] [-language <name>] [-profiles <file>] [-skipintro]
+//             [-mode window|borderless|fullscreen] [-res <w>x<h>] [-uiscale <n>] [-integer 0|1] [-borders blur|black]
 //             [-background] [-quit] [-shot <file.bmp>] [-station <mission> [-outside] [-pause]]
 //             [texture]
 // -shot and -quit draw one frame and end; both imply background mode, which is silent. A texture path (relative to the
@@ -9,6 +10,8 @@
 // click beams a crate into the pattern buffer, puts it down or unpacks it; r turns the blueprint, the right button
 // drops it. A plan of free size takes two corners, then bunks and a door and Accept; a click on the finished room
 // furnishes it anew.
+// Window: startopia.ini beside the exe (platform/settings.h), the switches above go before it, unattended runs do not
+// read it. Alt+Enter and Options of the main menu change it and write it.
 #include <windows.h>
 
 #include <cstdio>
@@ -17,19 +20,24 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include <re/background.h>
 #include <re/log.h>
 #include <re/mem_limit.h>
+#include <re/viewport.h>
 
 #include "core/bytes.h"
 #include "formats/dds.h"
 #include "formats/tfa.h"
 #include "formats/tga.h"
 #include "gfx/bmp.h"
+#include "gfx/layout.h"
 #include "gfx/renderer.h"
 #include "menu/front_end.h"
 #include "platform/audio.h"
+#include "platform/settings.h"
 #include "platform/window.h"
 #include "station_play.h"
 #include "world/station.h"
@@ -38,20 +46,12 @@ namespace {
 
 using namespace startopia;
 
-// The largest whole multiple of the game's 640x480 that fits on the desktop.
-int window_scale() {
-    RECT work = {};
-    SystemParametersInfoA(SPI_GETWORKAREA, 0, &work, 0);
-    const int x = (work.right - work.left) / kScreenWidth, y = (work.bottom - work.top - 40) / kScreenHeight;
-    const int scale = x < y ? x : y;
-    return scale < 1 ? 1 : scale;
-}
-
 struct Options {
     std::string game, renderer = "auto", shot, texture, language = "English", profiles;
     bool background = false, quit = false;
     int station = 0;  // mission number, 0: none
     bool outside = false, pause = false;
+    std::vector<std::pair<std::string, std::string>> settings;  // switches that go before startopia.ini
 };
 
 Options parse(int argc, char** argv) {
@@ -75,7 +75,22 @@ Options parse(int argc, char** argv) {
             o.outside = true;
         else if (a == "-pause")
             o.pause = true;
-        else if (a == "-skipintro")
+        else if ((a == "-mode" || a == "-uiscale" || a == "-integer" || a == "-borders" || a == "-res") && has_value) {
+            const std::string value = argv[++i], key = a == "-mode"      ? "window"
+                                                       : a == "-uiscale" ? "ui_scale"
+                                                       : a == "-integer" ? "integer_scale"
+                                                                         : a.substr(1);
+            Settings probe;
+            int w = 0, h = 0;
+            if (a == "-res" && parse_size(value, w, h)) {
+                o.settings.emplace_back("width", std::to_string(w));
+                o.settings.emplace_back("height", std::to_string(h));
+            } else if (a != "-res" && set(probe, key, value)) {
+                o.settings.emplace_back(key, value);
+            } else {
+                throw std::runtime_error("bad value for " + a + ": " + value);
+            }
+        } else if (a == "-skipintro")
             continue;  // there are no intro films yet; the switch of the original is accepted already
         else if (a == "-quit")
             o.quit = true;
@@ -92,13 +107,18 @@ Options parse(int argc, char** argv) {
     return o;
 }
 
+// The folder of the exe, with the separator.
+std::string exe_folder() {
+    char buf[MAX_PATH] = {};
+    GetModuleFileNameA(nullptr, buf, MAX_PATH);
+    const std::string path = buf;
+    return path.substr(0, path.find_last_of("\\/") + 1);
+}
+
 // -game, else the folder of the exe (copied into the installation), else the developer layout.
 std::string game_folder(const std::string& given) {
     if (!given.empty()) return given;
-    char buf[MAX_PATH] = {};
-    GetModuleFileNameA(nullptr, buf, MAX_PATH);
-    std::string dir = buf;
-    dir.erase(dir.find_last_of("\\/") + 1);
+    std::string dir = exe_folder();
     if (GetFileAttributesA((dir + "data").c_str()) != INVALID_FILE_ATTRIBUTES) return dir;
     return ".local/game/app";
 }
@@ -133,17 +153,52 @@ int run(const Options& o) {
     } else if (!menu)
         picture = decode_dds(read_file(dir + "/" + o.texture));
 
-    const int scale = window_scale();
-    const bool game = menu || o.station;  // the game's own 640x480, else a texture
-    Window window("RE Startopia", game ? kScreenWidth * scale : 1024, game ? kScreenHeight * scale : 768, o.background);
+    // What the player saved (stored), and what counts now: the command line goes before it.
+    const std::string ini = exe_folder() + "startopia.ini";
+    Settings stored = o.background ? Settings() : load_settings(ini);
+    Settings settings = stored;
+    for (const auto& entry : o.settings) set(settings, entry.first, entry.second);
+    const auto windowed_size = [&] {
+        if (settings.width > 0 && settings.height > 0) return SIZE{settings.width, settings.height};
+        // The game's own screens at a whole multiple of 640x480, else a texture.
+        return menu || o.station ? start_window_size() : SIZE{1024, 768};
+    };
+
+    set_dpi_aware();
+    const SIZE first = settings.window == WindowMode::kWindowed ? windowed_size() : start_window_size();
+    Window window("RE Startopia", first.cx, first.cy, o.background);
+    if (settings.window != WindowMode::kWindowed) window.set_mode(settings.window, settings.width, settings.height);
     const auto renderer = make_renderer(o.renderer, window.hwnd());
     re::log_line("renderer %s", renderer->name());
 
-    const auto view = [&] {
+    std::unique_ptr<FrontEnd> front;
+    bool loading = menu;  // the original's loading screen stands
+    const auto client = [&] {
         RECT rc = {};
         GetClientRect(window.hwnd(), &rc);
-        const int w = station ? kScreenWidth : picture.w, h = station ? kScreenHeight : picture.h;
-        return re::fit_view(w, h, rc.right, rc.bottom, true);
+        return SIZE{rc.right, rc.bottom};
+    };
+    // The station fills the window; the menus' ship is scaled with their buttons.
+    const auto layout = [&] {
+        const SIZE size = client();
+        return make_layout(size.cx, size.cy, settings.ui_scale, settings.integer_scale, !station);
+    };
+    // The loading screen is a 4:3 picture: beside it the same picture blurred, or black.
+    Image borders;
+    const auto loading_frame = [&] {
+        const SIZE size = client();
+        Frame frame;
+        const re::ViewRect view = re::fit_view(picture.w, picture.h, size.cx, size.cy, false);
+        if (settings.blur_borders && (view.w < size.cx || view.h < size.cy)) {
+            std::vector<uint32_t> blurred;
+            re::make_backdrop(picture.px.data(), picture.w, picture.h, size.cx, size.cy, blurred);
+            borders = Image(size.cx, size.cy);
+            for (size_t i = 0; i < blurred.size() && i < borders.px.size(); ++i)
+                borders.px[i] = blurred[i] | 0xFF000000u;
+            frame.layers.push_back({&borders, {0, 0, size.cx, size.cy}});
+        }
+        frame.layers.push_back({&picture, view});
+        return frame;
     };
     // Every few seconds of the station the log says how fast it runs: pictures a second and the milliseconds of
     // building the triangles against drawing them (which includes the wait for the screen).
@@ -153,7 +208,13 @@ int run(const Options& o) {
         DWORD since = GetTickCount();
     } pace;
     const auto draw = [&](Image* out) {
-        if (!station) return renderer->draw(picture, view(), out);
+        const SIZE size = client();
+        if (size.cx <= 0 || size.cy <= 0) return false;  // minimised
+        if (!station) {
+            if (front && !loading) return renderer->draw_frame(front->frame(layout()), out);
+            if (menu) return renderer->draw_frame(loading_frame(), out);
+            return renderer->draw(picture, re::fit_view(picture.w, picture.h, size.cx, size.cy, true), out);
+        }
         const auto now = [] {
             LARGE_INTEGER t, f;
             QueryPerformanceCounter(&t);
@@ -162,25 +223,23 @@ int run(const Options& o) {
         };
         // A single picture shows the models at the start of their animation.
         const double start = now();
-        const std::vector<Triangle> triangles = station->view(one_frame ? 0 : station->seconds(), station->opened());
+        station->set_layout(layout());
+        const Frame frame = station->view(one_frame ? 0 : station->seconds(), station->opened());
         const double built = now();
-        const bool ok = renderer->draw_3d(triangles, view(), out);
+        const bool ok = renderer->draw_frame(frame, out);
         pace.building += built - start;
         pace.drawing += now() - built;
         if (!one_frame && ++pace.pictures >= 120) {
             const DWORD t = GetTickCount();
             re::log_line("station: %.1f pictures a second, %.2f ms building %zu triangles, %.2f ms drawing",
-                         pace.pictures * 1000.0 / (t - pace.since), pace.building / pace.pictures, triangles.size(),
-                         pace.drawing / pace.pictures);
+                         pace.pictures * 1000.0 / (t - pace.since), pace.building / pace.pictures,
+                         frame.triangles.size(), pace.drawing / pace.pictures);
             pace = Pace();
         }
         return ok;
     };
-    const auto enter_station = [&] { window.show_pointer(); };
 
-    std::unique_ptr<FrontEnd> front;
     if (menu) {
-        // The original's loading screen stands while the menus are read.
         picture = decode_tga(read_file(dir + "/data/Screens/loading screen.tga"));
         window.pump();
         if (!one_frame) draw(nullptr);
@@ -188,7 +247,9 @@ int run(const Options& o) {
         const std::string profiles = !o.profiles.empty() ? o.profiles : one_frame ? "" : default_profiles();
         front = std::make_unique<FrontEnd>(dir, o.language, profiles);
         if (!one_frame) front->set_animated(true);
-        front->draw(picture);
+        front->set_display(
+            {static_cast<int>(settings.window), settings.width, settings.height, settings.ui_scale, display_sizes()});
+        loading = false;
     }
 
     if (one_frame) {
@@ -198,16 +259,46 @@ int run(const Options& o) {
         if (!o.shot.empty() && !write_bmp(o.shot, shot)) throw std::runtime_error("cannot write " + o.shot);
         return 0;
     }
-    // A mouse position in pixels of the game's 640x480 picture.
-    const auto in_picture = [&](const Input& input) {
-        const re::ViewRect v = view();
-        return POINT{v.w ? (input.x - v.x) * kScreenWidth / v.w : 0, v.h ? (input.y - v.y) * kScreenHeight / v.h : 0};
+    const auto save = [&] {
+        if (!o.background && !save_settings(ini, stored)) re::log_line("cannot write %s", ini.c_str());
     };
+    const auto toggle_target = [&] {
+        return settings.window == WindowMode::kWindowed ? WindowMode::kBorderless : settings.window;
+    };
+    // Alt+Enter; full is what it leads to.
+    WindowMode full = toggle_target();
+    std::function<void()> toggled = [&] {
+        settings.window = stored.window = window.mode();
+        if (front) {
+            DisplayChoice choice = front->display();
+            choice.window = static_cast<int>(window.mode());
+            front->set_display(std::move(choice));
+        }
+        save();
+        InvalidateRect(window.hwnd(), nullptr, FALSE);
+    };
+    window.set_toggle(full, settings.width, settings.height, toggled);
+    // The player changed window or interface under Options.
+    const auto apply_choice = [&] {
+        const DisplayChoice& choice = front->display();
+        settings.window = stored.window = static_cast<WindowMode>(choice.window);
+        settings.width = stored.width = choice.width;
+        settings.height = stored.height = choice.height;
+        settings.ui_scale = stored.ui_scale = choice.ui_scale;
+        const bool windowed = settings.window == WindowMode::kWindowed;
+        const SIZE size = windowed ? windowed_size() : SIZE{settings.width, settings.height};
+        window.set_mode(settings.window, size.cx, size.cy);
+        if (!windowed) full = settings.window;
+        window.set_toggle(full, settings.width, settings.height, toggled);
+        save();
+    };
+
     // The mission that runs, for Restart Mission. Quit Mission goes back to the choice of a mission; without menus
     // (-station) it ends the program.
     int running = o.station;
     std::function<void()> leave = [&] { window.close(); };
     const auto play = [&](const Input& input) {
+        station->set_layout(layout());
         switch (input.kind) {
             case Input::Kind::kEscape:
                 station->escape();
@@ -221,15 +312,14 @@ int run(const Options& o) {
             case Input::Kind::kCancel:
                 station->cancel();
                 break;
-            default: {
-                const POINT p = in_picture(input);
-                station->point(p.x, p.y);
+            default:
+                station->point(input.x, input.y);
                 if (input.kind == Input::Kind::kPress) station->press();
-            }
         }
         switch (station->take()) {
             case StationPlay::Choice::kRestart:
                 station = std::make_unique<StationPlay>(dir, running, o.outside && running == o.station, o.language);
+                renderer->forget_textures();
                 break;
             case StationPlay::Choice::kQuitMission:
                 leave();
@@ -245,6 +335,7 @@ int run(const Options& o) {
     // second, the pictures in between blend it. The menus draw when something changed.
     double menu_clock = 0;  // when the menu last moved on, 0 while it stands still
     const auto idle = [&] {
+        window.confine(station && !station->paused() && settings.mouse_capture);
         if (!station) {
             if (!front || !front->animating()) {
                 menu_clock = 0;
@@ -262,16 +353,15 @@ int run(const Options& o) {
             }
             front->advance(now - menu_clock);
             menu_clock = now;
-            front->draw(picture);
             draw(nullptr);
             return true;
         }
-        station->run(window.hwnd(), view());
+        station->set_layout(layout());
+        station->run(window.hwnd());
         draw(nullptr);
         return true;
     };
     if (station) {
-        enter_station();
         window.run([&] { draw(nullptr); }, play, idle);
         return 0;
     }
@@ -292,10 +382,9 @@ int run(const Options& o) {
     };
     leave = [&] {
         station.reset();
-        window.show_pointer(false);
+        renderer->forget_textures();
+        window.confine(false);
         front->return_to_missions();
-        picture = decode_tga(read_file(dir + "/data/Screens/loading screen.tga"));
-        front->draw(picture);
         if (!o.background) music.play(decode_tfa(read_file(sfx + "music/menu.TFA")), true);
         InvalidateRect(window.hwnd(), nullptr, FALSE);
     };
@@ -305,8 +394,8 @@ int run(const Options& o) {
                    if (input.kind == Input::Kind::kEscape) return window.close();
                    // The wheel is for the station; a mission that did not load ignores everything.
                    if (front->started_mission() >= 0 || input.kind >= Input::Kind::kWheel) return;
-                   const POINT p = in_picture(input);
-                   const int x = p.x, y = p.y;
+                   const Layout at = layout();
+                   const int x = at.scene_x(input.x), y = at.scene_y(input.y);
                    switch (input.kind) {
                        case Input::Kind::kMove:
                            front->move(x, y);
@@ -327,24 +416,24 @@ int run(const Options& o) {
                        window.close();
                        return;
                    }
+                   if (front->take_display_change()) apply_choice();
                    if (front->started_mission() >= 0) {
                        const int mission = front->started_mission();
                        re::log_line("mission %02d chosen", mission);
                        music.stop();
                        // The loading screen stands while the station is read.
                        picture = decode_tga(read_file(dir + "/data/Screens/loading screen.tga"));
+                       loading = true;
                        InvalidateRect(window.hwnd(), nullptr, FALSE);
                        UpdateWindow(window.hwnd());
                        // ponytail: the tutorials need rooms that are not known yet; they stay at the loading screen.
                        try {
                            station = std::make_unique<StationPlay>(dir, mission, false, o.language);
                            running = mission;
-                           enter_station();
+                           loading = false;
                        } catch (const std::exception& e) {
                            re::log_line("mission %02d: %s", mission, e.what());
                        }
-                   } else {
-                       front->draw(picture);
                    }
                    InvalidateRect(window.hwnd(), nullptr, FALSE);
                },

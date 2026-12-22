@@ -55,14 +55,14 @@ Hand::Hand(const std::string& game_dir) {
     crate_icon_ = decode_dds(read_file(icons + "32cargo_scuzzer.tga.ddt"));
 }
 
-Rect Hand::slot(int index) {
-    return {11 + index * 62, 430, 60, 46};
+Rect Hand::slot(int index, int ui_height) {
+    return {11 + index * 62, ui_height - 50, 60, 46};
 }
 
-Rect Hand::button(Button which) {
+Rect Hand::button(Button which, int ui_height) {
     // A chosen peep and a chosen crate exclude each other: their buttons share the row.
-    if (which == kHire) return {11, 408, 146, 18};
-    return {11 + static_cast<int>(which) * 74, 408, 72, 18};
+    if (which == kHire) return {11, ui_height - 72, 146, 18};
+    return {11 + static_cast<int>(which) * 74, ui_height - 72, 72, 18};
 }
 
 bool Hand::plan_selected(const World& world) const {
@@ -184,7 +184,7 @@ std::optional<Ghost> Hand::ghost(const Camera& camera, const World& world) const
 
 bool Hand::press(const Camera& camera, World& world, bool crates) {
     for (const Button which : kButtons) {
-        if (!shown(world, which) || !button(which).contains(x_, y_)) continue;
+        if (!shown(world, which) || !button(which, ui_.ui_height).contains(ui_x_, ui_y_)) continue;
         if (which == kUnpack) {
             unpack(world);
         } else if (which == kHire) {
@@ -211,7 +211,7 @@ bool Hand::press(const Camera& camera, World& world, bool crates) {
     }
     if (draft_) return furnish(camera);
     for (int i = 0; i < kBufferSlots && !world.buffer.empty(); ++i) {
-        if (!slot(i).contains(x_, y_)) continue;
+        if (!slot(i, ui_.ui_height).contains(ui_x_, ui_y_)) continue;
         // A second click on a plan or scuzzer crate unpacks it.
         if (i == selected_ && (plan_selected(world) || droid_selected(world))) {
             unpacking_ = true;
@@ -303,23 +303,8 @@ const Image& Hand::picture(const std::string& key, const Rect& size, const std::
     return image;
 }
 
-void Hand::draw(const World& world, std::vector<Triangle>& out) {
-    // Flat and in front of everything.
-    const auto add = [&](const Rect& r, const Image& image) {
-        RasterVertex c[4];
-        for (int i = 0; i < 4; ++i) {
-            const int cx = i == 1 || i == 2, cy = i >= 2;
-            c[i] = {static_cast<float>(r.x + cx * r.w),
-                    static_cast<float>(r.y + cy * r.h),
-                    1 / kNear,
-                    1 / kNear,
-                    static_cast<float>(cx),
-                    static_cast<float>(cy),
-                    {1, 1, 1}};
-        }
-        out.push_back({{c[0], c[1], c[2]}, &image});
-        out.push_back({{c[0], c[2], c[3]}, &image});
-    };
+void Hand::draw(const World& world, std::vector<Layer>& out) {
+    const auto add = [&](const Rect& r, const Image& image) { out.push_back({&image, ui_.place(r)}); };
     for (int i = 0; i < kBufferSlots && !world.buffer.empty(); ++i) {
         const bool filled = i < static_cast<int>(world.buffer.size()), marked = i == selected_;
         std::string label;
@@ -330,13 +315,13 @@ void Hand::draw(const World& world, std::vector<Triangle>& out) {
             label = plan ? crate.content : "scuzzer";
             icon = plan ? &plan_icon_ : &crate_icon_;
         }
-        add(slot(i), picture((marked ? "*" : " ") + label, slot(i), label, icon, marked));
+        add(slot(i, ui_.ui_height), picture((marked ? "*" : " ") + label, slot(i), label, icon, marked));
     }
     const Peep* chosen = numbered(world, peep_);
     if (chosen) {
         const std::string who =
             std::string(chosen->race == "grey" ? "grey" : "salt hog") + (chosen->resident ? ", resident" : ", visitor");
-        const Rect at{11, 388, 146, 18};
+        const Rect at{11, ui_.ui_height - 92, 146, 18};
         add(at, picture("who " + who, at, who, nullptr, false));
     }
     for (const Button which : kButtons) {
@@ -345,12 +330,12 @@ void Hand::draw(const World& world, std::vector<Triangle>& out) {
             draft_ && (which == kBunk || which == kDoor) && std::string(tool_) == (which == kBunk ? "bunk" : "door");
         std::string label = kLabels[which];
         if (which == kHire) label = chosen->resident ? "Fire" : "Hire " + std::to_string(world.hire_price()) + " E";
-        add(button(which), picture((marked ? "*" : " ") + label, button(which), label, nullptr, marked));
+        add(button(which, ui_.ui_height), picture((marked ? "*" : " ") + label, button(which), label, nullptr, marked));
     }
     // What Accept takes from the store.
     if (draft_) {
         const std::string cost = std::to_string(world.price(draft_->fittings, before_)) + " E";
-        const Rect at = button(static_cast<Button>(kAccept + 1));
+        const Rect at = button(static_cast<Button>(kAccept + 1), ui_.ui_height);
         add(at, picture("cost " + cost, at, cost, nullptr, false));
     }
 }

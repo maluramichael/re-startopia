@@ -44,6 +44,8 @@ public:
     }
 
 private:
+    HWND window() const override { return hwnd_; }
+
     HWND hwnd_;
     Image frame_;
 };

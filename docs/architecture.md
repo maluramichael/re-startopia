@@ -8,10 +8,10 @@ An own engine that reads the data of the player's StarTopia installation. No cod
 | --- | --- | --- |
 | `engine/core` | whole-file reading and a bounds-checked byte reader | nothing |
 | `engine/formats` | one reader per file format, data only, no drawing | `core`, `gfx/image.h` |
-| `engine/gfx` | `Image`, the `Renderer` interface (Direct3D 9, software with GDI), sprites and bitmap fonts (`canvas`), a triangle rasteriser (`raster`), BMP writer | `formats`, anvil (`re/viewport.h`) |
-| `engine/menu` | the screens from start to mission choice, drawn into a 640x480 `Image` | `formats`, `gfx` |
+| `engine/gfx` | `Image`, the `Renderer` interface (Direct3D 9, software with GDI), what a picture is made of (`frame`), where it goes in the window (`layout`), sprites and bitmap fonts (`canvas`), a triangle rasteriser (`raster`), BMP writer | `formats`, anvil (`re/viewport.h`) |
+| `engine/menu` | the screens from start to mission choice and the display options, as a `Frame` | `formats`, `gfx` |
 | `engine/world` | the simulation (`world`, `scuzzers`, `class_data`, see [Simulation](#simulation)), the start of a mission (`mission`), the first station segment (`station`) and the station from outside (`exterior`) as 3D scenes, the game camera (`camera`) | `formats`, `gfx` |
-| `engine/platform` | the window with mouse and keyboard, including background mode; sound output (waveOut) | anvil (`re/background.h`) |
+| `engine/platform` | the window with its modes, mouse and keyboard, including background mode; `startopia.ini` (`settings`); sound output (waveOut) | anvil (`re/background.h`) |
 | `app` | `startopia.exe`: command line, wiring, the station while played (`station_play`: camera ticks and game rounds) | `engine` |
 | `tests` | `startopia_test.exe` on anvil's test frame | `engine` |
 
@@ -71,7 +71,7 @@ A font is a TGA sheet with glyphs in rows of fixed height, starting at `!`; a gl
 
 ## Front end
 
-`menu/front_end` holds the screens (profiles, new and delete profile, main menu, quit question, missions) and reacts to mouse and keys; it returns which button sound to play and, once a mission is started, its number. It knows nothing about windows, so tests click through it directly. Texts come from `text/<language>/FrontEnd.txt` and `Patch1.txt`. Profiles are one name per line in `%APPDATA%\re-startopia\profiles.txt`.
+`menu/front_end` holds the screens (profiles, new and delete profile, main menu, quit question, missions) and reacts to mouse and keys; it returns which button sound to play and, once a mission is started, its number. It knows nothing about windows, so tests click through it directly (mouse in design pixels, see [Windows and scaling](#windows-and-scaling)). Options leads to three buttons of our own for window, size and interface scale. Texts come from `text/<language>/FrontEnd.txt` and `Patch1.txt`. Profiles are one name per line in `%APPDATA%\re-startopia\profiles.txt`.
 
 `menu/backdrop` draws what lies behind the widgets, as the original does: the flat picture `data/Screens/backdrop texture.tga.ddt` stretched over 640x480 (there is no 3D sky in the menus) and in front of it the whole avatar model `data/Avatar/avatar.SSM` through the rasteriser of `gfx/raster`. What looks like a station beside the screen is the avatar's own body.
 
@@ -285,9 +285,26 @@ The ring's radius is 65536 / 2 pi = 10430.
 
 ## Rendering
 
-`Renderer::draw` clears to black, puts a texture into a rectangle with nearest sampling and can return the drawn frame (`-shot`). Both implementations produce the same pixels; `gfx_d3d9_readback` checks it at integer and fractional scales. `d3d9.dll` is loaded at run time.
+`Renderer::draw` clears to black, puts a texture into a rectangle with nearest sampling and can return the drawn picture (`-shot`). Both implementations produce the same pixels; `gfx_d3d9_readback` checks it at integer and fractional scales. `d3d9.dll` is loaded at run time.
 
-`Renderer::draw_3d` draws projected triangles (640x480) with a depth buffer, textures and a light value per corner, texels below half opacity left out. Direct3D 9 does it on the card; the software path (`draw_scene` in `gfx/raster`) draws at 640x480 and scales the picture. Both filter bilinearly between mip levels chosen per pixel, pass a corner at equal depth, and interpolate light and texture in perspective. A `blend` triangle is laid over the picture by its texel's alpha and writes no depth. `station_from_the_menu` and `station_exterior` compare both: under 3 percent of the pixels may differ (seen: below 0.1).
+`Renderer::draw_frame` draws a `Frame`: projected triangles in design pixels of 640x480, placed in the window by one scale and offset, and flat layers in window pixels over them. The triangles have a depth buffer, textures and a light value per corner, texels below half opacity are left out. Direct3D 9 does it on the card at the window's resolution; the software path (`compose` in `gfx/frame`) rasterises the window in design pixels and scales it up. Triangles are filtered bilinearly between mip levels chosen per pixel, pass a corner at equal depth, and interpolate light and texture in perspective. A `blend` triangle is laid over the picture by its texel's alpha and writes no depth. Layers are sampled nearest and laid over by their alpha (premultiplied). `station_from_the_menu` and `station_exterior` compare both paths: under 3 percent of the pixels may differ (seen: below 0.1); `display_d3d9_layers` wants the layers exact.
+
+## Windows and scaling
+
+`gfx/layout` turns a window size into where things go. The game's screens are designed for 640x480 ("design pixels").
+
+| What | Factor | Place |
+| --- | --- | --- |
+| 3D view of the station | `min(width/640, height/480)` | centred, fills the window: wider screens show more to the sides, taller ones more above and below; nothing of the original's 640x480 is cut off |
+| interface (panel, pause menu, pointer) | `re::fit_view`: nearest whole factor that cuts at most about 10 %, fractional if rounding down would lose more than a quarter (1024x768: 1.6, 1920x1080: 2, 2560x1440: 3, 3840x2160: 4) | the panel keeps to the lower left corner, the pause menu to the middle |
+| menus | the interface factor | ship and buttons together in the middle; nebula and ship fill the window |
+| loading screen | fitted | beside it the picture blurred, or black |
+
+The mouse is turned back with the same numbers (`Layout::scene_x`, `ui_x`): the floor is picked in design pixels, buttons are hit in interface pixels. The picture edge that scrolls the camera is one design pixel wide at the window's edge.
+
+`Window` has three modes. Borderless covers the monitor; full screen additionally switches the display mode (`ChangeDisplaySettingsEx`, given back on Alt+Tab). Alt+Enter goes between windowed and the configured full mode. The pointer is held in the window while a mission is played (not in the pause menu; in a window only after a click). `startopia.ini` beside the exe holds `window`, `width`, `height`, `ui_scale`, `integer_scale`, `borders`, `mouse_capture`; unknown lines are kept, the command line goes before the file, unattended runs do not read it. In background mode no display mode changes, the window stays off every monitor and the mouse is never held.
+
+Not built: the original's own HUD (its status panel sits at the upper left, a second one at the lower left), and its pause menu, which the original shows on the ship with Save, Load and Options.
 
 ## Invariants
 

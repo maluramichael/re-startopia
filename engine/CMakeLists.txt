@@ -10,10 +10,13 @@ add_library(startopia_engine STATIC
   gfx/d3d9_renderer.cpp
   gfx/gdi_renderer.cpp
   gfx/canvas.cpp
+  gfx/frame.cpp
+  gfx/layout.cpp
   gfx/raster.cpp
   menu/backdrop.cpp
   menu/front_end.cpp
   platform/audio.cpp
+  platform/settings.cpp
   platform/window.cpp
   world/camera.cpp
   world/class_data.cpp
