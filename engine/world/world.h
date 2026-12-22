@@ -40,6 +40,7 @@ struct Room {
     int work = 0, work_needed = 0;       // what the scuzzers have built of it, and what that takes
     int wear = 0;                        // 0 to 65535, comes with use
     int uses = 0;                        // how often a peep or scuzzer has used it
+    int units = 0, value = 0;            // recycler only: the rubbish that waits in it, and the energy it is worth
 
     bool built() const { return work >= work_needed; }
     bool working() const { return built() && power > 127; }
@@ -56,12 +57,15 @@ struct Walker {
 
 // A droid.
 struct Scuzzer : Walker {
-    enum class Job { kIdle, kCharge, kCarry, kBuild, kRepair, kClean };
+    enum class Job { kIdle, kCharge, kCarry, kBuild, kRepair, kDump, kClean };
     Job job = Job::kIdle;
-    int target = -1;  // room (charge, build, repair), or the number of the litter or the carry order
+    int target = -1;  // room (charge, build, repair, dump), the cell of the rubbish or the number of the carry order
     int busy = 0;     // rounds spent at the job
     int battery = 0, condition = 0;
     std::optional<PortablePlacement> load;  // the crate it carries
+    int junk = 0;                           // pieces of rubbish it has picked up
+    // What they are worth. As in the original it is not reset when they are dumped: every load brings the sum of all.
+    int junk_value = 0;
 };
 
 // What a peep needs, in the order of the columns of the moods files. All go from 0 (bad) to 10000, but drunkenness.
@@ -77,10 +81,10 @@ struct Peep : Walker {
     std::array<int, kNeeds> needs{};
     int money = 0;  // what a visitor can still pay with
     Job job = Job::kIdle;
-    int target = -1;                        // the room it walks to or is in
-    int busy = 0;                           // rounds in the room
-    int since = -1;                         // the round it took its place in the room's queue, -1: not there yet
-    int place = -1;                         // the bunk it sleeps in, an index into the room's fittings
+    int target = -1;  // the room it walks to or is in
+    int busy = 0;     // rounds in the room, below 0: until it is out of the recycler
+    int since = -1;   // the round it took its place in the room's queue, -1: not there yet
+    int place = -1;   // the bunk it sleeps in, an index into the room's fittings, or its work place at a recycler
     std::array<int, 3> talent{-1, -1, -1};  // skill, dedication, loyalty, 0 to 5; -1: not drawn yet
     // The diseases it has, one bit each, bit 0 for being ill at all (the script's "infected"); 0: healthy.
     int diseases = 0;
@@ -110,6 +114,9 @@ public:
     static constexpr int kRoundsPerCell = 2;
     // ponytail: the original waits for the end of each take at the machine.
     static constexpr int kVendorRounds = 24;
+    // What a piece of junk or litter is worth in the recycler, and how many of them a scuzzer carries (the exe's
+    // JUNK_DEFAULT_VALUE and SCUTTER_MAX_JUNK).
+    static constexpr int kJunkValue = 10, kMaxJunk = 10;
 
     // The mission's rooms, portables and energy, with the numbers from the game's files.
     World(const std::string& game_dir, int mission, const MissionStart& start);
@@ -125,7 +132,7 @@ public:
     bool free_cell(Deck deck, int x, int y) const;
     // The crate portables[portable] goes into the pattern buffer. false if that is full.
     bool beam_in(size_t portable);
-    // The crate in buffer[slot] goes back onto the floor. false if the cell is not free.
+    // The crate in buffer[slot] goes back onto the floor, junk also into a recycler. false if the cell is not free.
     bool put_down(size_t slot, Deck deck, int x, int y);
     // The hard plan crate in buffer[slot] becomes its room, at no cost, for the scuzzers to build. A scuzzer crate
     // becomes a scuzzer on the free cell, a technology crate its technology. false if the crate is none of these or
@@ -136,7 +143,7 @@ public:
     int standing(const std::string& type) const;  // those still being built as well
     int sites() const;                            // rooms the scuzzers have still to build: blueprint_count
     // Portables of the type on the floor, in the pattern buffer and on a scuzzer. An empty content: any. This is the
-    // script's cargoexists and junk_count.
+    // script's cargoexists.
     int cargo(const std::string& type, const std::string& content = "") const;
     // What a trader's crate is worth: a room's plans its CostToBuild, a scuzzer 1000 (as the original's window shows).
     int list_price(const std::string& type, const std::string& content) const;
@@ -209,6 +216,8 @@ public:
     void offer_segment(int n) { offered_ = n; }
     int offered_segment() const { return offered_; }
     bool open_segment();
+    // How far the bulkhead to the newest segment has opened, up to kBulkheadOpen.
+    int bulkhead() const { return bulkhead_; }
     // x counts along the whole ring, y across the tube; nullptr if the cell is free.
     const Room* room_at(Deck deck, int x, int y) const;
     int round() const { return round_; }
@@ -248,6 +257,12 @@ private:
     std::vector<int> queue(const Room& room, size_t length) const;
     void feel(Peep& p);
     void choose(Peep& p);
+    // The room for its lowest need that has one, and the number of its service; -1: no need or no room.
+    std::array<int, 2> wish(const Peep& p) const;
+    // Recycler: whether there is something to do, where a worker goes in to a place, and a round of its work.
+    bool recycles(const Room& room) const;
+    std::vector<int> work_cells(const Room& room, int place) const;
+    void recycle(Peep& p);
     std::vector<int> entrances(const Room& room) const;
     std::vector<int> ports(Deck deck) const;
     int places_of(const Room& room) const;
@@ -262,6 +277,8 @@ private:
     // scuzzers.cpp
     void run(Scuzzer& s);
     bool blocked(Deck deck, int x, int y) const;
+    bool passes(int x, int to_x, int y) const;
+    bool rubbish(Deck deck, int cell) const;
     Ways ways(Deck deck, int x, int y) const;
     std::vector<int> places(const Scuzzer& s) const;
     bool wanted(const Scuzzer& s) const;
@@ -293,7 +310,7 @@ private:
     // One cell per deck, along the ring and across: the index into rooms_, -1 if free.
     std::array<std::vector<int>, 3> cells_;
     int round_ = 0;
-    int segments_ = 1, offered_ = -1;
+    int segments_ = 1, offered_ = -1, bulkhead_ = kBulkheadOpen;
     int node_spend_ = 0, node_seconds_ = 0;
 };
 

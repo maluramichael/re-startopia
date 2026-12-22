@@ -13,8 +13,6 @@ constexpr int kCollectorHolds = 100000;  // per working collector; a sandbox has
 constexpr int kDrainPerRound = 40;       // COLLECTOR_DRAIN 240 a second, taken from what is stored beyond that
 constexpr int kPowerRate = 8;            // ROOM_POWER_RATE
 constexpr int kCollectorStrength = 16, kNodeStrength = 4;  // ENERGY_COLLECTOR(_NODE)_STRENGTH
-// ponytail: what a piece of junk brings in the recycler is not measured in the original.
-constexpr int kJunkEnergy = 500;
 
 int& cell(std::vector<int>& deck, int x, int y) {
     return deck[static_cast<size_t>(y) * kRingCells + static_cast<size_t>(x)];
@@ -199,13 +197,13 @@ bool World::beam_in(size_t portable) {
 
 bool World::put_down(size_t slot, Deck deck, int x, int y) {
     if (slot >= buffer.size()) return false;
-    // Junk dropped onto a recycler that works becomes energy. It takes Groulien Salt Hogs to run it (handbook).
+    // Junk dropped onto a recycler waits in it for the salt hogs (the exe, 0x46B480).
+    // ponytail: the original takes everything there, crates and peeps as well.
     const Room* under = room_at(deck, x, y);
-    if (under && under->at.type == "recycler" && under->working() && buffer[slot].type == "junk" &&
-        std::any_of(peeps_.begin(), peeps_.end(), [](const Peep& p) { return p.resident && p.race == "salt_hog"; })) {
-        energy.stored += kJunkEnergy;
+    if (under && under->at.type == "recycler" && under->working() && buffer[slot].type == "junk") {
+        Room& recycler = rooms_[static_cast<size_t>(under - rooms_.data())];
+        ++recycler.units, recycler.value += kJunkValue;
         buffer.erase(buffer.begin() + static_cast<std::ptrdiff_t>(slot));
-        use(static_cast<size_t>(under - rooms_.data()));
         ++revision_;
         return true;
     }
@@ -352,6 +350,7 @@ bool World::open_segment() {
     if (offered_ != segments_ || segments_ >= kGridAlong / kSegmentCellsAlong) return false;
     ++segments_;
     offered_ = -1;
+    bulkhead_ = 0;
     ++revision_;
     return true;
 }
@@ -365,6 +364,10 @@ const Room* World::room_at(Deck deck, int x, int y) const {
 // The original's round, 0x4A2180 and then 0x46F4B0 for every room.
 void World::step() {
     ++round_;
+    if (bulkhead_ < kBulkheadOpen) {
+        bulkhead_ = std::min(kBulkheadOpen, bulkhead_ + 16);
+        revision_ += bulkhead_ == kBulkheadOpen;
+    }
     const auto collectors = std::count_if(rooms_.begin(), rooms_.end(),
                                           [](const Room& r) { return r.at.type == "collector" && r.working(); });
     const int beyond = energy.stored - kCollectorHolds * static_cast<int>(collectors);

@@ -317,6 +317,54 @@ RE_TEST_DATA(station_exterior) {
     }
 }
 
+// Along the ring from the first segment into the second: the bulkhead shut, half open and open.
+RE_TEST_DATA(station_both_segments) {
+    const std::string dir = game_dir + "/app";
+    const MissionStart start = load_mission(dir, 1);
+    StationScene scene(dir, start);
+    std::vector<RoomPlacement> rooms = start.rooms;
+    rooms.push_back({"recycler", 21, 12, Deck::kSub, 1});
+    Camera camera;
+    camera.position = {2500, 4096, -1500};
+    camera.yaw = 1536, camera.pitch = 120;
+    const auto view = [&](int segments, int bulkhead) {
+        scene.place(rooms, {}, {}, segments, bulkhead);
+        return scene.view(camera);
+    };
+    const auto draw = [](const std::vector<Triangle>& triangles) {
+        Image out(kSceneWidth, kSceneHeight);
+        draw_scene(triangles, out);
+        return out;
+    };
+    const Image shut = draw(view(1, kBulkheadOpen)), closed = draw(view(2, 0)), ajar = draw(view(2, 900));
+    const std::vector<Triangle> both = view(2, kBulkheadOpen);
+    const Image open = draw(both);
+    if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
+        for (const auto& [name, image] : {std::pair<const char*, const Image*>{"shut", &shut},
+                                          {"closed", &closed},
+                                          {"ajar", &ajar},
+                                          {"open", &open}})
+            check(write_bmp(std::string(folder) + "/both_segments_" + name + ".bmp", *image), name);
+
+    // Values of these pictures, seen to be right; the original has not been compared from here.
+    for (const Image* image : {&shut, &closed})
+        check(lit(*image, 180, 270, 460, 430, 51, 52, 47), "the leaves stand together");
+    check(lit(open, 100, 300, 540, 400, 102, 103, 89), "the floor behind the bulkhead");
+    check(lit(open, 150, 90, 400, 230, 34, 28, 17), "the recycler behind it");
+    // Ajar, the leaves stand at both edges of the picture and nothing is in the way between them.
+    size_t left = 0, middle = 0, right = 0;
+    for (int y = 0; y < open.h; ++y)
+        for (int x = 0; x < open.w; ++x) {
+            const size_t i = static_cast<size_t>(y) * open.w + x;
+            if (ajar.px[i] != open.px[i]) ++(x < 80 ? left : x < 560 ? middle : right);
+        }
+    check(middle == 0 && left > 5000 && right > 5000, "a leaf on each side");
+    scene.place(rooms, {}, {}, 2, 0);
+    scene.slide(900);
+    check(draw(scene.view(camera)).px == ajar.px, "sliding is as good as placing");
+    same_on_the_card(both, open, "both segments");
+}
+
 // The player's first actions in mission 1, clicked through the station camera: beam a crate into the pattern buffer,
 // unpack it, place the room, and so on to the charger.
 RE_TEST_DATA(station_mission_1_crates_become_rooms) {

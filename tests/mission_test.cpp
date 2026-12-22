@@ -78,7 +78,7 @@ struct Player {
             world.open_segment();
             return;
         }
-        const bool recycler = world.count("recycler") > 0 && world.resident_count() > 0;
+        const bool recycler = world.count("recycler") > 0;
         for (size_t i = 0; i < world.portables.size(); ++i) {
             if (world.portables[i].type == "junk" && !recycler) continue;
             if (world.beam_in(i)) return;
@@ -138,7 +138,7 @@ public:
         for (int i = 0; i < 300; ++i) camera_.tick({});
         const char* folder = std::getenv("STARTOPIA_SHOTS");
         if (!folder) return;
-        scene_.place(hand_.rooms(world), world.portables, world.litter(), world.segments());
+        scene_.place(hand_.rooms(world), world.portables, world.litter(), world.segments(), world.bulkhead());
         Frame frame;
         frame.scale = layout_.scale, frame.x = layout_.x, frame.y = layout_.y;
         frame.triangles = scene_.view(camera_, 0, true, std::nullopt, figures(world, 0));
@@ -153,7 +153,7 @@ public:
     void gallery(const World& world, MissionRun& script, MissionPanel& panel) {
         const char* folder = std::getenv("STARTOPIA_SHOTS");
         if (!folder) return;
-        scene_.place(hand_.rooms(world), world.portables, world.litter(), world.segments());
+        scene_.place(hand_.rooms(world), world.portables, world.litter(), world.segments(), world.bulkhead());
         float y = 0;
         for (const Room& r : world.rooms()) y += r.at.y + 2;
         const float cell = kCellSize / static_cast<float>(world.rooms().size());
@@ -201,6 +201,13 @@ struct Play {
         while (world.round() < kTwoHours && script.result() == MissionRun::Result::kRunning) {
             world.step();
             script.step(world);
+            if (world.segments() == 2) {
+                const int rubbish = world.cargo("junk") + static_cast<int>(world.litter().size());
+                most_rubbish = std::max(most_rubbish, rubbish);
+                if (most_rubbish > 20) least_rubbish = std::min(least_rubbish, rubbish);
+            }
+            for (const Room& room : world.rooms())
+                if (room.at.type == "recycler") recycled = std::max(recycled, room.uses);
             if (reload_every && world.round() % reload_every == 0) {
                 const Bytes saved = state();
                 reload(saved);
@@ -292,7 +299,9 @@ struct Play {
     double seconds = 0;
     int reload_every = 0;  // rounds; 0: never
     int reloads = 0;
-    bool same = true;  // what was loaded gives the same file again
+    int most_rubbish = 0, least_rubbish = 1000;  // on the floor once the second segment is open
+    int recycled = 0;                            // rounds of work at the recycler
+    bool same = true;                            // what was loaded gives the same file again
 };
 
 }  // namespace
@@ -304,6 +313,10 @@ RE_TEST_DATA(mission_1_is_won) {
     check(play.script.result_key() == "lev01_win01", play.script.result_key());
     check(play.world.count("satcom") >= 2, "two comsensors stand");
     check(play.script.variable("reply01") == MissionRun::kYes, "the emergency call is accepted");
+    check(play.world.segments() == 2 && play.world.count("recycler") > 0 && play.recycled > 0, "the recycler works");
+    check(play.most_rubbish > 20 && play.least_rubbish == 0,
+          "rubbish cleared: " + std::to_string(play.most_rubbish) + " to " + std::to_string(play.least_rubbish));
+    check(play.world.resident_count() >= 4, "residents: " + std::to_string(play.world.resident_count()));
     play.player.click(play.panel.end_button(1));
     check(play.panel.take_end() == MissionPanel::End::kNextLevel, "Next Level leaves the mission");
 }

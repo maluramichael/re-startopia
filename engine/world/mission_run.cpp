@@ -267,7 +267,8 @@ int MissionRun::value(const World& world, const Words& w) const {
     if (name == "normal_peep_count") return static_cast<int>(world.peeps().size());
     if (name == "resident_count") return world.resident_count();
     if (name == "scutter_count") return world.scutter_count();
-    if (name == "junk_count") return world.cargo("junk");
+    // Both kinds of rubbish (the exe, 0x4F3F40).
+    if (name == "junk_count") return world.cargo("junk") + static_cast<int>(world.litter().size());
     if (name == "bunk_count") return world.fitted("bunk");
     if (name == "blueprint_count") return world.sites();
     if (ends_with(name, "_count")) {

@@ -56,9 +56,8 @@ std::optional<RoomPlacement> spot(const World& world, const std::string& type) {
 }
 
 bool recycler_works(const World& world) {
-    return world.resident_count() > 0 && std::any_of(world.rooms().begin(), world.rooms().end(), [](const Room& r) {
-               return r.at.type == "recycler" && r.working();
-           });
+    return std::any_of(world.rooms().begin(), world.rooms().end(),
+                       [](const Room& r) { return r.at.type == "recycler" && r.working(); });
 }
 
 void say(const std::string& line) {
@@ -200,9 +199,20 @@ void Autopilot::act(const StationPlay& play) {
     const World& world = play.world;
     const MissionRun& script = play.script;
     const Hand& hand = play.hand;
+    if (world.segments() > 1) {
+        const bool rubbish = world.cargo("junk") > 0 || !world.litter().empty();
+        littered_ = littered_ || rubbish;
+        if (littered_ && !rubbish && !cleared_) {
+            cleared_ = true;
+            say("round " + std::to_string(world.round()) + ": all rubbish is cleared");
+        }
+    }
     if (play.panel.end_shown()) {
         finished_ = true;
-        if (script.result() != MissionRun::Result::kWon) failure_ = "the mission is lost: " + script.result_key();
+        if (script.result() != MissionRun::Result::kWon)
+            failure_ = "the mission is lost: " + script.result_key();
+        else if (world.segments() < 2 || !recycler_works(world) || !cleared_ || world.resident_count() < 4)
+            failure_ = "won without the second segment, its recycler, the rubbish cleared or four residents";
         say(failure_.empty() ? "mission 1 won in round " + std::to_string(world.round()) + ", " + script.result_key()
                              : failure_);
         return;

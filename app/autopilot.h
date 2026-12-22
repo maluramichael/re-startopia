@@ -56,6 +56,8 @@ private:
     std::optional<RoomPlacement> plan_;  // the room being placed or furnished
     int hire_ = -1;                      // number of the peep it wants to hire
     int last_click_round_ = 0;           // the last round with something to do, or nothing to do but wait
+    // What was to be seen on the way: rubbish in the second segment, and none of it left.
+    bool littered_ = false, cleared_ = false;
     bool finished_ = false;
     std::string failure_;
 };

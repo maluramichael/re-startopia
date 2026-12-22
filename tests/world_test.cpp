@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <fstream>
 #include <map>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <tuple>
@@ -19,7 +20,7 @@ void write(const std::string& path, const char* text) {
     std::ofstream(path, std::ios::binary) << text;
 }
 
-// A game folder with made-up class data for eight rooms; mission 1 makes the node's energy dearer.
+// A game folder with made-up class data for nine rooms; mission 1 makes the node's energy dearer.
 std::string made_up_game() {
     const std::string dir = temp_folder() + "startopia_world";
     for (const char* sub : {"", "/missions", "/missions/00", "/missions/01"}) make_folder(dir + sub);
@@ -30,6 +31,7 @@ std::string made_up_game() {
         "[ROOM Cargo Bay]\r\nRunningCostPerMapSquare = 100\r\n"
         "[ROOM Port]\r\nRunningCostPerMapSquare = 1\r\n[ROOM Charger]\r\nRunningCostPerMapSquare = 0\r\n"
         "[ROOM Vendor]\r\nRunningCostPerMapSquare = 50\r\n[ROOM Lavotron]\r\nRunningCostPerMapSquare = 50\r\n"
+        "[ROOM Recycler]\r\nRunningCostPerMapSquare = 1\r\n"
         "[ROOM Berth]\r\nRunningCostPerMapSquare = 50\r\nCostToAddDoor = 400\r\n"
         "[FURN Bunk]\r\nCostToBuyFurniture = 500\r\nRecycleValue = 125\r\n[DISEASE Cold]\r\nContagion = 5.000000\r\n");
     write(dir + "/missions/00/build changers in00.txt",
@@ -60,6 +62,7 @@ std::string made_up_game() {
            "MOOD_INC_LAVOTRONING: on it\r\n0 0 0 0 0 0 0 500 0 (Salt hog)\r\n"
            "MOOD_INC_RESTING: asleep\r\n0 0 0 0 0 100 0 0 0 (Salt hog)\r\n"
            "MOOD_INC_USE_VENDING_MACHINE: a meal\r\n0 0 0 0 5000 0 0 -1000 0 (Salt hog)\r\n"
+           "MOOD_INC_WORK: at work\r\n0 0 0 0 0 0 1 0 0 (Salt hog)\r\n"
            "MOOD_HIRED:\r\n500 0 0 0 0 0 0 0 0 (Salt hog)\r\n"
            "MOOD_FIRED:\r\n-7000 0 0 0 0 0 0 0 0 (Salt hog)\r\n"
            "MOOD_UNABLE_TO_LEAVE:\r\n0 0 -10 0 0 0 0 0 0 (Salt hog)\r\n"
@@ -376,6 +379,114 @@ RE_TEST(world_scuzzers_clean_litter) {
     check(rounds_until(world, [&] { return world.litter().size() == 1; }) > 0 && world.litter()[0].y == 27,
           "the nearer one first");
     check(rounds_until(world, [&] { return world.litter().empty(); }) > 0, "all clean");
+}
+
+// Junk and litter alike. A full scuzzer with more to fetch empties itself into the recycler (the exe, 0x440470).
+RE_TEST(world_scuzzers_bring_rubbish_to_the_recycler) {
+    MissionStart start = two_rooms(1000);
+    start.rooms.push_back({"recycler", 5, 4, Deck::kSub, 0});
+    for (int i = 0; i < 12; ++i) start.portables.push_back({"junk", "", 1 + i, 26, Deck::kSub, 0});
+    World world(made_up_game(), 1, start);
+    for (int i = 0; i < 12; ++i) world.drop_litter(Deck::kSub, 1 + i, 24);
+    add_scuzzer(world, 14, 28);
+    check(world.carry(11, Deck::kSub, 14, 20), "a piece can be ordered away, too");
+
+    const Room& recycler = world.rooms()[2];
+    const auto left = [&] { return world.cargo("junk") + world.litter().size(); };
+    check(rounds_until(world, [&] { return recycler.units > 0; }) > 0, "a load arrives");
+    check(recycler.units == 10 && recycler.value == 100 && left() == 14, "ten pieces of ten");
+    check(rounds_until(world, [&] { return left() == 0; }) > 0, "all picked up");
+    // The original never forgets what a scuzzer's earlier loads were worth: the second one brings 200.
+    check(recycler.units == 20 && recycler.value == 300, "two loads: " + std::to_string(recycler.value));
+    check(world.scuzzers()[0].junk == 4, "the rest stays with it until it is full");
+    check(world.energy.stored <= 1000, "nobody works there: no energy");
+}
+
+RE_TEST(world_rubbish_without_a_recycler_is_lost) {
+    MissionStart start = two_rooms(1000);
+    for (int i = 0; i < 14; ++i) start.portables.push_back({"junk", "", 1 + i, 26, Deck::kSub, 0});
+    World world(made_up_game(), 1, start);
+    add_scuzzer(world, 14, 28);
+    check(rounds_until(world, [&] { return world.portables.empty(); }) > 0, "cleared all the same");
+    check(world.scuzzers()[0].junk == World::kMaxJunk && world.scuzzers()[0].junk_value == 100, "ten kept");
+}
+
+// Junk the player drops onto it waits there until a hired salt hog works: its skill + 1 pieces at a time.
+RE_TEST(world_salt_hogs_work_at_the_recycler) {
+    MissionStart start = two_rooms(5000);
+    start.rooms.push_back({"recycler", 5, 4, Deck::kSub, 0});
+    start.rooms.push_back({"port", 10, 24, Deck::kSub, 0});
+    World world(made_up_game(), 1, start);
+    for (int i = 0; i < 7; ++i) {
+        world.buffer.push_back({"junk", "", 0, 0, Deck::kSub, 0});
+        check(world.put_down(0, Deck::kSub, 6, 6), "onto the recycler");
+    }
+    const Room& recycler = world.rooms()[2];
+    check(recycler.units == 7 && recycler.value == 70 && world.energy.stored == 5000, "it waits");
+    world.add_peep("salt_hog", false, -1, 0, {2, 0, 0});
+    steps(world, 200);
+    check(recycler.units == 7, "a visitor does not work");
+
+    check(world.hire(world.peeps()[0].number), "hired");
+    // The node takes energy from the store as well: only what a round adds counts.
+    std::vector<int> brought;
+    bool seen = false, inside = true;
+    for (int i = 0, before = world.energy.stored; i < 400; ++i, before = world.energy.stored) {
+        const int units = recycler.units;
+        world.step();
+        if (recycler.units < units) brought.push_back(units - recycler.units);
+        if (world.energy.stored > before) seen = seen || world.energy.stored - before == 30;
+        const Peep& p = world.peeps()[0];
+        if (p.job == Peep::Job::kUse && p.busy > world.walk_in(p)) {
+            const std::array<float, 2> at = world.inside(p);
+            inside = inside && at[0] > 5 && at[0] < 11 && at[1] > 4 && at[1] < 12 && !hidden(world, p);
+        }
+    }
+    check(brought == std::vector<int>({3, 3, 1}) && seen, "three pieces at a time, ten each");
+    check(recycler.units == 0 && recycler.value == 0 && inside, "all used up, in sight at the machine");
+    check(world.peeps()[0].job != Peep::Job::kUse, "then it goes");
+
+    // At most four at once, each at a place of its own.
+    for (int i = 0; i < 5; ++i) world.add_peep("salt_hog", true, -1, 0, {0, 0, 0});
+    for (int i = 0; i < 90; ++i) {
+        world.buffer.push_back({"junk", "", 0, 0, Deck::kSub, 0});
+        world.put_down(0, Deck::kSub, 6, 6);
+    }
+    size_t most = 0;
+    for (int i = 0; i < 200; ++i, world.step()) {
+        std::set<int> places;
+        for (const Peep& p : world.peeps())
+            if (p.job == Peep::Job::kUse) check(places.insert(p.place).second, "a place of its own");
+        most = std::max(most, places.size());
+    }
+    check(most == 4, "four work: " + std::to_string(most));
+}
+
+// The segment behind the bulkhead: walked to between the leaves once they are far enough apart, and built in.
+RE_TEST(world_second_segment_is_used) {
+    World world(made_up_game(), 1, two_rooms(1000));
+    add_scuzzer(world, 8, 20);
+    const RoomPlacement charger{"charger", 24, 10, Deck::kSub, 0};
+    check(world.wide() == kSegmentCellsAlong && !world.can_place(charger) && !world.free_cell(Deck::kSub, 24, 10),
+          "shut");
+    check(!world.open_segment(), "not offered");
+    world.offer_segment(1);
+    check(world.open_segment() && world.segments() == 2 && world.bulkhead() == 0, "opened");
+    check(world.can_place(charger) && world.free_cell(Deck::kSub, 24, 10), "the player's");
+    world.buffer.push_back({"hard_plan_crate", "charger", 0, 0, Deck::kSub, 0});
+    check(world.unpack(0, 24, 10, Deck::kSub, 0), "a site behind it");
+    steps(world, 15);
+    check(world.scuzzers()[0].x == 8, "no way through yet");
+    int crossed = -1;
+    check(rounds_until(world,
+                       [&] {
+                           const Scuzzer& s = world.scuzzers()[0];
+                           if (crossed < 0 && s.x == kSegmentCellsAlong) crossed = s.y;
+                           return world.count("charger") == 1;
+                       }) > 0,
+          "built");
+    check(crossed >= 3 && crossed < 29, "between the leaves");
+    check(rounds_until(world, [&] { return world.bulkhead() == kBulkheadOpen; }, 221) >= 0, "open after 221 rounds");
 }
 
 RE_TEST(world_scuzzers_recharge) {

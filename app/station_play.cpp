@@ -157,6 +157,7 @@ Frame StationPlay::view(double seconds, bool opening) {
         out.triangles = exterior->view(shown_, seconds);
     } else {
         const double into = seconds * World::kRoundsPerSecond - world.round();
+        scene.slide(world.bulkhead());
         out.triangles = scene.view(shown_, seconds, opening, hand.ghost(shown_, world),
                                    figures(world, static_cast<float>(std::max(0.0, std::min(1.0, into)))));
         if (!panel.end_shown()) hand.draw(world, out.layers);
@@ -204,7 +205,7 @@ void StationPlay::cancel() {
 
 void StationPlay::redraw() {
     drawn_ = world.revision();
-    scene.place(hand.rooms(world), world.portables, world.litter(), world.segments());
+    scene.place(hand.rooms(world), world.portables, world.litter(), world.segments(), world.bulkhead());
     camera.max_x = world.wide() * kCellSize - 356;
 }
 

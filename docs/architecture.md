@@ -209,7 +209,7 @@ Die Koje wird Feld für Feld aus den Teilen des Modells gesetzt: `floor` je Feld
 
 ## Scuzzers
 
-`world/scuzzers.cpp`. Ein Scuzzer steht auf einem Feld seines Decks, geht in vier Richtungen um Räume und Kisten herum (Breitensuche über das Raster, der Ring schließt sich nicht: die Schotten zu den Nachbarsegmenten sind zu) und sucht sich Arbeit in dieser Reihenfolge, bei gleicher Art die nächste: sich laden, eine Kiste tragen, bauen, reparieren, Müll aufheben. An einem Raum wird von den freien Feldern daneben gearbeitet, mehrere Scuzzer bauen am selben Raum.
+`world/scuzzers.cpp`. Ein Scuzzer steht auf einem Feld seines Decks, geht in vier Richtungen um Räume und Kisten herum (Breitensuche über das Raster, der Ring schließt sich nicht: durch ein offenes Schott geht es ins nächste Segment) und sucht sich Arbeit in dieser Reihenfolge, bei gleicher Art die nächste: sich laden, eine Kiste tragen, bauen, reparieren, Müll zum Recycler bringen, Müll aufheben. An einem Raum wird von den freien Feldern daneben gearbeitet, mehrere Scuzzer bauen am selben Raum.
 
 | Regel | Beleg |
 | --- | --- |
@@ -219,12 +219,16 @@ Die Koje wird Feld für Feld aus den Teilen des Modells gesetzt: `floor` je Feld
 | Abnutzung je Benutzung `FURNITURE_DETERIORATION_RATE`, repariert ab `..._FIXIT`, je Runde `..._FIX_RATE` x 4 | `build changers`, Faktor aus `0x441110` |
 | Akku und Zustand `SCUTTER_BATTERY_SIZE`; je Sekunde sinkt der Akku um 2, der Zustand um 1 | Zeile `(Scutter)` unter `MOOD_INC_DEFAULT` in `moods in<NN>.txt` |
 | Laden, sobald der Akku unter `SCUTTER_BATTERY_LOW` oder der Zustand unter `SCUTTER_FIXEDNESS_LOW` liegt; am Recharger `SCUTTER_CHARGE_COST` für den Akku und noch einmal für den Zustand | `build changers`, Exe `0x442220` |
-| Ein Feld in zwei Runden, Laden 18 Runden, Aufheben 12 Runden | vermutet |
+| Müll sind Kisten der Art `junk` und `litter`, beide 10 E wert (`JUNK_DEFAULT_VALUE`); `junk_count` zählt beide | Exe `0x41B160`, `0x4F3F40` |
+| Ein Scuzzer trägt bis zu 10 Stück (`SCUTTER_MAX_JUNK`). Ist er voll und liegt noch Müll herum, leert er sich in einen Recycler, der läuft; gibt es keinen, räumt er weiter auf und das Aufgehobene ist verloren | Exe `0x442020`, `0x440470` |
+| Beim Leeren wird nur die Stückzahl zurückgesetzt, nicht der Wert: jede Ladung bringt die Summe aller bisherigen. Ein Fehler des Originals, übernommen | Exe `0x4423B0` |
+| Durch ein Schott geht es nur zwischen den Flügeln, die Felder werden von der Mitte nach außen frei | Exe `0x4F9110` |
+| Ein Feld in zwei Runden, Laden 18 Runden, Aufheben 12 Runden, Leeren 3 Runden | vermutet |
 | Ein leerer Scuzzer bleibt stehen | vermutet |
 
-Die Vorgaben der Tuning-Werte, die keine Datei nennt, stehen in der Exe an der Stelle, die den Namen anmeldet. Gezeichnet wird `data/scutter.ssm` (MkI) mit den Takes `stand`, `Walk`, `work`, `work2`, `sweep`, `charge`, `boxstand`, `boxshuffle`, Müll ist `data/Garbage/garbage.SSM`. Die getragene Kiste sitzt zwischen den Händen des Modells, kleiner als am Boden; `SCUTTER_CARRY_X`, `_Y`, `_Z` (42, 225, 179) der Exe sind noch nicht gedeutet. Die Baustufen nehmen die Form des fertigen Modells mit den Bildern `data/building/3and1.tga` und `internals.tga`, das Hologramm ist das Modell durchscheinend; wie das Original sie auflegt, ist nicht gelesen.
+Die Vorgaben der Tuning-Werte, die keine Datei nennt, stehen in der Exe an der Stelle, die den Namen anmeldet. Gezeichnet wird `data/scutter.ssm` (MkI) mit den Takes `stand`, `Walk`, `work`, `work2`, `sweep`, `throwobject`, `charge`, `boxstand`, `boxshuffle`, Müll ist `data/Garbage/garbage.SSM`. Die getragene Kiste sitzt zwischen den Händen des Modells, kleiner als am Boden; `SCUTTER_CARRY_X`, `_Y`, `_Z` (42, 225, 179) der Exe sind noch nicht gedeutet. Die Baustufen nehmen die Form des fertigen Modells mit den Bildern `data/building/3and1.tga` und `internals.tga`, das Hologramm ist das Modell durchscheinend; wie das Original sie auflegt, ist nicht gelesen.
 
-Nicht gebaut: Scuzzer MkII und MkIII, Security Scuzzer, die Oberfläche zum Befehlen (Kisten tragen geht über `World::carry`), Abnutzung durch Benutzer und neuer Müll (kommen mit den Bewohnern, Schritt 5), andere Decks als das Technikdeck.
+Nicht gebaut: Scuzzer MkII und MkIII, Security Scuzzer, die Oberfläche zum Befehlen (Kisten tragen geht über `World::carry`), Abnutzung durch Benutzer und neuer Müll (kommen mit den Bewohnern, Schritt 5), Mülleimer, die Schonfrist für Müll, den der Spieler gerade abgelegt hat, andere Decks als das Technikdeck.
 
 ## Besucher und Bewohner
 
@@ -240,12 +244,15 @@ Nicht gebaut: Scuzzer MkII und MkIII, Security Scuzzer, die Oberfläche zum Befe
 | Skill, Dedication, Loyalty je 0 bis 5, gewürfelt bei der Ankunft: `rand % 22` mit Grenzen 6, 11, 15, 18, 20, niedrige Werte häufiger; das Skript (`place_peep ... skill N`) geht vor | Exe `0x435650`; der Startwert des Würfels ist hier fest, Beförderung (`0x4272A0`) ist nicht gebaut |
 | Im Lavotron und im Berth unsichtbar, am Dine-o-Mat Knopf, Warten, Nehmen | Exe `0x462B10`, `0x452760`, `0x47DF30` |
 | Vorderseite von Dine-o-Mat und Lavotron | Tür des Lavotron-Modells; Blickrichtung am Automaten aus Exe `0x47DF30`, `0x42AA10` |
+| Ein eingestellter Salt Hog ohne dringendes Bedürfnis arbeitet am Recycler, solange dort Müll wartet und ein Sammler läuft: bis zu vier zugleich, jeder an seiner Seite der Maschine. Je Durchgang nimmt er skill + 1 Stück und bringt ihren Wert in den Energiespeicher; dabei gilt `MOOD_INC_WORK` | Exe `0x43C8D0`, `0x46A540`, `0x46A820`, `0x46A8E0` |
+| Müll, den der Spieler auf den Recycler legt, wartet dort ebenso | Exe `0x46B480` |
+| Ein Durchgang am Recycler (`fix`) dauert 6 Runden | Länge des Takes; `MOOD_INC_WORK` je Sekunde ist vermutet |
 | Schlange in gerader Linie, ein Feld je Peep | vermutet; wie das Original die Wartenden stellt, ist nicht gelesen |
 | Besucher zahlen `ROOM_ENERGY_USE_COST_<Raumnummer>` in den Energiespeicher, Bewohner nichts | `build changers`, `docs/mechanik.md`; der Geldfluss in der Exe ist nicht gelesen |
 | Geld bei Ankunft: Mitte zwischen `POOREST` und `RICHEST` | Stimmungsdatei; die Verteilung ist vermutet |
 | Ein Platz am Dine-o-Mat und im Lavotron, 24 Runden am Automaten, ein Feld in zwei Runden, ohne Ziel ein Spaziergang | vermutet |
 
-Offen: Greys kommen in Mission 1 erst in der zweiten Etappe (`set grey_every 20`), die ohne Skript nicht erreicht wird. Soul, love, fun und drunkness haben noch keinen Raum. Die Türen von Lavotron und Koje bewegen sich nicht. Außerhalb der Schlange teilen sich Peeps beim Gehen ein Feld.
+Offen: Greys kommen in Mission 1 erst in der zweiten Etappe (`set grey_every 20`), die ohne Skript nicht erreicht wird. Soul, love, fun und drunkness haben noch keinen Raum. Der Arm des Recyclers, der die Energie auf den Sammler schießt, fehlt, sie kommt sofort an; kriminelle Salt Hogs zweigen noch nichts ab, und der Recycler nimmt nur Müll, keine Kisten oder Möbel. Die Türen von Lavotron und Koje bewegen sich nicht. Außerhalb der Schlange teilen sich Peeps beim Gehen ein Feld.
 
 ## Station geometry
 
@@ -254,6 +261,7 @@ One grid cell is 256 model units. x runs along the ring, 16 cells per segment; y
 | Seen | Model |
 | --- | --- |
 | inside of a segment: long wall, end wall with two doors, lock, ceiling | `data/hull double height/hull with lock.SSM`, centred on the floor: what the sub deck shows; `data/hull2` has the same parts |
+| bulkhead between two own segments: the leaves (`door left`, `door right`) slide apart by 16 units a round up to 3534, after that the short `door left open`, `door right open` stand there | same model; the way from the exe, `0x4F9110` and `0x5E7FE0`, when which leaf is drawn is assumed |
 | the station from outside | `data/exteriors` (`torusN`, `hubN`, `space\N`), see [Exterior](#exterior) |
 | floor | one `data/flooring/deckNN` per cell, see [Floor](#floor) |
 | outline of rooms and lifts, rail along the long walls | `deck13` and `deck09` of the red player tiles, `flooring/door track alpha` |

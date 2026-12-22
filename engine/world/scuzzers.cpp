@@ -1,5 +1,5 @@
 // What the scuzzers do in a round (docs/architecture.md, "Scuzzers"). A scuzzer takes the job that comes first in
-// this order: charge itself, carry a crate, build, repair, clean; among equals the nearest one.
+// this order: charge itself, carry a crate, build, repair, dump its rubbish, clean; among equals the nearest one.
 #include <algorithm>
 
 #include "world/world.h"
@@ -10,7 +10,9 @@ namespace {
 constexpr int kRepairFactor = 4;  // the exe takes FURNITURE_DETERIORATION_FIX_RATE x 4 off a round
 constexpr int kWearLimit = 65535;
 // ponytail: the original waits for the end of the animation; these are about as long.
-constexpr int kChargeRounds = 18, kCleanRounds = 12;
+constexpr int kChargeRounds = 18, kCleanRounds = 12, kDumpRounds = 3;
+
+constexpr int kCellUnits = 256;  // of the bulkhead's way in a cell
 
 // Cells are numbered over a grid wide enough for every segment a walker can be in; wide() says how far it goes.
 constexpr int kWide = kGridAlong, kDeep = kSegmentCellsAcross;
@@ -42,7 +44,8 @@ World::Ways World::ways(Deck deck, int x, int y) const {
         constexpr int kSides[4][2] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
         for (const auto& side : kSides) {
             const int nx = fx + side[0], ny = fy + side[1];
-            if (nx < 0 || nx >= wide() || ny < 0 || ny >= kDeep || out.steps[at(nx, ny)] >= 0) continue;
+            if (nx < 0 || nx >= wide() || ny < 0 || ny >= kDeep || !passes(fx, nx, ny) || out.steps[at(nx, ny)] >= 0)
+                continue;
             out.steps[at(nx, ny)] = out.steps[from] + 1;
             out.previous[at(nx, ny)] = from;
             inside[at(nx, ny)] = inside[from] && blocked(deck, nx, ny);
@@ -58,6 +61,22 @@ bool World::blocked(Deck deck, int x, int y) const {
            });
 }
 
+// From one segment into the next only between the leaves of the bulkhead; they clear the cells from the middle outwards
+// while they open (the exe, 0x4F9110).
+bool World::passes(int x, int to_x, int y) const {
+    const int behind = std::max(x, to_x) / kSegmentCellsAlong;
+    if (behind == std::min(x, to_x) / kSegmentCellsAlong) return true;
+    const int clear = (behind == segments_ - 1 ? bulkhead_ : kBulkheadOpen) / kCellUnits;
+    return y >= kDeep / 2 - clear && y < kDeep / 2 + clear;
+}
+
+bool World::rubbish(Deck deck, int cell) const {
+    const auto here = [&](const auto& l) { return l.deck == deck && at(l.x, l.y) == cell; };
+    return std::any_of(litter_.begin(), litter_.end(), here) ||
+           std::any_of(portables.begin(), portables.end(),
+                       [&](const PortablePlacement& p) { return p.type == "junk" && here(p); });
+}
+
 bool World::charger_ready(Deck deck) const {
     return energy.stored >= data_.number("SCUTTER_CHARGE_COST") &&
            std::any_of(rooms_.begin(), rooms_.end(),
@@ -70,7 +89,7 @@ bool World::low(const Scuzzer& s) const {
            s.condition < full * data_.real("SCUTTER_FIXEDNESS_LOW");
 }
 
-// Where the job of a scuzzer is done: the free cells beside a room, the litter's cell, the crate or its destination.
+// Where the job of a scuzzer is done: the free cells beside a room, the rubbish's cell, the crate or its destination.
 std::vector<int> World::beside(const Room& room) const {
     std::vector<int> out;
     const auto add = [&](int x, int y) {
@@ -107,8 +126,7 @@ int World::approach(Walker& w, const std::vector<int>& goals) {
 std::vector<int> World::places(const Scuzzer& s) const {
     std::vector<int> out;
     if (s.job == Scuzzer::Job::kClean) {
-        for (const Litter& l : litter_)
-            if (l.number == s.target) out.push_back(at(l.x, l.y));
+        if (rubbish(s.deck, s.target)) out.push_back(s.target);
     } else if (s.job == Scuzzer::Job::kCarry) {
         for (const Order& o : orders_) {
             if (o.number != s.target) continue;
@@ -132,8 +150,10 @@ bool World::wanted(const Scuzzer& s) const {
             return !rooms_[static_cast<size_t>(s.target)].built();
         case Scuzzer::Job::kRepair:
             return rooms_[static_cast<size_t>(s.target)].wear > 0;
+        case Scuzzer::Job::kDump:
+            return rooms_[static_cast<size_t>(s.target)].working();
         case Scuzzer::Job::kClean:
-            return !places(s).empty();
+            return rubbish(s.deck, s.target);
         case Scuzzer::Job::kCarry:
             for (const Order& o : orders_)
                 if (o.number == s.target)
@@ -181,8 +201,20 @@ void World::choose(Scuzzer& s) {
     for (int i = 0; i < rooms; ++i)
         if (rooms_[i].at.deck == s.deck && rooms_[i].wear >= fixit && !taken(Scuzzer::Job::kRepair, i))
             offer(Scuzzer::Job::kRepair, i);
-    for (const Litter& l : litter_)
-        if (l.deck == s.deck && !taken(Scuzzer::Job::kClean, l.number)) offer(Scuzzer::Job::kClean, l.number);
+    std::vector<int> lying;
+    const auto lies = [&](Deck deck, int x, int y) {
+        if (deck == s.deck && !taken(Scuzzer::Job::kClean, at(x, y))) lying.push_back(at(x, y));
+    };
+    for (const Litter& l : litter_) lies(l.deck, l.x, l.y);
+    for (const PortablePlacement& p : portables)
+        if (p.type == "junk") lies(p.deck, p.x, p.y);
+    // Only a full scuzzer that has more to fetch goes to the recycler. Without one it cleans on, and what it picks up
+    // is lost (the exe, 0x440470).
+    if (s.junk >= kMaxJunk && !lying.empty())
+        for (int i = 0; i < rooms; ++i)
+            if (rooms_[i].at.deck == s.deck && rooms_[i].at.type == "recycler" && rooms_[i].working())
+                offer(Scuzzer::Job::kDump, i);
+    for (const int cell : lying) offer(Scuzzer::Job::kClean, cell);
 
     if (job != s.job || best != s.target) s.busy = 0;
     s.job = job;
@@ -205,13 +237,29 @@ void World::work(Scuzzer& s) {
             wear = std::max(0, wear - kRepairFactor * data_.number("FURNITURE_DETERIORATION_FIX_RATE"));
             return;
         }
-        case Scuzzer::Job::kClean:
+        case Scuzzer::Job::kClean: {
             if (++s.busy < kCleanRounds) return;
-            litter_.erase(
-                std::remove_if(litter_.begin(), litter_.end(), [&](const Litter& l) { return l.number == s.target; }),
-                litter_.end());
+            const auto here = [&](const auto& l) { return l.deck == s.deck && at(l.x, l.y) == s.target; };
+            const auto litter = std::find_if(litter_.begin(), litter_.end(), here);
+            if (litter != litter_.end()) {
+                litter_.erase(litter);
+            } else {
+                const auto junk = std::find_if(portables.begin(), portables.end(),
+                                               [&](const PortablePlacement& p) { return p.type == "junk" && here(p); });
+                forget_orders(*junk);
+                portables.erase(junk);
+            }
+            if (s.junk < kMaxJunk) ++s.junk, s.junk_value += kJunkValue;
             ++revision_;
             break;
+        }
+        case Scuzzer::Job::kDump: {
+            if (++s.busy < kDumpRounds) return;
+            Room& recycler = rooms_[static_cast<size_t>(s.target)];
+            recycler.units += s.junk, recycler.value += s.junk_value;
+            s.junk = 0;
+            break;
+        }
         case Scuzzer::Job::kCharge: {
             if (++s.busy < kChargeRounds) return;
             // The exe takes the price for the battery and again for the repair.
@@ -278,7 +326,8 @@ void World::run(Scuzzer& s) {
     const int there = approach(s, places(s));
     if (there > 0) {
         // Turned to what it works on.
-        if (s.job == Scuzzer::Job::kCharge || s.job == Scuzzer::Job::kBuild || s.job == Scuzzer::Job::kRepair) {
+        if (s.job == Scuzzer::Job::kCharge || s.job == Scuzzer::Job::kBuild || s.job == Scuzzer::Job::kRepair ||
+            s.job == Scuzzer::Job::kDump) {
             face(s, rooms_[static_cast<size_t>(s.target)]);
         }
         work(s);

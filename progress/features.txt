@@ -49,7 +49,7 @@ Station | Textures and light of the first segment like the original | station_mi
 Station | Hull, bio doors, hub and space seen from outside | station_exterior
 Station | Collector plasma ball and lightning, node ring, blinking lights | station_mission_1
 Station | Three decks of sixteen segments | -
-Station | Open and close segment doors | mission_1_is_won
+Station | Open and close segment doors | world_second_segment_is_used,station_both_segments,mission_1_is_won
 Station | Game rounds and world state | world_rooms_take_their_cells,world_mission_1_energy
 Station | Energy and power supply | world_energy_runs_out,world_mission_1_energy
 Station | Segment upkeep and energy from content visitors | -
@@ -61,7 +61,8 @@ Station | Engineering deck facilities | -
 Station | Entertainment deck facilities | -
 Station | Biodeck terraforming: height, water, humidity, temperature | -
 Station | Plants and harvest per climate | -
-Station | Waste, recycling and vermin | -
+Station | Waste and recycling | world_scuzzers_bring_rubbish_to_the_recycler,world_rubbish_without_a_recycler_is_lost,world_salt_hogs_work_at_the_recycler,mission_1_is_won
+Station | Vermin | -
 Station | Solar flares, starquakes and meteors | -
 
 Aliens | Visitors arrive, pay and leave | world_peeps_use_the_basic_rooms,world_hire_and_fire

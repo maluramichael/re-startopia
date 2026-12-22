@@ -14,6 +14,8 @@ enum class Deck { kSub, kMid, kBio };
 
 // A segment of a deck: 16 cells along the ring, 32 across the tube.
 constexpr int kSegmentCellsAlong = 16, kSegmentCellsAcross = 32;
+// Each leaf of a bulkhead slides this far to its side, 16 a round (the exe, 0x4F9110); a cell is 256.
+constexpr int kBulkheadOpen = 3534;
 
 // A door or a piece of furniture in a room of free size. quarter_turns: a door's wall (north 0, east 1, south 2,
 // west 3); for a bunk at 0 its entrance lies south of the pod, and each turn goes on clockwise.

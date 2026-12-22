@@ -14,7 +14,7 @@ Spieler, der nur tut, was die Oberfläche anbietet, gewinnt die Mission.
 | 4 | Lavotron, Dine-o-Mat, Recharger | Zustrom der Salt Hogs | geht |
 | 5 | Mehr als neun Salt Hogs | Ankünfte am Port | geht |
 | 6 | Grundbauten stehen | Freigabe des Nachbarsegments, Schott öffnen | geht |
-| 7 | Müll im neuen Segment, Recycler | Müll beamen, in den Recycler legen | geht, Ertrag angenommen |
+| 7 | Müll im neuen Segment, Recycler | Scuzzer räumen auf, Salt Hogs arbeiten am Recycler, Müll beamen hilft | geht |
 | 8 | Vier Bewohner | Anheuern | geht |
 | 9 | Händler | Handelsfenster, Kauf, Kiste landet im Segment | geht |
 | 10 | Drei Technologiekisten, dann je zwei Dine-o-Mats, Lavotrons, Berths | Auspacken, Baumenü | geht |
@@ -48,8 +48,8 @@ statt abgelehnt zu werden, verliert man laut Skript nicht: Es fragt dort allein 
 ## Vereinfacht oder offen
 
 - Möbel ohne Aufgabe in dieser Mission (Uhr, Projektor, Lampe) werden nicht angeboten.
-- Nicht gemessen und deshalb angenommen: Energie je verwertetem Müll (500), Dauer einer Behandlung (20 s),
-  Sterberate Kranker, Recycler arbeitet ab einem Salt Hog, Preis eines Plans gleich `CostToBuild`.
+- Nicht gemessen und deshalb angenommen: Dauer einer Behandlung (20 s),
+  Sterberate Kranker, Preis eines Plans gleich `CostToBuild`.
 - Die Skriptkommandos `title`, `disallow`, `place_room` (nach dem Start), `exterior_graphics` und `clear` tun nichts.
 - „Next Level“ führt in die Missionswahl.
 - Gespeichert wird ein Spielstand je Mission, ohne Plätze und Namen.

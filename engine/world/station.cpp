@@ -382,6 +382,8 @@ struct StationScene::Parts {
     std::array<std::array<const Image*, 4>, 2> blueprint{};  // red and blue
     std::vector<Lamp> lamps;
     std::vector<WorldTriangle> triangles, opening;
+    std::array<std::vector<WorldTriangle>, 2> leaves;  // of the bulkhead that is opening: they slide to -y and to +y
+    float slid = 0;
     std::vector<Moving> moving;
     std::vector<BlinkingLight> blinking;
     std::unique_ptr<Effects> effects;
@@ -447,6 +449,7 @@ std::vector<Figure> figures(const World& world, float fraction) {
                       : s.job == Job::kBuild  ? "work"
                       : s.job == Job::kRepair ? "work2"
                       : s.job == Job::kClean  ? "sweep"
+                      : s.job == Job::kDump   ? "throwobject"
                       : s.job == Job::kCharge ? "charge"
                       : figure.crate          ? "boxstand"
                                               : "stand";
@@ -460,14 +463,19 @@ std::vector<Figure> figures(const World& world, float fraction) {
         figure.take = walking ? "Walk" : "Stand";
         const std::string room =
             p.job == Peep::Job::kUse ? world.rooms()[static_cast<size_t>(p.target)].at.type : std::string();
-        if (room == "lavotron" || room == "berth") {
-            // Into the booth or the bunk; once there it is out of sight, as in the original.
+        if (room == "lavotron" || room == "berth" || room == "recycler") {
+            // Into the booth or the bunk; once there it is out of sight, as in the original. At the recycler it stays
+            // in sight at the machine, and walks out again.
             const std::array<float, 2> to = world.inside(p);
-            const float done = std::min(1.0f, (p.busy + fraction) / std::max(1, world.walk_in(p)));
+            const int way = std::max(1, world.walk_in(p));
+            const bool out_again = p.busy < 0, works = room == "recycler" && p.busy >= way;
+            const float done = std::min(1.0f, std::abs(p.busy + fraction) / static_cast<float>(way));
             const float dx = to[0] - p.x - 0.5f, dy = to[1] - p.y - 0.5f;
             figure.position = {(p.x + 0.5f + dx * done) * kCellSize, (p.y + 0.5f + dy * done) * kCellSize, 0};
             figure.heading = static_cast<int>(std::lround(std::atan2(-dx, dy) * 1024 / kPi)) & 2047;
-            figure.take = "Walk";
+            if (out_again) figure.heading = (figure.heading + 1024) & 2047;
+            if (works) figure.heading = ((p.place & 3) * 512) & 2047;
+            figure.take = works ? "fix" : "Walk";
         } else if (room == "vendor") {
             // The exe, 0x47DF30: it presses the button, stands, and takes what comes out.
             constexpr int kPress = World::kRoundsPerSecond, kTake = World::kVendorRounds - World::kRoundsPerSecond / 2;
@@ -482,13 +490,19 @@ std::vector<Figure> figures(const World& world, float fraction) {
     return out;
 }
 
+void StationScene::slide(int bulkhead) {
+    parts_->slid = static_cast<float>(bulkhead);
+}
+
 void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vector<PortablePlacement>& portables,
-                         const std::vector<Litter>& litter, int segments) {
+                         const std::vector<Litter>& litter, int segments, int bulkhead) {
     Parts* const parts = parts_.get();
     const std::string& data = parts->data;
     parts->lamps.clear();
     parts->triangles.clear();
     parts->opening.clear();
+    for (auto& leaf : parts->leaves) leaf.clear();
+    slide(bulkhead);
     parts->moving.clear();
     parts->blinking.clear();
     Builder scene(data, parts->textures, parts->models, parts->lamps, parts->triangles, parts->moving, parts->blinking);
@@ -522,10 +536,25 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
             // Towards a neighbour of the player's the bulkhead stands open, else the doors are shut and locked. The
             // blinking windows are one model half each, so they come once.
             const bool open = at.turn == 0 ? segment + 1 < segments : segment > 0;
-            const std::vector<std::string> wall =
-                open ? std::vector<std::string>{"hull", "ceiling", "segment", "door left open", "door right open"}
-                     : std::vector<std::string>{"hull", "ceiling", "segment", "door left", "door right", "lock", "red"};
+            std::vector<std::string> wall{"hull", "ceiling", "segment"};
+            if (!open) wall.insert(wall.end(), {"door left", "door right", "lock", "red"});
             scene.model(hull, hull_file, at, wall, {}, 0, at.turn == 0);
+            if (!open) continue;
+            // The leaves slide apart along the wall (the exe, 0x5E7FE0). The short ones of the model are for the end of
+            // the way, where the long ones would stick out of the hull (assumed).
+            const bool opening = bulkhead < kBulkheadOpen && segment + (at.turn == 0) == segments - 1;
+            for (const bool left : {true, false}) {
+                const std::string part = left ? "door left" : "door right";
+                if (opening) {
+                    Builder leaf(data, parts->textures, parts->models, parts->lamps,
+                                 parts->leaves[left == (at.turn == 0) ? 0 : 1], parts->moving, parts->blinking);
+                    leaf.model(hull, hull_file, at, {part});
+                    continue;
+                }
+                Transform leaf = at;
+                leaf.offset.y += static_cast<float>(left == (at.turn == 0) ? -kBulkheadOpen : kBulkheadOpen);
+                scene.model(hull, hull_file, leaf, {part + " open"});
+            }
         }
         for (const Transform& at : lifts(segment)) {
             // Without "lifthood", which the original draws only while the lift runs (assumed).
@@ -629,6 +658,11 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
         clip_and_project(c, t.texture, out, t.blend);
     };
     for (const WorldTriangle& t : parts_->triangles) add(t);
+    for (size_t i = 0; i < parts_->leaves.size(); ++i)
+        for (WorldTriangle t : parts_->leaves[i]) {
+            for (WorldCorner& c : t.c) c.p.y += i ? parts_->slid : -parts_->slid;
+            add(t);
+        }
     if (opening)
         for (const WorldTriangle& t : parts_->opening) add(t);
     std::vector<WorldTriangle> posed;  // what is put together anew for this picture

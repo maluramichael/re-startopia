@@ -70,7 +70,7 @@ static void archive(Archive& a, PortablePlacement& p) {
 
 static void archive(Archive& a, Room& r) {
     a(r.at, r.size.along, r.size.across, r.running_cost, r.switched_on, r.power, r.priority, r.next_second, r.countdown,
-      r.work, r.work_needed, r.wear, r.uses);
+      r.work, r.work_needed, r.wear, r.uses, r.units, r.value);
 }
 
 static void archive(Archive& a, Walker& w) {
@@ -79,7 +79,7 @@ static void archive(Archive& a, Walker& w) {
 
 static void archive(Archive& a, Scuzzer& s) {
     archive(a, static_cast<Walker&>(s));
-    a(s.job, s.target, s.busy, s.battery, s.condition, s.load);
+    a(s.job, s.target, s.busy, s.battery, s.condition, s.load, s.junk, s.junk_value);
 }
 
 static void archive(Archive& a, Peep& p) {
@@ -109,7 +109,7 @@ void World::archive(Archive& a) {
     a(techs_, cured_, deaths_, rooms_, scuzzers_, peeps_, arrived_, departed_, litter_, numbers_, dice_.state);
     a.list(intakes_, [&](Intake& i) { a(i.race, i.every, i.most, i.wait); });
     a.list(orders_, [&](Order& o) { a(o.number, o.deck, o.x, o.y, o.to_x, o.to_y); });
-    a(revision_, served_, round_, segments_, offered_);
+    a(revision_, served_, round_, segments_, offered_, bulkhead_);
     if (!a.loading()) return;
     for (auto& deck : cells_) deck.assign(deck.size(), -1);
     for (size_t i = 0; i < rooms_.size(); ++i) {

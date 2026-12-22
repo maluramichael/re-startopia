@@ -36,6 +36,9 @@ bool enters(const Room& room) {
     return room.at.type == "lavotron" || room.at.type == "berth";
 }
 
+// ponytail: the original plays "fix" at the recycler to its end; that is a second.
+constexpr int kRecycleRounds = 6, kRecyclerPlaces = 4;
+
 // The cells around a room, in quarter turns from north.
 constexpr int kOut[4][2] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
 
@@ -75,6 +78,13 @@ bool hidden(const World& world, const Peep& p) {
 
 std::array<float, 2> World::inside(const Peep& p) const {
     const Room& room = rooms_[static_cast<size_t>(p.target)];
+    if (room.at.type == "recycler" && p.place >= 0) {
+        // The four sides of the machine, which stands a cell in front of the room's middle (the exe, 0x46A540).
+        const auto& front = kOut[(room.at.quarter_turns + 2) & 3];
+        const auto& side = kOut[p.place & 3];
+        return {room.at.x + room.size.along / 2.0f + front[0] + 1.5f * side[0],
+                room.at.y + room.size.across / 2.0f + front[1] + 1.5f * side[1]};
+    }
     if (p.place >= 0 && p.place < static_cast<int>(room.at.fittings.size())) {
         const Fitting& bunk = room.at.fittings[static_cast<size_t>(p.place)];
         return {bunk.x + 0.5f, bunk.y + 0.5f};
@@ -259,7 +269,9 @@ void World::add_peep(const std::string& race, bool resident, int body, int disea
 void World::feel(Peep& p) {
     change(p, data_.mood("MOOD_INC_DEFAULT", p.race));
     if (p.job == Peep::Job::kUse) {
-        const Service* used = service(rooms_[static_cast<size_t>(p.target)].at.type);
+        const std::string& room = rooms_[static_cast<size_t>(p.target)].at.type;
+        const Service* used = service(room);
+        if (room == "recycler") change(p, data_.mood("MOOD_INC_WORK", p.race));
         // The machine pays out at the end.
         if (used && used->need != kNourishment) change(p, data_.mood(used->mood, p.race));
     }
@@ -267,29 +279,10 @@ void World::feel(Peep& p) {
         if (p.needs[bad.need] < data_.mood(bad.cutoff, p.race)[0]) change(p, data_.mood(bad.mood, p.race));
 }
 
-// What to do next: leave, or go to the room for the lowest need that has one.
-void World::choose(Peep& p) {
-    // The ill and, while somebody is ill, a hired Grey go to the nearest sick bay.
-    const bool doctor = p.resident && p.race == "grey" &&
-                        std::any_of(peeps_.begin(), peeps_.end(), [](const Peep& o) { return o.diseases != 0; });
-    if (p.diseases || doctor) {
-        for (int i = 0; i < static_cast<int>(rooms_.size()); ++i) {
-            const Room& r = rooms_[static_cast<size_t>(i)];
-            if (r.at.type != "sick_bay" || !r.working()) continue;
-            p.job = Peep::Job::kGo;
-            p.target = i;
-            p.since = -1;
-            return;
-        }
-        if (p.diseases) return;
-    }
-    if (!p.resident && p.needs[kMind] <= data_.mood("CUTOFF_LEAVE", p.race)[0]) {
-        p.job = Peep::Job::kLeave;
-        return;
-    }
+std::array<int, 2> World::wish(const Peep& p) const {
     const Ways from = ways(p.deck, p.x, p.y);
     int lowest = kNeedMost + 1, best = -1;
-    const Service* wanted = nullptr;
+    int number = -1;
     for (const Service& s : kServices) {
         const int need = p.needs[s.need];
         if (need >= lowest || need >= data_.mood(s.wanted, p.race)[0]) continue;
@@ -312,11 +305,96 @@ void World::choose(Peep& p) {
             if (room < 0 || queue < shortest || (queue == shortest && steps < nearest))
                 room = i, shortest = queue, nearest = steps;
         }
-        if (room >= 0) lowest = need, best = room, wanted = &s;
+        if (room >= 0) lowest = need, best = room, number = s.number;
     }
-    if (!wanted) return;
+    return {best, number};
+}
+
+// Rubbish waits in it and the energy it becomes has a collector to go to (the exe, 0x46A8E0).
+bool World::recycles(const Room& room) const {
+    return room.at.type == "recycler" && room.working() && room.units > 0 &&
+           std::any_of(rooms_.begin(), rooms_.end(),
+                       [](const Room& r) { return r.at.type == "collector" && r.working(); });
+}
+
+// The middle of the side its place is on, else another free cell of that side, else any.
+std::vector<int> World::work_cells(const Room& room, int place) const {
+    const std::vector<int> all = beside(room);
+    std::vector<int> side;
+    for (const int cell : all)
+        if (side_of(room, cell % kGridAlong, cell / kGridAlong) == place) side.push_back(cell);
+    if (side.empty()) return all;
+    return {side[side.size() / 2]};
+}
+
+// The exe, 0x43C8D0. ponytail: the energy goes straight to the store, without the arm that shoots it at a collector;
+// and nobody steals half of it, as criminals do.
+void World::recycle(Peep& p) {
+    Room& room = rooms_[static_cast<size_t>(p.target)];
+    const int way = walk_in(p);
+    if (p.busy < 0) {
+        if (++p.busy == 0) p.job = Peep::Job::kIdle, p.place = -1;
+        return;
+    }
+    if (++p.busy < way) return;
+    const int worked = p.busy - way;
+    if (worked > 0 && worked % kRecycleRounds == 0 && room.units > 0) {
+        const int taken = std::min(room.units, p.talent[0] + 1), energy_each = room.value / room.units;
+        energy.stored += taken * energy_each;
+        room.units -= taken, room.value -= taken * energy_each;
+        ++room.uses;
+        use(static_cast<size_t>(p.target));
+    }
+    if (worked % kRecycleRounds == 0 && (!p.resident || p.diseases || !recycles(room) || wish(p)[0] >= 0))
+        p.busy = -std::max(1, way);
+}
+
+// What to do next: leave, or go to the room for the lowest need that has one.
+void World::choose(Peep& p) {
+    // The ill and, while somebody is ill, a hired Grey go to the nearest sick bay.
+    const bool doctor = p.resident && p.race == "grey" &&
+                        std::any_of(peeps_.begin(), peeps_.end(), [](const Peep& o) { return o.diseases != 0; });
+    if (p.diseases || doctor) {
+        for (int i = 0; i < static_cast<int>(rooms_.size()); ++i) {
+            const Room& r = rooms_[static_cast<size_t>(i)];
+            if (r.at.type != "sick_bay" || !r.working()) continue;
+            p.job = Peep::Job::kGo;
+            p.target = i;
+            p.since = -1;
+            return;
+        }
+        if (p.diseases) return;
+    }
+    if (!p.resident && p.needs[kMind] <= data_.mood("CUTOFF_LEAVE", p.race)[0]) {
+        p.job = Peep::Job::kLeave;
+        return;
+    }
+    const auto [best, number] = wish(p);
+    if (best < 0) {
+        // No need to see to: a hired salt hog works at the recycler.
+        if (!p.resident || p.race != "salt_hog") return;
+        const Ways from = ways(p.deck, p.x, p.y);
+        for (int i = 0; i < static_cast<int>(rooms_.size()); ++i) {
+            const Room& r = rooms_[static_cast<size_t>(i)];
+            if (r.at.deck != p.deck || !recycles(r)) continue;
+            for (int place = 0; place < kRecyclerPlaces; ++place) {
+                const std::vector<int> cells = work_cells(r, place);
+                if (std::any_of(peeps_.begin(), peeps_.end(),
+                                [&](const Peep& o) {
+                                    return o.number != p.number && o.target == i && o.place == place &&
+                                           (o.job == Peep::Job::kGo || o.job == Peep::Job::kUse);
+                                }) ||
+                    std::none_of(cells.begin(), cells.end(), [&](int cell) { return from.steps[cell] >= 0; }))
+                    continue;
+                p.job = Peep::Job::kGo;
+                p.target = i, p.place = place, p.since = -1;
+                return;
+            }
+        }
+        return;
+    }
     char price[32];
-    std::snprintf(price, sizeof(price), "ROOM_ENERGY_USE_COST_%04d", wanted->number);
+    std::snprintf(price, sizeof(price), "ROOM_ENERGY_USE_COST_%04d", number);
     if (!p.resident && p.money < data_.number(price)) {
         p.job = Peep::Job::kLeave;  // out of money
         return;
@@ -362,6 +440,10 @@ bool World::run(Peep& p) {
         // The doctor stays as long as there is somebody to treat.
         if (!p.diseases && std::none_of(peeps_.begin(), peeps_.end(), [](const Peep& o) { return o.diseases != 0; }))
             p.job = Peep::Job::kIdle;
+        return true;
+    }
+    if (p.job == Peep::Job::kUse && rooms_[static_cast<size_t>(p.target)].at.type == "recycler") {
+        recycle(p);
         return true;
     }
     if (p.job == Peep::Job::kUse) {
@@ -411,6 +493,12 @@ bool World::run(Peep& p) {
 
     Room& room = rooms_[static_cast<size_t>(p.target)];
     const bool sick_bay = room.at.type == "sick_bay";
+    if (room.at.type == "recycler") {
+        const int there = p.resident && recycles(room) ? approach(p, work_cells(room, p.place)) : -1;
+        if (there > 0) p.job = Peep::Job::kUse, p.busy = 0;
+        if (there < 0) p.job = Peep::Job::kIdle, p.place = -1;
+        return true;
+    }
     // Who uses the room, and who waits for it and came before.
     int users = 0, ahead = 0;
     std::vector<bool> taken(room.at.fittings.size());
