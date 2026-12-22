@@ -609,6 +609,43 @@ RE_TEST(world_peeps_use_the_basic_rooms) {
     check(world.arrived() > 4 && world.peep_count("salt_hog") <= 4, "as many as the script allows");
 }
 
+// The sick guest of mission 1: body 6000, ten less a second. A Grey gives it back in one treatment, for 50 energy.
+RE_TEST_DATA(world_illness_and_cure) {
+    const std::string dir = game_dir + "/app";
+    const MissionStart start = load_mission(dir, 1);
+    World alone(dir, 1, start);
+    alone.add_peep("zedem_monk", false, 6000, 1 | 2);
+    int seconds = 0;
+    for (; !alone.peeps().empty() && seconds < 2000; ++seconds) steps(alone, World::kRoundsPerSecond);
+    check(alone.deaths(0) == 1 && alone.deaths(1) == 1 && alone.cured(0) == 0, "untreated it dies");
+    check(seconds == 600, "after " + std::to_string(seconds) + " s");
+
+    check(World::treatment_rounds(0) == 64 && World::treatment_rounds(5) == 54, "a better doctor is quicker");
+    World world(dir, 1, start);
+    const RoomPlacement bay{"sick_bay", 4, 3, Deck::kSub, 0, 5, 5, {{"door", 6, 7, 2}, {"health_charts", 6, 4, 0}}};
+    world.add_room(bay, room_footprint(bay));
+    world.add_peep("grey", true, -1, 0, {3, 0, 0});
+    world.add_peep("zedem_monk", false, 6000, 1 | 2);
+    int treated = 0;
+    for (int round = 0; round < 3000 && !world.cured(0); ++round) {
+        const int energy = world.energy.stored;
+        steps(world, 1);
+        if (world.energy.stored == energy - 50) ++treated;
+    }
+    check(world.cured(0) == 1 && world.cured(1) == 1 && world.deaths(0) == 0, "cured");
+    check(treated == 1 && world.price_tags().size() == 1 && world.price_tags()[0].amount == -50, "one treatment");
+    check(world.peep(2)->diseases == 0 && world.peep(2)->needs[kBody] == kNeedMost, "and healthy");
+
+    // A salt hog gets 2000 a time and needs more than one.
+    world.add_peep("salt_hog", false, 3000, 1);
+    for (int round = 0; round < 3000 && world.cured(0) < 2; ++round) {
+        const int energy = world.energy.stored;
+        steps(world, 1);
+        if (world.energy.stored == energy - 50) ++treated;
+    }
+    check(world.cured(0) == 2 && treated >= 3, "treatments: " + std::to_string(treated));
+}
+
 RE_TEST(world_hire_and_fire) {
     MissionStart start = two_rooms(10000);
     World world(made_up_game(), 1, start);

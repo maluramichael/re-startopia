@@ -20,7 +20,7 @@ constexpr int kBulkheadOpen = 3534;
 // A door or a piece of furniture in a room of free size. quarter_turns: a door's wall (north 0, east 1, south 2,
 // west 3); for a bunk at 0 its entrance lies south of the pod, and each turn goes on clockwise.
 struct Fitting {
-    std::string type;  // "door", "bunk", "health_charts", "waiting_couch"
+    std::string type;  // "door", "bunk", "health_charts", "waiting_couch", "clock", "teevee", "lavalamp"
     int x = 0, y = 0;  // cell of the deck
     int quarter_turns = 0;
 };
@@ -43,8 +43,18 @@ struct PortablePlacement {
     std::string type, content;  // content: what a crate holds, may be empty
     int x = 0, y = 0;
     Deck deck = Deck::kSub;
-    int angle = 0;  // 2048 per turn
+    int angle = 0;       // 2048 per turn
+    int landed = -1000;  // the round it was beamed down in, for the light around it
 };
+
+// Energy that came or went somewhere: the number that rises over the place (docs/architecture.md, "Interface").
+struct PriceTag {
+    int amount = 0;      // what the station got, below zero: what it paid
+    float x = 0, y = 0;  // cells of the sub deck
+    int round = 0;       // when
+    int lift = 0;        // how far above its place it starts, over the one before it
+};
+constexpr int kPriceTagRounds = 30;
 
 struct MissionStart {
     std::vector<Deck> locked_decks;

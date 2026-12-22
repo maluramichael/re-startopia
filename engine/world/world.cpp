@@ -69,13 +69,18 @@ bool can_fit(const RoomPlacement& room, const Fitting& piece) {
     }
     if (piece.type != "door") {
         const std::vector<std::string> allowed = room_furniture(room.type);
-        return std::find(allowed.begin(), allowed.end(), piece.type) != allowed.end();
+        if (std::find(allowed.begin(), allowed.end(), piece.type) == allowed.end()) return false;
+        if (!on_wall(piece.type)) return true;
     }
     const int q = piece.quarter_turns & 3;
     return q == 0   ? piece.y == room.y
            : q == 1 ? piece.x == room.x + f.along - 1
            : q == 2 ? piece.y == room.y + f.across - 1
                     : piece.x == room.x;
+}
+
+bool on_wall(const std::string& type) {
+    return type == "door" || type == "clock" || type == "teevee";
 }
 
 // A door and the piece the room works with.
@@ -89,8 +94,9 @@ bool furnished(const RoomPlacement& room) {
 }
 
 std::vector<std::string> room_furniture(const std::string& room) {
-    if (room == "berth") return {"bunk"};
-    if (room == "sick_bay") return {"health_charts", "waiting_couch"};
+    // The last three go into every room of free size (the exe's table, 0x4126E0).
+    if (room == "berth") return {"bunk", "clock", "teevee", "lavalamp"};
+    if (room == "sick_bay") return {"health_charts", "waiting_couch", "clock", "teevee", "lavalamp"};
     return {};
 }
 
@@ -99,6 +105,8 @@ World::World(const std::string& game_dir, int mission, const MissionStart& start
     for (auto& deck : cells_) deck.assign(static_cast<size_t>(kRingCells) * kSegmentCellsAcross, -1);
     node_spend_ = data_.number("COLLECTOR_NODE_SPEND");
     node_seconds_ = data_.number("COLLECTOR_NODE_STORE");
+    // The exe, 0x47A260: SICKBAY_ENERGY_COST over SICKBAY_CRATE_USES, both only registered there.
+    treatment_cost_ = 1000 / 20;
     energy.stored = start.energy;
     for (const RoomPlacement& room : start.rooms) add_room(room, room_footprint(room));
 }
@@ -209,7 +217,7 @@ bool World::put_down(size_t slot, Deck deck, int x, int y) {
     }
     if (!free_cell(deck, x, y)) return false;
     PortablePlacement crate = buffer[slot];
-    crate.deck = deck, crate.x = x, crate.y = y;
+    crate.deck = deck, crate.x = x, crate.y = y, crate.landed = round_;
     portables.push_back(crate);
     buffer.erase(buffer.begin() + static_cast<std::ptrdiff_t>(slot));
     return true;
@@ -250,7 +258,7 @@ void World::finished(const Room&) {
 
 int World::price(const std::vector<Fitting>& after, const std::vector<Fitting>& before) const {
     int total = 0;
-    for (const char* type : {"door", "bunk", "health_charts", "waiting_couch"}) {
+    for (const char* type : {"door", "bunk", "health_charts", "waiting_couch", "clock", "teevee", "lavalamp"}) {
         const auto of = [&](const std::vector<Fitting>& list) {
             return static_cast<int>(
                 std::count_if(list.begin(), list.end(), [&](const Fitting& f) { return f.type == type; }));
@@ -271,6 +279,21 @@ bool World::afford(int cost) {
     if (cost > energy.stored) return false;
     energy.stored -= cost;
     return true;
+}
+
+void World::tag_price(int amount, float x, float y) {
+    if (!amount) return;
+    // Over the ones that have just come up at the same place (the exe, 0x6AE9E0).
+    int lift = 0;
+    for (const PriceTag& tag : price_tags_)
+        if (round_ - tag.round < 5 && std::abs(tag.x - x) < 0.4f && std::abs(tag.y - y) < 0.4f)
+            lift = std::max(lift, tag.lift + 80);
+    price_tags_.push_back({amount, x, y, round_, lift});
+}
+
+void World::tag_price(int amount, const Room& room) {
+    if (room.at.deck == Deck::kSub)
+        tag_price(amount, room.at.x + room.size.along / 2.0f, room.at.y + room.size.across / 2.0f);
 }
 
 bool World::build(size_t slot, const RoomPlacement& plan) {
@@ -324,12 +347,21 @@ int World::cargo(const std::string& type, const std::string& content) const {
 
 int World::list_price(const std::string& type, const std::string& content) const {
     if (type == "hard_plan_crate") return data_.room(content).cost_to_build;
+    if (type == "furniture_crate") return data_.furniture(content).cost_to_buy_furniture;
     if (type == "scutter_crate") return 1000;
-    throw std::runtime_error("no price for " + type);
+    return 0;
 }
 
 void World::add_portable(const PortablePlacement& p) {
     portables.push_back(p);
+    portables.back().landed = round_;
+    ++revision_;
+}
+
+void World::remove_portable(size_t portable) {
+    const PortablePlacement crate = portables.at(portable);
+    portables.erase(portables.begin() + static_cast<std::ptrdiff_t>(portable));
+    forget_orders(crate);
     ++revision_;
 }
 
@@ -343,6 +375,7 @@ bool World::order(const RoomPlacement& at) {
     if (room_scalable(at.type) && !sound(at, at.fittings)) return false;
     if (!afford(data_.room(at.type).cost_to_build + price(at.fittings))) return false;
     add_site(at);
+    tag_price(-data_.room(at.type).cost_to_build, rooms_.back());
     return true;
 }
 
@@ -364,6 +397,9 @@ const Room* World::room_at(Deck deck, int x, int y) const {
 // The original's round, 0x4A2180 and then 0x46F4B0 for every room.
 void World::step() {
     ++round_;
+    price_tags_.erase(std::remove_if(price_tags_.begin(), price_tags_.end(),
+                                     [&](const PriceTag& tag) { return round_ - tag.round >= kPriceTagRounds; }),
+                      price_tags_.end());
     if (bulkhead_ < kBulkheadOpen) {
         bulkhead_ = std::min(kBulkheadOpen, bulkhead_ + 16);
         revision_ += bulkhead_ == kBulkheadOpen;
@@ -393,6 +429,7 @@ void World::run(Room& room) {
         if (room.switched_on && room.working() && --room.countdown <= 0) {
             if (energy.stored >= node_spend_) {
                 energy.stored -= node_spend_;
+                tag_price(-node_spend_, room);
                 room.countdown = node_seconds_;
             } else {
                 room.switched_on = false;

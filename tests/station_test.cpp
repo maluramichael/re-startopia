@@ -500,20 +500,40 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
         // Too narrow (the mission asks for 4) is refused the same way.
         check(cell(4, 7) && !cell(3, 7) && cell(5, 7) && plan_is(1, 6, 5, 4), "three cells are too narrow");
         check(cell(3, 9) && cell(3, 10) && plan_is(1, 6, 5, 5), "five by five again");
-        check(!click(Hand::button(Hand::kBunk)) && hand.draft()->fittings.empty(), "no furniture yet");
+        check(hand.pieces().empty() && hand.draft()->fittings.empty(), "no furniture yet");
         shot("berth_adjusting");
         check(!click(Hand::button(Hand::kAccept)) && hand.draft(), "the plan is confirmed");
         shot("berth_confirmed");
 
         for (int x = 1; x <= 5; ++x) check(cell(x, 6), "bunk " + std::to_string(x));
         check(cell(3, 6) && hand.draft()->fittings.size() == 4 && cell(3, 6), "taken out and put back");
-        click(Hand::button(Hand::kDoor));
+        check(hand.pieces().size() == 5, "door, bunk, clock, image projector and lamp");
+        click(Hand::row(0, 5));
         check(!cell(3, 8), "a door needs a wall");
         check(cell(3, 10), "the door");
+        // What only looks nice: on a wall, or anywhere.
+        const auto choose = [&](const char* piece) {
+            const std::vector<std::string> pieces = hand.pieces();
+            const auto at = std::find(pieces.begin(), pieces.end(), piece) - pieces.begin();
+            click(Hand::row(static_cast<int>(at), static_cast<int>(pieces.size())));
+            check(hand.tool() == piece, std::string("chosen: ") + piece);
+        };
+        choose("clock");
+        check(!cell(3, 8) && cell(5, 8) && hand.draft()->fittings.back().quarter_turns == 1, "the clock on the wall");
+        choose("teevee");
+        check(!cell(2, 8) && cell(1, 8) && hand.draft()->fittings.back().quarter_turns == 3, "the image projector");
+        choose("lavalamp");
+        check(cell(4, 9), "the lamp stands anywhere");
         const int stored = world.energy.stored;
         shot("berth_furnishing");
+        // One a piece, and the bunk that was taken out and put back.
+        int tagged = 0;
+        for (const PriceTag& tag : world.price_tags()) tagged += tag.amount;
+        check(world.price_tags().size() == 11 && tagged < -3900 && world.price_tags()[4].amount == -500 &&
+                  world.price_tags()[5].amount > 0,
+              "a price over each piece");
         check(click(Hand::button(Hand::kAccept)), "accepted");
-        check(world.energy.stored == stored - 3000, "five bunks and a door");
+        check(world.energy.stored == stored - 3900, "five bunks, a door, clock, projector and lamp");
         check(world.count("berth") == 0 && !hand.draft(), "placed, not yet built");
         redraw();
         shot("berth_site");
@@ -523,7 +543,7 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
 
         // Opened again: a bunk less, then left as it was.
         check(!cell(3, 8) && hand.draft(), "the berth opens, at its furniture");
-        check(cell(1, 6) && hand.draft()->fittings.size() == 5, "a bunk out");
+        check(cell(1, 6) && hand.draft()->fittings.size() == 8, "a bunk out");
         click(Hand::button(Hand::kDecline));
         redraw();
         check(world.fitted("bunk") == 5 && !hand.draft(), "cancelled");
@@ -683,7 +703,7 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
     hand.cancel(world);
     check(hand.menu(), "the build menu");
     shot("build_menu");
-    click(Hand::menu_row(0));
+    click(Hand::row(0, 1));
     check(hand.unpacking() && !hand.menu(), "a room chosen in the menu");
     shot("order_blueprint");
     hand.cancel(world);

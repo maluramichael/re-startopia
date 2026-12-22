@@ -59,8 +59,9 @@ public:
     Rect cross_button() const;
     Rect v_button() const;
     Rect trade_window() const;
-    Rect trade_item(size_t item) const;
-    Rect end_button(int index) const;  // 0 upper, 1 lower
+    Rect trade_item(size_t item) const;  // the trader's, a click buys one
+    Rect sell_item(size_t item) const;   // the player's, a click sells one
+    Rect end_button(int index) const;    // 0 upper, 1 lower
 
 private:
     struct Cached {
@@ -75,7 +76,7 @@ private:
     void draw_hud(const World& world, std::vector<Layer>& out);
     void draw_column(const MissionRun& script, std::vector<Layer>& out);
     void draw_message(const MissionRun& script, std::vector<Layer>& out);
-    void draw_trade(const MissionRun& script, std::vector<Layer>& out);
+    void draw_trade(const World& world, const MissionRun& script, std::vector<Layer>& out);
     void draw_end(const MissionRun& script, std::vector<Layer>& out);
     void add(std::vector<Layer>& out, const Rect& r, const Image& image) const;
 

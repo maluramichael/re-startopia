@@ -97,14 +97,15 @@ void jag(std::array<Vec3, kBoltPoints>& points, int from, int to, Random& random
 }
 
 // A square that faces the camera. middle: in view coordinates (right, down, forward).
+// u, v, part: the corner and the size of the picture's part on it.
 void sprite(const Vec3& middle, float half, const std::array<float, 3>& colour, const Image* picture,
-            std::vector<Triangle>& out) {
+            std::vector<Triangle>& out, float u = 0, float v = 0, float part = 1) {
     ViewCorner c[4];
     for (int i = 0; i < 4; ++i) {
         const int x = i == 2 || i == 3, y = i == 1 || i == 2;
         c[i] = {{middle.x + (x ? half : -half), middle.y + (y ? half : -half), middle.z},
-                static_cast<float>(x),
-                static_cast<float>(y),
+                u + static_cast<float>(x) * part,
+                v + static_cast<float>(y) * part,
                 colour};
     }
     clip_and_project({c[0], c[1], c[2]}, picture, out, true);
@@ -141,6 +142,8 @@ Effects::Effects(const std::string& data, std::map<std::string, Image>& textures
     bolt_ = &load_glow(textures, data, data, "litebolt.tga");
     spark_ = &load_glow(textures, data, data + "specialfx/", "glowbright.tga");
     dot_ = &load_glow(textures, data, data, "border.tga");
+    ring_light_ = &load_glow(textures, data, data, "whiteglow.tga");
+    digits_ = &load_glow(textures, data, data + "papalmagnet/", "numbers.tga");
 
     // An icosahedron with its poles on z, every face cut into four, twice.
     const float height = 1 / std::sqrt(5.0f), radius = 2 * height;
@@ -174,6 +177,57 @@ Effects::Effects(const std::string& data, std::map<std::string, Image>& textures
     for (auto& f : faces_) {
         const Vec3 &a = sphere_[f[0]], &b = sphere_[f[1]], &c = sphere_[f[2]];
         if (dot(cross(b - a, c - a), a + b + c) < 0) std::swap(f[1], f[2]);
+    }
+}
+
+// Seen in recordings of the original: a white pool of light under the crate with blue sparks, which turns orange and
+// goes out. ponytail: size and times by eye, the code behind it is not read.
+void Effects::landing(const Camera& camera, const Vec3& place, float age, std::vector<Triangle>& out) const {
+    if (age < 0 || age >= kLandingSeconds) return;
+    const Vec3 eye = camera.position;
+    const auto seen = [&](const Vec3& p) {
+        const Vec3 b = bend(p, eye.x), d{b.x, b.y - eye.y, b.z - eye.z};
+        return Vec3{dot(d, camera.right()), dot(d, camera.down()), dot(d, camera.forward())};
+    };
+    constexpr float kHalf = 150;
+    const float left = 1 - age / kLandingSeconds, late = std::clamp((age - 2.5f) / 1.5f, 0.0f, 1.0f);
+    const float bright = std::min(1.0f, 2 * left);
+    const std::array<float, 3> colour{bright, bright * (0.95f - 0.5f * late), bright * (0.75f - 0.7f * late)};
+    ViewCorner c[4];
+    for (int i = 0; i < 4; ++i) {
+        const float x = i == 1 || i == 2 ? 1.0f : 0.0f, y = i >= 2 ? 1.0f : 0.0f;
+        c[i] = {seen({place.x + (2 * x - 1) * kHalf, place.y + (2 * y - 1) * kHalf, place.z - 3}), x, y, colour};
+    }
+    clip_and_project({c[0], c[2], c[1]}, ring_light_, out, true);
+    clip_and_project({c[0], c[3], c[2]}, ring_light_, out, true);
+    // The sparks change ten times a second.
+    if (age > 2) return;
+    Random random{static_cast<uint32_t>(age * 10) * 7919u + static_cast<uint32_t>(place.x + place.y)};
+    for (int i = 0; i < 24; ++i) {
+        const float turn = random.next(1023) * 2 * kPi / 1024, far = 60 + random.next(63);
+        const Vec3 p{place.x + far * std::cos(turn), place.y + far * std::sin(turn), place.z - random.next(127)};
+        const float shine = (1 - age / 2) * random.next(255) / 255.0f;
+        sprite(seen(p), 6 + random.next(15), {0.3f * shine, 0.7f * shine, shine}, spark_, out);
+    }
+}
+
+// The exe, 0x6AE570: the numbers of its table at 0x753B64.
+void Effects::number(const Camera& camera, const Vec3& place, int amount, float age, std::vector<Triangle>& out) const {
+    const Vec3 eye = camera.position, b = bend({place.x, place.y, place.z - 256 - 50 * age}, eye.x);
+    const Vec3 d{b.x, b.y - eye.y, b.z - eye.z};
+    const float shine = 1 - 0.2f * age - (d.x * d.x + d.y * d.y) * 2e-8f, half = 32 + 12 * age;
+    if (age < 0 || shine <= 0) return;
+    const std::array<float, 3> colour{shine, amount < 0 ? 0 : shine, 0};
+    // The energy sign, then the digits; the picture has four times four cells.
+    std::vector<int> cells{15};
+    for (const char c : std::to_string(std::abs(amount))) cells.push_back(c - '0');
+    Vec3 at{dot(d, camera.right()), dot(d, camera.down()), dot(d, camera.forward())};
+    const float step = 1.2f * half;
+    at.x -= step * static_cast<float>(cells.size() - 1) / 2;
+    for (const int cell : cells) {
+        sprite(at, half, colour, digits_, out, static_cast<float>(cell % 4) / 4, static_cast<float>(cell / 4) / 4,
+               0.25f);
+        at.x += step;
     }
 }
 

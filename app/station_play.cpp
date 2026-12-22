@@ -158,8 +158,9 @@ Frame StationPlay::view(double seconds, bool opening) {
     } else {
         const double into = seconds * World::kRoundsPerSecond - world.round();
         scene.slide(world.bulkhead());
-        out.triangles = scene.view(shown_, seconds, opening, hand.ghost(shown_, world),
-                                   figures(world, static_cast<float>(std::max(0.0, std::min(1.0, into)))));
+        out.triangles =
+            scene.view(shown_, seconds, opening, hand.ghost(shown_, world),
+                       figures(world, static_cast<float>(std::max(0.0, std::min(1.0, into)))), world.price_tags());
         if (!panel.end_shown()) hand.draw(world, out.layers);
     }
     panel.draw(world, script, out.layers);
@@ -199,7 +200,7 @@ void StationPlay::press() {
 void StationPlay::cancel() {
     if (paused_ || panel.cancel(script)) return;
     const bool planned = hand.draft().has_value();
-    hand.cancel(world);
+    hand.menu_press(shown_, world);
     if (planned) redraw();
 }
 

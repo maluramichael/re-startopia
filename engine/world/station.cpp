@@ -189,6 +189,8 @@ public:
     // What is being built is drawn as far as the scuzzers have come: 0 a hologram of the model, 1 its shape as a
     // scaffold, 2 as machinery. The pictures for 1 and 2 are the original's; how it lays them on is not read, assumed.
     int stage = kStageBuilt;
+    // A picture below the model's folder in place of all of its own.
+    std::string skin;
 
     // take and rate: what the meshes with joints play. blinkers: also the blinking lights that hang on the meshes.
     void model(const std::string& folder, const std::string& file, const Transform& at,
@@ -250,7 +252,7 @@ private:
         if (stage == 0) return load_glow(textures_, data_, folder, name);
         if (stage == 1) return load_texture(textures_, data_, building, "3and1.tga");
         if (stage == 2) return load_texture(textures_, data_, building, "internals.tga");
-        return load_texture(textures_, data_, folder, name);
+        return load_texture(textures_, data_, folder, skin.empty() ? name : skin);
     }
 
     const Model& load(const std::string& path) {
@@ -290,6 +292,20 @@ const RoomModel& room_model(const std::string& type) {
     throw std::runtime_error("no model for the room " + type);
 }
 
+// The pieces every room of free size can have; all of them are in one model.
+void furnish(Builder& scene, const std::string& data, const std::string& type, const Transform& where) {
+    const std::string folder = data + "roomfurnish/", file = "furniturenew.SSM";
+    if (type == "lavalamp") scene.model(folder, file, where, {"lavalamp", "lavaglass"});
+    if (type == "teevee") scene.model(folder, file, where, {"fst"});
+    if (type == "clock") {
+        scene.model(folder, file, where, {"face"});
+        // Pendulum and hands turn around the middle of the face.
+        Transform middle = where;
+        middle.offset = where.apply({0, -106, -179});
+        scene.model(folder, file, middle, {"pendulum", "hourhand", "minutehand"});
+    }
+}
+
 // A room of free size is put together cell by cell from the pieces of one model, each made for one cell and the side
 // towards -y. Its floor lies lower than the station's.
 void build_free(Builder& scene, const std::string& data, const RoomPlacement& room) {
@@ -305,8 +321,9 @@ void build_free(Builder& scene, const std::string& data, const RoomPlacement& ro
     std::vector<bool> taken(static_cast<size_t>(f.along) * static_cast<size_t>(f.across));
     for (const Fitting& piece : room.fittings) {
         if (piece.type == "door") continue;
+        const bool extra = piece.type == "clock" || piece.type == "teevee" || piece.type == "lavalamp";
         for (const auto& cell : fitting_cells(piece))
-            taken.at(static_cast<size_t>((cell[1] - room.y) * f.along + cell[0] - room.x)) = true;
+            if (!extra) taken.at(static_cast<size_t>((cell[1] - room.y) * f.along + cell[0] - room.x)) = true;
         const Transform where = at(piece.x, piece.y, piece.quarter_turns);
         if (piece.type == "bunk")
             scene.model(folder, file, where, {"bunk base", "bunk base/floor", "bunk pod", "bunk door", "bunk inner"});
@@ -314,6 +331,8 @@ void build_free(Builder& scene, const std::string& data, const RoomPlacement& ro
             scene.model(folder, "medidroid.SSM", where);
         else if (piece.type == "waiting_couch")
             scene.model(folder, file, where, {"waitingroomchair", "waitingroomchair/floor"});
+        else if (extra)
+            furnish(scene, data, piece.type, where);
     }
     for (int j = 0; j < f.across; ++j)
         for (int i = 0; i < f.along; ++i) {
@@ -374,6 +393,38 @@ Vec3 portable_position(const PortablePlacement& portable) {
     return {(portable.x + 0.5f) * kCellSize, (portable.y + 0.5f) * kCellSize, 0};
 }
 
+// Every crate is the same model in the picture of what it holds (the exe's list, 0x635A70).
+std::string crate_skin(const std::string& type) {
+    static const std::map<std::string, std::string> names{{"hard_plan_crate", "hardplan"},
+                                                          {"scutter_crate", "scutter"},
+                                                          {"technology_crate", "technology"},
+                                                          {"furniture_crate", "furniture"},
+                                                          {"industrial_crate", "industrial"},
+                                                          {"medical_supply_crate", "medical"},
+                                                          {"food_supply_crate", "food"},
+                                                          {"hardware_crate", "hardware"},
+                                                          {"luxury_item_crate", "luxury"},
+                                                          {"damaged_goods_crate", "trashed"},
+                                                          {"ore_crate", "ore"},
+                                                          {"alien_artifact_crate", "alien"},
+                                                          {"black_market_goods_crate", "black market"}};
+    const auto found = names.find(type);
+    return "cargo types/" + (found == names.end() ? "dunno" : found->second) + ".tga";
+}
+
+// One piece out of the many of a rubbish model, by a number of its own (the exe, 0x402EA0). Junk is what the station
+// was left with, litter what its guests drop.
+void rubbish(Builder& scene, const std::string& data, bool junk, int number, const Transform& at) {
+    static const std::vector<std::string> kJunk{"medi pak",  "plate01", "plate02", "pipe01",   "pipe02",      "knut",
+                                                "drink can", "wheel",   "boot",    "glove",    "gloop",       "metal",
+                                                "panel",     "packet",  "lid",     "big tank", "beaten panel"},
+        kLitter{"carton",  "drinks can", "crisp bag", "cup",     "bag",     "paper08", "paper01",
+                "paper02", "paper03",    "paper04",   "paper05", "paper06", "paper07"};
+    const std::vector<std::string>& pieces = junk ? kJunk : kLitter;
+    scene.model(data + "Garbage/", junk ? "garbage.SSM" : "vending garbage.SSM", at,
+                {pieces[static_cast<size_t>(number) % pieces.size()]});
+}
+
 struct StationScene::Parts {
     std::string data;
     std::vector<FloorCell> floor;
@@ -390,7 +441,11 @@ struct StationScene::Parts {
     std::array<Model, Figure::kModels> actors;
     Model crate;
     std::array<std::vector<const Image*>, Figure::kModels> actor_pictures;  // per submesh, all meshes in a row
-    std::vector<const Image*> crate_pictures;
+    struct Landing {
+        Vec3 place;
+        int round;
+    };
+    std::vector<Landing> landings;  // of the crates on the floor
 };
 
 StationScene::~StationScene() = default;
@@ -424,7 +479,6 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
         parts_->actors[i] = load_ssm(read_file(parts_->data + kActors[i]));
         pictures(parts_->actors[i], parts_->data, parts_->actor_pictures[i]);
     }
-    pictures(parts_->crate, parts_->data + "Cargo/", parts_->crate_pictures);
     place(start.rooms, start.portables, {});
 }
 
@@ -443,15 +497,15 @@ std::vector<Figure> figures(const World& world, float fraction) {
         if (s.deck != Deck::kSub) continue;
         Figure figure;
         const bool walking = stand(s, figure);
-        figure.crate = s.load.has_value();
+        figure.crate = s.load ? s.load->type : "";
         using Job = Scuzzer::Job;
-        figure.take = walking                 ? (figure.crate ? "boxshuffle" : "Walk")
+        figure.take = walking                 ? (!figure.crate.empty() ? "boxshuffle" : "Walk")
                       : s.job == Job::kBuild  ? "work"
                       : s.job == Job::kRepair ? "work2"
                       : s.job == Job::kClean  ? "sweep"
                       : s.job == Job::kDump   ? "throwobject"
                       : s.job == Job::kCharge ? "charge"
-                      : figure.crate          ? "boxstand"
+                      : !figure.crate.empty() ? "boxstand"
                                               : "stand";
         out.push_back(figure);
     }
@@ -603,8 +657,8 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
     scene.stage = kStageBuilt;
     for (const Litter& l : litter) {
         if (l.deck != Deck::kSub) continue;
-        scene.model(data + "Garbage/", "garbage.SSM",
-                    {{(l.x + 0.5f) * kCellSize, (l.y + 0.5f) * kCellSize, 0}, l.number * 700 % 2048});
+        rubbish(scene, data, false, l.number,
+                {{(l.x + 0.5f) * kCellSize, (l.y + 0.5f) * kCellSize, 0}, l.number * 700 % 2048});
     }
     parts->effects = std::make_unique<Effects>(data, parts->textures, std::move(collectors), std::move(nodes));
     const std::vector<FloorCell>& floor = parts->floor;
@@ -629,11 +683,18 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
         }
 
     Builder crates(data, parts->textures, parts->models, parts->lamps, parts->opening, parts->moving, parts->blinking);
+    parts->landings.clear();
     for (const PortablePlacement& portable : portables) {
         if (portable.deck != Deck::kSub) continue;
         Transform at;
         at.turn = portable.angle;
         at.offset = portable_position(portable);
+        parts->landings.push_back({at.offset, portable.landed});
+        if (portable.type == "junk") {
+            rubbish(crates, data, true, portable.x + portable.y * 7, at);
+            continue;
+        }
+        crates.skin = crate_skin(portable.type);
         crates.model(data + "Cargo/", "crate.SSM", at);
     }
 }
@@ -643,7 +704,8 @@ const std::vector<Lamp>& StationScene::lamps() const {
 }
 
 std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, bool opening,
-                                         const std::optional<Ghost>& ghost, const std::vector<Figure>& figures) const {
+                                         const std::optional<Ghost>& ghost, const std::vector<Figure>& figures,
+                                         const std::vector<PriceTag>& prices) const {
     const Vec3 right = camera.right(), down = camera.down(), forward = camera.forward(), eye = camera.position;
     std::vector<Triangle> out;
     out.reserve(parts_->triangles.size());
@@ -694,8 +756,10 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
     for (const Figure& figure : figures) {
         const Transform at{figure.position, figure.heading};
         put(parts_->actors[figure.model], parts_->actor_pictures[figure.model], at, figure.take, figure.since);
-        if (figure.crate)
-            put(parts_->crate, parts_->crate_pictures, {at.apply(kCarryAt), figure.heading, kCarryScale}, nullptr, -1);
+        if (figure.crate.empty()) continue;
+        const Image& skin =
+            load_texture(parts_->textures, parts_->data, parts_->data + "Cargo/", crate_skin(figure.crate));
+        put(parts_->crate, {&skin}, {at.apply(kCarryAt), figure.heading, kCarryScale}, nullptr, -1);
     }
     for (const WorldTriangle& t : posed) add(t);
     if (ghost)
@@ -724,6 +788,12 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
         if (light.rule.lit(seconds))
             for (const WorldTriangle& t : light.triangles) add(t);
     parts_->effects->add(camera, seconds, out);
+    const auto age = [&](int round) { return static_cast<float>(seconds - round / double{World::kRoundsPerSecond}); };
+    if (opening)
+        for (const Parts::Landing& l : parts_->landings) parts_->effects->landing(camera, l.place, age(l.round), out);
+    for (const PriceTag& p : prices)
+        parts_->effects->number(camera, {p.x * kCellSize, p.y * kCellSize, -static_cast<float>(p.lift)}, p.amount,
+                                age(p.round), out);
     return out;
 }
 

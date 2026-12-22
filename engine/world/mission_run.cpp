@@ -379,7 +379,7 @@ void MissionRun::trader(World& world, const Words& w) {
     const std::string text(bytes.begin(), bytes.end());
     Trade trade;
     trade.departs = world.round() + std::stoi(w.at(2)) * World::kRoundsPerSecond;
-    int percent = 100, stock = 1;
+    int percent = 100, stock = 1, pays = 0, wanted = 0;
     bool goods = false;
     for (size_t at = 0; at < text.size();) {
         size_t end = text.find('\n', at);
@@ -395,14 +395,22 @@ void MissionRun::trader(World& world, const Words& w) {
         field.resize(std::max<size_t>(field.size(), 3));
         if (field[0] == "sell range") percent = std::stoi(field[1]);
         if (field[0] == "stock range") stock = std::stoi(field[1]);
+        // ponytail: the original draws all of these between two bounds; only the buying price has them apart in
+        // mission 1, where the trader wants nothing.
+        if (field[0] == "buy range") pays = std::stoi(field[1]);
+        if (field[0] == "wanted range") wanted = std::stoi(field[1]);
+        if (field[0] == "spend range") trade.cash = std::stoi(field[1]);
         if (goods && !field[0].empty()) {
             // A scuzzer crate holds "1" in the scripts, "scutter" in the lists.
             const std::string content = field[0] == "scutter_crate" ? "1" : lower(field[1]);
-            trade.goods.push_back({field[0], content, 0, stock});
+            trade.goods.push_back({field[0], content, 0, stock, 0, wanted, 0});
         }
         if (field[0] == "type") goods = true;
     }
-    for (Goods& g : trade.goods) g.price = world.list_price(g.type, g.content) * percent / 100;
+    for (Goods& g : trade.goods) {
+        g.price = world.list_price(g.type, g.content) * percent / 100;
+        g.offer = world.list_price(g.type, g.content) * pays / 100;
+    }
     trade_ = std::move(trade);
     Message m;
     m.choice = m.trade = true;
@@ -420,10 +428,43 @@ bool MissionRun::buy(World& world, size_t item) {
             for (int x = 12 - radius; x <= 12 + radius; ++x) {
                 if (!world.free_cell(Deck::kSub, x, y)) continue;
                 world.energy.stored -= g.price;
-                --g.stock;
+                world.tag_price(-g.price, x + 0.5f, y + 0.5f);
+                trade_->cash += g.price;
+                --g.stock, ++g.bought;
                 world.add_portable({g.type, g.content, x, y, Deck::kSub, 0});
                 return true;
             }
+    return false;
+}
+
+// The exe, 0x57F840 and 0x580DF0: what was bought from it, it takes back for what it got; else its own price, while it
+// has fewer than it wants.
+int MissionRun::offer(size_t item) const {
+    if (!trade_ || item >= trade_->goods.size()) return 0;
+    const Goods& g = trade_->goods[item];
+    return g.bought > 0 ? g.price : g.stock < g.wanted ? g.offer : 0;
+}
+
+bool MissionRun::sell(World& world, size_t item) {
+    const int pays = offer(item);
+    if (!pays || trade_->cash < pays) return false;
+    Goods& g = trade_->goods[item];
+    for (std::vector<PortablePlacement>* const from : {&world.buffer, &world.portables})
+        for (size_t i = from->size(); i-- > 0;) {
+            const PortablePlacement crate = (*from)[i];
+            if (crate.type != g.type || crate.content != g.content) continue;
+            if (from == &world.portables) {
+                world.remove_portable(i);
+                world.tag_price(pays, crate.x + 0.5f, crate.y + 0.5f);
+            } else {
+                from->erase(from->begin() + static_cast<std::ptrdiff_t>(i));
+            }
+            world.energy.stored += pays;
+            trade_->cash -= pays;
+            ++g.stock;
+            if (g.bought > 0) --g.bought;
+            return true;
+        }
     return false;
 }
 

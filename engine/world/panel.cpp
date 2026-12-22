@@ -1,6 +1,7 @@
 #include "world/panel.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cstdio>
 #include <fstream>
@@ -155,6 +156,12 @@ Rect MissionPanel::trade_item(size_t item) const {
     return {w.x + 22, w.y + 21 + 41 * static_cast<int>(item), 34, 34};
 }
 
+Rect MissionPanel::sell_item(size_t item) const {
+    Rect r = trade_item(item);
+    r.x += 179;
+    return r;
+}
+
 Rect MissionPanel::end_button(int index) const {
     const Rect screen{(ui_.ui_width - kScreenWidth) / 2, (ui_.ui_height - kScreenHeight) / 2, 0, 0};
     return index == 0 ? Rect{screen.x + 480, screen.y + 204, 150, 25} : Rect{screen.x + 494, screen.y + 238, 146, 25};
@@ -171,11 +178,13 @@ bool MissionPanel::press(World& world, MissionRun& script, int x, int y) {
     }
     const std::optional<Trade>& trade = script.trade();
     if (trade && trade->open && trade_window().contains(x, y)) {
-        for (size_t i = 0; i < trade->goods.size(); ++i)
-            if (trade_item(i).contains(x, y)) {
-                if (script.buy(world, i)) sounds_.push_back("data/sfx/hi/sfx/panel/general/confirm.TFA");
-                return true;
-            }
+        for (size_t i = 0; i < trade->goods.size(); ++i) {
+            const bool buys = trade_item(i).contains(x, y);
+            if (!buys && !sell_item(i).contains(x, y)) continue;
+            if (buys ? script.buy(world, i) : script.sell(world, i))
+                sounds_.push_back("data/sfx/hi/sfx/panel/general/confirm.TFA");
+            return true;
+        }
         if (y >= trade_window().y + 215) script.close_trade();
         return true;
     }
@@ -257,7 +266,7 @@ void MissionPanel::draw(const World& world, const MissionRun& script, std::vecto
     draw_hud(world, out);
     draw_column(script, out);
     draw_message(script, out);
-    draw_trade(script, out);
+    draw_trade(world, script, out);
 }
 
 void MissionPanel::draw_hud(const World& world, std::vector<Layer>& out) {
@@ -344,11 +353,18 @@ void MissionPanel::draw_message(const MissionRun& script, std::vector<Layer>& ou
                 }));
 }
 
-void MissionPanel::draw_trade(const MissionRun& script, std::vector<Layer>& out) {
+void MissionPanel::draw_trade(const World& world, const MissionRun& script, std::vector<Layer>& out) {
     const std::optional<Trade>& trade = script.trade();
     if (!trade || !trade->open) return;
     std::string key;
-    for (const Goods& g : trade->goods) key += g.content + std::to_string(g.stock) + " ";
+    // What the player has of it, in the pattern buffer and on the floor, and what the trader pays for one.
+    std::vector<std::array<int, 2>> own;
+    for (size_t i = 0; i < trade->goods.size(); ++i) {
+        const Goods& g = trade->goods[i];
+        own.push_back({world.cargo(g.type, g.content), script.offer(i)});
+        key += g.content + std::to_string(g.stock) + "," + std::to_string(own[i][0]) + "," + std::to_string(own[i][1]) +
+               " ";
+    }
     add(out, trade_window(), element("trade", key, 256, 256, [&](Image& image) {
             draw_sprite(image, art("Interface/32trade.tga.ddt"), {0, 0, 256, 256}, 0, 0);
             draw_sprite(image, art("Interface/32AronaIcon.tga.ddt"), {0, 0, 34, 34}, 22, 218);
@@ -361,12 +377,17 @@ void MissionPanel::draw_trade(const MissionRun& script, std::vector<Layer>& out)
                     return content;
                 }());
                 centred(font_, image, name, 128, y + 5, kYellow);
-                if (!g.stock) continue;
                 const Image& icon =
                     art(std::string("Interface/Pattern Buffer Icons/") + cargo_icon(g.type) + ".tga.ddt");
-                draw_sprite(image, icon, {0, 0, icon.w, icon.h}, 22 + (34 - icon.w) / 2, y + (34 - icon.h) / 2);
-                font_.draw(image, std::to_string(g.stock), 26, y + 2, kWhite);
-                font_.draw(image, std::to_string(g.price), 66, y + 24, kGreen);
+                for (const bool mine : {false, true}) {
+                    const int count = mine ? own[i][0] : g.stock, x = mine ? 201 : 22;
+                    if (!count) continue;
+                    draw_sprite(image, icon, {0, 0, icon.w, icon.h}, x + (34 - icon.w) / 2, y + (34 - icon.h) / 2);
+                    font_.draw(image, std::to_string(count), x + 4, y + 2, kWhite);
+                }
+                if (g.stock) font_.draw(image, std::to_string(g.price), 66, y + 24, kGreen);
+                const std::string offer = own[i][1] ? std::to_string(own[i][1]) : "-";
+                font_.draw(image, offer, 190 - font_.width(offer), y + 24, kGreen);
             }
         }));
 }
