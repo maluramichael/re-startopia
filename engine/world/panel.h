@@ -72,9 +72,14 @@ public:
     Rect cross_button() const;
     Rect v_button() const;
     Rect trade_window() const;
-    Rect trade_item(size_t item) const;  // the trader's, a click buys one
-    Rect sell_item(size_t item) const;   // the player's, a click sells one
-    Rect end_button(int index) const;    // 0 upper, 1 lower
+    // The trader's, a click buys one, and the player's, a click sells one: each on its page of the window.
+    Rect trade_item(size_t item) const;
+    Rect sell_item(size_t item) const;
+    // The two arrows of the window: on their left half to the page before, on the right one to the next.
+    Rect trade_pages() const;
+    size_t trade_page() const { return page_; }
+    static constexpr size_t kTradeRows = 5;
+    Rect end_button(int index) const;  // 0 upper, 1 lower
 
 private:
     struct Cached {
@@ -87,6 +92,7 @@ private:
     Image& art(const std::string& file);
     std::vector<std::string> wrap(const std::string& text, int width) const;
     void draw_hud(const World& world, std::vector<Layer>& out);
+    void draw_counters(const World& world, const MissionRun& script, std::vector<Layer>& out);
     void draw_column(const MissionRun& script, std::vector<Layer>& out);
     void draw_message(const MissionRun& script, std::vector<Layer>& out);
     void draw_trade(const World& world, const MissionRun& script, std::vector<Layer>& out);
@@ -110,6 +116,7 @@ private:
     int spoken_ = 0;    // the message whose words are on screen
     double since_ = 0;  // when it came up
     int typed_ = 0;     // characters shown
+    size_t page_ = 0;   // of the trader's window
     int scrolled_ = 0;  // lines the player went back
     bool end_shown_ = false, end_dismissed_ = false, won_ = false;
     End end_ = End::kNone;

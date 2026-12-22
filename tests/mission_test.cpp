@@ -28,6 +28,8 @@ struct Player {
     MissionRun& script;
     MissionPanel& panel;
     bool declines = false;  // the cross for every incoming call
+    bool hospital = false;  // mission 2
+    bool neglects = false;  // dismisses its doctors after the first cures
     int declined = 0;
 
     void click(const Rect& r) { panel.press(world, script, r.x + r.w / 2, r.y + r.h / 2); }
@@ -51,8 +53,25 @@ struct Player {
         if (room.type == "berth")
             for (int i = 0; i < 5; ++i) room.fittings.push_back({"bunk", room.x + i, room.y + 4, 2});
         else
-            room.fittings.push_back({"health_charts", room.x + 2, room.y + 3, 0});
+            room.fittings.insert(room.fittings.end(), {{"health_charts", room.x + 1, room.y + 3, 0},
+                                                       {"waiting_couch", room.x + 4, room.y + 1, 0},
+                                                       {"waiting_couch", room.x + 4, room.y + 2, 0},
+                                                       {"waiting_couch", room.x + 4, room.y + 3, 0}});
         return true;
+    }
+
+    // How many of a kind it wants, and how many of a race in its pay.
+    int wanted(const std::string& type) const {
+        if (type == "sick_bay") return hospital ? 5 : 0;
+        return hospital && type == "lavotron" ? 5 : hospital ? 3 : 2;
+    }
+    int hands(const std::string& race) const {
+        if (hospital) return race == "grey" ? 8 : 0;
+        return race == "grey" ? world.count("sick_bay") > 0 : script.variable("speechcount") >= 12 ? 6 : 0;
+    }
+    int residents(const std::string& race) const {
+        return static_cast<int>(std::count_if(world.peeps().begin(), world.peeps().end(),
+                                              [&](const Peep& p) { return p.resident && p.race == race; }));
     }
 
     // Built or waiting for the scuzzers.
@@ -71,6 +90,10 @@ struct Player {
             for (size_t i = 0; script.trade() && i < script.trade()->goods.size(); ++i)
                 for (int stock = -1; script.trade() && stock != script.trade()->goods[i].stock;) {
                     stock = script.trade()->goods[i].stock;
+                    if (panel.trade_page() != i / MissionPanel::kTradeRows) {
+                        const Rect arrows = panel.trade_pages();
+                        click({arrows.x + arrows.w / 2, arrows.y, arrows.w / 2, arrows.h});
+                    }
                     click(panel.trade_item(i));
                 }
             panel.cancel(script);
@@ -90,6 +113,11 @@ struct Player {
             if (crate.type == "junk") {
                 for (const Room& room : world.rooms())
                     if (room.at.type == "recycler" && world.put_down(slot, room.at.deck, room.at.x, room.at.y)) return;
+            } else if (crate.type == "medical_supply_crate") {
+                for (const Room& room : world.rooms())
+                    if (room.at.type == "sick_bay" && !room.units &&
+                        world.put_down(slot, room.at.deck, room.at.x, room.at.y))
+                        return;
             } else if (crate.type == "technology_crate") {
                 if (world.unpack(slot, 0, 0, Deck::kSub, 0)) return;
             } else if (crate.type == "scutter_crate") {
@@ -103,25 +131,20 @@ struct Player {
                 if (spot(room) && world.unpack(slot, room.x, room.y, room.deck, room.quarter_turns)) return;
             }
         }
-        // More of what the technology offers, one at a time: two dine-o-mats, lavotrons and berths.
-        for (const char* type : {"vendor", "lavotron", "berth"}) {
-            if (!world.can_order(type) || world.standing(type) > 1 || under_way(type)) continue;
+        if (neglects && world.cured() > 1) {
+            for (const Peep& p : world.peeps())
+                if (p.resident && world.fire(p.number)) return;
+            return;
+        }
+        // More of what the technology offers, one at a time.
+        for (const char* type : {"sick_bay", "vendor", "lavotron", "berth"}) {
+            if (!world.can_order(type) || world.standing(type) >= wanted(type) || under_way(type)) continue;
             RoomPlacement room{type, 0, 0, Deck::kSub, 0};
-            if (room_scalable(type) ? furnished_room(room) && world.order(room) : spot(room) && world.order(room))
-                return;
+            if ((room_scalable(type) ? furnished_room(room) : spot(room)) && world.order(room)) return;
         }
-        // Salt hogs to work, one Grey for the sick bay.
-        const int salts = static_cast<int>(std::count_if(world.peeps().begin(), world.peeps().end(), [](const Peep& p) {
-            return p.resident && p.race == "salt_hog";
-        }));
-        const int greys = static_cast<int>(std::count_if(world.peeps().begin(), world.peeps().end(),
-                                                         [](const Peep& p) { return p.resident && p.race == "grey"; }));
-        for (const Peep& p : world.peeps()) {
-            if (p.resident) continue;
-            if ((p.race == "salt_hog" && script.variable("speechcount") >= 12 && salts < 6) ||
-                (p.race == "grey" && world.count("sick_bay") && !greys))
-                if (world.hire(p.number)) return;
-        }
+        // Salt hogs to work, Greys for the sick bays.
+        for (const Peep& p : world.peeps())
+            if (!p.resident && !p.disease && residents(p.race) < hands(p.race) && world.hire(p.number)) return;
     }
 };
 
@@ -153,43 +176,58 @@ public:
 
     // The README's wide view of the running station (tools/shots.ps1), without a message window.
     void gallery(const World& world, MissionRun& script, MissionPanel& panel) {
-        const char* folder = std::getenv("STARTOPIA_SHOTS");
-        if (!folder) return;
-        scene_.place(hand_.rooms(world), world.portables, world.litter(), world.segments(), world.bulkhead());
         float y = 0;
         for (const Room& r : world.rooms()) y += r.at.y + 2;
         const float cell = kCellSize / static_cast<float>(world.rooms().size());
         Camera camera;
         camera.position = {400, y * cell, -2000};
         camera.yaw = 1536, camera.pitch = 150;  // along the ring, into the second segment
+        view(world, script, panel, camera, "gallery_station");
+    }
+
+    // A sick bay from close by, with a patient at its health charts.
+    void sick_bay(const World& world, MissionRun& script, MissionPanel& panel, const Room& room) {
+        Camera camera;
+        camera.position = {(room.at.x + 2.5f) * kCellSize, (room.at.y + 5.5f) * kCellSize, -1000};
+        camera.pitch = 330;
+        view(world, script, panel, camera, "gallery_sick_bay");
+    }
+
+private:
+    void view(const World& world, MissionRun& script, MissionPanel& panel, const Camera& camera,
+              const std::string& name) {
+        const char* folder = std::getenv("STARTOPIA_SHOTS");
+        if (!folder) return;
+        scene_.place(hand_.rooms(world), world.portables, world.litter(), world.segments(), world.bulkhead());
         Frame frame;
         frame.scale = layout_.scale, frame.x = layout_.x, frame.y = layout_.y;
         frame.triangles = scene_.view(camera, 0, true, std::nullopt, figures(world, 0));
         panel.draw(world, script, frame.layers);
         Image picture(layout_.width, layout_.height);
         compose(frame, picture);
-        check(write_bmp(std::string(folder) + "/gallery_station.bmp", picture), "write gallery_station");
+        check(write_bmp(std::string(folder) + "/" + name + ".bmp", picture), "write " + name);
     }
 
-private:
     StationScene scene_;
     Hand hand_;
     Layout layout_;
     Camera camera_;
 };
 
-// One mission 1 from its start until the script ends it.
+// One mission from its start until the script ends it.
 struct Play {
-    Play(const std::string& game_dir, bool declines)
+    Play(const std::string& game_dir, bool declines, int number = 1)
         : dir(game_dir + "/app"),
-          start(without_crates(load_mission(dir, 1))),
-          world(dir, 1, start),
-          script(dir, 1),
+          mission(number),
+          start(without_crates(load_mission(dir, mission))),
+          world(dir, mission, start),
+          script(dir, mission),
           panel(dir, "English"),
           pictures(dir, start),
-          prefix(declines ? "declined_" : "") {
+          prefix(mission == 1 ? declines ? "declined_" : "" : "m2_") {
         panel.set_layout(pictures.layout());
         player.declines = declines;
+        player.hospital = mission == 2;
     }
 
     static MissionStart without_crates(MissionStart start) {
@@ -199,8 +237,7 @@ struct Play {
 
     void run() {
         int spoken = 0, stage = 0, pictured = 0;
-        constexpr int kTwoHours = 2 * 3600 * World::kRoundsPerSecond;
-        while (world.round() < kTwoHours && script.result() == MissionRun::Result::kRunning) {
+        while (world.round() < most_rounds && script.result() == MissionRun::Result::kRunning) {
             world.step();
             script.step(world);
             if (world.segments() == 2) {
@@ -229,7 +266,13 @@ struct Play {
                     if (m->trade) {
                         script.tick(world);
                         pictures.take(world, script, panel, number + "_trade_window");
-                        sell_back(number);
+                        if (mission == 1) sell_back(number);
+                        if (script.trade()->goods.size() > MissionPanel::kTradeRows) {
+                            const Rect arrows = panel.trade_pages();
+                            panel.press(world, script, arrows.x + arrows.w - 2, arrows.y + 2);
+                            check(panel.trade_page() == 1 && script.trade() && script.trade()->open, "the next page");
+                            pictures.take(world, script, panel, number + "_trade_page_2");
+                        }
                         for (size_t i = 0; script.trade() && i < script.trade()->goods.size(); ++i)
                             while (script.buy(world, i)) {
                             }
@@ -238,16 +281,24 @@ struct Play {
                     }
                 }
                 player.act();
-                if (!player.declines && world.round() == 360 * World::kRoundsPerSecond)
+                if (mission == 1 && !player.declines && world.round() == 360 * World::kRoundsPerSecond)
                     pictures.gallery(world, script, panel);
+                for (const Room& room : world.rooms())
+                    if (mission == 2 && !treated && room.at.type == "sick_bay") {
+                        const int index = static_cast<int>(&room - world.rooms().data());
+                        const Peep *patient = world.at_piece(index, 1, true), *doctor = world.at_piece(index, 1, false);
+                        treated = patient && doctor && patient->busy > 5;
+                        if (treated) pictures.sick_bay(world, script, panel, room);
+                    }
             }
             if (script.variable("speechcount") != spoken || script.variable("stage") != stage) {
                 spoken = script.variable("speechcount"), stage = script.variable("stage");
-                std::printf("  %5d s: speechcount %d, stage %d, energy %d, %zu peeps\n",
+                std::printf("  %5d s: speechcount %d, stage %d, energy %d, %zu peeps, %d cured, %d dead\n",
                             world.round() / World::kRoundsPerSecond, spoken, stage, world.energy.stored,
-                            world.peeps().size());
+                            world.peeps().size(), world.cured(), world.deaths());
             }
         }
+        if (script.result() == MissionRun::Result::kRunning) return;
         // The screen of the end.
         panel.update(script, seconds += 60);
         check(panel.end_shown(), "the end screen");
@@ -284,8 +335,8 @@ struct Play {
     }
     // Goes on from that state in a world, a script and a panel that know nothing of what was before.
     void reload(const Bytes& saved) {
-        World new_world(dir, 1, start);
-        MissionRun new_script(dir, 1);
+        World new_world(dir, mission, start);
+        MissionRun new_script(dir, mission);
         MissionPanel new_panel(dir, "English");
         new_panel.set_layout(pictures.layout());
         Reader in(saved);
@@ -310,6 +361,7 @@ struct Play {
     }
 
     const std::string dir;
+    const int mission;
     const MissionStart start;
     World world;
     MissionRun script;
@@ -318,6 +370,8 @@ struct Play {
     const std::string prefix;  // of the pictures' names
     Player player{world, script, panel};
     double seconds = 0;
+    bool treated = false;  // a patient at the health charts was seen
+    int most_rounds = 2 * 3600 * World::kRoundsPerSecond;
     int reload_every = 0;  // rounds; 0: never
     int reloads = 0;
     int most_rubbish = 0, least_rubbish = 1000;  // on the floor once the second segment is open
@@ -439,13 +493,6 @@ RE_TEST_DATA(mission_panel_moves_the_camera) {
     at(station.panel.camera_button());
     station.press();
     check(station.panel.camera_button().y == closed.y, "and away again");
-}
-
-// "Next Level": the mission behind this one if it can be played, else nothing, and the player chooses.
-RE_TEST_DATA(mission_next_level) {
-    const auto next = StationPlay::next_level(game_dir + "/app", 1);
-    check(!next || next->mission == 2, "mission 2, once it exists");
-    check(!StationPlay::next_level(game_dir + "/app", 98), "nothing after the last");
 }
 
 // Save and Load of the pause menu, through the file on disk.
@@ -620,4 +667,45 @@ RE_TEST_DATA(saved_games_and_progress_of_a_profile) {
         check(press(front, Id::kForward) && front.missions().size() == 6, "a new one of that name starts anew");
     }
     std::remove(list.c_str());
+}
+
+// Mission 2, a hospital: a hundred cured, with five calls for help and an inspector on the way.
+RE_TEST_DATA(mission_2_is_won) {
+    Play play(game_dir, false, 2);
+    play.run();
+    const World& world = play.world;
+    check(play.script.result() == MissionRun::Result::kWon, "won: " + play.progress());
+    check(play.script.result_key() == "lev02_win01", play.script.result_key());
+    check(world.cured() >= 100 && world.deaths() <= 10,
+          std::to_string(world.cured()) + " cured, " + std::to_string(world.deaths()) + " dead");
+    for (int transport = 1; transport <= 5; ++transport)
+        std::printf("  transport %d: %d came, %d cured, %d dead\n", transport, world.arrived(transport),
+                    world.cured(transport), world.deaths(transport));
+    check(play.treated, "a doctor and a patient at the health charts");
+    check(world.arrived(1) == 8 && world.cured(1) == 8, "the first emergency is cured");
+    check(play.script.variable("inspectorarrived") + play.script.variable("inspectorcount") > 0, "inspectors come");
+    check(world.segments() == 2 && world.first_segment() == 8, "the second segment is open");
+}
+
+// The same without doctors once the first patients are cured: the others die.
+RE_TEST_DATA(mission_2_is_lost_by_neglect) {
+    Play play(game_dir, false, 2);
+    play.player.neglects = true;
+    play.run();
+    check(play.script.result() == MissionRun::Result::kLost, "lost: " + play.progress());
+    check(play.script.result_key() == "lev02_death10", play.script.result_key());
+    check(play.world.deaths() > 10, std::to_string(play.world.deaths()) + " dead");
+}
+
+RE_TEST_DATA(mission_2_goes_on_from_saved_games) {
+    Play through(game_dir, false, 2), saved(game_dir, false, 2);
+    saved.reload_every = 41;
+    constexpr int kRounds = 600 * World::kRoundsPerSecond;
+    through.most_rounds = saved.most_rounds = kRounds;
+    through.run();
+    saved.run();
+    check(saved.reloads > 80 && saved.same, "loaded " + std::to_string(saved.reloads) + " times");
+    check(saved.world.cured() > 9 && saved.script.counters().size() == 1,
+          "patients and the counter: " + saved.progress());
+    check(saved.state() == through.state(), "the same station after ten minutes");
 }

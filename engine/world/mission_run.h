@@ -35,6 +35,12 @@ struct Goods {
     int bought = 0;             // how many the player took: those go back for the same price
 };
 
+// What "show_counter" puts on screen: a value of the script, and its number where it is an array.
+struct Counter {
+    std::string name;
+    int index = 0;
+};
+
 struct Trade {
     std::vector<Goods> goods;
     int cash = 0;       // what the trader can still pay with
@@ -53,6 +59,7 @@ public:
 
     void step(World& world);  // after every World::step()
 
+    const std::vector<Counter>& counters() const { return counters_; }
     const std::vector<Message>& messages() const { return messages_; }
     // The one the message window shows: the oldest the player has not closed. nullptr: none.
     const Message* shown() const;
@@ -95,6 +102,7 @@ private:
     void remove(World& world, size_t index);  // and runs what was waiting for it
     void say(const World& world, const Words& w, size_t from, std::vector<Words> after);
     void trader(World& world, const Words& w);
+    void place_peep(World& world, const Words& w);
 
     std::string folder_;  // of the mission, for the trader's lists
     std::vector<Block> blocks_;
@@ -106,7 +114,9 @@ private:
     Result result_ = Result::kRunning;
     std::string result_key_;
     int numbers_ = 0;
-    int depth_ = 0;  // of triggers
+    std::vector<Counter> counters_;
+    mutable LevelRandom dice_{kOracleLevelSeed};  // for "rnd", which reads like a value, and the traders
+    int depth_ = 0;                               // of triggers
 };
 
 }  // namespace startopia

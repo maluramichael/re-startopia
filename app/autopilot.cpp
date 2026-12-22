@@ -49,10 +49,25 @@ std::optional<RoomPlacement> spot(const World& world, const std::string& type) {
                 if (piece == "bunk")
                     for (int i = 0; i < 5; ++i) room.fittings.push_back({piece, room.x + i, room.y + 4, 2});
                 else
-                    room.fittings.push_back({piece, room.x + 2, room.y + 3, 0});
+                    room.fittings.insert(room.fittings.end(), {{piece, room.x + 1, room.y + 3, 0},
+                                                               {"waiting_couch", room.x + 4, room.y + 1, 0},
+                                                               {"waiting_couch", room.x + 4, room.y + 2, 0},
+                                                               {"waiting_couch", room.x + 4, room.y + 3, 0}});
                 return room;
             }
     return std::nullopt;
+}
+
+// How many of a kind of room it wants, and how many of a race in its pay.
+int wanted(const StationPlay& play, const std::string& type) {
+    if (play.mission != 2) return type == "sick_bay" ? 1 : 2;
+    return type == "sick_bay" || type == "lavotron" ? 5 : 3;
+}
+
+int hands(const StationPlay& play, const std::string& race) {
+    if (play.mission == 2) return race == "grey" ? 8 : 0;
+    if (race == "grey") return play.world.count("sick_bay") ? 1 : 0;
+    return race == "salt_hog" && play.script.variable("speechcount") >= 12 ? 6 : 0;
 }
 
 bool recycler_works(const World& world) {
@@ -211,9 +226,11 @@ void Autopilot::act(const StationPlay& play) {
         finished_ = true;
         if (script.result() != MissionRun::Result::kWon)
             failure_ = "the mission is lost: " + script.result_key();
-        else if (world.segments() < 2 || !recycler_works(world) || !cleared_ || world.resident_count() < 4)
+        else if (play.mission == 1 &&
+                 (world.segments() < 2 || !recycler_works(world) || !cleared_ || world.resident_count() < 4))
             failure_ = "won without the second segment, its recycler, the rubbish cleared or four residents";
-        say(failure_.empty() ? "mission 1 won in round " + std::to_string(world.round()) + ", " + script.result_key()
+        say(failure_.empty() ? "mission " + std::to_string(play.mission) + " won in round " +
+                                   std::to_string(world.round()) + ", " + script.result_key()
                              : failure_);
         return;
     }
@@ -221,7 +238,8 @@ void Autopilot::act(const StationPlay& play) {
     if (trade && trade->open) {
         last_click_round_ = world.round();
         const std::vector<Goods>& goods = trade->goods;
-        for (size_t i = 0; i < goods.size(); ++i)
+        // In mission 2 the energy goes to the sick bays.
+        for (size_t i = 0; play.mission == 1 && i < std::min(goods.size(), MissionPanel::kTradeRows); ++i)
             if (goods[i].stock && world.energy.stored >= goods[i].price) return click(play, play.panel.trade_item(i));
         return right_click();
     }
@@ -360,19 +378,21 @@ bool Autopilot::handle_slot(const StationPlay& play, size_t slot) {
     const World& world = play.world;
     const PortablePlacement& crate = world.buffer[slot];
     const int w = play.layout().ui_width, h = play.layout().ui_height;
-    if (crate.type == "junk") {
-        if (!recycler_works(world)) return false;
-        for (const Room& room : world.rooms())
-            if (room.at.type == "recycler" && room.working()) {
-                if (click_cell(play, 0, room.at.x, room.at.y)) last_click_round_ = world.round();
-                return true;
-            }
-        return false;
-    }
+    if (crate.type == "junk") return bring(play, "recycler", false);
+    if (crate.type == "medical_supply_crate") return bring(play, "sick_bay", true);
     // A second click on the slot unpacks.
     click(play, Hand::slot(static_cast<int>(slot), w, h));
     last_click_round_ = world.round();
     return true;
+}
+
+bool Autopilot::bring(const StationPlay& play, const std::string& type, bool empty) {
+    for (const Room& room : play.world.rooms())
+        if (room.at.type == type && room.working() && (!empty || !room.units)) {
+            if (click_cell(play, 0, room.at.x, room.at.y)) last_click_round_ = play.world.round();
+            return true;
+        }
+    return false;
 }
 
 // Nothing is chosen: the next thing to click. false if there is nothing to do but wait.
@@ -401,15 +421,19 @@ bool Autopilot::start_something(const StationPlay& play) {
         if (crate.type == "hard_plan_crate") {
             plan_ = spot(world, crate.content);
             if (!plan_) continue;
+        } else if (crate.type == "medical_supply_crate") {
+            if (std::none_of(world.rooms().begin(), world.rooms().end(),
+                             [](const Room& r) { return r.at.type == "sick_bay" && r.working() && !r.units; }))
+                continue;
         } else if (crate.type != "junk" && crate.type != "technology_crate" && crate.type != "scutter_crate") {
             continue;
         }
         click(play, Hand::slot(static_cast<int>(slot), w, h));
         return true;
     }
-    // More of what the technology offers, one at a time: two dine-o-mats, lavotrons and berths.
+    // More of what the technology offers, one at a time.
     for (const std::string& type : play.hand.orders(world)) {
-        if (world.standing(type) > 1 || under_way(world, type)) continue;
+        if (world.standing(type) >= wanted(play, type) || under_way(world, type)) continue;
         plan_ = spot(world, type);
         if (!plan_ || world.energy.stored < world.list_price("hard_plan_crate", type)) continue;
         // With nothing chosen, and beside every crate, it opens the build menu.
@@ -423,13 +447,11 @@ bool Autopilot::start_something(const StationPlay& play) {
         right_click();
         return true;
     }
-    // Salt hogs to work, one Grey for the sick bay.
+    // Salt hogs to work, Greys for the sick bays.
     for (const Peep& p : world.peeps()) {
         if (p.resident || p.deck != Deck::kSub || hidden(world, p) || world.energy.stored < world.hire_price(p))
             continue;
-        if (!((p.race == "salt_hog" && play.script.variable("speechcount") >= 12 && residents(world, "salt_hog") < 6) ||
-              (p.race == "grey" && world.count("sick_bay") && !residents(world, "grey"))))
-            continue;
+        if (p.disease || residents(world, p.race.c_str()) >= hands(play, p.race)) continue;
         hire_ = p.number;
         click_cell(play, 40, p.x, p.y);
         return true;

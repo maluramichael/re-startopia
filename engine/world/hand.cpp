@@ -139,7 +139,7 @@ bool Hand::drawing_plan(const World& world) const {
 
 std::vector<std::string> Hand::orders(const World& world) const {
     std::vector<std::string> out;
-    for (const char* type : {"vendor", "lavotron", "berth"})
+    for (const char* type : {"vendor", "lavotron", "berth", "sick_bay"})
         if (world.can_order(type)) out.push_back(type);
     return out;
 }
@@ -586,7 +586,13 @@ void Hand::draw_alien(const World& world, std::vector<Layer>& out) {
         return;
     }
     const Rect at = alien_at(ui_.ui_width);
-    const std::string race = p->race == "salt_hog" ? "salthog" : p->race == "zedem_monk" ? "zedem" : p->race;
+    const std::string race = p->race == "salt_hog"     ? "salthog"
+                             : p->race == "zedem_monk" ? "zedem"
+                             : p->race == "siren"      ? "sirenf"
+                             : p->race == "male_siren" ? "sirenm"
+                             : p->race == "turakken"   ? "turraken"
+                             : p->race == "gem_slug"   ? "gemslug"
+                                                       : p->race;
     // The needs under the mood icons, in eighths so that the picture is not drawn anew every second.
     constexpr Need kShown[] = {kBody, kNourishment, kToilet, kLove, kFun, kSleep, kSoul};
     constexpr int kIconMiddle[] = {22, 58, 92, 128, 162, 197, 232};
@@ -605,7 +611,10 @@ void Hand::draw_alien(const World& world, std::vector<Layer>& out) {
         const auto middle = [&](const std::string& text, int x, int y) {
             font_.draw(image, text, x - font_.width(text) / 2, y, kWhite);
         };
-        middle(texts_.interface_text(race == "salthog" ? "Salthog" : race), 197, 10);
+        middle(texts_.interface_text(race == "salthog"                      ? "Salthog"
+                                     : race == "sirenf" || race == "sirenm" ? "siren"
+                                                                            : race),
+               197, 10);
         middle(std::to_string(cash), 226, 30);
         middle(std::to_string(hire), 226, 54);
         middle(std::to_string(promote), 226, 117);

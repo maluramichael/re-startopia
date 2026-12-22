@@ -788,7 +788,7 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
 
     // Three more that need the lavotron at once stand in a line before it.
     world.set_arrivals("salt_hog", 1000000, 1);
-    for (int i = 0; i < 3; ++i) world.add_peep("salt_hog", true, -1, 0);
+    for (int i = 0; i < 3; ++i) world.add_peep({"salt_hog", true});
     for (const Peep& p : world.peeps()) world.peep(p.number)->needs[kToilet] = 100;
     const auto waiting = [&] {
         return std::count_if(world.peeps().begin(), world.peeps().end(),

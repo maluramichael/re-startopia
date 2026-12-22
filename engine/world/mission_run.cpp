@@ -34,16 +34,30 @@ size_t after_at(const Words& w) {
     return w.size();
 }
 
-constexpr const char* kCommands[] = {"title",  "disallow",      "place_room", "placeroom", "exterior_graphics",
-                                     "clear",  "placeportable", "set",        "discover",  "place_peep",
-                                     "say",    "say2",          "sayx",       "unsayx",    "cam_pos",
-                                     "unlock", "trader",        "incoming",   "trigger",   "win",
-                                     "lose",   "addenergy",     "disable"};
+constexpr const char* kCommands[] = {"title",       "disallow",      "place_room", "placeroom", "exterior_graphics",
+                                     "clear",       "placeportable", "set",        "discover",  "place_peep",
+                                     "say",         "say2",          "sayx",       "unsayx",    "cam_pos",
+                                     "unlock",      "trader",        "incoming",   "trigger",   "win",
+                                     "lose",        "addenergy",     "disable",    "allow",     "status_message",
+                                     "show_counter"};
+
+int need_named(const std::string& name) {
+    constexpr const char* kNames[] = {"mind",  "body", "soul",   "love",       "nourishment",
+                                      "sleep", "fun",  "toilet", "drunkenness"};
+    for (int n = 0; n < kNeeds; ++n)
+        if (name == kNames[n]) return n;
+    throw std::runtime_error("unknown mood in a mission script: " + name);
+}
+
+// Whether the station has any use for it. ponytail: the others (food, ore and luxury goods, plans of furniture and of
+// rooms that cannot be built yet) are left out of the traders' stock.
+bool of_use(const Goods& g) {
+    return g.type == "scutter_crate" || g.type == "medical_supply_crate" ||
+           (g.type == "hard_plan_crate" && room_known(g.content));
+}
 
 // Average of a need or the number of the peeps the words ask for: "race grey allset resident mood mind roger".
 int peep_statistic(const World& world, const Words& w) {
-    constexpr const char* kNeedNames[] = {"mind",  "body", "soul",   "love",       "nourishment",
-                                          "sleep", "fun",  "toilet", "drunkenness"};
     std::vector<std::string> races;
     bool residents_only = false;
     int need = -1;
@@ -53,10 +67,7 @@ int peep_statistic(const World& world, const Words& w) {
         } else if (w[i] == "allset" && w[i + 1] == "resident") {
             residents_only = true, ++i;
         } else if (w[i] == "mood") {
-            ++i;
-            for (int n = 0; n < kNeeds; ++n)
-                if (w[i] == kNeedNames[n]) need = n;
-            if (need < 0) throw std::runtime_error("unknown mood in peepstat: " + w[i]);
+            need = need_named(w[++i]);
         } else {
             races.push_back(w[i]);
         }
@@ -186,33 +197,23 @@ bool MissionRun::command(World& world, size_t block, const Words& w) {
         else
             world.add_portable(p);
     } else if (name == "place_peep") {
-        const std::string race = lower(w.at(1));
-        bool resident = false;
-        int body = -1, diseases = 0;
-        std::array<int, 3> talent{-1, -1, -1};
-        for (size_t i = 2; i < w.size(); ++i) {
-            const std::string word = lower(w[i]);
-            if (word == "resident") {
-                resident = true;
-            } else if (word == "skill" || word == "loyalty" || word == "dedication") {
-                talent[word == "skill" ? 0 : word == "dedication" ? 1 : 2] = arg(++i);
-            } else if (word == "mood") {
-                if (lower(w.at(i + 1)) == "body") body = arg(i + 2);
-                i += 2;
-            } else if (word == "infected") {
-                if (i + 1 < w.size()) ++i;
-                diseases |= 1;
-            } else if (number_word(word) && i + 1 == w.size() && diseases) {
-                diseases |= 1 << arg(i);  // which illness it is
-            }
-        }
-        world.add_peep(race, resident, body, diseases, talent);
+        place_peep(world, w);
     } else if (name == "discover") {
         world.discover(lower(w.at(1)));
     } else if (name == "cam_pos") {
         camera_ = std::array<int, 5>{arg(1), arg(2), arg(3), arg(4), arg(5)};
     } else if (name == "unlock") {
-        world.offer_segment(arg(1));
+        world.offer_segment(arg(1) - world.first_segment());
+    } else if (name == "allow" || name == "disallow") {
+        if (lower(w.at(1)) == "decks") world.lock(deck_named(lower(w.at(2))), name == "disallow");
+    } else if (name == "status_message") {
+        // Assumption: it goes by itself like a "say !".
+        Message m;
+        m.keys = {lower(w.at(1))};
+        m.expires = world.round() + kShortMessageRounds;
+        post(m);
+    } else if (name == "show_counter") {
+        counters_.push_back({lower(w.at(1)), w.size() > 2 ? arg(2) : 0});
     } else if (name == "trader") {
         trader(world, w);
     } else if (name == "addenergy") {
@@ -221,7 +222,7 @@ bool MissionRun::command(World& world, size_t block, const Words& w) {
         result_ = name == "win" ? Result::kWon : Result::kLost;
         result_key_ = lower(w.at(1));
     }
-    // title, disallow, place_room, exterior_graphics and clear: the start of the mission reads them (load_mission).
+    // title, place_room, exterior_graphics and clear: the start of the mission reads them (load_mission).
     return true;
 }
 
@@ -254,22 +255,32 @@ int MissionRun::value(const World& world, const Words& w) const {
     if (name == "peepstat") return peep_statistic(world, w);
     if (name == "array") {
         const int i = std::stoi(w[2]);
-        if (w[1] == "ownsubdeck") return i < world.segments() ? 1 : 0;  // the player is number 1
+        if (w[1] == "ownsubdeck") {
+            const int own = i - world.first_segment();
+            return own >= 0 && own < world.segments() ? 1 : 0;  // the player is number 1
+        }
         if (w[1] == "curedsofar") return world.cured(i);
         if (w[1] == "deathssofar") return world.deaths(i);
+        if (w[1] == "arrivalssofar") return world.arrived(i);
+        if (w[1] == "departuressofar") return world.departed(i);
         throw std::runtime_error("unknown array in a mission script: " + w[1]);
     }
     if (name[0] == '@') return world.knows(name);
     if (name == "energy") return world.energy.stored;
     if (name == "curedsofar") return world.cured(0);
     if (name == "deathssofar") return world.deaths(0);
-    if (name == "segmentdecks") return world.segments();
+    if (name == "arrivalssofar") return world.arrived();
+    if (name == "departuressofar") return world.departed();
+    if (name == "rnd") return dice_.next();
+    if (name == "segmentdecks") return world.segment_decks();
     if (name == "normal_peep_count") return static_cast<int>(world.peeps().size());
     if (name == "resident_count") return world.resident_count();
     if (name == "scutter_count") return world.scutter_count();
     // Both kinds of rubbish (the exe, 0x4F3F40).
     if (name == "junk_count") return world.cargo("junk") + static_cast<int>(world.litter().size());
+    if (name == "litter_count") return static_cast<int>(world.litter().size());
     if (name == "bunk_count") return world.fitted("bunk");
+    if (name == "health_charts_count") return world.fitted("health_charts");
     if (name == "blueprint_count") return world.sites();
     if (ends_with(name, "_count")) {
         std::string what = name.substr(0, name.size() - 6);
@@ -309,6 +320,35 @@ int MissionRun::eval(const World& world, const Term& t) const {
 void MissionRun::post(Message message) {
     message.number = ++numbers_;
     messages_.push_back(std::move(message));
+}
+
+// "place_peep race [resident] [mood need value] ... [skill n] ... [infected disease] [transport]", a value in brackets
+// may be a calculation.
+void MissionRun::place_peep(World& world, const Words& w) {
+    Guest guest;
+    guest.race = lower(w.at(1));
+    const auto number = [&](size_t i) { return std::stoi(w.at(i)); };
+    for (size_t i = 2; i < w.size(); ++i) {
+        const std::string word = lower(w[i]);
+        if (word == "resident") {
+            guest.resident = true;
+        } else if (word == "skill" || word == "loyalty" || word == "dedication") {
+            guest.talent[word == "skill" ? 0 : word == "dedication" ? 1 : 2] = number(++i);
+        } else if (word == "mood") {
+            const int need = need_named(lower(w.at(i + 1)));
+            i += 2;
+            Words value{w.at(i)};
+            for (int open = value[0] == "("; open > 0; open += value.back() == "(" ? 1 : value.back() == ")" ? -1 : 0)
+                value.push_back(w.at(++i));
+            guest.needs[static_cast<size_t>(need)] = std::max(0, eval(world, *parse_term(value)));
+        } else if (word == "infected") {
+            guest.disease = number(++i);
+            if (guest.disease < 1 || guest.disease > 12) throw std::runtime_error("unknown disease in place_peep");
+        } else if (number_word(word) && number(i) < 32) {
+            guest.transport |= 1 << number(i);
+        }
+    }
+    world.add_peep(guest);
 }
 
 // w from `from` on is "say [!] [important] [arona] [n] key ...".
@@ -379,7 +419,15 @@ void MissionRun::trader(World& world, const Words& w) {
     const std::string text(bytes.begin(), bytes.end());
     Trade trade;
     trade.departs = world.round() + std::stoi(w.at(2)) * World::kRoundsPerSecond;
-    int percent = 100, stock = 1, pays = 0, wanted = 0;
+    // Percent and pieces are drawn from the ranges; what is essential is there once, the rest of the pieces go by the
+    // ratios (the exe, 0x57BDC0).
+    std::array<int, 2> sells{100, 100}, stocks{1, 1}, buys{0, 0}, wants{0, 0};
+    const auto draw = [&](const std::array<int, 2>& range) {
+        return range[0] + dice_.next() % std::max(1, range[1] - range[0] + 1);
+    };
+    const auto whole = [](const std::string& s) { return s.empty() ? 0 : std::stoi(s); };
+    std::vector<int> ratios;
+    int all = 0, pieces = 0;
     bool goods = false;
     for (size_t at = 0; at < text.size();) {
         size_t end = text.find('\n', at);
@@ -392,25 +440,39 @@ void MissionRun::trader(World& world, const Words& w) {
                 field.back() += c;
         }
         at = end + 1;
-        field.resize(std::max<size_t>(field.size(), 3));
-        if (field[0] == "sell range") percent = std::stoi(field[1]);
-        if (field[0] == "stock range") stock = std::stoi(field[1]);
-        // ponytail: the original draws all of these between two bounds; only the buying price has them apart in
-        // mission 1, where the trader wants nothing.
-        if (field[0] == "buy range") pays = std::stoi(field[1]);
-        if (field[0] == "wanted range") wanted = std::stoi(field[1]);
-        if (field[0] == "spend range") trade.cash = std::stoi(field[1]);
+        field.resize(std::max<size_t>(field.size(), 6));
+        if (field[0] == "sell range") sells = {whole(field[1]), whole(field[2])};
+        if (field[0] == "stock range") stocks = {whole(field[1]), whole(field[2])}, pieces = draw(stocks);
+        if (field[0] == "buy range") buys = {whole(field[1]), whole(field[2])};
+        if (field[0] == "wanted range") wants = {whole(field[1]), whole(field[2])};
+        if (field[0] == "spend range") trade.cash = draw({whole(field[1]), whole(field[2])});
         if (goods && !field[0].empty()) {
             // A scuzzer crate holds "1" in the scripts, "scutter" in the lists.
-            const std::string content = field[0] == "scutter_crate" ? "1" : lower(field[1]);
-            trade.goods.push_back({field[0], content, 0, stock, 0, wanted, 0});
+            Goods g{field[0], field[0] == "scutter_crate" ? "1" : lower(field[1])};
+            if (of_use(g)) {
+                // Assumption: the last column but one is a surcharge in percent.
+                const int list = world.list_price(g.type, g.content);
+                g.offer = list * draw(buys) / 100;
+                g.wanted = draw(wants);
+                g.price = list * std::max(0, draw(sells) + whole(field[4])) / 100;
+                if (whole(field[5]) && pieces > 0) g.stock = 1, --pieces;
+                trade.goods.push_back(g);
+                ratios.push_back(whole(field[2]));
+                all += ratios.back();
+            }
         }
         if (field[0] == "type") goods = true;
     }
-    for (Goods& g : trade.goods) {
-        g.price = world.list_price(g.type, g.content) * percent / 100;
-        g.offer = world.list_price(g.type, g.content) * pays / 100;
+    for (; pieces > 0 && all > 0; --pieces) {
+        int left = dice_.next() % all;
+        for (size_t i = 0; i < ratios.size(); ++i)
+            if ((left -= ratios[i]) < 0) {
+                ++trade.goods[i].stock;
+                break;
+            }
     }
+    trade.goods.erase(std::remove_if(trade.goods.begin(), trade.goods.end(), [](const Goods& g) { return !g.stock; }),
+                      trade.goods.end());
     trade_ = std::move(trade);
     Message m;
     m.choice = m.trade = true;

@@ -43,7 +43,20 @@ constexpr float kBlueprintHeight = 137;
 
 // A droid or a peep as it is drawn at one moment.
 struct Figure {
-    enum Model { kScuzzer, kSaltHog, kGrey, kModels };
+    enum Model {
+        kScuzzer,
+        kSaltHog,
+        kGrey,
+        kTarg,
+        kZedem,
+        kSiren,
+        kMaleSiren,
+        kGor,
+        kKarmarama,
+        kTurakken,
+        kGemSlug,
+        kModels
+    };
     Vec3 position;               // grid coordinates
     int heading = 0;             // 2048 per turn
     const char* take = "stand";  // of the model's animation

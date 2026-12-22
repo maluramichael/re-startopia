@@ -105,8 +105,7 @@ World::World(const std::string& game_dir, int mission, const MissionStart& start
     for (auto& deck : cells_) deck.assign(static_cast<size_t>(kRingCells) * kSegmentCellsAcross, -1);
     node_spend_ = data_.number("COLLECTOR_NODE_SPEND");
     node_seconds_ = data_.number("COLLECTOR_NODE_STORE");
-    // The exe, 0x47A260: SICKBAY_ENERGY_COST over SICKBAY_CRATE_USES, both only registered there.
-    treatment_cost_ = 1000 / 20;
+    first_segment_ = data_.number("PLAYER_1_SEGMENT");
     energy.stored = start.energy;
     for (const RoomPlacement& room : start.rooms) add_room(room, room_footprint(room));
 }
@@ -211,6 +210,12 @@ bool World::put_down(size_t slot, Deck deck, int x, int y) {
     if (under && under->at.type == "recycler" && under->working() && buffer[slot].type == "junk") {
         Room& recycler = rooms_[static_cast<size_t>(under - rooms_.data())];
         ++recycler.units, recycler.value += kJunkValue;
+        buffer.erase(buffer.begin() + static_cast<std::ptrdiff_t>(slot));
+        ++revision_;
+        return true;
+    }
+    if (under && under->at.type == "sick_bay" && under->working() && buffer[slot].type == "medical_supply_crate") {
+        rooms_[static_cast<size_t>(under - rooms_.data())].units += kCrateUses;
         buffer.erase(buffer.begin() + static_cast<std::ptrdiff_t>(slot));
         ++revision_;
         return true;
@@ -349,7 +354,21 @@ int World::list_price(const std::string& type, const std::string& content) const
     if (type == "hard_plan_crate") return data_.room(content).cost_to_build;
     if (type == "furniture_crate") return data_.furniture(content).cost_to_buy_furniture;
     if (type == "scutter_crate") return 1000;
+    // Assumption: what the treatments it lasts for would cost without it.
+    if (type == "medical_supply_crate") return kCrateWorth;
     return 0;
+}
+
+void World::lock(Deck deck, bool locked) {
+    locked_.erase(std::remove(locked_.begin(), locked_.end(), deck), locked_.end());
+    if (locked) locked_.push_back(deck);
+}
+
+int World::segment_decks() const {
+    int open = 0;
+    for (const Deck deck : {Deck::kSub, Deck::kMid, Deck::kBio})
+        open += std::find(locked_.begin(), locked_.end(), deck) == locked_.end();
+    return open * segments_;
 }
 
 void World::add_portable(const PortablePlacement& p) {

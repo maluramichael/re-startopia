@@ -44,7 +44,8 @@ struct Room {
     int work = 0, work_needed = 0;       // what the scuzzers have built of it, and what that takes
     int wear = 0;                        // 0 to 65535, comes with use
     int uses = 0;                        // how often a peep or scuzzer has used it
-    int units = 0, value = 0;            // recycler only: the rubbish that waits in it, and the energy it is worth
+    // Recycler: the rubbish that waits in it, and the energy it is worth. Sick bay: treatments its supplies last for.
+    int units = 0, value = 0;
 
     bool built() const { return work >= work_needed; }
     bool working() const { return built() && power > 127; }
@@ -80,7 +81,7 @@ constexpr int kNeedMost = 10000;
 struct Peep : Walker {
     enum class Job { kIdle, kGo, kUse, kLeave };
     int number = 0;    // stays the same as long as the peep is on the station
-    std::string race;  // "salt_hog" or "grey"
+    std::string race;  // as in the scripts: "salt_hog", "grey", "male_siren"
     bool resident = false;
     std::array<int, kNeeds> needs{};
     int money = 0;  // what a visitor can still pay with
@@ -88,10 +89,23 @@ struct Peep : Walker {
     int target = -1;  // the room it walks to or is in
     int busy = 0;     // rounds in the room, below 0: until it is out of the recycler
     int since = -1;   // the round it took its place in the room's queue, -1: not there yet
-    int place = -1;   // the bunk it sleeps in, an index into the room's fittings, or its work place at a recycler
+    // The piece it uses, an index into the room's fittings: its bunk, its couch, the health charts it is examined or
+    // works at. At a recycler its work place.
+    int place = -1;
     std::array<int, 3> talent{-1, -1, -1};  // skill, dedication, loyalty, 0 to 5; -1: not drawn yet
-    // The diseases it has, one bit each, bit 0 for being ill at all (the script's "infected"); 0: healthy.
-    int diseases = 0;
+    int disease = 0;                        // the script's "infected", 1 to 12; 0: healthy
+    int transport = 1;                      // bit n: it counts in the script's "array curedsofar n"; bit 0 is everybody
+    bool patient = false;                   // it goes to a sick bay, or is in one, to be cured and not to work there
+    bool cured = false;                     // it has been counted as cured, which happens once
+};
+
+// Somebody the script's place_peep brings.
+struct Guest {
+    std::string race;
+    bool resident = false;
+    std::array<int, 3> talent{-1, -1, -1};                              // as Peep::talent
+    std::array<int, kNeeds> needs{-1, -1, -1, -1, -1, -1, -1, -1, -1};  // -1: as everybody of the race
+    int disease = 0, transport = 1;                                     // as in Peep
 };
 
 struct Litter {
@@ -118,6 +132,8 @@ public:
     static constexpr int kRoundsPerCell = 2;
     // ponytail: the original waits for the end of each take at the machine.
     static constexpr int kVendorRounds = 24;
+    // The exe's defaults: a crate of medical supplies lasts for so many treatments, without one each costs its share.
+    static constexpr int kCrateUses = 20, kCrateWorth = 1000;
     // What a piece of junk or litter is worth in the recycler, and how many of them a scuzzer carries (the exe's
     // JUNK_DEFAULT_VALUE and SCUTTER_MAX_JUNK).
     static constexpr int kJunkValue = 10, kMaxJunk = 10;
@@ -136,7 +152,8 @@ public:
     bool free_cell(Deck deck, int x, int y) const;
     // The crate portables[portable] goes into the pattern buffer. false if that is full.
     bool beam_in(size_t portable);
-    // The crate in buffer[slot] goes back onto the floor, junk also into a recycler. false if the cell is not free.
+    // The crate in buffer[slot] goes back onto the floor, junk also into a recycler and medical supplies into a sick
+    // bay. false if the cell is not free.
     bool put_down(size_t slot, Deck deck, int x, int y);
     // The hard plan crate in buffer[slot] becomes its room, at no cost, for the scuzzers to build. A scuzzer crate
     // becomes a scuzzer on the free cell, a technology crate its technology. false if the crate is none of these or
@@ -163,14 +180,18 @@ public:
     bool can_order(const std::string& type) const;
     // A room from the build menu, without a crate: for CostToBuild and what is in it, for the scuzzers to build.
     bool order(const RoomPlacement& at);
-    // The script's place_peep: it comes out of the port. talent as Peep::talent; diseases as Peep::diseases.
-    void add_peep(const std::string& race, bool resident, int body, int diseases,
-                  std::array<int, 3> talent = {-1, -1, -1});
-    // curedsofar and deathssofar: by disease, 0 counts all of them.
-    int cured(int disease) const { return cured_.at(static_cast<size_t>(disease)); }
-    int deaths(int disease) const { return deaths_.at(static_cast<size_t>(disease)); }
+    // The script's place_peep: it comes out of the port.
+    void add_peep(const Guest& guest);
     // How long a doctor of that skill treats a patient before the cure takes effect.
     static int treatment_rounds(int skill);
+    // The script's arrays curedsofar, deathssofar, arrivalssofar and departuressofar: by transport, 0 counts everybody.
+    int cured(int transport = 0) const { return cured_.at(static_cast<size_t>(transport)); }
+    int deaths(int transport = 0) const { return deaths_.at(static_cast<size_t>(transport)); }
+    int arrived(int transport = 0) const { return arrived_.at(static_cast<size_t>(transport)); }
+    int departed(int transport = 0) const { return departed_.at(static_cast<size_t>(transport)); }
+    // The script's "disallow decks" and "allow decks".
+    void lock(Deck deck, bool locked);
+    int segment_decks() const;  // the decks the player may use, of all segments
     // The mission's scutter_count.
     int scutter_count() const { return static_cast<int>(scuzzers_.size()); }
     const std::vector<Scuzzer>& scuzzers() const { return scuzzers_; }
@@ -182,8 +203,6 @@ public:
     // The script's <race>_every and <race>_max: visitors come through the port, one every so many seconds while there
     // are fewer of the race. 0: none.
     void set_arrivals(const std::string& race, int every, int most);
-    int arrived() const { return arrived_; }    // the mission's ArrivalsSoFar
-    int departed() const { return departed_; }  // and DeparturesSoFar
     // What hiring costs in energy.
     int hire_price(const Peep& p) const;
     // Where a peep that has gone into its room ends up, in cells, and the rounds it takes to walk there.
@@ -195,6 +214,10 @@ public:
     bool hire(int number);
     // The resident becomes a visitor again. false if it is none.
     bool fire(int number);
+    // Whether it needs a sick bay: a disease, or a body below CUTOFF_ILLNESS (it is hurt).
+    bool ill(const Peep& p) const;
+    // Who is at that piece of a sick bay, as its patient or as its doctor; nullptr if nobody is.
+    const Peep* at_piece(int room, int place, bool patient) const;
     // nullptr if nobody with that number is on the station.
     Peep* peep(int number);
 
@@ -211,7 +234,7 @@ public:
     bool carry(size_t portable, Deck deck, int x, int y);
     // Grows whenever rooms, crates or litter look different.
     int revision() const { return revision_; }
-    // Doors or bunks in all finished rooms: the mission's bunk_count.
+    // Pieces of furniture in all finished rooms: the mission's bunk_count, health_charts_count.
     int fitted(const std::string& type) const;
 
     // Rooms of free size. The energy their contents cost beyond what is in before; what goes brings its recycle value.
@@ -225,6 +248,8 @@ public:
     const std::vector<Room>& rooms() const { return rooms_; }  // in the order they were added
     // The player's segments, from segment 0 on along the ring.
     int segments() const { return segments_; }
+    // What the scripts call the first of them: they count around the whole ring, and not every mission starts at 0.
+    int first_segment() const { return first_segment_; }
     int wide() const { return segments_ * kSegmentCellsAlong; }  // in cells
     // The script's "unlock n": segment n can be opened from its neighbour. open() is the player's click on the
     // bulkhead. false if it is not offered.
@@ -258,7 +283,8 @@ private:
 
     void run(Room& room);
     bool afford(int cost);
-    void appear(Peep p);  // at the port
+    void appear(Peep p, const std::vector<int>& needs);             // at the port
+    static void tally(std::array<int, 32>& counts, const Peep& p);  // by the transports it belongs to
     // One step of a walk towards the nearest of the cells: 1 there, 0 under way, -1 no way.
     int approach(Walker& w, const std::vector<int>& goals);
     // Turns somebody beside the room towards it.
@@ -284,9 +310,11 @@ private:
     void count_use(Deck deck, int cell);
     void finished(const Room& room);
     void reorder();
-    // Sick bay: the patient's round, false once it has died.
-    bool sick(Peep& p);
-    const Peep* doctor_in(int room) const;
+    // Sick bay: the best one for a patient or a doctor (-1: none), a free piece for it there (-1: none), and a
+    // round in it.
+    int bay_for(const Peep& p) const;
+    int bay_place(const Peep& p) const;
+    void attend(Peep& p);
     void tag_price(int amount, const Room& room);
     void add_site(const RoomPlacement& at);
 
@@ -307,7 +335,7 @@ private:
     ClassData data_;
     std::vector<Deck> locked_;
     std::set<std::string> techs_;
-    std::array<int, 32> cured_{}, deaths_{};
+    std::array<int, 32> cured_{}, deaths_{}, arrived_{}, departed_{};
     std::vector<Room> rooms_;
     std::vector<Scuzzer> scuzzers_;
     std::vector<Peep> peeps_;
@@ -316,7 +344,6 @@ private:
         int every = 0, most = 0, wait = 0;  // wait: seconds until the next one
     };
     std::vector<Intake> intakes_;
-    int arrived_ = 0, departed_ = 0;
     std::vector<Litter> litter_;
     std::vector<Order> orders_;
     std::vector<PriceTag> price_tags_;
@@ -328,8 +355,7 @@ private:
     std::array<std::vector<int>, 3> cells_;
     int round_ = 0;
     int segments_ = 1, offered_ = -1, bulkhead_ = kBulkheadOpen;
-    int node_spend_ = 0, node_seconds_ = 0;
-    int treatment_cost_ = 0;  // energy a treatment takes without a crate of medical supplies
+    int node_spend_ = 0, node_seconds_ = 0, first_segment_ = 0;
 };
 
 }  // namespace startopia

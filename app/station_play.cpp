@@ -85,16 +85,6 @@ std::unique_ptr<StationPlay> StationPlay::load(const std::string& game_dir, cons
     return play;
 }
 
-std::unique_ptr<StationPlay> StationPlay::next_level(const std::string& game_dir, int number,
-                                                     const std::string& language) {
-    try {
-        return std::make_unique<StationPlay>(game_dir, number + 1, false, language);
-    } catch (const std::exception& e) {
-        re::log_line("mission %02d: %s", number + 1, e.what());
-        return nullptr;
-    }
-}
-
 double StationPlay::seconds() const {
     if (clock) return *clock;
     return static_cast<double>((paused_ ? paused_ : clock_now()) - since_) / kClockRate;
