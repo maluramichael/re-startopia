@@ -1,5 +1,7 @@
 #include <windows.h>
 
+#include <chrono>
+#include <cstdio>
 #include <cstdlib>
 
 #include <re/test.h>
@@ -32,6 +34,29 @@ size_t differences(const Image& a, const Image& b, uint32_t mask) {
     size_t n = 0;
     for (size_t i = 0; i < a.px.size(); ++i) n += (a.px[i] & mask) != (b.px[i] & mask);
     return n;
+}
+
+// Runs the program with these arguments and says whether it exited with 0. The limit is generous on purpose:
+// check.ps1 runs at BelowNormal priority, and on a loaded machine starting an exe has taken over 80 s.
+bool run_app(const std::string& arguments) {
+    std::string command = std::string("\"") + STARTOPIA_APP + "\" " + arguments;
+    STARTUPINFOA startup = {sizeof(startup)};
+    PROCESS_INFORMATION process = {};
+    const auto start = std::chrono::steady_clock::now();
+    if (!CreateProcessA(nullptr, &command[0], nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &process))
+        return false;
+    const bool finished = WaitForSingleObject(process.hProcess, 5 * 60 * 1000) == WAIT_OBJECT_0;
+    if (!finished) {
+        TerminateProcess(process.hProcess, 1);
+        WaitForSingleObject(process.hProcess, 5000);  // terminating is asynchronous
+    }
+    DWORD code = STILL_ACTIVE;
+    GetExitCodeProcess(process.hProcess, &code);
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - start;
+    std::printf("startopia: exit code %lu after %.1f s%s\n", code, seconds.count(), finished ? "" : " (timed out)");
+    return finished && code == 0;
 }
 
 }  // namespace
@@ -88,49 +113,14 @@ RE_TEST_DATA(app_shot) {
     const std::string shot = std::string(temp) + "shot.bmp", expected = std::string(temp) + "expected.bmp";
     DeleteFileA(shot.c_str());
 
-    std::string command = std::string("\"") + STARTOPIA_APP + "\" -game \"" + game_dir + "/app\" -shot \"" + shot +
-                          "\" \"" + texture + "\"";
-    STARTUPINFOA startup = {sizeof(startup)};
-    PROCESS_INFORMATION process = {};
-    const BOOL started =
-        CreateProcessA(nullptr, &command[0], nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &process);
-    check(started != 0, "startopia starts");
-    if (!started) return;
-    DWORD code = 1;
-    if (WaitForSingleObject(process.hProcess, 60000) == WAIT_OBJECT_0)
-        GetExitCodeProcess(process.hProcess, &code);
-    else
-        TerminateProcess(process.hProcess, 1);
-    CloseHandle(process.hThread);
-    CloseHandle(process.hProcess);
-    check(code == 0, "startopia -shot exits with 0");
+    check(run_app("-game \"" + game_dir + "/app\" -shot \"" + shot + "\" \"" + texture + "\""),
+          "startopia -shot exits with 0");
 
     const Image source = decode_dds(read_file(game_dir + "/app/" + texture));
     Image frame(1024, 768);
     blit_nearest(source, re::fit_view(source.w, source.h, frame.w, frame.h, true), frame);
     check(write_bmp(expected, frame) && read_file(shot) == read_file(expected), "the shot shows the texture");
 }
-
-namespace {
-
-// Runs the program with these arguments and says whether it exited with 0.
-bool run_app(const std::string& arguments) {
-    std::string command = std::string("\"") + STARTOPIA_APP + "\" " + arguments;
-    STARTUPINFOA startup = {sizeof(startup)};
-    PROCESS_INFORMATION process = {};
-    if (!CreateProcessA(nullptr, &command[0], nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &process))
-        return false;
-    DWORD code = 1;
-    if (WaitForSingleObject(process.hProcess, 60000) == WAIT_OBJECT_0)
-        GetExitCodeProcess(process.hProcess, &code);
-    else
-        TerminateProcess(process.hProcess, 1);
-    CloseHandle(process.hThread);
-    CloseHandle(process.hProcess);
-    return code == 0;
-}
-
-}  // namespace
 
 // Esc in a mission opens the pause menu (-pause starts with it open): the picture shows it over the station.
 RE_TEST_DATA(app_pause_menu) {
