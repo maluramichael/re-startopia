@@ -95,7 +95,8 @@ int run(const Options& o) {
     };
 
     set_dpi_aware();
-    const WindowSize first = settings.window == WindowMode::kWindowed ? windowed_size() : start_window_size(o.background);
+    const WindowSize first =
+        settings.window == WindowMode::kWindowed ? windowed_size() : start_window_size(o.background);
     Window window("RE Startopia", first.w, first.h, o.background);
     if (settings.window != WindowMode::kWindowed) window.set_mode(settings.window, settings.width, settings.height);
     const auto renderer = make_renderer(o.renderer, window);
@@ -153,8 +154,8 @@ int run(const Options& o) {
         if (!one_frame && ++pace.pictures >= 120) {
             const double t = clock_seconds();
             re::log_line("station: %.1f pictures a second, %.2f ms building %zu triangles, %.2f ms drawing",
-                         pace.pictures / (t - pace.since), pace.building / pace.pictures,
-                         frame.triangles.size(), pace.drawing / pace.pictures);
+                         pace.pictures / (t - pace.since), pace.building / pace.pictures, frame.triangles.size(),
+                         pace.drawing / pace.pictures);
             pace = Pace();
         }
         return ok;
@@ -170,8 +171,8 @@ int run(const Options& o) {
                                                                 : default_profiles();
         front = std::make_unique<FrontEnd>(dir, o.language, profiles);
         if (!one_frame) front->set_animated(true);
-        front->set_display(
-            {static_cast<int>(settings.window), settings.width, settings.height, settings.ui_scale, display_sizes(o.background)});
+        front->set_display({static_cast<int>(settings.window), settings.width, settings.height, settings.ui_scale,
+                            display_sizes(o.background)});
         loading = false;
     }
 
