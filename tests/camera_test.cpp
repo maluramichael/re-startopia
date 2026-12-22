@@ -72,6 +72,17 @@ RE_TEST(camera_stays_inside_the_station) {
     check(camera.position.x == 3740 && camera.position.y == 7972 && camera.position.z == -100, "the other corner");
 }
 
+RE_TEST(camera_goes_far_outside_on_the_bio_deck) {
+    Camera camera;
+    camera.go_outside();
+    CameraInput out;
+    out.back = out.up = true;
+    run(camera, out, 12 * Camera::kTicksPerSecond);
+    check(camera.position.y > 38851 && camera.position.y < 107972, "12 seconds of holding do not reach the end");
+    run(camera, out, 40 * Camera::kTicksPerSecond);
+    check(near(camera.position.y, 107972) && near(camera.position.z, -3800), "7972 + CAMERA_BIODECK_ZRANGE, 3800 high");
+}
+
 RE_TEST(camera_looks_around) {
     Camera camera;
     CameraInput mouse;

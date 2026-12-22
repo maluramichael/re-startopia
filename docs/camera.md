@@ -29,6 +29,8 @@ Holding a key therefore reaches 25 / 0.23 = 109 units per tick, and every tick o
 
 A mission starts at x = 2056 (read from the floor vertices the original hands to Direct3D), y = 7972, 2000 above the floor, yaw 0, pitch 107. Height stays between 100 and 2350, y between 220 and 7972. With the first segment alone x stays between 512 and 3740: two cells in from its first cell and 100 short of its last, as the exe computes it from the cells the player owns; both ends match the original's pictures.
 
+On the bio deck the height ends at 3800 (`CAMERA_MAX_BIO_ALT`) and y at 7972 + 100000 = 107972: `PivotCamera::LockToSegments` (`0x494580`) widens the limits of the lower decks by `CAMERA_BIODECK_ZRANGE` (default 100000) to both sides. At 109 units per tick that takes about 38 seconds of holding "back"; after 12 seconds a trace had the camera at y = 38851, still on its way. The limit itself comes from the exe, a trace at the end is still missing. The engine does not build the other end (y = 220 - 100000 = -99780) or the collision with the tube.
+
 ## Controls
 
 | Input | Effect |

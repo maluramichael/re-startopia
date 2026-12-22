@@ -31,11 +31,11 @@ public:
     // How far along the ring: 356 short of the end of the player's last segment.
     float max_x = 3740;
 
-    // Where the original stands on the bio deck after holding "back" and "up", outside the tube, with room to move
-    // between there and the station.
+    // The bio deck's limits (CAMERA_BIODECK_ZRANGE lets it 100000 further back, docs/camera.md) and a place outside the
+    // tube, on the way the original takes while "back" and "up" are held.
     void go_outside() {
-        max_y = 25808, max_height = 3800;
-        position = {2056, max_y, -max_height};
+        max_y = 7972 + 100000, max_height = 3800;
+        position = {2056, 25808, -max_height};
     }
 
     void tick(const CameraInput& in);

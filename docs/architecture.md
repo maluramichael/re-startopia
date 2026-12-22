@@ -379,7 +379,7 @@ The ring's radius is 65536 / 2 pi = 10430.
 - **Turning:** stars, planets and the sun turn 2.25 degrees a second, a planet spins 1.884 times as far. Where they stand when a mission starts is not known; the engine starts at 0.
 - **Light:** one directional light, towards (0.583, -0.583, 0.583) before the turn, plus ambient (76, 25, 35)/255 outside and (76, 76, 76)/255 on the floor and inner walls of the player's segment: colour = ambient + max(0, normal . light), clamped to 1. Stars, window lights and the red lamps of the locks are unlit.
 - **Blending:** window glass, the holed plating (`greeble messed`), atmospheres and the near stars lie over what is behind them (colour + rest x (1 - alpha)), the window lights are added to it. Neither writes depth.
-- **Camera:** holding "back" and "up" on the bio deck, the original's camera ends at y = 25808, 3800 above the floor, outside the tube (`Camera::go_outside`).
+- **Camera:** on the bio deck the original's camera may go back to y = 107972, 3800 above the floor, far outside the tube ([camera.md](camera.md), Start and limits). `Camera::go_outside` sets these limits and starts at y = 25808, a point on that way where the pictures were compared.
 
 `station_exterior` draws this view and compares patches of it with the colours of the original's picture. Beside the interface, 1.5 percent of the pixels differ by more than 24 levels from that picture, most of them in the window through which the original shows the terrain of the bio deck. Not drawn: that terrain, the `messed` doors. `-station 1 -outside` shows the view in the program.
 
