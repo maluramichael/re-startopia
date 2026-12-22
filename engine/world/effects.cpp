@@ -204,10 +204,11 @@ void Effects::landing(const Camera& camera, const Vec3& place, float age, std::v
     if (age > 2) return;
     Random random{static_cast<uint32_t>(age * 10) * 7919u + static_cast<uint32_t>(place.x + place.y)};
     for (int i = 0; i < 24; ++i) {
-        const float turn = random.next(1023) * 2 * kPi / 1024, far = 60 + random.next(63);
+        const float turn = static_cast<float>(random.next(1023)) * 2 * kPi / 1024,
+                    far = 60 + static_cast<float>(random.next(63));
         const Vec3 p{place.x + far * std::cos(turn), place.y + far * std::sin(turn), place.z - random.next(127)};
         const float shine = (1 - age / 2) * random.next(255) / 255.0f;
-        sprite(seen(p), 6 + random.next(15), {0.3f * shine, 0.7f * shine, shine}, spark_, out);
+        sprite(seen(p), 6 + static_cast<float>(random.next(15)), {0.3f * shine, 0.7f * shine, shine}, spark_, out);
     }
 }
 
