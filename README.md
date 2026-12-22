@@ -11,7 +11,7 @@ An own engine for StarTopia (Mucky Foot, 2001), written in C++ for Windows XP an
 The engine starts into the menus of the game: profiles, main menu and mission choice, with music and button sounds. There is nothing to play yet. Choosing mission 1 leads from the loading screen into the first segment of its station, textured and lit like the original, where the camera moves (`-station 1` starts there, mission 1 only so far). There a click beams a crate into the pattern buffer, and a plan crate unpacks into a blueprint that places the port, lavotron, dine-o-mat or recharger (`r` turns it, the right button cancels). The berth's floor plan is drawn with two clicks on opposite corners, can be resized by its edges and corners or moved, and is then furnished with bunks and a door. Scuzzers out of their crates build the rooms, carry, repair and clean; salt hogs arrive through the port, use the rooms and can be hired and fired with a click. It reads all textures, models, texts and sounds of an installation.
 
 <!-- status:start -->
-**Features: 42 of 93 (45 %).** Data 7/9, Graphics 6/9, Interface 11/16, Station 12/21, Aliens 3/10, Economy 1/5, Conflict 0/4, Missions 2/11, Modes 0/3, Game 0/2, Extras 0/3. As of 2026-12-22 19:34, details in [docs/progress.md](docs/progress.md).
+**Features: 44 of 95 (46 %).** Data 7/9, Graphics 6/9, Interface 11/16, Station 12/21, Aliens 5/12, Economy 1/5, Conflict 0/4, Missions 2/11, Modes 0/3, Game 0/2, Extras 0/3. As of 2026-12-22 19:56, details in [docs/progress.md](docs/progress.md).
 
 ![Progress](docs/progress.svg)
 <!-- status:end -->
