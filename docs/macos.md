@@ -24,6 +24,8 @@ In background mode (`STARTOPIA_BACKGROUND=1`, `-background`, `-shot`, `-quit`, e
 
 `-autopilot -background` plays mission 1 from the menus to the win screen ([durchspielen.md](durchspielen.md)), the test case is `autopilot_wins_mission_1`. `mission_1_is_won` plays the simulation alone.
 
+Measured on 2026-12-22 against Windows with the software renderer: the autopilot wins in round 3017 on both, with the same 64 lines of log and the same last picture, byte for byte.
+
 ## One implementation per platform
 
 CMake picks the file, the rest of the code knows only the header.
