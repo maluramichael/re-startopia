@@ -497,8 +497,7 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
         pictures(parts_->actors[i], parts_->data, parts_->actor_pictures[i]);
     }
     // The original draws it in 0x501E4F32: colour and alpha of the picture times these.
-    Image& mark = parts_->mark =
-        load_texture(parts_->textures, parts_->data, parts_->data + "hilite/", "border1.tga");
+    Image& mark = parts_->mark = load_texture(parts_->textures, parts_->data, parts_->data + "hilite/", "border1.tga");
     const auto tint = [](Image& image) {
         constexpr uint32_t kColour = 0x501E4F32;
         for (uint32_t& p : image.px) {
@@ -531,10 +530,15 @@ Figure::Model model_of(const std::string& race) {
 
 // The key of a race's name in interface.txt. assumption: the Turakken are the ones listed as scientists.
 const char* name_key(const std::string& race) {
-    constexpr std::pair<const char*, const char*> kKeys[] = {
-        {"grey", "grey"},        {"targ", "targ"},           {"zedem_monk", "zedem"},
-        {"siren", "siren"},      {"male_siren", "malesiren"}, {"gor", "gor"},
-        {"karmarama", "karmarama"}, {"turakken", "scientist"}, {"gem_slug", "gemslug"}};
+    constexpr std::pair<const char*, const char*> kKeys[] = {{"grey", "grey"},
+                                                             {"targ", "targ"},
+                                                             {"zedem_monk", "zedem"},
+                                                             {"siren", "siren"},
+                                                             {"male_siren", "malesiren"},
+                                                             {"gor", "gor"},
+                                                             {"karmarama", "karmarama"},
+                                                             {"turakken", "scientist"},
+                                                             {"gem_slug", "gemslug"}};
     for (const auto& [name, key] : kKeys)
         if (race == name) return key;
     return "Salthog";
@@ -870,8 +874,11 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
         const Transform at{figure.position, figure.heading};
         const size_t first = posed.size();
         const int number = static_cast<int>(parts_->things.size() + walking.size());
-        walking.push_back({{figure.key}, static_cast<int>(figure.position.x / kCellSize),
-                           static_cast<int>(figure.position.y / kCellSize), 1, 1});
+        walking.push_back({{figure.key},
+                           static_cast<int>(figure.position.x / kCellSize),
+                           static_cast<int>(figure.position.y / kCellSize),
+                           1,
+                           1});
         put(parts_->actors[figure.model], parts_->actor_pictures[figure.model], at, figure.take, figure.since);
         if (!figure.crate.empty()) {
             const Image& skin =
@@ -920,11 +927,9 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
                 aim->thing = thing;
         }
         // Free floor: one cell of the segments the player has.
-        const bool free = cell && (*cell)[0] >= 0 && (*cell)[0] < parts_->wide && (*cell)[1] >= 0 &&
-                          (*cell)[1] < kSegmentCellsAcross;
-        const Thing marked = aim->thing ? *aim->thing
-                             : free     ? Thing{{}, (*cell)[0], (*cell)[1], 1, 1}
-                                        : Thing{};
+        const bool free =
+            cell && (*cell)[0] >= 0 && (*cell)[0] < parts_->wide && (*cell)[1] >= 0 && (*cell)[1] < kSegmentCellsAcross;
+        const Thing marked = aim->thing ? *aim->thing : free ? Thing{{}, (*cell)[0], (*cell)[1], 1, 1} : Thing{};
         const float shift = 0.05f * std::cos(2 * kPi * static_cast<float>(seconds - std::floor(seconds)));
         for (int corner = 0; aim->marks && marked.along > 0 && corner < 4; ++corner) {
             const bool east = corner & 1, south = corner & 2;
