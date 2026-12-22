@@ -13,6 +13,7 @@
 #include "world/exterior.h"
 #include "world/hand.h"
 #include "world/mission_run.h"
+#include "world/panel.h"
 #include "world/station.h"
 #include "world/world.h"
 
@@ -31,6 +32,7 @@ struct StationPlay {
     void set_layout(const Layout& layout) {
         layout_ = layout;
         hand.set_layout(layout);
+        panel.set_layout(layout);
     }
     // The mouse in window pixels, and what is done with it. The station from outside takes nothing.
     void point(int x, int y) {
@@ -40,13 +42,15 @@ struct StationPlay {
     void press();
     void cancel();
     void key(char c);
+    // Sound files below the game folder that are due: speech, chimes.
+    std::vector<std::string> take_sounds() { return panel.take_sounds(); }
 
     // Esc: the pause menu opens, and closes again. The mission's clock stands still meanwhile and the station takes
     // nothing but the menu.
     void escape();
     bool paused() const { return paused_ != 0; }
     // What the player chose in the pause menu; take() reads it once.
-    enum class Choice { kNone, kRestart, kQuitMission, kQuitGame };
+    enum class Choice { kNone, kRestart, kQuitMission, kNextMission, kQuitGame };
     Choice take() {
         const Choice c = choice_;
         choice_ = Choice::kNone;
@@ -63,6 +67,7 @@ struct StationPlay {
     MissionRun script;
     StationScene scene;
     Hand hand;
+    MissionPanel panel;
     std::unique_ptr<Exterior> exterior;
     Camera camera;
     int wheel = 0;  // notches turned since the last tick

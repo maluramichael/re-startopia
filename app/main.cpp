@@ -293,6 +293,7 @@ int run(const Options& o) {
         save();
     };
 
+    Voice music, effect, speech;
     // The mission that runs, for Restart Mission. Quit Mission goes back to the choice of a mission; without menus
     // (-station) it ends the program.
     int running = o.station;
@@ -321,6 +322,8 @@ int run(const Options& o) {
                 station = std::make_unique<StationPlay>(dir, running, o.outside && running == o.station, o.language);
                 renderer->forget_textures();
                 break;
+            // ponytail: the next mission is chosen in the menu, which is where "Next Level" leads for now.
+            case StationPlay::Choice::kNextMission:
             case StationPlay::Choice::kQuitMission:
                 leave();
                 break;
@@ -359,6 +362,12 @@ int run(const Options& o) {
         station->set_layout(layout());
         station->run(window.hwnd());
         draw(nullptr);
+        // Speech over chime: each has its voice, the last of a kind wins.
+        for (const std::string& file : station->take_sounds()) {
+            if (o.background) continue;
+            Voice& voice = file.find("/Speech/") != std::string::npos ? speech : effect;
+            voice.play(decode_tfa(read_file(dir + "/" + file)), false);
+        }
         return true;
     };
     if (station) {
@@ -370,7 +379,6 @@ int run(const Options& o) {
         return 0;
     }
     // A background run stays silent, so nothing is loaded or opened for it.
-    Voice music, effect;
     const std::string sfx = dir + "/data/sfx/";
     if (!o.background) music.play(decode_tfa(read_file(sfx + "music/menu.TFA")), true);
     const auto click = [&](Sound sound) {

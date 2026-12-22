@@ -59,6 +59,9 @@ public:
     // One of the goods into the pattern buffer's place on the floor. false if sold out or too dear.
     bool buy(World& world, size_t item);
     void close_trade();
+    void open_trade() {
+        if (trade_) trade_->open = true;
+    }
     // Where the script wants the camera, once: the five numbers of cam_pos.
     std::optional<std::array<int, 5>> take_camera();
     Result result() const { return result_; }

@@ -33,7 +33,8 @@ StationPlay::StationPlay(const std::string& game_dir, int mission, bool outside,
       world(game_dir, mission, start),
       script(game_dir, mission),
       scene(game_dir, start, GetTickCount()),
-      hand(game_dir) {
+      hand(game_dir, language),
+      panel(game_dir, language) {
     if (outside) {
         exterior = std::make_unique<Exterior>(game_dir, start);
         camera.go_outside();
@@ -114,8 +115,10 @@ Frame StationPlay::view(double seconds, bool opening) {
         const double into = seconds * World::kRoundsPerSecond - world.round();
         out.triangles = scene.view(shown_, seconds, opening, hand.ghost(shown_, world),
                                    figures(world, static_cast<float>(std::max(0.0, std::min(1.0, into)))));
-        hand.draw(world, out.layers);
+        if (!panel.end_shown()) hand.draw(world, out.layers);
     }
+    panel.update(script, seconds);
+    panel.draw(world, script, out.layers);
     if (paused_) draw_pause(out.layers);
     if (pointed_) {
         const re::ViewRect at = layout_.place({0, 0, cursor_.w, cursor_.h});
@@ -135,13 +138,22 @@ void StationPlay::press() {
             }
         return;
     }
+    const int x = layout_.ui_x(mouse_x_), y = layout_.ui_y(mouse_y_);
+    if (panel.press(world, script, x, y)) {
+        const MissionPanel::End end = panel.take_end();
+        if (end == MissionPanel::End::kNextLevel) choice_ = Choice::kNextMission;
+        if (end == MissionPanel::End::kReplay) choice_ = Choice::kRestart;
+        if (end == MissionPanel::End::kQuit) choice_ = Choice::kQuitMission;
+        redraw();
+        return;
+    }
     if (!exterior && hand.press(shown_, world)) redraw();
 }
 
 void StationPlay::cancel() {
-    if (paused_) return;
+    if (paused_ || panel.cancel(script)) return;
     const bool planned = hand.draft().has_value();
-    hand.cancel();
+    hand.cancel(world);
     if (planned) redraw();
 }
 

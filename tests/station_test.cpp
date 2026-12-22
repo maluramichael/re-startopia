@@ -403,7 +403,7 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
         // Opened again: a bunk less, then left as it was.
         check(!cell(3, 8) && hand.draft(), "the berth opens");
         check(cell(1, 6) && hand.draft()->fittings.size() == 5, "a bunk out");
-        click(Hand::button(Hand::kCancel));
+        click(Hand::button(Hand::kDecline));
         redraw();
         check(world.fitted("bunk") == 5 && !hand.draft(), "cancelled");
     };
@@ -510,6 +510,7 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
     point_at(before.x + 0.5f, before.y + 0.5f, 40);
     hand.press(camera, world);
     check(hand.peep() == before.number, "a click on it chooses it");
+    shot("alien_panel");
     click(Hand::button(Hand::kHire));
     check(world.resident_count() == 1, "hired");
 
@@ -536,4 +537,16 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
 
     click(Hand::button(Hand::kHire));
     check(world.resident_count() == 0, "fired");
+    // The right button: first it closes the alien panel, then it opens the build menu on what the station knows.
+    hand.cancel(world);
+    check(!hand.menu() && hand.peep() == -1, "the panel closes first");
+    world.discover("@vendor");
+    hand.cancel(world);
+    check(hand.menu(), "the build menu");
+    shot("build_menu");
+    click(Hand::menu_row(0));
+    check(hand.unpacking() && !hand.menu(), "a room chosen in the menu");
+    shot("order_blueprint");
+    hand.cancel(world);
+    check(!hand.unpacking(), "dropped");
 }

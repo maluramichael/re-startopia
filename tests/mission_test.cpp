@@ -1,11 +1,15 @@
 // Mission 1 played from its first message to its win screen, by a player that only does what the interface offers:
-// read the messages, beam crates, build, hire, put junk into the recycler, open the next segment, trade.
+// read the messages, beam crates, build, hire, put junk into the recycler, open the next segment, trade. Messages,
+// trader and win screen are clicked on the panel; with STARTOPIA_SHOTS each step leaves a picture.
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 
 #include <re/test.h>
 
+#include "gfx/bmp.h"
+#include "world/hand.h"
 #include "world/mission_run.h"
 
 using namespace startopia;
@@ -16,6 +20,9 @@ namespace {
 struct Player {
     World& world;
     MissionRun& script;
+    MissionPanel& panel;
+
+    void click(const Rect& r) { panel.press(world, script, r.x + r.w / 2, r.y + r.h / 2); }
 
     // The first spot a room fits, near where the mission plays.
     bool spot(RoomPlacement& room) const {
@@ -45,15 +52,15 @@ struct Player {
 
     void act() {
         if (const Message* m = script.shown()) {
-            if (m->trade) {
-                script.tick(world);
-                for (size_t i = 0; script.trade() && i < script.trade()->goods.size(); ++i)
-                    while (script.buy(world, i)) {
-                    }
-                script.close_trade();
-            } else {
-                script.tick(world);
-            }
+            const bool trade = m->trade;
+            click(panel.tick_button());
+            if (!trade) return;
+            for (size_t i = 0; script.trade() && i < script.trade()->goods.size(); ++i)
+                for (int stock = -1; script.trade() && stock != script.trade()->goods[i].stock;) {
+                    stock = script.trade()->goods[i].stock;
+                    click(panel.trade_item(i));
+                }
+            panel.cancel(script);
             return;
         }
         if (world.offered_segment() == world.segments()) {
@@ -105,6 +112,39 @@ struct Player {
     }
 };
 
+// The window of 1280x720 as the game composes it: station, crates and panels.
+class Pictures {
+public:
+    Pictures(const std::string& dir, const MissionStart& start)
+        : scene_(dir, start), hand_(dir), layout_(make_layout(1280, 720, 0, true, false)) {
+        hand_.set_layout(layout_);
+    }
+    const Layout& layout() const { return layout_; }
+
+    void take(const World& world, MissionRun& script, MissionPanel& panel, const std::string& name) {
+        const std::optional<std::array<int, 5>> look = script.take_camera();
+        if (look) camera_.glide_to(*look);
+        for (int i = 0; i < 300; ++i) camera_.tick({});
+        const char* folder = std::getenv("STARTOPIA_SHOTS");
+        if (!folder) return;
+        scene_.place(hand_.rooms(world), world.portables, world.litter(), world.segments());
+        Frame frame;
+        frame.scale = layout_.scale, frame.x = layout_.x, frame.y = layout_.y;
+        frame.triangles = scene_.view(camera_, 0, true, std::nullopt, figures(world, 0));
+        if (!panel.end_shown()) hand_.draw(world, frame.layers);
+        panel.draw(world, script, frame.layers);
+        Image picture(layout_.width, layout_.height);
+        compose(frame, picture);
+        check(write_bmp(std::string(folder) + "/" + name + ".bmp", picture), "write " + name);
+    }
+
+private:
+    StationScene scene_;
+    Hand hand_;
+    Layout layout_;
+    Camera camera_;
+};
+
 }  // namespace
 
 RE_TEST_DATA(mission_1_is_won) {
@@ -113,14 +153,39 @@ RE_TEST_DATA(mission_1_is_won) {
     start.portables.clear();
     World world(dir, 1, start);
     MissionRun script(dir, 1);
-    Player player{world, script};
+    MissionPanel panel(dir, "English");
+    Pictures pictures(dir, start);
+    panel.set_layout(pictures.layout());
+    Player player{world, script, panel};
 
-    int spoken = 0, stage = 0;
+    int spoken = 0, stage = 0, pictured = 0;
+    double seconds = 0;
     constexpr int kTwoHours = 2 * 3600 * World::kRoundsPerSecond;
     while (world.round() < kTwoHours && script.result() == MissionRun::Result::kRunning) {
         world.step();
         script.step(world);
-        if (world.round() % World::kRoundsPerSecond == 0) player.act();
+        if (world.round() % World::kRoundsPerSecond == 0) {
+            // A minute of typing per second of the mission: every message is read in full.
+            panel.update(script, seconds += 60);
+            panel.update(script, seconds += 60);
+            const Message* m = script.shown();
+            if (m && m->number > pictured) {
+                pictured = m->number;
+                const std::string number = std::to_string(1000 + m->number).substr(1);
+                const std::string name = number + "_" + (m->keys.empty() ? std::string("trade") : m->keys.front());
+                pictures.take(world, script, panel, name);
+                if (m->trade) {
+                    script.tick(world);
+                    pictures.take(world, script, panel, number + "_trade_window");
+                    for (size_t i = 0; script.trade() && i < script.trade()->goods.size(); ++i)
+                        while (script.buy(world, i)) {
+                        }
+                    script.close_trade();
+                    continue;
+                }
+            }
+            player.act();
+        }
         if (script.variable("speechcount") != spoken || script.variable("stage") != stage) {
             spoken = script.variable("speechcount"), stage = script.variable("stage");
             std::printf("  %5d s: speechcount %d, stage %d, energy %d, %zu peeps\n",
@@ -135,4 +200,10 @@ RE_TEST_DATA(mission_1_is_won) {
                                                            std::to_string(stage) + ", round " +
                                                            std::to_string(world.round()) + ", listed " + left);
     check(script.result_key() == "lev01_win01", script.result_key());
+
+    panel.update(script, seconds + 60);
+    check(panel.end_shown(), "the win screen");
+    pictures.take(world, script, panel, "999_win");
+    player.click(panel.end_button(1));
+    check(panel.take_end() == MissionPanel::End::kNextLevel, "Next Level leaves the mission");
 }

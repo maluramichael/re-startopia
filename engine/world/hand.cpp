@@ -16,9 +16,30 @@ constexpr int kFontCell = 12;
 // A crate is this high; a click on its upper half still means it.
 constexpr float kCrateMiddle = 58;
 
-constexpr const char* kLabels[] = {"Unpack", "Rotate", "Cancel", "Bunk", "Door", "Accept", "Hire"};
-constexpr Hand::Button kButtons[] = {Hand::kUnpack, Hand::kRotate, Hand::kCancel, Hand::kBunk,
-                                     Hand::kDoor,   Hand::kAccept, Hand::kHire};
+// The buttons in the bottom left.
+constexpr std::pair<Hand::Button, const char*> kCorner[] = {
+    {Hand::kUnpack, "Unpack"}, {Hand::kRotate, "Rotate"}, {Hand::kCancel, "Cancel"}};
+constexpr Hand::Button kButtons[] = {Hand::kUnpack, Hand::kRotate, Hand::kCancel,  Hand::kDoor, Hand::kBunk,
+                                     Hand::kCouch,  Hand::kAccept, Hand::kDecline, Hand::kHire};
+// The build window: rows of 12 over the panel with Accept, Decline and the room's name.
+constexpr int kWindowWide = 162, kRowHigh = 12, kRows = 3;
+// Colours premultiplied by alpha, for the see-through slots and lists.
+constexpr uint32_t kSlotBack = 0xA0104050u, kListBack = 0xD0081418u, kMarkBack = 0xFF205060u;
+constexpr uint32_t kCyan = 0x30E0C0, kWhite = 0xF0F0F0, kRed = 0xF06040;
+
+Rect window_at(int ui_width, int ui_height) {
+    return {ui_width * 68 / 100, ui_height * 57 / 100, kWindowWide, kRows * kRowHigh + 6 + 95};
+}
+
+Rect alien_at(int ui_width) {
+    return {std::min(ui_width * 55 / 100, ui_width - 300), 8, 256, 276};
+}
+
+// The text keys of a room or piece are its script name without the underscores.
+std::string text_key(std::string type) {
+    type.erase(std::remove(type.begin(), type.end(), '_'), type.end());
+    return type;
+}
 
 // The one with that number, nullptr once it has left.
 const Peep* numbered(const World& world, int number) {
@@ -48,47 +69,88 @@ std::optional<Vec3> pick(const Camera& camera, int x, int y, float height) {
     return Vec3{eye.x + angle * kRingRadius, eye.y + t * ray.y, -height};
 }
 
-Hand::Hand(const std::string& game_dir) {
-    const std::string data = game_dir + "/data/", icons = data + "Interface/Pattern Buffer Icons/";
-    font_ = Font(decode_tga(read_file(data + "JohnTestFont1.tga")), kFontCell);
-    plan_icon_ = decode_dds(read_file(icons + "32cargo_hardplan.tga.ddt"));
-    crate_icon_ = decode_dds(read_file(icons + "32cargo_scuzzer.tga.ddt"));
+Hand::Hand(const std::string& game_dir, const std::string& language)
+    : dir_(game_dir + "/data/"), texts_(game_dir, language) {
+    font_ = Font(decode_tga(read_file(dir_ + "JohnTestFont1.tga")), kFontCell);
 }
 
-Rect Hand::slot(int index, int ui_height) {
-    return {11 + index * 62, ui_height - 50, 60, 46};
+const Image& Hand::art(const std::string& file) {
+    const auto found = art_.find(file);
+    if (found != art_.end()) return found->second;
+    return art_[file] = decode_dds(read_file(dir_ + "Interface/" + file + ".tga.ddt"));
 }
 
-Rect Hand::button(Button which, int ui_height) {
-    // A chosen peep and a chosen crate exclude each other: their buttons share the row.
-    if (which == kHire) return {11, ui_height - 72, 146, 18};
-    return {11 + static_cast<int>(which) * 74, ui_height - 72, 72, 18};
+Rect Hand::slot(int index, int ui_width, int ui_height) {
+    // Up the right edge, the first at the bottom.
+    return {ui_width - 40, ui_height - 35 * (index + 1), 38, 34};
+}
+
+Rect Hand::button(Button which, int ui_width, int ui_height) {
+    const Rect w = window_at(ui_width, ui_height);
+    const int panel = w.y + kRows * kRowHigh + 6;
+    switch (which) {
+        case kDoor:
+            return {w.x, w.y + 2, kWindowWide, kRowHigh};
+        case kBunk:
+            return {w.x, w.y + 2 + kRowHigh, kWindowWide, kRowHigh};
+        case kCouch:
+            return {w.x, w.y + 2 + 2 * kRowHigh, kWindowWide, kRowHigh};
+        case kAccept:
+            return {w.x + 24, panel + 6, 55, 19};
+        case kDecline:
+            return {w.x + 84, panel + 6, 55, 19};
+        case kHire:
+            return {alien_at(ui_width).x + 70, alien_at(ui_width).y + 254, 116, 20};
+        default:
+            return {40 + static_cast<int>(which) * 74, ui_height - 24, 72, 18};
+    }
+}
+
+Rect Hand::menu_row(int index, int ui_width, int ui_height) {
+    const Rect w = window_at(ui_width, ui_height);
+    return {w.x, w.y + 2 + index * kRowHigh, kWindowWide, kRowHigh};
+}
+
+bool Hand::crate_selected(const World& world, const char* type) const {
+    return selected_ >= 0 && selected_ < static_cast<int>(world.buffer.size()) &&
+           world.buffer[static_cast<size_t>(selected_)].type == type;
 }
 
 bool Hand::plan_selected(const World& world) const {
-    return selected_ >= 0 && selected_ < static_cast<int>(world.buffer.size()) &&
-           world.buffer[static_cast<size_t>(selected_)].type == "hard_plan_crate" &&
-           room_known(world.buffer[static_cast<size_t>(selected_)].content);
+    return crate_selected(world, "hard_plan_crate") && room_known(world.buffer[static_cast<size_t>(selected_)].content);
 }
 
-bool Hand::droid_selected(const World& world) const {
-    return selected_ >= 0 && selected_ < static_cast<int>(world.buffer.size()) &&
-           world.buffer[static_cast<size_t>(selected_)].type == "scutter_crate";
+std::string Hand::plan_type(const World& world) const {
+    if (!order_.empty()) return order_;
+    return plan_selected(world) ? world.buffer[static_cast<size_t>(selected_)].content : "";
 }
 
 bool Hand::drawing_plan(const World& world) const {
-    return unpacking_ && plan_selected(world) && room_scalable(world.buffer[static_cast<size_t>(selected_)].content);
+    const std::string type = plan_type(world);
+    return unpacking_ && !type.empty() && room_scalable(type);
+}
+
+std::vector<std::string> Hand::orders(const World& world) const {
+    std::vector<std::string> out;
+    for (const char* type : {"vendor", "lavotron", "berth"})
+        if (world.can_order(type)) out.push_back(type);
+    return out;
 }
 
 bool Hand::shown(const World& world, Button which) const {
-    if (which == kUnpack) return !unpacking_ && !draft_ && (plan_selected(world) || droid_selected(world));
-    if (which == kRotate) return draft_ || (unpacking_ && !drawing_plan(world) && !droid_selected(world));
-    if (which == kCancel) return draft_ || selected_ >= 0 || numbered(world, peep_);
+    const bool droid = crate_selected(world, "scutter_crate");
+    if (which == kUnpack)
+        return !unpacking_ && !draft_ && (plan_selected(world) || droid || crate_selected(world, "technology_crate"));
+    if (which == kRotate) return draft_ || (unpacking_ && !drawing_plan(world) && !droid);
+    if (which == kCancel) return !draft_ && (selected_ >= 0 || unpacking_ || numbered(world, peep_));
     if (which == kHire) return numbered(world, peep_) != nullptr;
+    if (which == kDecline) return draft_ || menu_;
+    if (which == kCouch) return draft_ && room_furniture(draft_->type).size() > 1;
     return draft_.has_value();
 }
 
-void Hand::cancel() {
+void Hand::cancel(const World& world) {
+    const bool anything = selected_ >= 0 || peep_ >= 0 || unpacking_ || draft_ || menu_;
     selected_ = -1;
     peep_ = -1;
     unpacking_ = false;
@@ -97,7 +159,8 @@ void Hand::cancel() {
     draft_.reset();
     before_.clear();
     editing_ = -1;
-    tool_ = "bunk";
+    order_.clear();
+    menu_ = !anything && !orders(world).empty();
 }
 
 std::vector<RoomPlacement> Hand::rooms(const World& world) const {
@@ -135,16 +198,22 @@ bool Hand::furnish(const Camera& camera) {
     return true;
 }
 
-void Hand::unpack(const World& world) {
-    if (plan_selected(world) || droid_selected(world)) unpacking_ = true;
+void Hand::unpack(World& world) {
+    if (plan_selected(world) || crate_selected(world, "scutter_crate")) {
+        unpacking_ = true;
+    } else if (crate_selected(world, "technology_crate") &&
+               world.unpack(static_cast<size_t>(selected_), 0, 0, Deck::kSub, 0)) {
+        selected_ = -1;
+    }
 }
 
 // Where the blueprint lies: its sheet has the middle under the pointer.
 std::optional<RoomPlacement> Hand::target(const Camera& camera, const World& world) const {
-    if (!unpacking_ || !plan_selected(world)) return std::nullopt;
+    const std::string type = plan_type(world);
+    if (!unpacking_ || type.empty()) return std::nullopt;
     const std::optional<Vec3> at = pick(camera, x_, y_, kBlueprintHeight);
     if (!at) return std::nullopt;
-    RoomPlacement room{world.buffer[static_cast<size_t>(selected_)].content, 0, 0, Deck::kSub, turns_};
+    RoomPlacement room{type, 0, 0, Deck::kSub, turns_};
     if (drawing_plan(world)) {
         // From the first corner to the pointer; before that, the one cell under it.
         const std::array<int, 2> here{cell_of(at->x), cell_of(at->y)}, from = corner_.value_or(here);
@@ -164,11 +233,14 @@ std::optional<Ghost> Hand::ghost(const Camera& camera, const World& world) const
         const std::optional<Fitting> next = piece(camera);
         if (!next) return std::nullopt;
         const auto cells = fitting_cells(*next);
-        const auto [x0, x1] = std::minmax(cells.front()[0], cells.back()[0]);
-        const auto [y0, y1] = std::minmax(cells.front()[1], cells.back()[1]);
+        int x0 = cells.front()[0], x1 = x0, y0 = cells.front()[1], y1 = y0;
+        for (const auto& cell : cells) {
+            x0 = std::min(x0, cell[0]), x1 = std::max(x1, cell[0]);
+            y0 = std::min(y0, cell[1]), y1 = std::max(y1, cell[1]);
+        }
         return Ghost{x0, y0, x1 - x0 + 1, y1 - y0 + 1, can_fit(*draft_, *next)};
     }
-    if (unpacking_ && droid_selected(world)) {
+    if (unpacking_ && crate_selected(world, "scutter_crate")) {
         const std::optional<Vec3> at = pick(camera, x_, y_);
         if (!at) return std::nullopt;
         const int x = cell_of(at->x), y = cell_of(at->y);
@@ -182,51 +254,79 @@ std::optional<Ghost> Hand::ghost(const Camera& camera, const World& world) const
                  first ? world.free_cell(room->deck, room->x, room->y) : world.can_place(*room)};
 }
 
-bool Hand::press(const Camera& camera, World& world, bool crates) {
+bool Hand::press(const Camera& camera, World& world) {
     for (const Button which : kButtons) {
-        if (!shown(world, which) || !button(which, ui_.ui_height).contains(ui_x_, ui_y_)) continue;
+        if (!shown(world, which) || !button(which, ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) continue;
         if (which == kUnpack) {
+            const int revision = world.revision();
+            const size_t crates = world.buffer.size();
             unpack(world);
-        } else if (which == kHire) {
+            return world.revision() != revision || world.buffer.size() != crates;
+        }
+        if (which == kHire) {
             const Peep* p = numbered(world, peep_);
             if (p->resident)
                 world.fire(peep_);
             else
                 world.hire(peep_);
-        } else if (which == kRotate) {
+            return false;
+        }
+        if (which == kRotate) {
             rotate();
-        } else if (which == kBunk || which == kDoor) {
-            tool_ = which == kBunk ? "bunk" : "door";
-        } else if (which == kAccept && draft_) {
-            const bool built = editing_ < 0 ? world.build(static_cast<size_t>(selected_), *draft_)
-                                            : world.refit(static_cast<size_t>(editing_), draft_->fittings);
-            if (built) cancel();
+            return false;
+        }
+        if (which == kDoor || which == kBunk || which == kCouch) {
+            const std::vector<std::string> pieces = room_furniture(draft_->type);
+            tool_ = which == kDoor ? "door" : which == kBunk ? pieces.at(0) : pieces.at(1);
+            return false;
+        }
+        if (which == kAccept) {
+            bool built = false;
+            if (!order_.empty())
+                built = world.order(*draft_);
+            else if (editing_ >= 0)
+                built = world.refit(static_cast<size_t>(editing_), draft_->fittings);
+            else
+                built = world.build(static_cast<size_t>(selected_), *draft_);
+            if (built) cancel(world);
             return built;
-        } else {
-            const bool planned = draft_.has_value();
-            cancel();
-            return planned;
+        }
+        const bool planned = draft_.has_value();
+        cancel(world);
+        return planned;
+    }
+    // The rest of an open window takes the click.
+    if ((draft_ || menu_) && window_at(ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) {
+        const std::vector<std::string> offered = orders(world);
+        for (size_t i = 0; menu_ && i < offered.size(); ++i) {
+            if (!menu_row(static_cast<int>(i), ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) continue;
+            order_ = offered[i];
+            menu_ = false;
+            unpacking_ = true;
         }
         return false;
     }
     if (draft_) return furnish(camera);
     for (int i = 0; i < kBufferSlots && !world.buffer.empty(); ++i) {
-        if (!slot(i, ui_.ui_height).contains(ui_x_, ui_y_)) continue;
-        // A second click on a plan or scuzzer crate unpacks it.
-        if (i == selected_ && (plan_selected(world) || droid_selected(world))) {
-            unpacking_ = true;
-        } else {
-            cancel();
-            if (i < static_cast<int>(world.buffer.size())) selected_ = i;
+        if (!slot(i, ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) continue;
+        // A second click on a crate unpacks it.
+        if (i == selected_ && !unpacking_) {
+            const int revision = world.revision();
+            const size_t crates = world.buffer.size();
+            unpack(world);
+            return world.revision() != revision || world.buffer.size() != crates;
         }
+        cancel(world);
+        menu_ = false;
+        if (i < static_cast<int>(world.buffer.size())) selected_ = i;
         return false;
     }
 
-    if (unpacking_ && droid_selected(world)) {
+    if (unpacking_ && crate_selected(world, "scutter_crate")) {
         const std::optional<Vec3> at = pick(camera, x_, y_);
         if (!at || !world.unpack(static_cast<size_t>(selected_), cell_of(at->x), cell_of(at->y), Deck::kSub, 0))
             return false;
-        cancel();
+        cancel(world);
         return true;
     }
     if (drawing_plan(world)) {
@@ -240,22 +340,26 @@ bool Hand::press(const Camera& camera, World& world, bool crates) {
         unpacking_ = false;
         corner_.reset();
         draft_ = room;
+        tool_ = room_furniture(room->type).at(0);
         return true;
     }
     if (unpacking_) {
         const std::optional<RoomPlacement> room = target(camera, world);
-        if (!room || !world.unpack(static_cast<size_t>(selected_), room->x, room->y, room->deck, room->quarter_turns))
-            return false;  // the blueprint stays, red
-        cancel();
+        const bool placed = room && (order_.empty() ? world.unpack(static_cast<size_t>(selected_), room->x, room->y,
+                                                                   room->deck, room->quarter_turns)
+                                                    : world.order(*room));
+        if (!placed) return false;  // the blueprint stays, red
+        cancel(world);
         return true;
     }
     if (selected_ >= 0) {
         const std::optional<Vec3> at = pick(camera, x_, y_);
         if (!at || !world.put_down(static_cast<size_t>(selected_), Deck::kSub, cell_of(at->x), cell_of(at->y)))
             return false;
-        cancel();
+        cancel(world);
         return true;
     }
+    menu_ = false;
     // A click on a peep, at its chest or its feet, chooses it.
     peep_ = -1;
     for (const float height : {100.0f, 40.0f, 0.0f}) {
@@ -270,7 +374,7 @@ bool Hand::press(const Camera& camera, World& world, bool crates) {
     for (const float height : {kCrateMiddle, 0.0f}) {
         const std::optional<Vec3> at = pick(camera, x_, y_, height);
         if (!at) continue;
-        for (size_t i = 0; crates && i < world.portables.size(); ++i) {
+        for (size_t i = 0; i < world.portables.size(); ++i) {
             const PortablePlacement& p = world.portables[i];
             if (p.deck == Deck::kSub && p.x == cell_of(at->x) && p.y == cell_of(at->y)) return world.beam_in(i);
         }
@@ -278,66 +382,153 @@ bool Hand::press(const Camera& camera, World& world, bool crates) {
     const std::optional<Vec3> at = pick(camera, x_, y_);
     const Room* room = at ? world.room_at(Deck::kSub, cell_of(at->x), cell_of(at->y)) : nullptr;
     if (room && room_scalable(room->at.type)) {
-        cancel();
+        cancel(world);
+        menu_ = false;
         editing_ = static_cast<int>(room - world.rooms().data());
         draft_ = room->at;
         before_ = room->at.fittings;
+        tool_ = room_furniture(room->at.type).at(0);
+        return false;
     }
+    // The bulkhead at the end of the player's last segment, once the script offers the one behind it.
+    if (at && world.offered_segment() == world.segments() && cell_of(at->x) >= world.wide() - 1)
+        return world.open_segment();
     return false;
 }
 
 const Image& Hand::picture(const std::string& key, const Rect& size, const std::string& label, const Image* icon,
-                           bool marked) {
+                           uint32_t colour, uint32_t back) {
     Image& image = pictures_[key];
     if (!image.px.empty()) return image;
     image = Image(size.w, size.h);
-    for (int y = 0; y < size.h; ++y)
-        for (int x = 0; x < size.w; ++x) {
-            const bool edge = x == 0 || y == 0 || x == size.w - 1 || y == size.h - 1;
-            image.at(x, y) = !edge ? 0xFF182028u : marked ? 0xFFF0C040u : 0xFF607080u;
-        }
-    if (icon) draw_sprite(image, *icon, {0, 0, icon->w, icon->h}, (size.w - icon->w) / 2, 1);
-    // Below the icon; without one in the middle.
-    font_.draw(image, label, (size.w - font_.width(label)) / 2,
-               icon ? size.h - kFontCell - 1 : (size.h - kFontCell) / 2, 0xFFFFFF);
+    for (uint32_t& pixel : image.px) pixel = back;
+    if (icon) draw_sprite(image, *icon, {0, 0, icon->w, icon->h}, (size.w - icon->w) / 2, (size.h - icon->h) / 2);
+    font_.draw(image, label, (size.w - font_.width(label)) / 2, (size.h - kFontCell) / 2, colour);
     return image;
+}
+
+void Hand::draw_window(const World& world, std::vector<Layer>& out) {
+    if (!draft_ && !menu_) return;
+    const Rect w = window_at(ui_.ui_width, ui_.ui_height);
+    const auto add = [&](const Rect& r, const Image& image) { out.push_back({&image, ui_.place(r)}); };
+    // A row of a list: the name to the left, the price to the right.
+    const auto row = [&](const Rect& r, const std::string& name, int price, bool marked) {
+        const std::string key = "row " + name + " " + std::to_string(price) + (marked ? "*" : " ");
+        Image& image = pictures_[key];
+        if (image.px.empty()) {
+            image = Image(r.w, r.h);
+            for (uint32_t& pixel : image.px) pixel = marked ? kMarkBack : kListBack;
+            const std::string cost = std::to_string(price);
+            font_.draw(image, name, 6, 0, marked ? kWhite : kCyan);
+            font_.draw(image, cost, r.w - font_.width(cost) - 6, 0, marked ? kWhite : kCyan);
+        }
+        add(r, image);
+    };
+    std::string title;
+    if (menu_) {
+        const std::vector<std::string> offered = orders(world);
+        for (size_t i = 0; i < offered.size(); ++i)
+            row(menu_row(static_cast<int>(i), ui_.ui_width, ui_.ui_height), texts_.interface_text(text_key(offered[i])),
+                world.list_price("hard_plan_crate", offered[i]), false);
+    } else {
+        const std::vector<std::string> pieces = room_furniture(draft_->type);
+        row(button(kDoor, ui_.ui_width, ui_.ui_height), texts_.interface_text("Door"), world.price({{"door", 0, 0, 0}}),
+            tool_ == "door");
+        for (size_t i = 0; i < pieces.size() && i < 2; ++i)
+            row(button(i ? kCouch : kBunk, ui_.ui_width, ui_.ui_height), texts_.interface_text(text_key(pieces[i])),
+                world.price({{pieces[i], 0, 0, 0}}), tool_ == pieces[i]);
+        // The name of the room and what Accept takes from the store.
+        const int cost =
+            world.price(draft_->fittings, before_) + (order_.empty() ? 0 : world.list_price("hard_plan_crate", order_));
+        title = texts_.interface_text(text_key(draft_->type)) + " " + std::to_string(cost);
+    }
+    const Rect panel{w.x, w.y + kRows * kRowHigh + 6, kWindowWide, 95};
+    const std::string key = "window " + title;
+    Image& image = pictures_[key];
+    if (image.px.empty()) {
+        image = Image(panel.w, panel.h);
+        draw_sprite(image, art("32newmain"), {3, 9, kWindowWide, 95}, 0, 0);
+        const std::string accept = texts_.interface_text("Accept"), decline = texts_.interface_text("Decline");
+        font_.draw(image, accept, 51 - font_.width(accept) / 2, 9, kWhite);
+        font_.draw(image, decline, 111 - font_.width(decline) / 2, 9, kWhite);
+        font_.draw(image, title, (kWindowWide - font_.width(title)) / 2, 33, kCyan);
+    }
+    add(panel, image);
+}
+
+void Hand::draw_alien(const World& world, std::vector<Layer>& out) {
+    const Peep* p = numbered(world, peep_);
+    if (!p) return;
+    const Rect at = alien_at(ui_.ui_width);
+    const std::string race = p->race == "salt_hog" ? "salthog" : p->race == "zedem_monk" ? "zedem" : p->race;
+    // The needs under the mood icons, in eighths so that the picture is not drawn anew every second.
+    constexpr Need kShown[] = {kBody, kNourishment, kToilet, kLove, kFun, kSleep, kSoul};
+    constexpr int kIconMiddle[] = {22, 58, 92, 128, 162, 197, 232};
+    std::string needs;
+    for (const Need need : kShown) needs += std::to_string(p->needs[need] * 8 / kNeedMost) + " ";
+    const std::string key = "alien " + race + (p->resident ? " resident " : " visitor ") + needs;
+    Image& image = pictures_[key];
+    if (image.px.empty()) {
+        image = Image(at.w, at.h);
+        draw_sprite(image, art("32panel01"), {0, 0, 256, 176}, 0, 0);
+        draw_sprite(image, art("32panel02"), {0, 0, 256, 72}, 0, 178);
+        const Image& face = art("portraits/32" + race + "_128");
+        draw_sprite(image, face, {0, 0, face.w, face.h}, 9 + (128 - face.w) / 2, 9 + (126 - face.h) / 2);
+        const std::string name = texts_.interface_text(race == "salthog" ? "Salthog" : race);
+        font_.draw(image, name, 197 - font_.width(name) / 2, 10, kWhite);
+        for (int i = 0; i < 7; ++i) {
+            const int eighths = p->needs[kShown[i]] * 8 / kNeedMost;
+            for (int x = 0; x < eighths * 3; ++x)
+                for (int y = 0; y < 3; ++y)
+                    image.at(kIconMiddle[i] - 12 + x, 168 + y) = eighths > 2 ? 0xFF30F030u : 0xFFF06040u;
+        }
+        const char* const talents[] = {"Skill", "Dedication", "Loyalty"};
+        for (int i = 0; i < 3; ++i) {
+            const std::string talent = texts_.interface_text(talents[i]) + " 3";
+            font_.draw(image, talent, 46 + 82 * i - font_.width(talent) / 2, 191, kCyan);
+        }
+    }
+    out.push_back({&image, ui_.place({at.x, at.y, at.w, at.h})});
+    const std::string label =
+        p->resident ? "Fire" : texts_.interface_text("CostToHire") + " " + std::to_string(world.hire_price());
+    const Rect hire = button(kHire, ui_.ui_width, ui_.ui_height);
+    out.push_back(
+        {&picture("hire " + label, hire, label, nullptr, p->resident ? kRed : kWhite, kMarkBack), ui_.place(hire)});
 }
 
 void Hand::draw(const World& world, std::vector<Layer>& out) {
     const auto add = [&](const Rect& r, const Image& image) { out.push_back({&image, ui_.place(r)}); };
     for (int i = 0; i < kBufferSlots && !world.buffer.empty(); ++i) {
         const bool filled = i < static_cast<int>(world.buffer.size()), marked = i == selected_;
-        std::string label;
         const Image* icon = nullptr;
+        std::string what;
         if (filled) {
-            const PortablePlacement& crate = world.buffer[static_cast<size_t>(i)];
-            const bool plan = crate.type == "hard_plan_crate";
-            label = plan ? crate.content : "scuzzer";
-            icon = plan ? &plan_icon_ : &crate_icon_;
+            const std::string& type = world.buffer[static_cast<size_t>(i)].type;
+            what = type == "hard_plan_crate"    ? "hardplan"
+                   : type == "scutter_crate"    ? "scuzzer"
+                   : type == "technology_crate" ? "technology"
+                                                : "litter";
+            icon = &art("Pattern Buffer Icons/32cargo_" + what);
         }
-        add(slot(i, ui_.ui_height), picture((marked ? "*" : " ") + label, slot(i), label, icon, marked));
+        add(slot(i, ui_.ui_width, ui_.ui_height),
+            picture((marked ? "*slot " : " slot ") + what, slot(i), "", icon, kWhite, marked ? kMarkBack : kSlotBack));
     }
-    const Peep* chosen = numbered(world, peep_);
-    if (chosen) {
-        const std::string who =
-            std::string(chosen->race == "grey" ? "grey" : "salt hog") + (chosen->resident ? ", resident" : ", visitor");
-        const Rect at{11, ui_.ui_height - 92, 146, 18};
-        add(at, picture("who " + who, at, who, nullptr, false));
+    // What the chosen crate holds, or the room of the menu's blueprint.
+    if (selected_ >= 0 && selected_ < static_cast<int>(world.buffer.size())) {
+        const PortablePlacement& crate = world.buffer[static_cast<size_t>(selected_)];
+        const std::string name = texts_.interface_text(crate.type == "scutter_crate" ? "Scutter"
+                                                       : crate.content.empty()       ? crate.type
+                                                                                     : text_key(crate.content));
+        const Rect at{40, ui_.ui_height - 44, 146, 18};
+        add(at, picture("what " + name, at, name, nullptr, kCyan, kListBack));
     }
-    for (const Button which : kButtons) {
+    for (const auto& [which, label] : kCorner) {
         if (!shown(world, which)) continue;
-        const bool marked =
-            draft_ && (which == kBunk || which == kDoor) && std::string(tool_) == (which == kBunk ? "bunk" : "door");
-        std::string label = kLabels[which];
-        if (which == kHire) label = chosen->resident ? "Fire" : "Hire " + std::to_string(world.hire_price()) + " E";
-        add(button(which, ui_.ui_height), picture((marked ? "*" : " ") + label, button(which), label, nullptr, marked));
+        const Rect r = button(which, ui_.ui_width, ui_.ui_height);
+        add(r, picture(std::string("button ") + label, r, label, nullptr, kWhite, kMarkBack));
     }
-    // What Accept takes from the store.
-    if (draft_) {
-        const std::string cost = std::to_string(world.price(draft_->fittings, before_)) + " E";
-        const Rect at = button(static_cast<Button>(kAccept + 1), ui_.ui_height);
-        add(at, picture("cost " + cost, at, cost, nullptr, false));
-    }
+    draw_window(world, out);
+    draw_alien(world, out);
 }
 
 }  // namespace startopia

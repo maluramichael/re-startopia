@@ -104,6 +104,21 @@ Fixed pixels of each screen are compared with the original in `front_end_click_t
 
 The defaults of the exterior folders are `torus1`, `hub1` and `space\1`; mission 1 keeps them.
 
+## Mission script
+
+`world/script` reads the blocks and parses conditions; `world/mission_run` runs them. After every round of the world
+it walks all blocks in file order (a turn is four of the original's per round) and executes those whose conditions
+hold. `set x .. after say ..` hangs a command on a message: it runs when the player removes the message. Traders,
+incoming calls and objectives are messages too. An unknown condition or command throws when the mission is loaded.
+What mission 1 needs step by step: [mission1.md](mission1.md).
+
+## Interface
+
+`world/panel` draws what belongs to the mission (energy, V button, messages, trader, win and lose screen),
+`world/hand` what the player does with it (pattern buffer, blueprints, build menu, build window, alien panel). Both
+draw the original's art at one design pixel per art pixel, scaled by the interface factor of `gfx/layout`, and take
+clicks in the same coordinates. The panel gets a click first, then the hand.
+
 ## Simulation
 
 `world/world` holds the state of a played mission: rooms, scuzzers, portables, litter, energy, a round counter and per deck an occupancy grid of the whole ring (256 x 32 cells, 16 per segment). It knows no window and no renderer, a test steps it directly. The original runs its logic in rounds, 6 a second (see [oracle.md](oracle.md)); the app catches up with the clock, at most ten rounds per picture, next to the 24 camera ticks. Nothing in a round depends on chance or time, so equal steps give equal states.

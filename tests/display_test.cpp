@@ -95,19 +95,19 @@ RE_TEST(display_hits) {
         check(button.contains(menu.scene_x(p.x), menu.scene_y(p.y)), at + ": menu button");
         check(std::abs(menu.scene_x(size.w / 2) - 320) <= 1, at + ": centred");
 
-        // Station: the 3D view fills the height and shows more to the sides, the panel keeps to the lower left corner.
+        // Station: the 3D view fills the height and shows more to the sides, the slots keep to the lower right corner.
         const Layout l = make_layout(size.w, size.h, 0, true, false);
         check(std::abs(l.scene_x(size.w / 2) - 320) <= 1 && std::abs(l.scene_y(size.h / 2) - 240) <= 1,
               at + ": the camera looks at the middle");
         check(l.scene_x(0) <= 0 && l.scene_y(0) <= 0, at + ": nothing of the 640x480 is cut off");
         if (size.w * 3 > size.h * 4) check(l.scene_x(0) < -50 && l.scene_y(0) == 0, at + ": more to the sides");
         for (int i = 0; i < 10; ++i) {
-            const Rect slot = Hand::slot(i, l.ui_height);
+            const Rect slot = Hand::slot(i, l.ui_width, l.ui_height);
             const re::ViewRect where = l.place(slot);
             p = middle(where);
             check(slot.contains(l.ui_x(p.x), l.ui_y(p.y)), at + ": slot");
             check(where.x >= 0 && where.x + where.w <= size.w && where.y + where.h <= size.h, at + ": slot visible");
-            check(size.h - (where.y + where.h) <= 5 * l.ui, at + ": slot at the bottom");
+            check(size.w - (where.x + where.w) <= 5 * l.ui, at + ": slot at the right edge");
         }
     }
 }
@@ -302,11 +302,11 @@ RE_TEST_DATA(display_resolutions) {
         for (size_t i = 0; i < station.world.buffer.size(); ++i)
             if (station.world.buffer[i].type == "hard_plan_crate") plan = static_cast<int>(i);
         station.cancel();
-        const POINT slot = middle(l.place(Hand::slot(plan, l.ui_height)));
+        const POINT slot = middle(l.place(Hand::slot(plan, l.ui_width, l.ui_height)));
         station.point(slot.x, slot.y);
         station.press();
         check(station.hand.selected() == plan, at + ": the slot under the mouse");
-        const POINT unpack = middle(l.place(Hand::button(Hand::kUnpack, l.ui_height)));
+        const POINT unpack = middle(l.place(Hand::button(Hand::kUnpack, l.ui_width, l.ui_height)));
         station.point(unpack.x, unpack.y);
         station.press();
         check(station.hand.unpacking(), at + ": Unpack under the mouse");

@@ -1,0 +1,96 @@
+// The parts of the game's interface that belong to the mission: the energy display, the V button with the message
+// window of VAL and the others, the trader's window and the win and lose screens, drawn from the original's art
+// (data/Interface). Crates, the build window and the alien panel are the Hand's (world/hand.h).
+#pragma once
+#include <map>
+#include <string>
+#include <vector>
+
+#include "gfx/canvas.h"
+#include "gfx/frame.h"
+#include "gfx/layout.h"
+#include "world/mission_run.h"
+
+namespace startopia {
+
+// The texts of text/<language>/, one file per key prefix: "lev01_task01" is "task01" of lev01.txt, "general_lose01"
+// "lose01" of GeneralMessages.txt.
+class Texts {
+public:
+    Texts(std::string game_dir, const std::string& language);
+    // Windows-1252, empty if there is none.
+    std::string get(const std::string& key);
+    // A key of interface.txt: "Winner", "SickBay".
+    std::string interface_text(const std::string& key);
+
+private:
+    const std::map<std::string, std::string>& file(const std::string& name);
+
+    std::string dir_;
+    std::map<std::string, std::map<std::string, std::string>> files_;  // by name, keys in lower case
+};
+
+class MissionPanel {
+public:
+    MissionPanel(const std::string& game_dir, const std::string& language);
+
+    void set_layout(const Layout& layout) { ui_ = layout; }
+    // The left button at a point in interface pixels. true if the panel took it.
+    bool press(World& world, MissionRun& script, int x, int y);
+    // The right button closes the trader's window. true if it did.
+    bool cancel(MissionRun& script);
+    // Before each picture: the typewriter, and the sounds that are due. seconds: the mission's clock.
+    void update(const MissionRun& script, double seconds);
+    void draw(const World& world, const MissionRun& script, std::vector<Layer>& out);
+    // Sound files below the game folder, to be played once: the new message's chime and the spoken words.
+    std::vector<std::string> take_sounds();
+
+    // The buttons of the win and lose screens.
+    enum class End { kNone, kNextLevel, kReplay, kQuit };
+    End take_end();
+    bool end_shown() const { return end_shown_; }
+
+    // Where things are, for clicks and tests; interface pixels.
+    Rect message_window() const;
+    Rect tick_button() const;
+    Rect cross_button() const;
+    Rect v_button() const;
+    Rect trade_window() const;
+    Rect trade_item(size_t item) const;
+    Rect end_button(int index) const;  // 0 upper, 1 lower
+
+private:
+    struct Cached {
+        std::string key;
+        Image image;
+    };
+    // The picture of one element: drawn again only when the key changes.
+    template <class Draw>
+    const Image& element(const std::string& name, const std::string& key, int w, int h, Draw draw);
+    Image& art(const std::string& file);
+    std::vector<std::string> wrap(const std::string& text, int width) const;
+    void draw_hud(const World& world, std::vector<Layer>& out);
+    void draw_column(const MissionRun& script, std::vector<Layer>& out);
+    void draw_message(const MissionRun& script, std::vector<Layer>& out);
+    void draw_trade(const MissionRun& script, std::vector<Layer>& out);
+    void draw_end(const MissionRun& script, std::vector<Layer>& out);
+    void add(std::vector<Layer>& out, const Rect& r, const Image& image) const;
+
+    std::string dir_, language_;
+    Layout ui_;
+    Texts texts_;
+    Font font_;
+    std::map<std::string, Image> art_;
+    std::map<std::string, Cached> elements_;
+    std::vector<std::string> sounds_;
+
+    int listed_ = 0;    // the highest message number heard of
+    int spoken_ = 0;    // the message whose words are on screen
+    double since_ = 0;  // when it came up
+    int typed_ = 0;     // characters shown
+    int scrolled_ = 0;  // lines the player went back
+    bool end_shown_ = false, end_dismissed_ = false, won_ = false;
+    End end_ = End::kNone;
+};
+
+}  // namespace startopia

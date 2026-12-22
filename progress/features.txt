@@ -30,12 +30,12 @@ Interface | Main menu | front_end_click_to_mission_1
 Interface | Player profiles | front_end_click_to_mission_1
 Interface | Mission selection | front_end_click_to_mission_1
 Interface | Animated menu ship | front_end_animation
-Interface | Game interface and panels | -
+Interface | Game interface and panels | mission_1_is_won,station_mission_1_crates_become_rooms
 Interface | Unpack a crate and place its blueprint | station_mission_1_crates_become_rooms
-Interface | Build menu and blueprints | -
+Interface | Build menu and blueprints | station_mission_1_crates_become_rooms
 Interface | Room editing and furniture placement | world_berth_with_five_bunks,station_mission_1_crates_become_rooms
 Interface | Alien information window | -
-Interface | Messages and VAL the advisor | -
+Interface | Messages and VAL the advisor | mission_1_is_won
 Interface | Station overview and statistics | -
 Interface | Options and key bindings | -
 Interface | Manual and credits | -
@@ -86,7 +86,7 @@ Conflict | Combat and rally points | -
 Conflict | Capture and defend segments | -
 
 Missions | Mission scripts, goals, victory and defeat | mission_1_is_won
-Missions | Mission 1: The Groulien Workers Party | -
+Missions | Mission 1: The Groulien Workers Party | mission_1_is_won
 Missions | Mission 2: The Grey Council | -
 Missions | Mission 3: The Targ Collective | -
 Missions | Mission 4: The Galactic Rehabilitation Authority | -
