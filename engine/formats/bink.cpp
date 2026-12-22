@@ -14,6 +14,7 @@ namespace {
     throw std::runtime_error("film: " + what);
 }
 
+// The tables of this file are the format's own data, see docs/architecture.md for where they come from.
 // The places of a block, each as its row and column.
 constexpr const char* kZigzag =
     "0001101102031213040514150607161724253435262736372021303140415051"
@@ -178,7 +179,9 @@ private:
     std::vector<int16_t> values_;
 };
 
-// Factors of the 16 qualities for blocks that stand alone (0) and for differences (1), 2048 is 1.
+// Factors of the 16 qualities for blocks that stand alone (0) and for differences (1), 2048 is 1. The original's
+// binkw32.dll holds the 2048 numbers as they are; here they come from a base matrix, the scales of the transform
+// and the quality.
 struct QuantTable {
     std::array<std::array<std::array<uint32_t, 64>, 16>, 2> factors;
 
@@ -220,7 +223,8 @@ int scaled(int a, int b) {
     return static_cast<int>(static_cast<uint32_t>(a) * static_cast<uint32_t>(b)) >> 11;
 }
 
-// Inverse cosine transform of 8 values that lie step apart. Factors as 2048ths.
+// Inverse cosine transform of 8 values that lie step apart, the fast one of Arai, Agui and Nakajima. Factors as
+// 2048ths; which integer steps are taken, and in which order, is part of the format.
 void transform(const int* in, int* out, int step) {
     const auto at = [&](int i) { return in[i * step]; };
     const int even = at(0) + at(4), even_apart = at(0) - at(4);
@@ -253,74 +257,76 @@ void inverse_dct(Block& block) {
     for (int& v : block) v = (v + 127) >> 8;
 }
 
-// Which places of a block have a value, told bit plane by bit plane: a list of groups, for each of which a bit says
-// whether anything new lies in it. A group of 16 opens into four of 4, one of 4 into single places.
+// Which places of a block have a value, told bit plane by bit plane. The places are numbered along the zigzag and
+// sit in groups until something in them gets a value. A bit for each entry says whether that happens now:
+//   a group of 20 opens its first four and goes on, asked again at once, as the group of the other 16
+//   a group of 16 splits into four of 4: the first stays in its spot and is asked again, three go to the end
+//   a group of 4 opens and is gone
+// Opening takes four places in turn: a bit puts one off, else it gets its value now. A place put off is on its own;
+// these are asked first in every plane after that, the latest first.
 class PlaceTree {
 public:
-    // The places after the first four; how those are listed differs.
-    PlaceTree() : first_(kMiddle), end_(kMiddle) {
-        for (const int start : {4, 24, 44}) append(start, Kind::kTwenty);
+    // The groups every block has; what stands behind them differs.
+    PlaceTree() {
+        for (const int start : {4, 24, 44}) add_group(start, 20);
     }
-    void add_single(int i) { append(i, Kind::kOne); }
-    void add_four(int i) { append(i, Kind::kFour); }
+    void add_group(int start, int size) { groups_[group_count_++] = {start, size}; }
 
     // One plane: calls found with each new place; false from it ends the plane, and the block.
     template <class Found>
     bool plane(BitReader& in, Found&& found) {
-        size_t at = first_;  // what is put in front counts from the next plane on
-        while (at < end_) {
-            Group& group = groups_[at];
-            if (group.kind == Kind::kDone || !in.bit()) {
-                ++at;
+        // Backwards from the count at the start, so what is put off in this plane waits for the next.
+        for (size_t i = put_off_count_; i-- > 0;) {
+            const int at = put_off_[i];
+            if (at == kGone || !in.bit()) continue;
+            put_off_[i] = kGone;
+            if (!found(place(kZigzag, at))) return false;
+        }
+        for (size_t i = 0; i < group_count_;) {
+            Group& group = groups_[i];
+            if (group.size == 0 || !in.bit()) {
+                ++i;
                 continue;
             }
             const int start = group.start;
-            switch (group.kind) {
-                case Kind::kTwenty:  // its first four, the other 16 stay
-                    group = {start + 4, Kind::kSixteen};
-                    if (!open_four(in, start, found)) return false;
-                    break;
-                case Kind::kSixteen:
-                    group.kind = Kind::kFour;
-                    for (int i = 1; i < 4; ++i) append(start + 4 * i, Kind::kFour);
-                    break;
-                case Kind::kFour:
-                    group.kind = Kind::kDone;
-                    ++at;
-                    if (!open_four(in, start, found)) return false;
-                    break;
-                default:
-                    group.kind = Kind::kDone;
-                    ++at;
-                    if (!found(place(kZigzag, start))) return false;
+            if (group.size == 20) {
+                group = {start + 4, 16};
+                if (!open(in, start, found)) return false;
+            } else if (group.size == 16) {
+                group.size = 4;
+                for (int part = 1; part < 4; ++part) add_group(start + 4 * part, 4);
+            } else if (group.size == 4) {
+                group.size = 0;
+                if (!open(in, start, found)) return false;
+            } else {
+                group.size = 0;
+                if (!found(place(kZigzag, start))) return false;
             }
         }
         return true;
     }
 
 private:
-    enum class Kind { kDone, kOne, kFour, kSixteen, kTwenty };
+    static constexpr int kGone = -1;
     struct Group {
-        int start = 0;
-        Kind kind = Kind::kDone;
+        int start, size;  // size 0: gone
     };
-    static constexpr size_t kMiddle = 64;  // at most 64 single places go in front, fewer groups behind
-
-    void append(int start, Kind kind) { groups_[end_++] = {start, kind}; }
 
     template <class Found>
-    bool open_four(BitReader& in, int start, Found& found) {
-        for (int i = start; i < start + 4; ++i) {
+    bool open(BitReader& in, int start, Found& found) {
+        for (int at = start; at < start + 4; ++at) {
             if (in.bit())
-                groups_[--first_] = {i, Kind::kOne};
-            else if (!found(place(kZigzag, i)))
+                put_off_[put_off_count_++] = at;
+            else if (!found(place(kZigzag, at)))
                 return false;
         }
         return true;
     }
 
-    std::array<Group, 128> groups_;
-    size_t first_, end_;
+    // Every place is opened once, so 64 are enough. Groups: the 3 of the start, 9 split off, up to 3 behind.
+    std::array<int, 64> put_off_;
+    std::array<Group, 15> groups_;
+    size_t put_off_count_ = 0, group_count_ = 0;
 };
 
 // The frequencies of a block, without the first, which is given, already multiplied with their factors.
@@ -328,7 +334,7 @@ Block read_frequencies(BitReader& in, int first, size_t kind) {
     Block block{};
     block[0] = first;
     PlaceTree tree;
-    for (const int i : {1, 2, 3}) tree.add_single(i);
+    for (const int i : {1, 2, 3}) tree.add_group(i, 1);
     for (int plane = static_cast<int>(in.bits(4)) - 1; plane >= 0; --plane)
         tree.plane(in, [&](int at) {
             const int value = 1 << plane | static_cast<int>(in.bits(plane));
@@ -346,7 +352,7 @@ Block read_differences(BitReader& in, int changes) {
     std::array<size_t, 64> set;
     size_t count = 0;
     PlaceTree tree;
-    tree.add_four(0);
+    tree.add_group(0, 4);
     for (int mask = 1 << in.bits(3); mask; mask >>= 1) {
         for (size_t i = 0; i < count; ++i) {
             if (!in.bit()) continue;

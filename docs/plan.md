@@ -13,7 +13,7 @@ Eigene Engine, die die Daten einer eigenen Installation liest. Kein Code aus der
 | Renderer | Direct3D 9 mit Software-Rückfall | Abschnitt 3, das Spiel ist echtes 3D |
 | Daten | Originaldateien direkt lesen, keine Umwandlung | 586 MB, offene Formate oder Klartext |
 | Orakel | Original nativ auf verstecktem Desktop, Bilder aus dem Prozess | Abschnitt 24 |
-| Filme | eigener Bink-Decoder, ffmpeg nur als Prüfmaßstab | Abschnitt 25 |
+| Filme | eigener Bink-Decoder nach Formatbeschreibung (wiki.multimedia.cx) und dem gelesenen FFmpeg-Quelltext, ohne Fremdcode; ffmpeg ist der Prüfmaßstab | Abschnitt 25 |
 | Reihenfolge | Slice in Spielreihenfolge | Abschnitt 23 |
 
 ## Meilensteine (je ein Epic)

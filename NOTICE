@@ -6,3 +6,18 @@ redistribute this code, keep this notice and credit Michael Malura.
 
 Game data and trademarks belong to their respective rights holders and are not
 covered by this license. No game data is included.
+
+Bink films (engine/formats/bink.cpp): the decoder is written for this project
+and contains no code of another decoder, but it was not written without one.
+Sources, both read before the code was written:
+
+- The format descriptions "Bink Container", "Bink Video" and "Bink Audio" of
+  the MultimediaWiki (https://wiki.multimedia.cx).
+- The Bink decoder of FFmpeg (https://ffmpeg.org, LGPL 2.1 or later): bink.c,
+  binkaudio.c, binkdsp.c and binkdata.h. How the format codes its frequencies
+  and differences, and the numbers in its tables, were learned from them.
+
+The tables are data of the format, not work of FFmpeg: the game's own
+binkw32.dll holds them as well. docs/architecture.md says part by part what
+came from where. Bink is a format of RAD Game Tools; this project is not
+connected with them.

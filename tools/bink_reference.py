@@ -2,7 +2,7 @@
 
   uv run --no-project python -I tools/bink_reference.py <folder with the .bik files>
 
-ffmpeg is only the yardstick of tests/bink_test.cpp, neither the engine nor the tests need it. No game data goes into
+The program ffmpeg is the yardstick of tests/bink_test.cpp, neither the engine nor the tests need it. No game data goes into
 the file. Lines:
   film <name> <width> <height> <pictures>
   v <Adler-32 per second of pictures: brightness, blue, red, without the padding of the blocks>

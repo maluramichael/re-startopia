@@ -82,6 +82,24 @@ The seven `.bik` files are Bink revision `i`; `formats/bink` reads only what the
 
 **Sound:** pieces of 2048 (22050 Hz stereo) or 4096 values (44100 Hz stereo), stereo taken as one mono stream of twice the rate. Two floating point values, a volume (steps of 0.0664 decades) for each band of hearing, then the frequencies in runs of a common bit size. The piece is the real transform of that; its first sixteenth fades over from the end of the piece before.
 
+**Sources.** The decoder is ours, with no code of another one, but not written blind: before it was written, the descriptions "Bink Container", "Bink Video" and "Bink Audio" of the MultimediaWiki (wiki.multimedia.cx) and FFmpeg's `bink.c`, `binkaudio.c`, `binkdsp.c` and `binkdata.h` (LGPL 2.1 or later) were read. "DLL" below: the number or table is in the original's `binkw32.dll` as plain bytes (checked in the GOG release).
+
+| Part | Learned from | What it is |
+|---|---|---|
+| Head, list of pictures | container description | layout of the file |
+| Codes of 4 bit values, naming and shuffling their order | video description, FFmpeg | format; code lengths: DLL |
+| Sources, their batches, width of the counts | description, FFmpeg (the width only there) | format |
+| Kinds of block, zigzag, paths of runs | description, FFmpeg (tables only there) | format; zigzag and paths: DLL |
+| Frequencies and differences bit plane by bit plane | FFmpeg only, the description has none | format; the list that holds the groups is ours |
+| Factors of the qualities | FFmpeg (`binkdata.h`, base matrix from its `binkb` seeds) | format: all 2048: DLL. Our formula and 20 corrections give them |
+| Inverse transform | FFmpeg (`binkdsp.c`) | the fast transform of Arai, Agui and Nakajima; its four constants: DLL. The integer steps fix every pixel |
+| Order of the planes, moved blocks | FFmpeg (the container description gives another order for `i`), description | format |
+| Sound: floats, bands, runs, fade | audio description, FFmpeg | format; bands and run lengths: DLL |
+| Sound: transform | textbook | our own FFT |
+| Planes to colours | BT.601 | not from either |
+
+Our reading of the licence, not legal advice: a table or an order of bits without which a film cannot be read is a fact of the format, whoever we learned it from, so FFmpeg's LGPL does not reach it. The code that expresses these facts (structures, names, the split into functions) is ours. The one place that had followed FFmpeg's shape, the list of groups (an array filled from its middle, the entry's kind changed in place), was rewritten as two lists of our own.
+
 **Checked** against ffmpeg by `bink_films_match_the_reference`: all 7626 pictures bit for bit, the sound within one step of 16 bits (0.1 % of the samples, rounding). ffmpeg is needed only to write the checksums (`tools/bink_reference.py`). From planes to colours (BT.601, television levels, colour differences not smoothed) is an assumption about the original.
 
 ### Fonts and sprites
