@@ -5,12 +5,13 @@ re-startopia is a new engine for StarTopia (Mucky Foot, 2001). This is the first
 - Watch the logos and the introduction (skip with a key or a click), choose a profile and play **mission 1** from the main menu to the win screen.
 - Beam crates, place blueprints, draw a berth in any size and furnish it, hire salt hogs and trade.
 - Any window size up to 4K and beyond, window, borderless or full screen, a wider 3D view on wide screens.
+- Save and load in a mission (Esc), one saved game per mission.
 - A launcher holds every setting: game folder, language, display, start switches.
 - Watch the engine play mission 1 by itself: "Autopilot plays mission 1" on the Developer tab of the launcher.
 
 ## What is missing
 
-This is an early state, not a finished game. Missions 2 to 10, the tutorials, the sandbox and multiplayer are not there. Saving and loading is missing, there is no combat, and during a mission you hear speech but no sound effects and no music. What exists is listed in [docs/progress.md](https://github.com/maluramichael/re-startopia/blob/master/docs/progress.md).
+This is an early state, not a finished game. Missions 2 to 10, the tutorials, the sandbox and multiplayer are not there. Saved games have no slots or names and cannot be continued from the main menu, there is no combat, and during a mission you hear speech but no sound effects and no music. What exists is listed in [docs/progress.md](https://github.com/maluramichael/re-startopia/blob/master/docs/progress.md).
 
 ## What you need
 
@@ -30,5 +31,5 @@ Extract the portable zip to a folder you can write to (not into the StarTopia fo
 
 ## Good to know
 
-- Settings (`startopia.ini`) and the log (`startopia.log`) are in the install folder, player profiles in `%APPDATA%\re-startopia`. Please attach `startopia.log` when you report a problem.
-- Uninstall through "Installed apps" of Windows or the "Uninstall" button of the setup. Settings and profiles are kept.
+- Settings (`startopia.ini`) and the log (`startopia.log`) are in the install folder, player profiles and saved games in `%APPDATA%\re-startopia`. Please attach `startopia.log` when you report a problem.
+- Uninstall through "Installed apps" of Windows or the "Uninstall" button of the setup. Settings, profiles and saved games are kept.

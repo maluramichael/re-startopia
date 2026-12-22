@@ -10,8 +10,8 @@ does not change it.
    data, missions and text.
 3. Press Play.
 
-Settings (startopia.ini) and the log (startopia.log) stay in this folder, player profiles go to
-%APPDATA%\re-startopia. Nothing is written to the registry or the Start menu.
+Settings (startopia.ini) and the log (startopia.log) stay in this folder, player profiles and saved
+games go to %APPDATA%\re-startopia. Nothing is written to the registry or the Start menu.
 
 Without the launcher:
   startopia.exe -game "<StarTopia folder>"

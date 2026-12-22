@@ -345,7 +345,7 @@ void on_install(HWND dialog) {
 // stands.
 bool on_uninstall(HWND dialog) {
     const std::string question = "Remove RE Startopia? Your settings in " + install_folder() +
-                                 " and your profiles are kept.\n\nStarTopia itself is not touched.";
+                                 " and your profiles and saved games are kept.\n\nStarTopia itself is not touched.";
     if (MessageBoxA(dialog, question.c_str(), kTitle, MB_YESNO | MB_ICONQUESTION) != IDYES) return false;
     std::string error, pending;
     if (!uninstall(error, pending)) {
