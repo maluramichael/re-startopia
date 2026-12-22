@@ -34,13 +34,6 @@ Loaded load(const std::string& file) {
     return out;
 }
 
-// The original goes on with either mouse button, Esc, Enter and space.
-bool goes_on(const Input& input) {
-    return input.kind == Input::Kind::kPress || input.kind == Input::Kind::kCancel ||
-           input.kind == Input::Kind::kEscape ||
-           (input.kind == Input::Kind::kChar && (input.c == '\r' || input.c == ' '));
-}
-
 // Reads a film on a thread of its own.
 class Reading {
 public:
@@ -73,7 +66,7 @@ bool play(const std::string& name, Loaded loaded, double seconds, Window& window
     voice.play(std::move(loaded.sound), false);
     const double start = clock_seconds();
     while (window.is_open() && !left) {
-        window.pump([&](const Input& input) { left = left || goes_on(input); });
+        window.pump([&](const Input& input) { left = left || leaves_film(input); });
         const double now = clock_seconds() - start;
         if (now >= length || (seconds > 0 && now >= seconds)) break;
         // The sound runs by itself; a picture that comes too late is decoded, since the next needs it, but not shown.
@@ -106,6 +99,12 @@ bool play(const std::string& name, Loaded loaded, double seconds, Window& window
 const std::vector<std::string>& intro_films() {
     static const std::vector<std::string> films = {"eidos.bik", "startopia.bik"};
     return films;
+}
+
+bool leaves_film(const Input& input) {
+    return input.kind == Input::Kind::kPress || input.kind == Input::Kind::kCancel ||
+           input.kind == Input::Kind::kEscape ||
+           (input.kind == Input::Kind::kChar && (input.c == '\r' || input.c == ' '));
 }
 
 bool play_films(const std::vector<std::string>& files, double seconds, Window& window, Renderer& renderer) {

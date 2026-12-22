@@ -44,7 +44,7 @@ All pictures are taken by the engine itself (`pwsh -File tools/shots.ps1`).
 - Mission 2 without its extras: vermin, contagious and exploding patients, the furniture that treats hard cases, and rooms on the entertainment deck.
 - The entertainment deck and the bio deck, combat, research, factories and the rest of the economy. The trader only sells to you.
 - Sound effects and music during a mission (there is speech, and music in the menus).
-- The credits.
+- The opening scene of the English credits; the credits themselves are under Options.
 - A few numbers of mission 1, such as the recycler's yield, are estimates and not yet measured against the original.
 
 ## Install
@@ -91,9 +91,10 @@ A native macOS build for development, without the launcher: `sh tools/build-mac.
 | `-autopilot` | plays mission 1 by itself, with `-station 2` or `3` that mission; with `-background` hidden and silent in about half a minute, exit code 0 on a win |
 | `-mode window\|borderless\|fullscreen`, `-res 2560x1440` | window |
 | `-uiscale 2`, `-integer 0`, `-borders black` | interface scale, fractional scale, borders of the loading screen |
-| `-language German` | another language of your installation |
+| `-language German` | another language of your installation, as under Options |
 | `-renderer gdi` | software renderer |
 | `-station 1`, `-outside`, `-pause` | start in the station of mission 1, see it from outside, start paused |
+| `-credits 0` | start with the credits, from this second on |
 | `-shot picture.bmp` | draw one frame without showing a window (with `-autopilot` the last one) |
 
 A texture path as argument shows that texture instead of the menus. How the autopilot works: [docs/durchspielen.md](docs/durchspielen.md) (German).

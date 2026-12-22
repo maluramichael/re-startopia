@@ -1,6 +1,11 @@
 #include <windows.h>
+#include <shellapi.h>
 
+#include <algorithm>
+#include <cstdint>
 #include <cstdlib>
+
+#include <re/background.h>
 
 #include "platform/files.h"
 
@@ -23,6 +28,29 @@ std::string user_folder() {
     const std::string folder = std::string(base) + "\\re-startopia";
     CreateDirectoryA(folder.c_str(), nullptr);
     return folder + "\\";
+}
+
+std::vector<std::string> folders_in(const std::string& path) {
+    std::vector<std::string> out;
+    WIN32_FIND_DATAA found = {};
+    const HANDLE search = FindFirstFileA((path + "/*").c_str(), &found);
+    if (search == INVALID_HANDLE_VALUE) return out;
+    do {
+        if ((found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && found.cFileName[0] != '.')
+            out.emplace_back(found.cFileName);
+    } while (FindNextFileA(search, &found));
+    FindClose(search);
+    return out;
+}
+
+bool open_document(const std::string& path) {
+    if (re::background_mode("STARTOPIA_BACKGROUND")) return true;
+    // The shell takes only whole paths with its own separator.
+    char full[MAX_PATH] = {};
+    const DWORD length = GetFullPathNameA(path.c_str(), MAX_PATH, full, nullptr);
+    if (length == 0 || length >= MAX_PATH) return false;
+    std::replace(full, full + length, '/', '\\');
+    return reinterpret_cast<intptr_t>(ShellExecuteA(nullptr, "open", full, nullptr, nullptr, SW_SHOWNORMAL)) > 32;
 }
 
 void show_error(const char* text) {

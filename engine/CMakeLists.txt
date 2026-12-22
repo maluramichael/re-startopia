@@ -14,7 +14,9 @@ add_library(startopia_engine STATIC
   gfx/layout.cpp
   gfx/raster.cpp
   menu/backdrop.cpp
+  menu/credits.cpp
   menu/front_end.cpp
+  menu/own_text.cpp
   platform/settings.cpp
   world/camera.cpp
   world/class_data.cpp
@@ -38,7 +40,7 @@ target_link_libraries(startopia_engine PUBLIC anvil::core)
 # One implementation of the platform parts per system.
 if(WIN32)
   target_sources(startopia_engine PRIVATE gfx/d3d9_renderer.cpp platform/audio.cpp platform/files_win32.cpp platform/window.cpp)
-  target_link_libraries(startopia_engine PUBLIC gdi32 user32 winmm)
+  target_link_libraries(startopia_engine PUBLIC gdi32 shell32 user32 winmm)
 else()
   target_sources(startopia_engine PRIVATE gfx/d3d9_none.cpp platform/audio_sdl.cpp platform/files_posix.cpp platform/window_sdl.cpp)
   target_link_libraries(startopia_engine PUBLIC anvil::sdl)

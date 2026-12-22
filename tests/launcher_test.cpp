@@ -112,7 +112,7 @@ RE_TEST(launcher_has_a_control_for_every_switch_and_setting) {
         check(ids.count(id) == 1, "the launcher has the setting " + entry.first);
     }
     check(one_time == std::set<std::string>{"station", "outside", "pause", "texture", "shot", "quit", "background",
-                                            "playintro", "autopilot"},
+                                            "playintro", "credits", "autopilot"},
           "only these count for one start");
 }
 
@@ -137,12 +137,13 @@ RE_TEST(launcher_command_line_is_read_by_the_engine) {
     set_field("background", "1");
     set_field("autopilot", "1");
     set_field("playintro", "3");
+    set_field("credits", "20");
     const Options o = engine_reads(values);
     check(o.game == "C:\\Games\\Star \"Topia\"\\" && o.language == "German" && o.profiles == "my profiles.txt",
           "paths");
     check(o.skip_intro && o.renderer == "gdi" && o.station == 3 && o.outside && o.pause, "switches");
     check(o.texture == "data/a b.ddt" && o.shot == "a picture.bmp" && o.quit && o.background && o.autopilot &&
-              o.play_intro == 3,
+              o.play_intro == 3 && o.credits == 20,
           "developer switches");
     Settings s;
     for (const auto& entry : o.settings) set(s, entry.first, entry.second);

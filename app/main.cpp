@@ -50,7 +50,9 @@
 #include "gfx/bmp.h"
 #include "gfx/layout.h"
 #include "gfx/renderer.h"
+#include "menu/credits.h"
 #include "menu/front_end.h"
+#include "menu/own_text.h"
 #include "options.h"
 #include "platform/audio.h"
 #include "platform/files.h"
@@ -78,25 +80,33 @@ std::string default_profiles() {
     return user_folder() + "profiles.txt";
 }
 
-// Not one of the Settings: the launcher, which has it on from the start, keeps it.
-bool skips_films(const std::string& ini) {
+// A line of startopia.ini that is not one of the Settings, empty if there is none: the launcher keeps those too.
+std::string ini_line(const std::string& ini, const std::string& key) {
     for (const auto& line : load_lines(ini))
-        if (line.first == "skip_intro") return line.second == "1";
-    return false;
+        if (line.first == key) return line.second;
+    return "";
+}
+
+// The language asked for, else the one of the ini, as far as the installation has it.
+std::string pick_language(const std::string& dir, const std::string& asked, const std::string& stored) {
+    for (const std::string& language : {asked, stored})
+        if (!language.empty() && path_exists(dir + "/text/" + language + "/FrontEnd.txt")) return language;
+    return "English";
 }
 
 int run(const Options& o) {
     const std::string dir = game_folder(o.game);
+    const std::string ini = exe_folder() + "startopia.ini";
+    std::string language = pick_language(dir, o.language, o.background ? "" : ini_line(ini, "language"));
     const bool menu = o.texture.empty() && !o.station, one_frame = (o.quit || !o.shot.empty()) && !o.autopilot;
     Image picture = decode_dds(read_file(dir + "/data/Screens/backdrop texture.tga.ddt"));
     std::unique_ptr<StationPlay> station;
     if (o.station) {
-        station = std::make_unique<StationPlay>(dir, o.station, o.outside, o.language);
+        station = std::make_unique<StationPlay>(dir, o.station, o.outside, language);
     } else if (!menu)
         picture = decode_dds(read_file(dir + "/" + o.texture));
 
     // What the player saved (stored), and what counts now: the command line goes before it.
-    const std::string ini = exe_folder() + "startopia.ini";
     Settings stored = o.background ? Settings() : load_settings(ini);
     Settings settings = stored;
     for (const auto& entry : o.settings) set(settings, entry.first, entry.second);
@@ -116,6 +126,21 @@ int run(const Options& o) {
     re::log_line("renderer %s", renderer->name());
 
     std::unique_ptr<FrontEnd> front;
+    // While they run they stand in place of the menus.
+    std::unique_ptr<Credits> credits;
+    double credits_start = 0;
+    Image credits_picture;
+    const auto credits_frame = [&] {
+        const WindowSize size = window.client_size();
+        Frame frame;
+        const re::ViewRect view = re::fit_view(Credits::kWidth, Credits::kHeight, size.w, size.h, false);
+        // Drawn in software: more than twice the original's size costs more than it shows.
+        const int width = std::clamp(view.w, 1, 2 * Credits::kWidth);
+        credits_picture = Image(width, std::max(1, width * Credits::kHeight / Credits::kWidth));
+        credits->draw(clock_seconds() - credits_start, credits_picture);
+        frame.layers.push_back({&credits_picture, view});
+        return frame;
+    };
     bool loading = menu;  // the original's loading screen stands
     const auto client = [&] { return window.client_size(); };
     // The station fills the window; the menus' ship, the pause menu too, is scaled with their buttons.
@@ -151,6 +176,7 @@ int run(const Options& o) {
     const auto draw = [&](Image* out) {
         const WindowSize size = client();
         if (size.w <= 0 || size.h <= 0) return false;  // minimised
+        if (credits) return renderer->draw_frame(credits_frame(), out);
         if (!station) {
             if (front && !loading) return renderer->draw_frame(front->frame(layout()), out);
             if (menu) return renderer->draw_frame(loading_frame(), out);
@@ -176,7 +202,8 @@ int run(const Options& o) {
         return ok;
     };
 
-    const bool wants_films = o.play_intro >= 0 || (!o.skip_intro && !skips_films(ini) && !one_frame && !o.autopilot);
+    const bool wants_films = o.play_intro >= 0 || (!o.skip_intro && ini_line(ini, "skip_intro") != "1" && !one_frame &&
+                                                   !o.autopilot && o.credits < 0);
     if (menu && wants_films) {
         std::vector<std::string> films;
         for (const std::string& film : intro_films()) films.push_back(dir + "/Intro/" + film);
@@ -196,16 +223,22 @@ int run(const Options& o) {
         const std::string profiles = !o.profiles.empty()                 ? o.profiles
                                      : one_frame || o.autopilot || !menu ? ""
                                                                          : default_profiles();
-        front = std::make_unique<FrontEnd>(dir, o.language, profiles);
+        front = std::make_unique<FrontEnd>(dir, language, profiles);
         if (!one_frame) front->set_animated(true);
         front->set_display({static_cast<int>(settings.window), settings.width, settings.height, settings.ui_scale,
-                            display_sizes(o.background)});
+                            display_sizes(o.background), installed_languages(dir), !manual_file(dir).empty()});
         loading = false;
     }
     if (station && o.pause) {
         station->escape();
         front->pause(false, false);
     }
+
+    const auto open_credits = [&](double from) {
+        credits = std::make_unique<Credits>(dir, language);
+        credits_start = clock_seconds() - from;
+    };
+    if (menu && o.credits >= 0) open_credits(o.credits);
 
     if (one_frame) {
         window.pump();
@@ -266,13 +299,13 @@ int run(const Options& o) {
     };
     // Puts a mission in place of what runs. Throws if it cannot be played, and leaves that as it is.
     const auto begin = [&](int mission) {
-        station = std::make_unique<StationPlay>(dir, mission, o.outside && mission == o.station, o.language);
+        station = std::make_unique<StationPlay>(dir, mission, o.outside && mission == o.station, language);
         running = mission;
         renderer->forget_textures();
     };
     const auto load_saved = [&](int mission) {
         const std::string file = front ? front->save_file(mission) : save_file();
-        auto loaded = StationPlay::load(dir, read_file(file), o.language);
+        auto loaded = StationPlay::load(dir, read_file(file), language);
         if (loaded->mission != mission) throw std::runtime_error("saved game: of another mission");
         station = std::move(loaded);
         running = mission;
@@ -285,6 +318,27 @@ int run(const Options& o) {
                            : sound == Sound::kForward ? "forwardbutton"
                                                       : "standardbutton";
         effect.play(decode_tfa(read_file(sfx + "hi/sfx/panel/frontend/" + name + ".TFA")), false);
+    };
+    const auto play_music = [&](const char* name) {
+        // A background run stays silent, so nothing is loaded or opened for it.
+        if (!o.background) music.play(decode_tfa(read_file(sfx + "music/" + name + ".TFA")), true);
+    };
+    const auto roll_credits = [&] {
+        // Without its files there is nothing to show, and the menu stays.
+        try {
+            open_credits(0);
+            play_music("credits");
+        } catch (const std::exception& e) {
+            credits = nullptr;
+            re::log_line("no credits: %s", e.what());
+        }
+    };
+    const auto end_credits = [&] {
+        credits = nullptr;
+        // A hidden run that was started for them is over.
+        if (o.background) return window.close();
+        play_music("menu");
+        window.redraw();
     };
     // Mouse and keys on the menus' ship.
     const auto front_input = [&](const Input& input) {
@@ -307,6 +361,14 @@ int run(const Options& o) {
                 break;
         }
         if (front->take_display_change()) apply_choice();
+        if (front->take_language_change()) {
+            language = front->language();
+            if (!o.background && !save_lines(ini, {{"language", language}}))
+                re::log_line("cannot write %s", ini.c_str());
+        }
+        if (front->take_manual() && !open_document(manual_file(dir)))
+            re::log_line("nothing opens %s", manual_file(dir).c_str());
+        if (front->take_credits()) roll_credits();
     };
     const auto paused_input = [&](const Input& input) {
         if (input.kind == Input::Kind::kEscape)
@@ -405,6 +467,18 @@ int run(const Options& o) {
     };
     const auto idle = [&] {
         window.confine(!in_menu() && settings.mouse_capture);
+        if (credits) {
+            if (clock_seconds() - credits_start >= credits->length()) {
+                end_credits();
+                return true;
+            }
+            const double before = clock_seconds();
+            draw(nullptr);
+            // About 60 pictures a second at most; the software path does not wait for the screen.
+            const double left = 1.0 / 60 - (clock_seconds() - before);
+            if (left > 0) std::this_thread::sleep_for(std::chrono::duration<double>(left));
+            return true;
+        }
         // The pause menu draws all the time: its title blinks.
         if (in_menu()) {
             if (!station && (!front || !front->animating())) {
@@ -492,8 +566,7 @@ int run(const Options& o) {
         window.run([&] { draw(nullptr); });
         return 0;
     }
-    // A background run stays silent, so nothing is loaded or opened for it.
-    if (!o.background) music.play(decode_tfa(read_file(sfx + "music/menu.TFA")), true);
+    play_music(credits ? "credits" : "menu");
     leave = [&](bool to_main) {
         station.reset();
         renderer->forget_textures();
@@ -502,11 +575,15 @@ int run(const Options& o) {
             front->return_to_main();
         else
             front->return_to_missions();
-        if (!o.background) music.play(decode_tfa(read_file(sfx + "music/menu.TFA")), true);
+        play_music("menu");
         window.redraw();
     };
     return loop([&](const Input& input) {
         if (station) return play(input);
+        if (credits) {
+            if (leaves_film(input)) end_credits();
+            return;
+        }
         if (input.kind == Input::Kind::kEscape) return window.close();
         // The wheel is for the station; a mission that did not load ignores everything.
         if (front->started_mission() >= 0 || input.kind >= Input::Kind::kWheel) return;

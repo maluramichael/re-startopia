@@ -76,6 +76,18 @@ int Font::width(const std::string& text) const {
     return sum;
 }
 
+Image Font::strip(const std::string& text) const {
+    Image out(width(text), height_);
+    int x = 0;
+    for (const char c : text) {
+        const Rect* g = glyph(static_cast<unsigned char>(c));
+        for (int row = 0; g && row < g->h; ++row)
+            for (int col = 0; col < g->w; ++col) out.at(x + col, row) = image_.at(g->x + col, g->y + row);
+        x += g ? g->w : height_ / 2;
+    }
+    return out;
+}
+
 void Font::draw(Image& target, const std::string& text, int x, int y, uint32_t rgb) const {
     for (const char c : text) {
         const Rect* g = glyph(static_cast<unsigned char>(c));

@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cctype>
 
+#include "platform/files.h"
+
 namespace startopia {
 namespace {
 
@@ -42,6 +44,11 @@ std::vector<TextLine> parse_text(const Bytes& data) {
             lines.push_back({section, std::string(), line});
     }
     return lines;
+}
+
+std::string text_file(const std::string& game_dir, const std::string& language, const std::string& name) {
+    const std::string own = game_dir + "/text/" + language + "/" + name;
+    return path_exists(own) ? own : game_dir + "/text/English/" + name;
 }
 
 }  // namespace startopia

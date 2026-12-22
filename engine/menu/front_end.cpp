@@ -11,6 +11,7 @@
 #include "formats/text.h"
 #include "formats/tga.h"
 #include "menu/backdrop.h"
+#include "menu/own_text.h"
 #include "platform/files.h"
 
 namespace startopia {
@@ -85,14 +86,8 @@ int next_mission(int folder) {
 }
 
 FrontEnd::FrontEnd(const std::string& game_dir, const std::string& language, std::string profile_file)
-    : profile_file_(std::move(profile_file)), avatar_(game_dir) {
-    // Patch1.txt carries the strings the 1.1 patch added.
-    // interface.txt, for "Paused", comes only in English: other languages show that word.
-    const std::string folder = game_dir + "/text/" + language;
-    const std::string interface = path_exists(folder + "/interface.txt") ? folder : game_dir + "/text/English";
-    for (const std::string& file : {folder + "/FrontEnd.txt", folder + "/Patch1.txt", interface + "/interface.txt"})
-        for (const TextLine& line : parse_text(read_file(file)))
-            if (!line.key.empty()) texts_[line.section + "." + line.key] = line.value;
+    : game_dir_(game_dir), profile_file_(std::move(profile_file)), avatar_(game_dir) {
+    load_texts(language);
     const std::string data = game_dir + "/data/";
     wide_ = decode_dds(read_file(data + "Interface/FrontEnd/32buttons.tga.ddt"));
     list_ = decode_dds(read_file(data + "Interface/FrontEnd/32buttons-1.tga.ddt"));
@@ -109,6 +104,20 @@ FrontEnd::FrontEnd(const std::string& game_dir, const std::string& language, std
         const int open = tab == std::string::npos ? 1 : std::atoi(line.c_str() + tab + 1);
         open_[name] = std::max(1, std::min(static_cast<int>(std::size(kCampaign)), open));
     }
+}
+
+// Patch1.txt carries the strings the 1.1 patch added; interface.txt has "Paused" and comes only in English. What a
+// language lacks stays English.
+void FrontEnd::load_texts(const std::string& language) {
+    language_ = language;
+    texts_.clear();
+    for (const std::string& from : {std::string("English"), language})
+        for (const char* name : {"FrontEnd.txt", "Patch1.txt", "interface.txt"}) {
+            const std::string file = game_dir_ + "/text/" + from + "/" + name;
+            if (!path_exists(file)) continue;
+            for (const TextLine& line : parse_text(read_file(file)))
+                if (!line.key.empty()) texts_[line.section + "." + line.key] = line.value;
+        }
 }
 
 std::string FrontEnd::text(const std::string& name) const {
@@ -233,16 +242,22 @@ std::vector<FrontEnd::Control> FrontEnd::controls(Screen screen) const {
             back(Id::kBack, 258, 360);
             break;
         case Screen::kDisplay: {
-            const auto value = [&](Id id, int y, const std::string& label) {
-                add(id, Look::kWide, {217, y, 219, 29}, label, true, -1);
+            const auto own = [&](OwnText id) { return own_text(id, language_); };
+            const auto value = [&](Id id, int y, OwnText name, const std::string& now, bool enabled = true) {
+                add(id, Look::kWide, {217, y, 219, 29}, own(name) + (now.empty() ? "" : ": " + now), enabled, -1);
             };
-            constexpr const char* kModes[] = {"Windowed", "Borderless", "Full screen"};
-            value(Id::kWindowMode, 130, std::string("Window: ") + kModes[display_.window]);
-            value(Id::kSize, 165,
-                  "Size: " + (display_.width ? std::to_string(display_.width) + " x " + std::to_string(display_.height)
-                                             : std::string("Auto")));
-            value(Id::kScale, 200,
-                  "Interface: " + (display_.ui_scale ? std::to_string(display_.ui_scale) + "x" : std::string("Auto")));
+            constexpr OwnText kModes[] = {OwnText::kWindowed, OwnText::kBorderless, OwnText::kFullScreen};
+            value(Id::kWindowMode, 130, OwnText::kWindow, own(kModes[display_.window]));
+            value(Id::kSize, 165, OwnText::kSize,
+                  display_.width ? std::to_string(display_.width) + " x " + std::to_string(display_.height)
+                                 : own(OwnText::kAuto));
+            value(Id::kScale, 200, OwnText::kInterface,
+                  display_.ui_scale ? std::to_string(display_.ui_scale) + "x" : own(OwnText::kAuto));
+            // A mission keeps the language it was started in, and the credits would take its place.
+            value(Id::kLanguage, 235, OwnText::kLanguage, language_name(language_),
+                  !paused_ && display_.languages.size() > 1);
+            value(Id::kManual, 270, OwnText::kManual, "", display_.manual);
+            value(Id::kCredits, 305, OwnText::kCredits, "", !paused_);
             back(Id::kBack, 258, 360);
             break;
         }
@@ -395,7 +410,7 @@ Sound FrontEnd::act(Id id, int row) {
         case Id::kSandbox:
         case Id::kMulti:
             return Sound::kStandard;
-        // ponytail: only the display of the original's options, on three buttons of our own.
+        // ponytail: only the display of the original's options, on buttons of our own.
         case Id::kOptions:
             screen_ = Screen::kDisplay;
             return Sound::kForward;
@@ -416,6 +431,19 @@ Sound FrontEnd::act(Id id, int row) {
             display_.ui_scale = (display_.ui_scale + 1) % 5;
             display_changed_ = true;
             return Sound::kStandard;
+        case Id::kLanguage: {
+            const std::vector<std::string>& all = display_.languages;
+            const auto now = std::find(all.begin(), all.end(), language_);
+            load_texts(now == all.end() || now + 1 == all.end() ? all.front() : *(now + 1));
+            language_changed_ = true;
+            return Sound::kStandard;
+        }
+        case Id::kManual:
+            manual_asked_ = true;
+            return Sound::kStandard;
+        case Id::kCredits:
+            credits_asked_ = true;
+            return Sound::kForward;
         case Id::kNone:
             break;
     }

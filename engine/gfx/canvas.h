@@ -29,6 +29,9 @@ public:
     int glyphs() const { return count_; }
     // Width in pixels; a space and characters without a glyph count half a cell height.
     int width(const std::string& text) const;
+    // The text as a picture one cell high, colours as in the font's image (weighted with its alpha), for drawing it
+    // smoothed at another size.
+    Image strip(const std::string& text) const;
     // Top left of the cell at (x, y). rgb 0xRRGGBB; the text is Windows-1252 as in the game's files.
     void draw(Image& target, const std::string& text, int x, int y, uint32_t rgb) const;
 

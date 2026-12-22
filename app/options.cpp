@@ -48,11 +48,11 @@ Options parse(int argc, const char* const* argv) {
             }
         } else if (a == "-skipintro")
             o.skip_intro = true;
-        else if (a == "-playintro" && has_value) {
+        else if ((a == "-playintro" || a == "-credits") && has_value) {
             const std::string value = argv[++i];
             if (value.empty() || value.find_first_not_of("0123456789") != std::string::npos)
-                throw std::runtime_error("-playintro takes a number of seconds");
-            o.play_intro = std::atof(value.c_str());
+                throw std::runtime_error(a + " takes a number of seconds");
+            (a == "-credits" ? o.credits : o.play_intro) = std::atof(value.c_str());
         } else if (a == "-quit")
             o.quit = true;
         else if (a == "-background")

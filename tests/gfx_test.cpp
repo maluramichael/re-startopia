@@ -15,6 +15,7 @@
 #include "formats/dds.h"
 #include "gfx/bmp.h"
 #include "gfx/renderer.h"
+#include "menu/credits.h"
 #include "platform.h"
 #include "platform/window.h"
 
@@ -150,6 +151,16 @@ RE_TEST_DATA(app_plays_the_films) {
     check(seconds.count() >= 4, "both films were shown");
     const Bytes a = read_file(plain), b = read_file(after);
     check(!a.empty() && a == b, "the menu comes after them");
+}
+
+// The credits in the program: a picture from their middle, and their last seconds in real time until it closes itself.
+RE_TEST_DATA(app_rolls_the_credits) {
+    const std::string shot = temp_folder() + "credits.bmp", app = game_dir + "/app";
+    std::remove(shot.c_str());
+    check(run_app("-game \"" + app + "\" -credits 65 -shot \"" + shot + "\""), "credits shot");
+    check(!read_file(shot).empty(), "a picture");
+    const int late = static_cast<int>(Credits(app, "English").length()) - 2;
+    check(run_app("-game \"" + app + "\" -credits " + std::to_string(late) + " -background"), "they end by themselves");
 }
 
 // The autopilot plays from the first menu to the win screen of mission 1. It only sees the game as const, so all it

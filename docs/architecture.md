@@ -108,7 +108,7 @@ A font is a TGA sheet with glyphs in rows of fixed height, starting at `!`; a gl
 
 ## Front end
 
-`menu/front_end` holds the screens (profiles, new and delete profile, main menu, quit question, missions, pause menu) and reacts to mouse and keys; it returns which button sound to play and, once a mission is started, its number. It knows nothing about windows, so tests click through it directly (mouse in design pixels, see [Windows and scaling](#windows-and-scaling)). Options leads to three buttons of our own for window, size and interface scale. Texts come from `text/<language>/FrontEnd.txt` and `Patch1.txt`. Profiles are one line each in `%APPDATA%\re-startopia\profiles.txt`: the name, a tab and how many missions of the campaign are won. A win opens the next mission of the profile, in the order of the campaign (folders 1, 2, 3, 11, 12, 5 to 9); the list shows only what the engine can play.
+`menu/front_end` holds the screens (profiles, new and delete profile, main menu, quit question, missions, pause menu) and reacts to mouse and keys; it returns which button sound to play and, once a mission is started, its number. It knows nothing about windows, so tests click through it directly (mouse in design pixels, see [Windows and scaling](#windows-and-scaling)). Options leads to buttons of our own: window, size, interface scale, language, manual and credits. Texts come from `text/<language>/FrontEnd.txt` and `Patch1.txt`, our own ones from `menu/own_text` (see [Languages](#languages)). Profiles are one line each in `%APPDATA%\re-startopia\profiles.txt`: the name, a tab and how many missions of the campaign are won. A win opens the next mission of the profile, in the order of the campaign (folders 1, 2, 3, 11, 12, 5 to 9); the list shows only what the engine can play.
 
 `menu/backdrop` draws what lies behind the widgets, as the original does: the flat picture `data/Screens/backdrop texture.tga.ddt` stretched over 640x480 (there is no 3D sky in the menus) and in front of it the whole avatar model `data/Avatar/avatar.SSM` through the rasteriser of `gfx/raster`. What looks like a station beside the screen is the avatar's own body.
 
@@ -133,7 +133,30 @@ Fixed pixels of each screen are compared with the original in `front_end_click_t
 
 They run at every start into the menus unless `-skipintro` or `skip_intro=1` in `startopia.ini` says otherwise. The launcher's box is on from the start, so a start from there skips them. Runs of one picture (`-shot`, `-quit`) and the autopilot leave them out; `-playintro <seconds>` shows them there too, for a test (`app_plays_the_films`).
 
-The other five films (`credits3a`, `3b`, `3c`, `2`, `1`, without sound) belong to the background of the credits, which are not built yet.
+The other five films (`credits3a`, `3b`, `3c`, `2`, `1`, without sound) belong to the background of the credits.
+
+## Credits
+
+`menu/credits` turns seconds into a picture and knows no window. Options starts them, `-credits <second>` too; either mouse button, Esc, Enter or space ends them, like a film. The original goes there by its game state 0x10. That Options has a button for them is our own choice: its main menu has none.
+
+From the exe (`Credits::Draw`, `0x49BAE0`):
+- `credits.txt` is split at carriage returns. One tag may start a line: `<big>` (1.5 times), `<small>` (0.7 times), `<scene>` (a film starts once the line has come in).
+- Time counts in rounds of 166 ms, 10 units of the plane each. A line takes 80 units times its scale and its number of rows, is drawn from 300 to 2000 units and wrapped at 280 pixels of the font (`titlefont1.tga`, cell 42) over its scale. The end is the first round after 200 without a line.
+- The films stand behind the text between two black bars (290 of 480 rows), are uncovered from the left in their first 12 pictures and covered in their last 12. The order is `3a`, `3b`, `3c`, `2`, `1`, at the 1st, 3rd, 4th, 5th and 7th scene. Without a film 500 stars drift to the left.
+
+Fitted, not read: the tilt (40 degrees) and height of the camera, from the places of five lines in a recording of the original. The exe takes them from a variable nothing writes statically.
+
+Left out: the scene with Arona that the original plays before the English credits only. All other languages start with the text there, as every one does here.
+
+## Languages
+
+The languages are the folders of `text/` that hold a `FrontEnd.txt`. Options goes through them and writes `language` to `startopia.ini`; the switch `-language` goes before the file, and a language the installation lacks becomes English. A mission keeps the language it was started in.
+
+Only `English` holds every file. `Texts`, `Applications` and the menus therefore take each text a language lacks from English, and speech files as well: an installation can have German menus and English messages. `languages_lack_no_text` compares every text of the menus, of `interface.txt`, `GeneralMessages.txt` and missions 1 to 3 in every installed language.
+
+What the engine itself writes in the menus stands in one table with a column per language, `menu/own_text.cpp`.
+
+The manual is the `Manual.pdf` of the installation, opened in the system's own program (`open_document`); without the file the button is grey. Hidden runs open nothing.
 
 ## Missions
 
@@ -419,7 +442,7 @@ The ring's radius is 65536 / 2 pi = 10430.
 
 The mouse is turned back with the same numbers (`Layout::scene_x`, `ui_x`): the floor is picked in design pixels, buttons are hit in interface pixels. The picture edge that scrolls the camera is one design pixel wide at the window's edge.
 
-`Window` has three modes. Borderless covers the monitor; full screen additionally switches the display mode (`ChangeDisplaySettingsEx`, given back on Alt+Tab). Alt+Enter goes between windowed and the configured full mode. The pointer is held in the window while a mission is played (not in the pause menu; in a window only after a click). `startopia.ini` beside the exe holds `window`, `width`, `height`, `ui_scale`, `integer_scale`, `borders`, `mouse_capture`; unknown lines are kept (the launcher keeps `game`, `language`, `renderer`, `profiles` and `skip_intro` there and passes them as switches), the command line goes before the file, unattended runs do not read it. In background mode no display mode changes, the window stays off every monitor and the mouse is never held.
+`Window` has three modes. Borderless covers the monitor; full screen additionally switches the display mode (`ChangeDisplaySettingsEx`, given back on Alt+Tab). Alt+Enter goes between windowed and the configured full mode. The pointer is held in the window while a mission is played (not in the pause menu; in a window only after a click). `startopia.ini` beside the exe holds `window`, `width`, `height`, `ui_scale`, `integer_scale`, `borders`, `mouse_capture`; unknown lines are kept (the launcher keeps `game`, `language`, `renderer`, `profiles` and `skip_intro` there and passes them as switches; the engine reads and writes `language` too), the command line goes before the file, unattended runs do not read it. In background mode no display mode changes, the window stays off every monitor and the mouse is never held.
 
 Not built: the station map of the original's HUD.
 

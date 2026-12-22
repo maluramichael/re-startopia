@@ -1,6 +1,7 @@
 // The few things about files and messages that each system does its own way: files_win32.cpp, files_posix.cpp.
 #pragma once
 #include <string>
+#include <vector>
 
 namespace startopia {
 
@@ -11,6 +12,12 @@ bool path_exists(const std::string& path);
 
 // The player's own folder for what the game saves, with the separator; made if it is missing. Empty: there is none.
 std::string user_folder();
+
+// The names of the folders in a folder, in no order. None if it is missing.
+std::vector<std::string> folders_in(const std::string& path);
+
+// Opens a document in the program the system has for it. false if it has none. Does nothing in background mode.
+bool open_document(const std::string& path);
 
 // Tells the player that the program ends.
 void show_error(const char* text);

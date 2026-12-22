@@ -10,6 +10,7 @@
 #include "formats/dds.h"
 #include "formats/text.h"
 #include "formats/tga.h"
+#include "platform/files.h"
 
 namespace startopia {
 namespace {
@@ -59,16 +60,19 @@ const char* cargo_icon(const std::string& type) {
     return "32cargo_litter";
 }
 
-Texts::Texts(std::string game_dir, const std::string& language)
-    : dir_(std::move(game_dir) + "/text/" + language + "/") {}
+Texts::Texts(std::string game_dir, const std::string& language) : dir_(std::move(game_dir)), language_(language) {}
 
 const std::map<std::string, std::string>& Texts::file(const std::string& name) {
     const auto found = files_.find(name);
     if (found != files_.end()) return found->second;
     std::map<std::string, std::string>& out = files_[name];
-    if (std::ifstream(dir_ + name))
-        for (const TextLine& line : parse_text(read_file(dir_ + name)))
+    // Only English brings every file, and a file of another language may lack a text: the first one found counts.
+    for (const std::string& language : {language_, std::string("English")}) {
+        const std::string path = dir_ + "/text/" + language + "/" + name;
+        if (!path_exists(path)) continue;
+        for (const TextLine& line : parse_text(read_file(path)))
             if (!line.key.empty()) out.emplace(lower(line.key), line.value);
+    }
     return out;
 }
 
@@ -287,7 +291,9 @@ void MissionPanel::update(const MissionRun& script, double seconds) {
         scrolled_ = 0;
         for (const std::string& key : m->keys) {
             const auto [prefix, rest] = split(key);
-            sounds_.push_back("data/Speech/" + language_ + "/" + prefix + "/" + rest + ".TFA");
+            // Some releases bring the texts of a language but not its speech.
+            const std::string file = "/" + prefix + "/" + rest + ".TFA", own = "data/Speech/" + language_ + file;
+            sounds_.push_back(path_exists(dir_ + "/" + own) ? own : "data/Speech/English" + file);
         }
     }
     typed_ = static_cast<int>((seconds - since_) * kCharsPerSecond);

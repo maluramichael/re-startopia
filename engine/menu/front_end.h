@@ -37,6 +37,8 @@ struct DisplayChoice {
     int width = 0, height = 0;               // of the window or the display mode, 0: chosen by itself
     int ui_scale = 0;                        // 0: as large as fits
     std::vector<std::pair<int, int>> sizes;  // the display's modes
+    std::vector<std::string> languages;      // folders of text/ to choose from
+    bool manual = false;                     // the installation brings one
 };
 
 enum class Sound { kNone, kStandard, kForward, kBack };
@@ -79,6 +81,12 @@ public:
         display_changed_ = false;
         return changed;
     }
+    // Options asks once each: for another language (which this menu shows already), the manual, the credits.
+    bool take_language_change() { return taken(language_changed_); }
+    bool take_manual() { return taken(manual_asked_); }
+    bool take_credits() { return taken(credits_asked_); }
+    // The folder of text/ whose texts show.
+    const std::string& language() const { return language_; }
     // After a mission was left: the list of missions again.
     void return_to_missions() {
         selected_mission_ = -1;
@@ -146,6 +154,9 @@ public:
         kWindowMode,
         kSize,
         kScale,
+        kLanguage,
+        kManual,
+        kCredits,
         kSave,
         kQuitMission
     };
@@ -173,6 +184,12 @@ private:
     };
 
     std::vector<Control> controls(Screen screen) const;
+    static bool taken(bool& flag) {
+        const bool was = flag;
+        flag = false;
+        return was;
+    }
+    void load_texts(const std::string& language);
     void leave_mission(Screen to) {
         started_ = -1;
         screen_ = to;
@@ -189,6 +206,7 @@ private:
     std::string save_file(const std::string& profile, int folder) const;
     int& selected();  // the row of the list on screen
 
+    std::string game_dir_, language_;
     std::map<std::string, std::string> texts_;
     std::string profile_file_, current_, typed_;
     std::vector<std::string> profiles_;
@@ -197,7 +215,7 @@ private:
     Avatar avatar_;
     mutable Image widgets_;  // the widgets of the last frame, over nothing
     DisplayChoice display_;
-    bool display_changed_ = false;
+    bool display_changed_ = false, language_changed_ = false, manual_asked_ = false, credits_asked_ = false;
     Anim anim_;
     bool animated_ = false;
     Font font_, title_;

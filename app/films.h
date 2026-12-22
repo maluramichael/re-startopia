@@ -11,6 +11,9 @@ namespace startopia {
 // In the folder Intro of the installation, in the order of the original.
 const std::vector<std::string>& intro_films();
 
+// Whether this ends a film or the credits, as in the original: either mouse button, Esc, Enter and space.
+bool leaves_film(const Input& input);
+
 // Shows these files one after the other, each as large as fits, with its sound. A click, Esc, Enter or the space bar
 // goes on to the next, closing the window ends them all. A film that is missing or damaged is left out.
 // seconds: after this time a film is left as if by a key, 0: never.

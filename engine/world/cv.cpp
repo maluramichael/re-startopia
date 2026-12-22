@@ -7,6 +7,7 @@
 
 #include "core/bytes.h"
 #include "formats/text.h"
+#include "platform/files.h"
 #include "world/effects.h"
 
 namespace startopia {
@@ -61,10 +62,10 @@ std::vector<std::string> lines_of(const std::string& path) {
 }  // namespace
 
 Applications::Applications(const std::string& game_dir, const std::string& language) {
-    const std::string folder = game_dir + "/text/" + language + "/";
+    const auto file = [&](const char* name) { return text_file(game_dir, language, name); };
     Race* race = nullptr;
     int part = -1;
-    for (const std::string& line : lines_of(folder + "PeepNames.txt")) {
+    for (const std::string& line : lines_of(file("PeepNames.txt"))) {
         if (line.front() == '[' && line.back() == ']') {
             const std::string section = line.substr(1, line.size() - 2);
             if (section.size() == 1 && section[0] >= '1' && section[0] <= '3')
@@ -84,8 +85,8 @@ Applications::Applications(const std::string& game_dir, const std::string& langu
             race->special_likes.back().push_back(line);
         }
     }
-    if (std::ifstream(folder + "PeepStatistics.txt"))
-        for (const TextLine& line : parse_text(read_file(folder + "PeepStatistics.txt")))
+    if (path_exists(file("PeepStatistics.txt")))
+        for (const TextLine& line : parse_text(read_file(file("PeepStatistics.txt"))))
             statistics_[line.key] = line.value;
 
     // The files name fewer planets for some; the exe fills the rest up with those before, each time from the same
@@ -115,8 +116,8 @@ Applications::Applications(const std::string& game_dir, const std::string& langu
         in.take(size_t{in.count(4)} * 4);  // which of the lists it is, once more
     }
     std::map<std::string, std::string> translated;
-    if (std::ifstream(folder + "hobbies.txt"))
-        for (const TextLine& line : parse_text(read_file(folder + "hobbies.txt")))
+    if (path_exists(file("hobbies.txt")))
+        for (const TextLine& line : parse_text(read_file(file("hobbies.txt"))))
             translated.emplace(bare(line.key), line.value);
     for (uint32_t left = in.count(4); left > 0; --left) {
         const uint32_t length = in.count(1);

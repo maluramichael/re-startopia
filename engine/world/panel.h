@@ -29,7 +29,7 @@ public:
 private:
     const std::map<std::string, std::string>& file(const std::string& name);
 
-    std::string dir_;
+    std::string dir_, language_;
     std::map<std::string, std::map<std::string, std::string>> files_;  // by name, keys in lower case
 };
 
