@@ -29,11 +29,15 @@ struct Message {
 
 struct Goods {
     std::string type, content;  // a portable: "hard_plan_crate", "sick_bay"
-    int price = 0, stock = 0;
+    int price = 0, stock = 0;   // what the player pays, and how many the trader has
+    int offer = 0;              // what the trader pays for one
+    int wanted = 0;             // it buys while it has fewer than this
+    int bought = 0;             // how many the player took: those go back for the same price
 };
 
 struct Trade {
     std::vector<Goods> goods;
+    int cash = 0;       // what the trader can still pay with
     int departs = 0;    // round
     bool open = false;  // the player accepted and the window is up
 };
@@ -58,6 +62,11 @@ public:
     const std::optional<Trade>& trade() const { return trade_; }
     // One of the goods into the pattern buffer's place on the floor. false if sold out or too dear.
     bool buy(World& world, size_t item);
+    // A crate of that kind, from the pattern buffer or the floor, to the trader. false if the player has none, the
+    // trader wants none or cannot pay.
+    bool sell(World& world, size_t item);
+    // What the trader would pay for the next one, 0: it wants none.
+    int offer(size_t item) const;
     void close_trade();
     void open_trade() {
         if (trade_) trade_->open = true;

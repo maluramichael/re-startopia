@@ -47,7 +47,7 @@ struct Figure {
     Vec3 position;               // grid coordinates
     int heading = 0;             // 2048 per turn
     const char* take = "stand";  // of the model's animation
-    bool crate = false;          // carried in its arms
+    std::string crate;           // the type of the one carried in its arms, empty: none
     Model model = kScuzzer;
     float since = -1;  // seconds into a take played once; below zero: the take loops on the clock
 };
@@ -76,7 +76,7 @@ public:
     // scene.
     std::vector<Triangle> view(const Camera& camera, double seconds = 0, bool opening = false,
                                const std::optional<Ghost>& ghost = std::nullopt,
-                               const std::vector<Figure>& figures = {}) const;
+                               const std::vector<Figure>& figures = {}, const std::vector<PriceTag>& prices = {}) const;
 
     const std::vector<Lamp>& lamps() const;
 

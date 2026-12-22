@@ -268,6 +268,8 @@ void World::add_peep(const std::string& race, bool resident, int body, int disea
 // Once a second.
 void World::feel(Peep& p) {
     change(p, data_.mood("MOOD_INC_DEFAULT", p.race));
+    // ponytail: every illness costs what the first mission's does; the others come with their missions.
+    if (p.diseases) change(p, data_.mood("MOOD_INC_DISEASE_BLOTCHYGREEN", p.race));
     if (p.job == Peep::Job::kUse) {
         const std::string& room = rooms_[static_cast<size_t>(p.target)].at.type;
         const Service* used = service(room);
@@ -404,27 +406,38 @@ void World::choose(Peep& p) {
     p.since = -1;
 }
 
-bool World::doctor_in(int room) const {
-    return std::any_of(peeps_.begin(), peeps_.end(), [&](const Peep& p) {
-        return p.resident && p.race == "grey" && p.job == Peep::Job::kUse && p.target == room;
-    });
+const Peep* World::doctor_in(int room) const {
+    for (const Peep& p : peeps_)
+        if (p.resident && p.race == "grey" && p.job == Peep::Job::kUse && p.target == room) return &p;
+    return nullptr;
 }
 
-// ponytail: of the original's sick bay only what mission 1 needs: an ill peep and a hired Grey meet in one, after a
-// while the peep is healthy. Untreated it loses a point of body a round and dies at none; the times are not measured.
+// CGrey::Work, 0x41A190: the Grey calls the droid (9 frames of 30 a second), types at the pod 6 - skill times (10
+// frames each), then the droid works off 200 in steps of 4.
+// ponytail: without the droid's flight to the patient and back.
+int World::treatment_rounds(int skill) {
+    const int frames = 9 + 10 * (6 - skill);
+    return (frames * kRoundsPerSecond + 29) / 30 + 200 / 4;
+}
+
+// ponytail: of the original's sick bay what mission 1 needs: an ill peep and a hired Grey meet in one. The illness
+// takes body by the second (feel), each treatment gives it back; from CUTOFF_ILLNESS on the peep is healthy, at none
+// it dies. Without medical supplies a treatment takes energy, and waits for it.
 bool World::sick(Peep& p) {
-    constexpr int kTreatment = 20 * kRoundsPerSecond;
-    if (p.job == Peep::Job::kUse) {
-        if (doctor_in(p.target) && ++p.busy >= kTreatment) {
+    const Peep* const doctor = p.job == Peep::Job::kUse ? doctor_in(p.target) : nullptr;
+    if (doctor && ++p.busy >= treatment_rounds(doctor->talent[0]) && afford(treatment_cost_)) {
+        tag_price(-treatment_cost_, rooms_[static_cast<size_t>(p.target)]);
+        change(p, data_.mood("MOOD_INC_CURING", p.race));
+        p.busy = 0;
+        if (p.needs[kBody] >= data_.mood("CUTOFF_ILLNESS", p.race)[0]) {
             for (int bit = 0; bit < 32; ++bit)
                 if (p.diseases >> bit & 1) ++cured_[static_cast<size_t>(bit)];
             p.diseases = 0;
-            p.needs[kBody] = kNeedMost;
             p.job = Peep::Job::kIdle;
+            return true;
         }
-        return true;
     }
-    if (--p.needs[kBody] <= 0) {
+    if (p.needs[kBody] <= 0) {
         for (int bit = 0; bit < 32; ++bit)
             if (p.diseases >> bit & 1) ++deaths_[static_cast<size_t>(bit)];
         return false;
@@ -537,6 +550,7 @@ bool World::run(Peep& p) {
         const int cost = data_.number(price);
         p.money -= cost;
         energy.stored += cost;
+        tag_price(cost, room);
     }
     p.job = Peep::Job::kUse;
     p.busy = 0;

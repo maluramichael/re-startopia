@@ -31,6 +31,11 @@ public:
 
     // Appends what the camera sees of them so many seconds into the mission; goes after the solid triangles.
     void add(const Camera& camera, double seconds, std::vector<Triangle>& out) const;
+    // The light around a crate that was beamed down so many seconds ago, for kLandingSeconds.
+    static constexpr float kLandingSeconds = 5;
+    void landing(const Camera& camera, const Vec3& place, float age, std::vector<Triangle>& out) const;
+    // An amount of energy that rises over a place and fades: what was paid in red, what came in yellow.
+    void number(const Camera& camera, const Vec3& place, int amount, float age, std::vector<Triangle>& out) const;
 
 private:
     // Swings between 0 and 1: two of them draw the ring.
@@ -45,7 +50,7 @@ private:
     };
 
     std::vector<Vec3> collectors_, nodes_;
-    const Image *plasma_, *shine_, *bolt_, *spark_, *dot_;
+    const Image *plasma_, *shine_, *bolt_, *spark_, *dot_, *ring_light_, *digits_;
     // The base shape of the ball, on the unit sphere and in the original's axes (y down, z across).
     std::vector<Vec3> sphere_;
     std::vector<std::array<int, 3>> faces_;

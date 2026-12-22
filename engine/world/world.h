@@ -20,12 +20,16 @@ constexpr int kBufferSlots = 10;                    // of the pattern buffer
 // A room takes this much work a cell of its floor; a scuzzer does SCUTTER_BUILD_RATE (15) x 4 of it a round.
 constexpr int kWorkPerCell = 255, kWorkPerRound = 60;
 
-// The pieces a room of free size takes besides doors, the one it needs first.
+// The pieces a room of free size takes besides doors, in the order of the build window: the one it needs first, those
+// that only look nice last.
 std::vector<std::string> room_furniture(const std::string& room);
 // The cells a door or a piece of furniture takes, its own cell first.
 std::vector<std::array<int, 2>> fitting_cells(const Fitting& piece);
-// Whether the piece has a place in the plan beside what is in it: every cell inside and free, a door on its wall.
+// Whether the piece has a place in the plan beside what is in it: every cell inside and free, a door and what hangs on
+// a wall at the wall it is turned to.
 bool can_fit(const RoomPlacement& room, const Fitting& piece);
+// Whether it is a door or hangs on a wall: the clock and the image projector.
+bool on_wall(const std::string& type);
 // A door and the piece the room works with at least.
 bool furnished(const RoomPlacement& room);
 
@@ -145,10 +149,13 @@ public:
     // Portables of the type on the floor, in the pattern buffer and on a scuzzer. An empty content: any. This is the
     // script's cargoexists.
     int cargo(const std::string& type, const std::string& content = "") const;
-    // What a trader's crate is worth: a room's plans its CostToBuild, a scuzzer 1000 (as the original's window shows).
+    // What a crate is worth before a trader's percentage: a room's plans its CostToBuild, furniture its
+    // CostToBuyFurniture, a scuzzer 1000 (the exe, 0x57F570). 0: nobody trades it.
     int list_price(const std::string& type, const std::string& content) const;
     // The script's placeportable.
     void add_portable(const PortablePlacement& p);
+    // The crate portables[portable] is gone, and nobody is to carry it.
+    void remove_portable(size_t portable);
     // Technology the player knows: "@berths", "@vendor". discover, or a technology crate unpacked.
     bool knows(const std::string& tech) const { return techs_.count(tech) > 0; }
     void discover(const std::string& tech) { techs_.insert(tech); }
@@ -162,6 +169,8 @@ public:
     // curedsofar and deathssofar: by disease, 0 counts all of them.
     int cured(int disease) const { return cured_.at(static_cast<size_t>(disease)); }
     int deaths(int disease) const { return deaths_.at(static_cast<size_t>(disease)); }
+    // How long a doctor of that skill treats a patient before the cure takes effect.
+    static int treatment_rounds(int skill);
     // The mission's scutter_count.
     int scutter_count() const { return static_cast<int>(scuzzers_.size()); }
     const std::vector<Scuzzer>& scuzzers() const { return scuzzers_; }
@@ -186,6 +195,10 @@ public:
     bool fire(int number);
     // nullptr if nobody with that number is on the station.
     Peep* peep(int number);
+
+    // The energy that came and went lately, for the numbers over it.
+    const std::vector<PriceTag>& price_tags() const { return price_tags_; }
+    void tag_price(int amount, float x, float y);
 
     // Somebody used the room: it wears, and a scuzzer repairs it from FURNITURE_DETERIORATION_FIXIT on.
     void use(size_t room);
@@ -271,7 +284,8 @@ private:
     void reorder();
     // Sick bay: the patient's round, false once it has died.
     bool sick(Peep& p);
-    bool doctor_in(int room) const;
+    const Peep* doctor_in(int room) const;
+    void tag_price(int amount, const Room& room);
     void add_site(const RoomPlacement& at);
 
     // scuzzers.cpp
@@ -303,6 +317,7 @@ private:
     int arrived_ = 0, departed_ = 0;
     std::vector<Litter> litter_;
     std::vector<Order> orders_;
+    std::vector<PriceTag> price_tags_;
     int numbers_ = 0;                     // handed out to litter and orders
     LevelRandom dice_{kOracleLevelSeed};  // for the talents
     int revision_ = 0;
@@ -312,6 +327,7 @@ private:
     int round_ = 0;
     int segments_ = 1, offered_ = -1, bulkhead_ = kBulkheadOpen;
     int node_spend_ = 0, node_seconds_ = 0;
+    int treatment_cost_ = 0;  // energy a treatment takes without a crate of medical supplies
 };
 
 }  // namespace startopia

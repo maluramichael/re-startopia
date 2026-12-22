@@ -227,6 +227,7 @@ struct Play {
                     if (m->trade) {
                         script.tick(world);
                         pictures.take(world, script, panel, number + "_trade_window");
+                        sell_back(number);
                         for (size_t i = 0; script.trade() && i < script.trade()->goods.size(); ++i)
                             while (script.buy(world, i)) {
                             }
@@ -250,6 +251,24 @@ struct Play {
         check(panel.end_shown(), "the end screen");
         pictures.take(world, script, panel,
                       prefix + (script.result() == MissionRun::Result::kWon ? "999_win" : "999_lose"));
+    }
+
+    // The trader of this mission wants nothing, but takes back what was just bought from it.
+    void sell_back(const std::string& number) {
+        const auto goods = [&] { return script.trade()->goods.front(); };
+        const int energy = world.energy.stored, cash = script.trade()->cash, stock = goods().stock;
+        const int crates = world.cargo(goods().type, goods().content);
+        check(goods().offer > 0 && goods().offer < goods().price, "its own price is lower");
+        player.click(panel.sell_item(0));
+        check(world.energy.stored == energy && script.offer(0) == 0, "it wants none");
+        player.click(panel.trade_item(0));
+        check(world.energy.stored == energy - goods().price && goods().stock == stock - 1, "bought");
+        check(script.offer(0) == goods().price, "it pays what it got");
+        pictures.take(world, script, panel, number + "_trade_bought");
+        player.click(panel.sell_item(0));
+        check(world.energy.stored == energy && goods().stock == stock && script.trade()->cash == cash &&
+                  world.cargo(goods().type, goods().content) == crates && script.offer(0) == 0,
+              "and sold back at the same price");
     }
 
     // Everything a saved game holds.

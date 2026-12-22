@@ -65,7 +65,7 @@ static void archive(Archive& a, RoomPlacement& r) {
 }
 
 static void archive(Archive& a, PortablePlacement& p) {
-    a(p.type, p.content, p.x, p.y, p.deck, p.angle);
+    a(p.type, p.content, p.x, p.y, p.deck, p.angle, p.landed);
 }
 
 static void archive(Archive& a, Room& r) {
@@ -96,11 +96,11 @@ static void archive(Archive& a, Message& m) {
 }
 
 static void archive(Archive& a, Goods& g) {
-    a(g.type, g.content, g.price, g.stock);
+    a(g.type, g.content, g.price, g.stock, g.offer, g.wanted, g.bought);
 }
 
 static void archive(Archive& a, Trade& t) {
-    a(t.goods, t.departs, t.open);
+    a(t.goods, t.cash, t.departs, t.open);
 }
 
 // Not in it: data_, locked_, node_spend_ and node_seconds_ come from the game's files, cells_ from the rooms.
@@ -109,6 +109,7 @@ void World::archive(Archive& a) {
     a(techs_, cured_, deaths_, rooms_, scuzzers_, peeps_, arrived_, departed_, litter_, numbers_, dice_.state);
     a.list(intakes_, [&](Intake& i) { a(i.race, i.every, i.most, i.wait); });
     a.list(orders_, [&](Order& o) { a(o.number, o.deck, o.x, o.y, o.to_x, o.to_y); });
+    a.list(price_tags_, [&](PriceTag& t) { a(t.amount, t.x, t.y, t.round, t.lift); });
     a(revision_, served_, round_, segments_, offered_, bulkhead_);
     if (!a.loading()) return;
     for (auto& deck : cells_) deck.assign(deck.size(), -1);

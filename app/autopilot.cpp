@@ -150,7 +150,7 @@ std::optional<Autopilot::Point> Autopilot::find(const StationPlay& play, float h
     // Away from the energy display, the pattern buffer and the buttons at the edges, and beside the build window.
     const re::ViewRect area = l.place({100, 40, l.ui_width - 150, l.ui_height - 70});
     const bool window = play.hand.draft() || play.hand.menu();
-    const Rect corner = Hand::button(Hand::kDoor, l.ui_width, l.ui_height);
+    const Rect corner = Hand::row(0, 6, l.ui_width, l.ui_height);
     std::vector<Point> hits;
     for (int y = area.y; y < area.y + area.h; y += 6)
         for (int x = area.x; x < area.x + area.w; x += 6) {
@@ -257,8 +257,8 @@ void Autopilot::act(const StationPlay& play) {
         const std::vector<std::string> offered = hand.orders(world);
         for (size_t i = 0; plan_ && i < offered.size(); ++i)
             if (offered[i] == plan_->type)
-                return click(play,
-                             Hand::menu_row(static_cast<int>(i), play.layout().ui_width, play.layout().ui_height));
+                return click(play, Hand::row(static_cast<int>(i), static_cast<int>(offered.size()),
+                                             play.layout().ui_width, play.layout().ui_height));
         right_click();
     } else if (hand.peep() >= 0) {
         const auto& peeps = world.peeps();
@@ -297,10 +297,9 @@ bool Autopilot::finish_room(const StationPlay& play) {
                                        [&](const Fitting& d) { return d.type == f.type && d.x == f.x && d.y == f.y; });
         if (there) continue;
         if (hand.tool() != f.type) {
-            const Hand::Button row = f.type == "door"                             ? Hand::kDoor
-                                     : f.type == room_furniture(draft.type).at(0) ? Hand::kBunk
-                                                                                  : Hand::kCouch;
-            click(play, Hand::button(row, w, h));
+            const std::vector<std::string> pieces = hand.pieces();
+            const auto row = std::find(pieces.begin(), pieces.end(), f.type) - pieces.begin();
+            click(play, Hand::row(static_cast<int>(row), static_cast<int>(pieces.size()), w, h));
         } else if (f.type != "door" && hand.turns() != f.quarter_turns) {
             send_({Input::Kind::kChar, 0, 0, 'r'});
         } else {
@@ -413,7 +412,15 @@ bool Autopilot::start_something(const StationPlay& play) {
         if (world.standing(type) > 1 || under_way(world, type)) continue;
         plan_ = spot(world, type);
         if (!plan_ || world.energy.stored < world.list_price("hard_plan_crate", type)) continue;
-        right_click();  // with nothing chosen it opens the build menu
+        // With nothing chosen, and beside every crate, it opens the build menu.
+        const std::optional<Point> beside = find(play, 0, [&](const Vec3& at) {
+            return world.free_cell(Deck::kSub, cell_of(at.x), cell_of(at.y)) &&
+                   std::none_of(world.portables.begin(), world.portables.end(), [&](const PortablePlacement& p) {
+                       return std::abs(p.x - cell_of(at.x)) < 2 && std::abs(p.y - cell_of(at.y)) < 2;
+                   });
+        });
+        if (beside) send_({Input::Kind::kMove, (*beside)[0], (*beside)[1]});
+        right_click();
         return true;
     }
     // Salt hogs to work, one Grey for the sick bay.
