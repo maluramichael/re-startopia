@@ -326,7 +326,7 @@ bool World::recycles(const Room& room) const {
 
 // The middle of the side its place is on, else another free cell of that side, else any.
 std::vector<int> World::work_cells(const Room& room, int place) const {
-    const std::vector<int> all = beside(room);
+    std::vector<int> all = beside(room);
     std::vector<int> side;
     for (const int cell : all)
         if (side_of(room, cell % kGridAlong, cell / kGridAlong) == place) side.push_back(cell);
