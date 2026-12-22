@@ -1,13 +1,20 @@
 add_executable(startopia_test camera_test.cpp formats_test.cpp front_end_test.cpp tfa_test.cpp gfx_test.cpp station_test.cpp world_test.cpp mission_test.cpp
-  display_test.cpp launcher_test.cpp ../app/station_play.cpp ../app/options.cpp ../launcher/model.cpp)
+  display_test.cpp ../app/station_play.cpp ../app/options.cpp)
 target_link_libraries(startopia_test PRIVATE startopia_engine)
 # The screenshot case plays the station as the program does.
-target_include_directories(startopia_test PRIVATE ${CMAKE_SOURCE_DIR}/app ${CMAKE_SOURCE_DIR}/launcher)
-set_target_properties(startopia_test PROPERTIES LINK_FLAGS "/SUBSYSTEM:CONSOLE,5.01")
+target_include_directories(startopia_test PRIVATE ${CMAKE_SOURCE_DIR}/app)
 # <game folder>/app/startopia.exe marks an installation; without it the data cases are skipped.
 re_test_main(startopia_test STARTOPIA app/startopia.exe)
 # The -shot and launcher cases start the programs that lie next to the test.
-add_dependencies(startopia_test startopia startopia_launcher)
-target_compile_definitions(startopia_test PRIVATE STARTOPIA_APP="$<TARGET_FILE:startopia>"
-  STARTOPIA_LAUNCHER="$<TARGET_FILE:startopia_launcher>" STARTOPIA_SOURCE="${CMAKE_SOURCE_DIR}")
-target_link_libraries(startopia_test PRIVATE shell32)
+add_dependencies(startopia_test startopia)
+target_compile_definitions(startopia_test PRIVATE STARTOPIA_APP="$<TARGET_FILE:startopia>" STARTOPIA_SOURCE="${CMAKE_SOURCE_DIR}")
+if(WIN32)
+  target_sources(startopia_test PRIVATE launcher_test.cpp ../launcher/model.cpp)
+  target_include_directories(startopia_test PRIVATE ${CMAKE_SOURCE_DIR}/launcher)
+  set_target_properties(startopia_test PROPERTIES LINK_FLAGS "/SUBSYSTEM:CONSOLE,5.01")
+  add_dependencies(startopia_test startopia_launcher)
+  target_compile_definitions(startopia_test PRIVATE STARTOPIA_LAUNCHER="$<TARGET_FILE:startopia_launcher>")
+  target_link_libraries(startopia_test PRIVATE shell32)
+else()
+  target_sources(startopia_test PRIVATE window_sdl_test.cpp)
+endif()

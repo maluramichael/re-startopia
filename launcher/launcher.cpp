@@ -19,6 +19,7 @@
 #include "gfx/bmp.h"
 #include "model.h"
 #include "options.h"
+#include "platform/files.h"
 #include "platform/window.h"
 
 // Themed controls; CMake's linker writes this into the manifest, with asInvoker.
@@ -222,7 +223,7 @@ void build() {
     // The modes of the display, and the stored one if it is none of them.
     const size_t resolution = index_of("resolution");
     add_choice(resolution, "", "Automatic");
-    for (const auto& size : display_sizes()) {
+    for (const auto& size : display_sizes(false)) {
         const std::string text = std::to_string(size.first) + "x" + std::to_string(size.second);
         add_choice(resolution, text, text);
     }

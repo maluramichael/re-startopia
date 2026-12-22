@@ -1,4 +1,10 @@
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <strings.h>
+
+#include <filesystem>
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -69,6 +75,7 @@ Bytes dds(uint32_t w, uint32_t h, const char* fourcc, const Bytes& pixels) {
 }
 
 // All files with this extension (lower case, with dot) below dir.
+#ifdef _WIN32
 void find_files(const std::string& dir, const std::string& extension, std::vector<std::string>& out) {
     WIN32_FIND_DATAA found;
     const HANDLE h = FindFirstFileA((dir + "/*").c_str(), &found);
@@ -85,6 +92,16 @@ void find_files(const std::string& dir, const std::string& extension, std::vecto
     } while (FindNextFileA(h, &found));
     FindClose(h);
 }
+#else
+void find_files(const std::string& dir, const std::string& extension, std::vector<std::string>& out) {
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(dir)) {
+        const std::string path = entry.path().string();
+        if (entry.is_regular_file() && path.size() > extension.size() &&
+            strcasecmp(path.c_str() + path.size() - extension.size(), extension.c_str()) == 0)
+            out.push_back(path);
+    }
+}
+#endif
 
 // Runs load on every file, reports each failure and the totals.
 void read_all(const std::string& game, const std::string& extension, const std::function<void(const Bytes&)>& load) {

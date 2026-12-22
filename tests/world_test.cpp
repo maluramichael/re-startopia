@@ -1,5 +1,3 @@
-#include <windows.h>
-
 #include <algorithm>
 #include <fstream>
 #include <map>
@@ -9,6 +7,7 @@
 
 #include <re/test.h>
 
+#include "platform.h"
 #include "world/world.h"
 
 using namespace startopia;
@@ -22,10 +21,8 @@ void write(const std::string& path, const char* text) {
 
 // A game folder with made-up class data for eight rooms; mission 1 makes the node's energy dearer.
 std::string made_up_game() {
-    char temp[MAX_PATH];
-    check(GetTempPathA(MAX_PATH, temp) > 0, "temp folder");
-    const std::string dir = std::string(temp) + "startopia_world";
-    for (const char* sub : {"", "/missions", "/missions/00", "/missions/01"}) CreateDirectoryA((dir + sub).c_str(), 0);
+    const std::string dir = temp_folder() + "startopia_world";
+    for (const char* sub : {"", "/missions", "/missions/00", "/missions/01"}) make_folder(dir + sub);
     write(
         dir + "/missions/00/Class Data In00.txt",
         "// comment\r\n[ROOM Collector]\r\nRunningCostPerMapSquare = -100\r\nCostToBuild = 50000\r\n"

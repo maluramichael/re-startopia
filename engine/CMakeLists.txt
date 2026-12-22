@@ -7,7 +7,6 @@ add_library(startopia_engine STATIC
   formats/tfa.cpp
   formats/tga.cpp
   gfx/bmp.cpp
-  gfx/d3d9_renderer.cpp
   gfx/gdi_renderer.cpp
   gfx/canvas.cpp
   gfx/frame.cpp
@@ -15,9 +14,7 @@ add_library(startopia_engine STATIC
   gfx/raster.cpp
   menu/backdrop.cpp
   menu/front_end.cpp
-  platform/audio.cpp
   platform/settings.cpp
-  platform/window.cpp
   world/camera.cpp
   world/class_data.cpp
   world/effects.cpp
@@ -34,4 +31,12 @@ add_library(startopia_engine STATIC
   world/station.cpp
   world/world.cpp)
 target_include_directories(startopia_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(startopia_engine PUBLIC anvil::core gdi32 user32 winmm)
+target_link_libraries(startopia_engine PUBLIC anvil::core)
+# One implementation of the platform parts per system.
+if(WIN32)
+  target_sources(startopia_engine PRIVATE gfx/d3d9_renderer.cpp platform/audio.cpp platform/files_win32.cpp platform/window.cpp)
+  target_link_libraries(startopia_engine PUBLIC gdi32 user32 winmm)
+else()
+  target_sources(startopia_engine PRIVATE gfx/d3d9_none.cpp platform/audio_sdl.cpp platform/files_posix.cpp platform/window_sdl.cpp)
+  target_link_libraries(startopia_engine PUBLIC anvil::sdl)
+endif()

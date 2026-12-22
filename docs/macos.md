@@ -1,0 +1,59 @@
+# macOS build (native, SDL2)
+
+The engine builds natively on macOS with clang (checked on Apple Silicon), without Wine. It is there so that gameplay, missions and the automatic runs can be worked on without Windows. Windows (XP and later) stays the platform the game is made for.
+
+## Build, test, run
+
+```
+brew install cmake sdl2
+sh tools/build-mac.sh        # into .local/bin-mac
+sh tools/build-mac.sh -t     # and runs startopia_test
+sh tools/build-mac.sh -t mission_1    # only the cases with this in their name
+.local/bin-mac/startopia -game ~/Games/startopia/app
+```
+
+The first configuration loads anvil (shared code, fixed tag in `CMakeLists.txt`) from GitHub. `ANVIL_DIR=<path>` takes a local checkout.
+
+**Game data:** an installation in a folder named `app`, looked for in `STARTOPIA_GAME_DIR` (the folder that holds `app`), then `.local/game`, then `~/Games/startopia`. Without it the cases that need data are skipped. The original `startopia.exe` must lie in `app` too: the tests recognise an installation by it, it is never run.
+
+**Pictures:** `STARTOPIA_SHOTS=<absolute folder>` with the test program writes them as BMP. `-shot picture.bmp` of the program draws one frame.
+
+## Hidden runs
+
+In background mode (`STARTOPIA_BACKGROUND=1`, `-background`, `-shot`, `-quit`, every test) there is no window at all: SDL's video and audio are not started, so nothing shows, takes the focus or makes a sound. The software renderer still draws every picture. Without `-res` such a picture is 1280x960; on Windows its size depends on the desktop.
+
+`-autopilot -background` plays mission 1 from the menus to the win screen ([durchspielen.md](durchspielen.md)), the test case is `autopilot_wins_mission_1`. `mission_1_is_won` plays the simulation alone.
+
+## One implementation per platform
+
+CMake picks the file, the rest of the code knows only the header.
+
+| Part | Windows | macOS |
+| --- | --- | --- |
+| Window, mouse, keyboard (`platform/window.h`) | `window.cpp` (Win32, GDI) | `window_sdl.cpp` on `re::sdl::Window` of anvil |
+| Sound (`platform/audio.h`) | `audio.cpp` (waveOut) | `audio_sdl.cpp`, a small mixer on `re::sdl::AudioOutput` |
+| Folders, error message (`platform/files.h`) | `files_win32.cpp` | `files_posix.cpp` |
+| Graphics card (`gfx/renderer.h`) | `d3d9_renderer.cpp` | none (`d3d9_none.cpp`): software |
+
+`core/clock.h` is the clock of both. Launcher, setup and the comparison with the original (`tools/oracle`) are Windows only.
+
+## What differs
+
+- Drawing is in software. The 3D view is rasterised at 640x480 design pixels and scaled up, so it is coarser than with Direct3D 9.
+- Sizes are real pixels. On a Retina display the window is half as large in points.
+- Full screen is always borderless, there is no change of the display mode.
+- Page Up and Page Down also move the camera up and down, and right Option looks around: most Macs have no Insert, Delete or right Ctrl.
+- Profiles lie in `~/Library/Application Support/re-startopia`, `startopia.ini` beside the program.
+- clang runs with `-ffp-contract=off`. Without it, it fuses multiplications and additions and rounds differently from MSVC.
+
+## Checks before a push
+
+`.githooks/pre-push` runs `tools/build-mac.sh -t` on macOS in place of `tools/check.ps1`, and still enforces the rules for the history and the progress chart. Format, clang-tidy, AddressSanitizer, the leak check, the XP imports and the Direct3D 9 comparison run only on Windows: in its hook and in the CI on GitHub.
+
+Progress is recorded from full test runs on Windows (`.local/bin`), since the features count cases that exist only there.
+
+## Known gaps
+
+- No Direct3D-like renderer on the graphics card.
+- No app bundle, no signature, no launcher.
+- Typing with the real keyboard, sound and the mouse capture were not tried by hand; the tests feed events to SDL's dummy driver.

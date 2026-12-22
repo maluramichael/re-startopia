@@ -1,13 +1,18 @@
 // The game window: windowed, borderless or full screen, switched with Alt+Enter. In background mode
 // (STARTOPIA_BACKGROUND, tests, -shot) it lies outside every monitor, never takes the focus, never changes the display
-// and never holds the mouse.
+// and never holds the mouse. window.cpp is Windows; window_sdl.cpp is macOS, where background mode has no window at
+// all.
 #pragma once
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 #include <functional>
+#include <memory>
 #include <utility>
 #include <vector>
 
+#include "gfx/image.h"
 #include "platform/settings.h"
 
 namespace startopia {
@@ -21,6 +26,18 @@ struct Input {
     int wheel = 0;  // kWheel: notches, away from the player is positive
 };
 
+// Pixels of a client area or a display.
+struct WindowSize {
+    int w = 0, h = 0;
+};
+
+// What the camera asks for while it is held down. kLook: right Ctrl or the middle button.
+enum class HeldKey { kUp, kDown, kLeft, kRight, kInsert, kDelete, kLook };
+
+struct Pointer {
+    int x = 0, y = 0;
+};
+
 // The pointer is held in the window only while all of this is so.
 inline bool mouse_capture_wanted(bool wanted, bool armed, bool foreground, bool minimized, bool background) {
     return wanted && armed && foreground && !minimized && !background;
@@ -29,11 +46,17 @@ inline bool mouse_capture_wanted(bool wanted, bool armed, bool foreground, bool 
 // Own pixels instead of the blurry upscaling of Windows at 125 % and more. Call before asking for sizes.
 void set_dpi_aware();
 
-// The largest whole multiple of 640x480 whose window fits on the desktop.
-SIZE start_window_size();
+// The largest whole multiple of 640x480 whose window fits on the desktop. On macOS a background run does not ask the
+// system: it gets 1280x960 and no display modes.
+WindowSize start_window_size(bool background);
 
 // Width and height of the display's modes of at least 640x480, smallest first.
-std::vector<std::pair<int, int>> display_sizes();
+std::vector<std::pair<int, int>> display_sizes(bool background);
+
+#ifndef _WIN32
+// Typed text as the game takes it: the letters of the Western code page, which equal Unicode there. Others are dropped.
+std::vector<char> letters_of(const char* utf8);
+#endif
 
 class Window {
 public:
@@ -42,7 +65,23 @@ public:
     Window(const Window&) = delete;
     Window& operator=(const Window&) = delete;
 
+#ifdef _WIN32
     HWND hwnd() const { return hwnd_; }
+#endif
+    // The client area; 0 x 0 while minimised.
+    WindowSize client_size() const;
+    // Shows a picture of the client area's size.
+    void show(const Image& picture);
+    // paint runs again: soon, or before this returns.
+    void redraw();
+    void redraw_now();
+
+    // Keys and pointer count only while the window is in front. The pointer is in client pixels and may lie outside.
+    bool in_front() const;
+    bool held(HeldKey key) const;
+    Pointer pointer() const;
+    void set_pointer(Pointer to);
+
     // Message loop until the window closes (the close button; Esc too without input, else it comes as kEscape); paint
     // runs for every WM_PAINT.
     // With input the mouse pointer of Windows is hidden over the window: the game draws its own.
@@ -71,18 +110,25 @@ public:
     void confine(bool wanted);
 
 private:
+#ifdef _WIN32
     static LRESULT CALLBACK proc(HWND, UINT, WPARAM, LPARAM);
     LRESULT handle(UINT msg, WPARAM wp, LPARAM lp);
     void release_mouse();
     void restore_display();
 
     HWND hwnd_ = nullptr;
-    bool background_ = false;
-    WindowMode mode_ = WindowMode::kWindowed, full_ = WindowMode::kBorderless;
-    RECT windowed_ = {};                                             // the window's place while it is not windowed
-    int width_ = 0, height_ = 0, full_width_ = 0, full_height_ = 0;  // the last size asked for, the toggle's
-    bool display_changed_ = false, armed_ = false, confined_ = false;
+    RECT windowed_ = {};  // the window's place while it is not windowed
+    bool background_ = false, display_changed_ = false, armed_ = false, confined_ = false;
     int wheel_ = 0;  // parts of a notch not yet reported
+#else
+    struct Sdl;
+    void handle_events();
+    std::unique_ptr<Sdl> sdl_;  // none in background mode
+    bool open_ = true, dirty_ = true;
+    WindowSize before_;  // the window while it is not windowed, in background mode
+#endif
+    WindowMode mode_ = WindowMode::kWindowed, full_ = WindowMode::kBorderless;
+    int width_ = 0, height_ = 0, full_width_ = 0, full_height_ = 0;  // the last size asked for, the toggle's
     std::function<void()> paint_, changed_;
     std::function<void(const Input&)> input_;
     std::function<bool()> idle_;

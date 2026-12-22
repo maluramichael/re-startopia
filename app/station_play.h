@@ -1,16 +1,16 @@
 // The station while it is played: keys and mouse move the camera, 24 ticks a second, and the station runs
 // its rounds, 6 a second. Pictures come as fast as the screen takes them; between two ticks the camera is blended.
 #pragma once
-#include <windows.h>
-
 #include <map>
 #include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
+#include "core/clock.h"
 #include "gfx/frame.h"
 #include "gfx/layout.h"
+#include "platform/window.h"
 #include "world/exterior.h"
 #include "world/hand.h"
 #include "world/mission_run.h"
@@ -63,7 +63,7 @@ struct StationPlay {
     }
 
     // Runs the rounds and ticks that are due. Keys and mouse count only while the window is in front.
-    void run(HWND hwnd);
+    void run(Window& window);
     // Time since the mission began, what the animations run on.
     double seconds() const;
 
@@ -83,23 +83,22 @@ struct StationPlay {
     void release_clock();
 
 private:
-    CameraInput read(HWND hwnd);
+    CameraInput read(Window& window);
     void draw_pause(std::vector<Layer>& out);
     // The pause menu is in the middle of the window.
     Rect pause_rect(int index) const;
     const Image& pause_button(int index, bool pointed);
     void redraw();
-    static long long counter();
 
     int drawn_ = 0;  // the world's revision the scene shows
 
-    long long since_ = counter();
-    long long paused_ = 0;  // the counter when the pause began, 0: not paused
+    long long since_ = clock_now();
+    long long paused_ = 0;  // the clock when the pause began, 0: not paused
     long long ticks_ = 0;
     Camera before_;  // the camera one tick ago
     Camera shown_;   // the camera of the last picture
     bool looking_ = false;
-    POINT anchor_ = {};
+    Pointer anchor_ = {};
 
     Layout layout_;
     int mouse_x_ = 0, mouse_y_ = 0;  // the pointer in window pixels, once there was one

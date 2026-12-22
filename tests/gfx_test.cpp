@@ -1,4 +1,8 @@
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <sys/wait.h>
+#endif
 
 #include <chrono>
 #include <cstdio>
@@ -11,6 +15,7 @@
 #include "formats/dds.h"
 #include "gfx/bmp.h"
 #include "gfx/renderer.h"
+#include "platform.h"
 #include "platform/window.h"
 
 using namespace startopia;
@@ -28,6 +33,7 @@ Image pattern(int w, int h) {
     return image;
 }
 
+#ifdef _WIN32
 // Number of pixels that differ. A 16-bit desktop keeps only the upper bits, so those are compared there.
 size_t differences(const Image& a, const Image& b, uint32_t mask) {
     if (a.w != b.w || a.h != b.h) return a.px.size() + 1;
@@ -35,11 +41,13 @@ size_t differences(const Image& a, const Image& b, uint32_t mask) {
     for (size_t i = 0; i < a.px.size(); ++i) n += (a.px[i] & mask) != (b.px[i] & mask);
     return n;
 }
+#endif
 
 // Runs the program with these arguments and says whether it exited with 0. The limit is generous on purpose:
 // check.ps1 runs at BelowNormal priority, and on a loaded machine starting an exe has taken over 80 s.
 bool run_app(const std::string& arguments) {
     std::string command = std::string("\"") + STARTOPIA_APP + "\" " + arguments;
+#ifdef _WIN32
     STARTUPINFOA startup = {sizeof(startup)};
     PROCESS_INFORMATION process = {};
     const auto start = std::chrono::steady_clock::now();
@@ -57,6 +65,12 @@ bool run_app(const std::string& arguments) {
     const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - start;
     std::printf("startopia: exit code %lu after %.1f s%s\n", code, seconds.count(), finished ? "" : " (timed out)");
     return finished && code == 0;
+#else
+    std::fflush(stdout);
+    const int status = std::system(command.c_str());  // the watchdog of the test frame ends a run that hangs
+    std::printf("startopia: exit code %d\n", WIFEXITED(status) ? WEXITSTATUS(status) : -1);
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+#endif
 }
 
 }  // namespace
@@ -70,6 +84,7 @@ RE_TEST(gfx_soft_blit) {
     check(target.at(3, 2) == src.at(1, 1) && target.at(4, 3) == src.at(1, 1), "bottom right texel doubled");
 }
 
+#ifdef _WIN32
 RE_TEST(gfx_background_window) {
     const Window window("test", 320, 240, true);
     check(MonitorFromWindow(window.hwnd(), MONITOR_DEFAULTTONULL) == nullptr, "on no monitor");
@@ -79,7 +94,7 @@ RE_TEST(gfx_background_window) {
 RE_TEST(gfx_d3d9_readback) {
     Window window("test", 320, 240, true);
     std::string why;
-    const auto d3d9 = make_d3d9_renderer(window.hwnd(), &why);
+    const auto d3d9 = make_d3d9_renderer(window, &why);
     if (!d3d9) {
         // Build servers have no graphics card; on a developer machine a missing device is an error.
         check(std::getenv("CI") != nullptr, "Direct3D 9 device (" + why + ")");
@@ -104,14 +119,13 @@ RE_TEST(gfx_d3d9_readback) {
                           " pixels differ from the software blit");
     }
 }
+#endif
 
 // -shot of the program itself: one texture of the game, drawn invisibly, equal to the software picture.
 RE_TEST_DATA(app_shot) {
     const std::string texture = "data/Screens/backdrop texture.tga.ddt";
-    char temp[MAX_PATH];
-    check(GetTempPathA(MAX_PATH, temp) > 0, "temp folder");
-    const std::string shot = std::string(temp) + "shot.bmp", expected = std::string(temp) + "expected.bmp";
-    DeleteFileA(shot.c_str());
+    const std::string temp = temp_folder(), shot = temp + "shot.bmp", expected = temp + "expected.bmp";
+    std::remove(shot.c_str());
 
     check(run_app("-game \"" + game_dir + "/app\" -shot \"" + shot + "\" \"" + texture + "\""),
           "startopia -shot exits with 0");
@@ -130,11 +144,9 @@ RE_TEST_DATA(autopilot_wins_mission_1) {
 
 // Esc in a mission opens the pause menu (-pause starts with it open): the picture shows it over the station.
 RE_TEST_DATA(app_pause_menu) {
-    char temp[MAX_PATH];
-    check(GetTempPathA(MAX_PATH, temp) > 0, "temp folder");
-    const std::string running = std::string(temp) + "station.bmp", paused = std::string(temp) + "station-pause.bmp";
-    DeleteFileA(running.c_str());
-    DeleteFileA(paused.c_str());
+    const std::string temp = temp_folder(), running = temp + "station.bmp", paused = temp + "station-pause.bmp";
+    std::remove(running.c_str());
+    std::remove(paused.c_str());
     const std::string base = "-game \"" + game_dir + "/app\" -station 1 -shot ";
     check(run_app(base + "\"" + running + "\""), "station shot");
     check(run_app(base + "\"" + paused + "\" -pause"), "pause shot");

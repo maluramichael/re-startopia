@@ -15,14 +15,17 @@
 // picture, and the exit code is 0 if the mission was won.
 // Window: startopia.ini beside the exe (platform/settings.h), the switches above go before it, unattended runs do not
 // read it. Alt+Enter and Options of the main menu change it and write it.
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
+#include <chrono>
 #include <cstdio>
-#include <cstdlib>
 #include <functional>
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -33,6 +36,7 @@
 
 #include "autopilot.h"
 #include "core/bytes.h"
+#include "core/clock.h"
 #include "formats/dds.h"
 #include "formats/tfa.h"
 #include "formats/tga.h"
@@ -42,6 +46,7 @@
 #include "menu/front_end.h"
 #include "options.h"
 #include "platform/audio.h"
+#include "platform/files.h"
 #include "platform/settings.h"
 #include "platform/window.h"
 #include "station_play.h"
@@ -51,23 +56,19 @@ namespace {
 
 using namespace startopia;
 
-std::unique_ptr<Renderer> make_renderer(const std::string& kind, HWND hwnd) {
+std::unique_ptr<Renderer> make_renderer(const std::string& kind, Window& window) {
     if (kind != "gdi") {
         std::string why;
-        if (auto d3d9 = make_d3d9_renderer(hwnd, &why)) return d3d9;
+        if (auto d3d9 = make_d3d9_renderer(window, &why)) return d3d9;
         if (kind == "d3d9") throw std::runtime_error(why);
-        re::log_line("Direct3D 9 not usable (%s), using GDI", why.c_str());
+        re::log_line("Direct3D 9 not usable (%s), drawing in software", why.c_str());
     }
-    return make_gdi_renderer(hwnd);
+    return make_gdi_renderer(window);
 }
 
-// %APPDATA%\re-startopia\profiles.txt: the installation folder is often not writable.
+// In the player's folder: the installation is often not writable.
 std::string default_profiles() {
-    const char* base = std::getenv("APPDATA");
-    if (!base) return "profiles.txt";
-    const std::string folder = std::string(base) + "\\re-startopia";
-    CreateDirectoryA(folder.c_str(), nullptr);
-    return folder + "\\profiles.txt";
+    return user_folder() + "profiles.txt";
 }
 
 int run(const Options& o) {
@@ -87,44 +88,40 @@ int run(const Options& o) {
     Settings settings = stored;
     for (const auto& entry : o.settings) set(settings, entry.first, entry.second);
     const auto windowed_size = [&] {
-        if (settings.width > 0 && settings.height > 0) return SIZE{settings.width, settings.height};
-        if (o.autopilot) return SIZE{1280, 720};  // the same clicks on every computer
+        if (settings.width > 0 && settings.height > 0) return WindowSize{settings.width, settings.height};
+        if (o.autopilot) return WindowSize{1280, 720};  // the same clicks on every computer
         // The game's own screens at a whole multiple of 640x480, else a texture.
-        return menu || o.station ? start_window_size() : SIZE{1024, 768};
+        return menu || o.station ? start_window_size(o.background) : WindowSize{1024, 768};
     };
 
     set_dpi_aware();
-    const SIZE first = settings.window == WindowMode::kWindowed ? windowed_size() : start_window_size();
-    Window window("RE Startopia", first.cx, first.cy, o.background);
+    const WindowSize first = settings.window == WindowMode::kWindowed ? windowed_size() : start_window_size(o.background);
+    Window window("RE Startopia", first.w, first.h, o.background);
     if (settings.window != WindowMode::kWindowed) window.set_mode(settings.window, settings.width, settings.height);
-    const auto renderer = make_renderer(o.renderer, window.hwnd());
+    const auto renderer = make_renderer(o.renderer, window);
     re::log_line("renderer %s", renderer->name());
 
     std::unique_ptr<FrontEnd> front;
     bool loading = menu;  // the original's loading screen stands
-    const auto client = [&] {
-        RECT rc = {};
-        GetClientRect(window.hwnd(), &rc);
-        return SIZE{rc.right, rc.bottom};
-    };
+    const auto client = [&] { return window.client_size(); };
     // The station fills the window; the menus' ship is scaled with their buttons.
     const auto layout = [&] {
-        const SIZE size = client();
-        return make_layout(size.cx, size.cy, settings.ui_scale, settings.integer_scale, !station);
+        const WindowSize size = client();
+        return make_layout(size.w, size.h, settings.ui_scale, settings.integer_scale, !station);
     };
     // The loading screen is a 4:3 picture: beside it the same picture blurred, or black.
     Image borders;
     const auto loading_frame = [&] {
-        const SIZE size = client();
+        const WindowSize size = client();
         Frame frame;
-        const re::ViewRect view = re::fit_view(picture.w, picture.h, size.cx, size.cy, false);
-        if (settings.blur_borders && (view.w < size.cx || view.h < size.cy)) {
+        const re::ViewRect view = re::fit_view(picture.w, picture.h, size.w, size.h, false);
+        if (settings.blur_borders && (view.w < size.w || view.h < size.h)) {
             std::vector<uint32_t> blurred;
-            re::make_backdrop(picture.px.data(), picture.w, picture.h, size.cx, size.cy, blurred);
-            borders = Image(size.cx, size.cy);
+            re::make_backdrop(picture.px.data(), picture.w, picture.h, size.w, size.h, blurred);
+            borders = Image(size.w, size.h);
             for (size_t i = 0; i < blurred.size() && i < borders.px.size(); ++i)
                 borders.px[i] = blurred[i] | 0xFF000000u;
-            frame.layers.push_back({&borders, {0, 0, size.cx, size.cy}});
+            frame.layers.push_back({&borders, {0, 0, size.w, size.h}});
         }
         frame.layers.push_back({&picture, view});
         return frame;
@@ -134,22 +131,17 @@ int run(const Options& o) {
     struct Pace {
         double building = 0, drawing = 0;
         int pictures = 0;
-        DWORD since = GetTickCount();
+        double since = clock_seconds();
     } pace;
     const auto draw = [&](Image* out) {
-        const SIZE size = client();
-        if (size.cx <= 0 || size.cy <= 0) return false;  // minimised
+        const WindowSize size = client();
+        if (size.w <= 0 || size.h <= 0) return false;  // minimised
         if (!station) {
             if (front && !loading) return renderer->draw_frame(front->frame(layout()), out);
             if (menu) return renderer->draw_frame(loading_frame(), out);
-            return renderer->draw(picture, re::fit_view(picture.w, picture.h, size.cx, size.cy, true), out);
+            return renderer->draw(picture, re::fit_view(picture.w, picture.h, size.w, size.h, true), out);
         }
-        const auto now = [] {
-            LARGE_INTEGER t, f;
-            QueryPerformanceCounter(&t);
-            QueryPerformanceFrequency(&f);
-            return 1000.0 * static_cast<double>(t.QuadPart) / static_cast<double>(f.QuadPart);
-        };
+        const auto now = [] { return 1000 * clock_seconds(); };
         // A single picture shows the models at the start of their animation.
         const double start = now();
         station->set_layout(layout());
@@ -159,9 +151,9 @@ int run(const Options& o) {
         pace.building += built - start;
         pace.drawing += now() - built;
         if (!one_frame && ++pace.pictures >= 120) {
-            const DWORD t = GetTickCount();
+            const double t = clock_seconds();
             re::log_line("station: %.1f pictures a second, %.2f ms building %zu triangles, %.2f ms drawing",
-                         pace.pictures * 1000.0 / (t - pace.since), pace.building / pace.pictures,
+                         pace.pictures / (t - pace.since), pace.building / pace.pictures,
                          frame.triangles.size(), pace.drawing / pace.pictures);
             pace = Pace();
         }
@@ -179,7 +171,7 @@ int run(const Options& o) {
         front = std::make_unique<FrontEnd>(dir, o.language, profiles);
         if (!one_frame) front->set_animated(true);
         front->set_display(
-            {static_cast<int>(settings.window), settings.width, settings.height, settings.ui_scale, display_sizes()});
+            {static_cast<int>(settings.window), settings.width, settings.height, settings.ui_scale, display_sizes(o.background)});
         loading = false;
     }
 
@@ -206,7 +198,7 @@ int run(const Options& o) {
             front->set_display(std::move(choice));
         }
         save();
-        InvalidateRect(window.hwnd(), nullptr, FALSE);
+        window.redraw();
     };
     window.set_toggle(full, settings.width, settings.height, toggled);
     // The player changed window or interface under Options.
@@ -217,8 +209,8 @@ int run(const Options& o) {
         settings.height = stored.height = choice.height;
         settings.ui_scale = stored.ui_scale = choice.ui_scale;
         const bool windowed = settings.window == WindowMode::kWindowed;
-        const SIZE size = windowed ? windowed_size() : SIZE{settings.width, settings.height};
-        window.set_mode(settings.window, size.cx, size.cy);
+        const WindowSize size = windowed ? windowed_size() : WindowSize{settings.width, settings.height};
+        window.set_mode(settings.window, size.w, size.h);
         if (!windowed) full = settings.window;
         window.set_toggle(full, settings.width, settings.height, toggled);
         save();
@@ -283,14 +275,11 @@ int run(const Options& o) {
                 menu_clock = 0;
                 return false;
             }
-            LARGE_INTEGER t, f;
-            QueryPerformanceCounter(&t);
-            QueryPerformanceFrequency(&f);
-            const double now = static_cast<double>(t.QuadPart) / static_cast<double>(f.QuadPart);
+            const double now = clock_seconds();
             if (menu_clock == 0) menu_clock = now;
-            // About 60 pictures a second; the GDI path does not wait for the screen.
+            // About 60 pictures a second; the software path does not wait for the screen.
             if (now - menu_clock < 1.0 / 60) {
-                Sleep(1);
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
                 return true;
             }
             front->advance(now - menu_clock);
@@ -299,7 +288,7 @@ int run(const Options& o) {
             return true;
         }
         station->set_layout(layout());
-        station->run(window.hwnd());
+        station->run(window);
         draw(nullptr);
         sound_station();
         return true;
@@ -315,7 +304,7 @@ int run(const Options& o) {
         constexpr double kPicture = 1.0 / Autopilot::kFramesPerSecond;
         const StationPlay* flown = nullptr;
         long long pictures = 0;  // of the station that is flown
-        DWORD next = GetTickCount();
+        double next = clock_seconds();
         const auto fly = [&] {
             if (pilot.finished()) return idle();
             if (!station) {
@@ -326,19 +315,19 @@ int run(const Options& o) {
                 // Half a picture on, so that the tick is due whatever the rounding.
                 station->clock = (static_cast<double>(++pictures) + 0.5) * kPicture;
                 station->set_layout(layout());
-                station->run(window.hwnd());
+                station->run(window);
                 station->settle(*station->clock);
                 sound_station();
                 station->keys = pilot.station(*station);
             }
             if (!o.background) {
                 draw(nullptr);
-                next += static_cast<DWORD>(1000 * kPicture);
-                const int early = static_cast<int>(next - GetTickCount());
+                next += kPicture;
+                const double early = next - clock_seconds();
                 if (early > 0)
-                    Sleep(static_cast<DWORD>(early));
-                else if (early < -500)
-                    next = GetTickCount();
+                    std::this_thread::sleep_for(std::chrono::duration<double>(early));
+                else if (early < -0.5)
+                    next = clock_seconds();
             }
             if (!pilot.finished()) return true;
             if (station) station->release_clock();
@@ -381,7 +370,7 @@ int run(const Options& o) {
         window.confine(false);
         front->return_to_missions();
         if (!o.background) music.play(decode_tfa(read_file(sfx + "music/menu.TFA")), true);
-        InvalidateRect(window.hwnd(), nullptr, FALSE);
+        window.redraw();
     };
     return loop([&](const Input& input) {
         if (station) return play(input);
@@ -418,8 +407,7 @@ int run(const Options& o) {
             // The loading screen stands while the station is read.
             picture = decode_tga(read_file(dir + "/data/Screens/loading screen.tga"));
             loading = true;
-            InvalidateRect(window.hwnd(), nullptr, FALSE);
-            UpdateWindow(window.hwnd());
+            window.redraw_now();
             // ponytail: the tutorials need rooms that are not known yet; they stay at the loading screen.
             try {
                 station = std::make_unique<StationPlay>(dir, mission, false, o.language);
@@ -429,24 +417,34 @@ int run(const Options& o) {
                 re::log_line("mission %02d: %s", mission, e.what());
             }
         }
-        InvalidateRect(window.hwnd(), nullptr, FALSE);
+        window.redraw();
     });
 }
 
-}  // namespace
-
-int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
+int start(int argc, const char* const* argv) {
     re::limit_memory("STARTOPIA_MEM_MB", 1024);
     bool background = true;  // until the arguments say otherwise: no message box
     try {
-        const Options o = parse(__argc, __argv);
+        const Options o = parse(argc, argv);
         background = o.background;
         if (!background) re::log_open("startopia.log");
         return run(o);
     } catch (const std::exception& e) {
         re::log_line("error: %s", e.what());
         std::fprintf(stderr, "error: %s\n", e.what());
-        if (!background) MessageBoxA(nullptr, e.what(), "RE Startopia", MB_ICONERROR);
+        if (!background) show_error(e.what());
         return 1;
     }
 }
+
+}  // namespace
+
+#ifdef _WIN32
+int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
+    return start(__argc, __argv);
+}
+#else
+int main(int argc, char** argv) {
+    return start(argc, argv);
+}
+#endif

@@ -1,3 +1,6 @@
-add_executable(startopia WIN32 main.cpp options.cpp station_play.cpp autopilot.cpp startopia.rc)
+add_executable(startopia main.cpp options.cpp station_play.cpp autopilot.cpp)
 target_link_libraries(startopia PRIVATE startopia_engine)
-set_target_properties(startopia PROPERTIES LINK_FLAGS "/SUBSYSTEM:WINDOWS,5.01")
+if(WIN32)
+  target_sources(startopia PRIVATE startopia.rc)
+  set_target_properties(startopia PROPERTIES WIN32_EXECUTABLE ON LINK_FLAGS "/SUBSYSTEM:WINDOWS,5.01")
+endif()

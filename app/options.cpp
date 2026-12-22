@@ -1,12 +1,11 @@
 #include "options.h"
 
-#include <windows.h>
-
 #include <cstdlib>
 #include <stdexcept>
 
 #include <re/background.h>
 
+#include "platform/files.h"
 #include "platform/settings.h"
 
 namespace startopia {
@@ -66,17 +65,10 @@ Options parse(int argc, const char* const* argv) {
     return o;
 }
 
-std::string exe_folder() {
-    char buf[MAX_PATH] = {};
-    GetModuleFileNameA(nullptr, buf, MAX_PATH);
-    const std::string path = buf;
-    return path.substr(0, path.find_last_of("\\/") + 1);
-}
-
 std::string game_folder(const std::string& given) {
     if (!given.empty()) return given;
     std::string dir = exe_folder();
-    if (GetFileAttributesA((dir + "data").c_str()) != INVALID_FILE_ATTRIBUTES) return dir;
+    if (path_exists(dir + "data")) return dir;
     return ".local/game/app";
 }
 

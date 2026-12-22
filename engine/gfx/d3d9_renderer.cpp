@@ -20,7 +20,7 @@ void release(T*& p) {
 
 class D3d9Renderer : public Renderer {
 public:
-    explicit D3d9Renderer(HWND hwnd) : hwnd_(hwnd) {}
+    explicit D3d9Renderer(Window& window) : window_(window), hwnd_(window.hwnd()) {}
     D3d9Renderer(const D3d9Renderer&) = delete;
     D3d9Renderer& operator=(const D3d9Renderer&) = delete;
 
@@ -307,8 +307,9 @@ private:
         return ok;
     }
 
-    HWND window() const override { return hwnd_; }
+    Window& window() const override { return window_; }
 
+    Window& window_;
     HWND hwnd_;
     HMODULE dll_ = nullptr;
     IDirect3D9* d3d_ = nullptr;
@@ -321,8 +322,8 @@ private:
 
 }  // namespace
 
-std::unique_ptr<Renderer> make_d3d9_renderer(HWND hwnd, std::string* why) {
-    auto renderer = std::make_unique<D3d9Renderer>(hwnd);
+std::unique_ptr<Renderer> make_d3d9_renderer(Window& window, std::string* why) {
+    auto renderer = std::make_unique<D3d9Renderer>(window);
     if (!renderer->init(why)) return nullptr;
     return renderer;
 }

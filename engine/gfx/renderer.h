@@ -1,7 +1,6 @@
-// One interface, two implementations: Direct3D 9 and a software blit shown with GDI. Both sample nearest at pixel
-// centres, so they produce the same picture.
+// One interface, two implementations: Direct3D 9 (Windows only) and software, shown by the window (GDI, SDL). Both
+// sample nearest at pixel centres, so they produce the same picture.
 #pragma once
-#include <windows.h>
 
 #include <memory>
 #include <string>
@@ -10,6 +9,7 @@
 
 #include "gfx/frame.h"
 #include "gfx/image.h"
+#include "platform/window.h"
 
 namespace startopia {
 
@@ -25,10 +25,9 @@ public:
     virtual bool draw(const Image& tex, const re::ViewRect& dst, Image* shot) = 0;
     // The same with a whole frame: a 3D scene and pictures over it. Without a graphics card it is composed in software.
     virtual bool draw_frame(const Frame& frame, Image* shot) {
-        RECT rc = {};
-        GetClientRect(window(), &rc);
-        if (rc.right <= 0 || rc.bottom <= 0) return false;
-        Image picture(rc.right, rc.bottom);
+        const WindowSize size = window().client_size();
+        if (size.w <= 0 || size.h <= 0) return false;
+        Image picture(size.w, size.h);
         compose(frame, picture);
         return draw(picture, {0, 0, picture.w, picture.h}, shot);
     }
@@ -36,11 +35,12 @@ public:
     virtual void forget_textures() {}
 
 private:
-    virtual HWND window() const = 0;
+    virtual Window& window() const = 0;
 };
 
 // nullptr and the reason in why when Direct3D 9 is not usable.
-std::unique_ptr<Renderer> make_d3d9_renderer(HWND hwnd, std::string* why);
-std::unique_ptr<Renderer> make_gdi_renderer(HWND hwnd);
+std::unique_ptr<Renderer> make_d3d9_renderer(Window& window, std::string* why);
+// Software, called gdi on Windows.
+std::unique_ptr<Renderer> make_gdi_renderer(Window& window);
 
 }  // namespace startopia

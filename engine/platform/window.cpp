@@ -36,7 +36,7 @@ void set_dpi_aware() {
     if (auto fn = reinterpret_cast<Fn>(GetProcAddress(GetModuleHandleA("user32.dll"), "SetProcessDPIAware"))) fn();
 }
 
-SIZE start_window_size() {
+WindowSize start_window_size(bool) {
     set_dpi_aware();
     RECT work = {};
     SystemParametersInfoA(SPI_GETWORKAREA, 0, &work, 0);
@@ -48,7 +48,7 @@ SIZE start_window_size() {
     return {kScreenWidth * scale, kScreenHeight * scale};
 }
 
-std::vector<std::pair<int, int>> display_sizes() {
+std::vector<std::pair<int, int>> display_sizes(bool) {
     std::vector<std::pair<int, int>> out;
     DEVMODEA mode = {};
     mode.dmSize = sizeof(mode);
@@ -89,6 +89,71 @@ Window::~Window() {
     release_mouse();
     restore_display();
     if (hwnd_) DestroyWindow(hwnd_);
+}
+
+WindowSize Window::client_size() const {
+    RECT rc = {};
+    GetClientRect(hwnd_, &rc);
+    return {rc.right, rc.bottom};
+}
+
+void Window::show(const Image& picture) {
+    BITMAPINFO info = {};
+    info.bmiHeader.biSize = sizeof(info.bmiHeader);
+    info.bmiHeader.biWidth = picture.w;
+    info.bmiHeader.biHeight = -picture.h;  // top down
+    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biBitCount = 32;
+    HDC dc = GetDC(hwnd_);
+    SetDIBitsToDevice(dc, 0, 0, picture.w, picture.h, 0, 0, 0, picture.h, picture.px.data(), &info, DIB_RGB_COLORS);
+    ReleaseDC(hwnd_, dc);
+}
+
+void Window::redraw() {
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Window::redraw_now() {
+    redraw();
+    UpdateWindow(hwnd_);
+}
+
+bool Window::in_front() const {
+    return GetForegroundWindow() == hwnd_;
+}
+
+bool Window::held(HeldKey key) const {
+    const auto down = [](int code) { return GetKeyState(code) < 0; };
+    switch (key) {
+        case HeldKey::kUp:
+            return down(VK_UP);
+        case HeldKey::kDown:
+            return down(VK_DOWN);
+        case HeldKey::kLeft:
+            return down(VK_LEFT);
+        case HeldKey::kRight:
+            return down(VK_RIGHT);
+        case HeldKey::kInsert:
+            return down(VK_INSERT);
+        case HeldKey::kDelete:
+            return down(VK_DELETE);
+        case HeldKey::kLook:
+            return down(VK_RCONTROL) || down(VK_MBUTTON);
+    }
+    return false;
+}
+
+Pointer Window::pointer() const {
+    POINT p = {};
+    GetCursorPos(&p);
+    ScreenToClient(hwnd_, &p);
+    return {p.x, p.y};
+}
+
+void Window::set_pointer(Pointer to) {
+    POINT p = {to.x, to.y};
+    ClientToScreen(hwnd_, &p);
+    SetCursorPos(p.x, p.y);
 }
 
 void Window::close() {

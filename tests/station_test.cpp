@@ -1,5 +1,3 @@
-#include <windows.h>
-
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
@@ -10,6 +8,7 @@
 #include "gfx/bmp.h"
 #include "gfx/renderer.h"
 #include "menu/front_end.h"
+#include "platform.h"
 #include "platform/window.h"
 #include "world/exterior.h"
 #include "world/floor.h"
@@ -44,17 +43,17 @@ void script(const std::string& path, const char* text) {
 // Direct3D 9 draws what the software drew. Edges and texel borders fall differently on a graphics card; the picture as
 // a whole must not.
 void same_on_the_card(const std::vector<Triangle>& triangles, const Image& soft, const char* name) {
+    if (!kHasDirect3d) return;
     Window window("test", kSceneWidth, kSceneHeight, true);
     std::string why;
-    const auto d3d9 = make_d3d9_renderer(window.hwnd(), &why);
+    const auto d3d9 = make_d3d9_renderer(window, &why);
     if (!d3d9) {
         check(std::getenv("CI") != nullptr, "Direct3D 9 device (" + why + ")");
         return;
     }
     window.pump();
-    RECT rc = {};
-    GetClientRect(window.hwnd(), &rc);
-    check(rc.right == kSceneWidth && rc.bottom == kSceneHeight, "a window of the scene's size");
+    const WindowSize size = window.client_size();
+    check(size.w == kSceneWidth && size.h == kSceneHeight, "a window of the scene's size");
     Image drawn;
     Frame frame;
     frame.triangles = triangles;
@@ -77,10 +76,8 @@ void same_on_the_card(const std::vector<Triangle>& triangles, const Image& soft,
 }  // namespace
 
 RE_TEST(station_reads_the_start_of_a_script) {
-    char temp[MAX_PATH];
-    check(GetTempPathA(MAX_PATH, temp) > 0, "temp folder");
-    const std::string dir = std::string(temp) + "startopia_script";
-    for (const char* sub : {"", "/missions", "/missions/09", "/missions/00"}) CreateDirectoryA((dir + sub).c_str(), 0);
+    const std::string dir = temp_folder() + "startopia_script";
+    for (const char* sub : {"", "/missions", "/missions/09", "/missions/00"}) make_folder(dir + sub);
     script(dir + "/missions/09/mish09.txt",
            ":autorun\r\nif\r\nthen\r\n\tdisallow decks bio_deck\r\n\tplace_room 2 13 1 1 sub_deck collector east\r\n"
            "\texterior_graphics \"data\\exteriors\\torus3\"\r\n\texterior_graphics \"data\\exteriors\\1\"\r\nend\r\n"
@@ -217,7 +214,7 @@ RE_TEST_DATA(station_camera_points) {
     const char* folder = std::getenv("STARTOPIA_SHOTS");
     if (!folder) return;
     const std::string dir = game_dir + "/app", shots = std::string(folder) + "/camera";
-    CreateDirectoryA(shots.c_str(), nullptr);
+    make_folder(shots);
     const StationScene scene(dir, load_mission(dir, 1));
     Camera camera;
     Image picture(kSceneWidth, kSceneHeight);

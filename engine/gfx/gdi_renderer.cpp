@@ -18,42 +18,37 @@ void blit_nearest(const Image& src, const re::ViewRect& dst, Image& target) {
 
 namespace {
 
-class GdiRenderer : public Renderer {
+class SoftwareRenderer : public Renderer {
 public:
-    explicit GdiRenderer(HWND hwnd) : hwnd_(hwnd) {}
+    explicit SoftwareRenderer(Window& window) : window_(window) {}
 
+#ifdef _WIN32
     const char* name() const override { return "gdi"; }
+#else
+    const char* name() const override { return "software"; }
+#endif
 
     bool draw(const Image& tex, const re::ViewRect& dst, Image* shot) override {
-        RECT rc = {};
-        GetClientRect(hwnd_, &rc);
-        if (rc.right <= 0 || rc.bottom <= 0) return false;
-        if (frame_.w != rc.right || frame_.h != rc.bottom) frame_ = Image(rc.right, rc.bottom);
+        const WindowSize size = window_.client_size();
+        if (size.w <= 0 || size.h <= 0) return false;
+        if (frame_.w != size.w || frame_.h != size.h) frame_ = Image(size.w, size.h);
         blit_nearest(tex, dst, frame_);
-        BITMAPINFO info = {};
-        info.bmiHeader.biSize = sizeof(info.bmiHeader);
-        info.bmiHeader.biWidth = frame_.w;
-        info.bmiHeader.biHeight = -frame_.h;  // top down
-        info.bmiHeader.biPlanes = 1;
-        info.bmiHeader.biBitCount = 32;
-        HDC dc = GetDC(hwnd_);
-        SetDIBitsToDevice(dc, 0, 0, frame_.w, frame_.h, 0, 0, 0, frame_.h, frame_.px.data(), &info, DIB_RGB_COLORS);
-        ReleaseDC(hwnd_, dc);
+        window_.show(frame_);
         if (shot) *shot = frame_;
         return true;
     }
 
 private:
-    HWND window() const override { return hwnd_; }
+    Window& window() const override { return window_; }
 
-    HWND hwnd_;
+    Window& window_;
     Image frame_;
 };
 
 }  // namespace
 
-std::unique_ptr<Renderer> make_gdi_renderer(HWND hwnd) {
-    return std::make_unique<GdiRenderer>(hwnd);
+std::unique_ptr<Renderer> make_gdi_renderer(Window& window) {
+    return std::make_unique<SoftwareRenderer>(window);
 }
 
 }  // namespace startopia

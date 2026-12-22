@@ -1,7 +1,5 @@
 // Any window size: the interface's factor, the hits of the mouse, window modes, startopia.ini, and the pictures at the
 // resolutions the game is meant for. Windows are invisible (background), nothing system-wide happens.
-#include <windows.h>
-
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -14,6 +12,7 @@
 #include "gfx/layout.h"
 #include "gfx/renderer.h"
 #include "menu/front_end.h"
+#include "platform.h"
 #include "platform/settings.h"
 #include "platform/window.h"
 #include "station_play.h"
@@ -33,12 +32,11 @@ std::string name_of(const Size& s) {
 }
 
 // The window pixel in the middle of a rectangle of design pixels.
-POINT on_screen(const Layout& l, const Rect& r) {
-    return {static_cast<LONG>(l.x + (r.x + r.w / 2.0f) * l.scale),
-            static_cast<LONG>(l.y + (r.y + r.h / 2.0f) * l.scale)};
+Pointer on_screen(const Layout& l, const Rect& r) {
+    return {static_cast<int>(l.x + (r.x + r.w / 2.0f) * l.scale), static_cast<int>(l.y + (r.y + r.h / 2.0f) * l.scale)};
 }
 
-POINT middle(const re::ViewRect& r) {
+Pointer middle(const re::ViewRect& r) {
     return {r.x + r.w / 2, r.y + r.h / 2};
 }
 
@@ -91,7 +89,7 @@ RE_TEST(display_hits) {
         const std::string at = name_of(size);
         // Menu: the buttons lie on the ship, both centred and scaled alike.
         const Layout menu = make_layout(size.w, size.h, 0, true, true);
-        POINT p = on_screen(menu, button);
+        Pointer p = on_screen(menu, button);
         check(button.contains(menu.scene_x(p.x), menu.scene_y(p.y)), at + ": menu button");
         check(std::abs(menu.scene_x(size.w / 2) - 320) <= 1, at + ": centred");
 
@@ -142,7 +140,7 @@ RE_TEST_DATA(display_menu_click) {
     FrontEnd front(game_dir + "/app", "English", "");
     const Layout l = make_layout(1920, 1080, 0, true, true);
     // "New" of the profile screen, where it is on a Full HD window.
-    const POINT p = on_screen(l, {209, 129, 106, 29});
+    const Pointer p = on_screen(l, {209, 129, 106, 29});
     front.press(l.scene_x(p.x), l.scene_y(p.y));
     front.release(l.scene_x(p.x), l.scene_y(p.y));
     check(front.screen() == Screen::kNewProfile, "clicked");
@@ -172,9 +170,7 @@ RE_TEST_DATA(display_menu_click) {
 }
 
 RE_TEST(display_settings_file) {
-    char temp[MAX_PATH];
-    check(GetTempPathA(MAX_PATH, temp) > 0, "temp folder");
-    const std::string path = std::string(temp) + "startopia_settings.ini";
+    const std::string path = temp_folder() + "startopia_settings.ini";
     std::ofstream(path) << "# mine\nwindow=borderless\nmusic=3\nwidth=abc\n height = 1440 \n";
     Settings s = load_settings(path);
     check(s.window == WindowMode::kBorderless && s.width == 0 && s.height == 1440 && s.integer_scale, "read");
@@ -191,13 +187,10 @@ RE_TEST(display_settings_file) {
           "sizes");
 }
 
+#ifdef _WIN32
 RE_TEST(display_window_modes) {
     Window window("test", 640, 480, true);
-    const auto client = [&] {
-        RECT rc = {};
-        GetClientRect(window.hwnd(), &rc);
-        return Size{rc.right, rc.bottom};
-    };
+    const auto client = [&] { return window.client_size(); };
     MONITORINFO monitor = {sizeof(monitor)};
     GetMonitorInfoA(MonitorFromWindow(window.hwnd(), MONITOR_DEFAULTTOPRIMARY), &monitor);
     const Size screen{monitor.rcMonitor.right - monitor.rcMonitor.left,
@@ -225,18 +218,22 @@ RE_TEST(display_window_modes) {
     window.set_toggle(WindowMode::kFullscreen, 0, 0);
     alt_enter(false);
     check(window.mode() == WindowMode::kFullscreen && client().w == screen.w, "full screen");
+}
+#endif
 
+RE_TEST(display_mouse_capture) {
     for (int bits = 0; bits < 32; ++bits) {
         const bool wanted = bits & 1, armed = bits & 2, front = bits & 4, minimized = bits & 8, background = bits & 16;
         check(mouse_capture_wanted(wanted, armed, front, minimized, background) == (bits == 7), "mouse capture");
     }
 }
 
+#ifdef _WIN32
 // The card draws a frame with layers as the software does, at a size beside 640x480.
 RE_TEST(display_d3d9_layers) {
     Window window("test", 1280, 720, true);
     std::string why;
-    const auto d3d9 = make_d3d9_renderer(window.hwnd(), &why);
+    const auto d3d9 = make_d3d9_renderer(window, &why);
     if (!d3d9) {
         check(std::getenv("CI") != nullptr, "Direct3D 9 device (" + why + ")");
         return;
@@ -260,6 +257,7 @@ RE_TEST(display_d3d9_layers) {
         off += (card.px[i] & 0xFFFFFF) != (soft.px[i] & 0xFFFFFF);
     check(off == 0, std::to_string(off) + " pixels differ from the software picture");
 }
+#endif
 
 // Main menu, mission 1 with its panel, and the pause menu at every size. STARTOPIA_SHOTS=<folder> writes them all, else
 // only Full HD is drawn and checked.
@@ -284,7 +282,7 @@ RE_TEST_DATA(display_resolutions) {
         const std::string at = name_of(size);
         Window window("test", size.w, size.h, true);
         std::string why;
-        const auto d3d9 = make_d3d9_renderer(window.hwnd(), &why);
+        const auto d3d9 = make_d3d9_renderer(window, &why);
         window.pump();
         const int side = (size.w - size.h * 4 / 3) / 2;  // beside the middle 4:3
 
@@ -296,17 +294,17 @@ RE_TEST_DATA(display_resolutions) {
 
         const Layout l = make_layout(size.w, size.h, 0, true, false);
         station.set_layout(l);
-        station.run(window.hwnd());  // the crates beamed away are gone from the floor
+        station.run(window);  // the crates beamed away are gone from the floor
         // The crate of the port's plan: a click on its slot selects it, which brings the buttons up.
         int plan = 0;
         for (size_t i = 0; i < station.world.buffer.size(); ++i)
             if (station.world.buffer[i].type == "hard_plan_crate") plan = static_cast<int>(i);
         station.cancel();
-        const POINT slot = middle(l.place(Hand::slot(plan, l.ui_width, l.ui_height)));
+        const Pointer slot = middle(l.place(Hand::slot(plan, l.ui_width, l.ui_height)));
         station.point(slot.x, slot.y);
         station.press();
         check(station.hand.selected() == plan, at + ": the slot under the mouse");
-        const POINT unpack = middle(l.place(Hand::button(Hand::kUnpack, l.ui_width, l.ui_height)));
+        const Pointer unpack = middle(l.place(Hand::button(Hand::kUnpack, l.ui_width, l.ui_height)));
         station.point(unpack.x, unpack.y);
         station.press();
         check(station.hand.unpacking(), at + ": Unpack under the mouse");
@@ -321,7 +319,7 @@ RE_TEST_DATA(display_resolutions) {
         station.point(size.w / 2, size.h / 2);
         write(drawn(d3d9.get(), station.view(1, true), size), "pause-" + at);
         // Back, the lowest of the four buttons, by the mouse.
-        const POINT back = middle(l.place({217 + (l.ui_width - 640) / 2, 235 + (l.ui_height - 480) / 2, 219, 29}));
+        const Pointer back = middle(l.place({217 + (l.ui_width - 640) / 2, 235 + (l.ui_height - 480) / 2, 219, 29}));
         station.point(back.x, back.y);
         station.press();
         check(!station.paused(), at + ": Back under the mouse");

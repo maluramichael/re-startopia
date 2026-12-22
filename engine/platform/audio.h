@@ -1,7 +1,12 @@
-// Sound output through waveOut. Every voice has its own device, Windows mixes them.
+// Sound output. Windows: waveOut, every voice has its own device and Windows mixes them (audio.cpp). macOS: SDL, one
+// device and a small mixer (audio_sdl.cpp).
 #pragma once
+#ifdef _WIN32
 #include <windows.h>
 #include <mmsystem.h>
+#endif
+
+#include <memory>
 
 #include "formats/tfa.h"
 
@@ -19,9 +24,14 @@ public:
     void stop();
 
 private:
+#ifdef _WIN32
     Audio audio_;
     HWAVEOUT out_ = nullptr;
     WAVEHDR header_ = {};
+#else
+    struct Track;
+    std::shared_ptr<Track> track_;
+#endif
 };
 
 }  // namespace startopia

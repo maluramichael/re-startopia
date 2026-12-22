@@ -18,9 +18,6 @@ struct Options {
 // Throws on an unknown argument or a bad value.
 Options parse(int argc, const char* const* argv);
 
-// The folder of the running program, with the separator.
-std::string exe_folder();
-
 // The given folder, else the folder of the exe (copied into the installation), else the developer layout.
 std::string game_folder(const std::string& given);
 

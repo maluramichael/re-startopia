@@ -154,11 +154,11 @@ public:
             std::vector<BlinkingLight>& blinking)
         : data_(data),
           textures_(textures),
-          models_(models),
           lamps_(lamps),
           out_(out),
           moving_(moving),
-          blinking_(blinking) {}
+          blinking_(blinking),
+          models_(models) {}
 
     // A model with a mesh "below" sits in a pit: centre gets the middle of it, seen from the model's origin.
     bool pit(const std::string& folder, const std::string& file, Vec3& centre) {

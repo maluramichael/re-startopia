@@ -17,10 +17,6 @@ constexpr Rect kPauseButton[kPauseButtons] = {
 constexpr const char* kPauseKeys[kPauseButtons] = {"ReplayMission", "ExitMission", "ExitGame", "Back"};
 constexpr int kFontCell = 12;
 
-bool held(int key) {
-    return GetKeyState(key) < 0;
-}
-
 MissionStart without_crates(MissionStart start) {
     start.portables.clear();
     return start;
@@ -32,7 +28,7 @@ StationPlay::StationPlay(const std::string& game_dir, int mission, bool outside,
     : start(without_crates(load_mission(game_dir, mission))),
       world(game_dir, mission, start),
       script(game_dir, mission),
-      scene(game_dir, start, GetTickCount()),
+      scene(game_dir, start, static_cast<uint32_t>(clock_now() / 1000000)),
       hand(game_dir, language),
       panel(game_dir, language) {
     if (outside) {
@@ -50,34 +46,24 @@ StationPlay::StationPlay(const std::string& game_dir, int mission, bool outside,
     cursor_ = decode_tga(read_file(game_dir + "/data/cursors/mouse.tga"));
 }
 
-long long StationPlay::counter() {
-    LARGE_INTEGER now;
-    QueryPerformanceCounter(&now);
-    return now.QuadPart;
-}
-
 double StationPlay::seconds() const {
     if (clock) return *clock;
-    LARGE_INTEGER rate;
-    QueryPerformanceFrequency(&rate);
-    return static_cast<double>((paused_ ? paused_ : counter()) - since_) / static_cast<double>(rate.QuadPart);
+    return static_cast<double>((paused_ ? paused_ : clock_now()) - since_) / kClockRate;
 }
 
 void StationPlay::release_clock() {
     keys.reset();
     if (!clock) return;
-    LARGE_INTEGER rate;
-    QueryPerformanceFrequency(&rate);
-    since_ = counter() - static_cast<long long>(*clock * static_cast<double>(rate.QuadPart));
+    since_ = clock_now() - static_cast<long long>(*clock * kClockRate);
     clock.reset();
 }
 
 void StationPlay::escape() {
     if (paused_) {
-        since_ += counter() - paused_;
+        since_ += clock_now() - paused_;
         paused_ = 0;
     } else {
-        paused_ = counter();
+        paused_ = clock_now();
         wheel = 0;
     }
 }
@@ -183,30 +169,29 @@ void StationPlay::key(char c) {
     if (c == 'u') hand.unpack(world);
 }
 
-CameraInput StationPlay::read(HWND hwnd) {
+CameraInput StationPlay::read(Window& window) {
     if (keys) return *keys;
     CameraInput in;
     in.wheel = wheel;
     wheel = 0;
-    if (GetForegroundWindow() != hwnd) {
+    if (!window.in_front()) {
         looking_ = false;
         return in;
     }
-    in.forward = held(VK_UP);
-    in.back = held(VK_DOWN);
-    in.left = held(VK_LEFT);
-    in.right = held(VK_RIGHT);
-    in.up = held(VK_INSERT);
-    in.down = held(VK_DELETE);
+    in.forward = window.held(HeldKey::kUp);
+    in.back = window.held(HeldKey::kDown);
+    in.left = window.held(HeldKey::kLeft);
+    in.right = window.held(HeldKey::kRight);
+    in.up = window.held(HeldKey::kInsert);
+    in.down = window.held(HeldKey::kDelete);
 
-    POINT p = {};
-    GetCursorPos(&p);
-    if (held(VK_RCONTROL) || held(VK_MBUTTON)) {
+    const Pointer p = window.pointer();
+    if (window.held(HeldKey::kLook)) {
         // The pointer stays where it was; its travel turns the view.
         if (looking_) {
             in.look_x = static_cast<float>(p.x - anchor_.x) / layout_.scale;
             in.look_y = static_cast<float>(p.y - anchor_.y) / layout_.scale;
-            SetCursorPos(anchor_.x, anchor_.y);
+            window.set_pointer(anchor_);
         } else {
             anchor_ = p;
         }
@@ -214,21 +199,19 @@ CameraInput StationPlay::read(HWND hwnd) {
         return in;
     }
     looking_ = false;
-    RECT client = {};
-    GetClientRect(hwnd, &client);
-    ScreenToClient(hwnd, &p);
-    if (PtInRect(&client, p)) {
+    const WindowSize client = window.client_size();
+    if (p.x >= 0 && p.y >= 0 && p.x < client.w && p.y < client.h) {
         // Only the outermost pixels of the original's 640x480 scroll; here those of the window, one design pixel wide.
         const float edge = layout_.scale;
         in.left = in.left || p.x < 2 * edge;
-        in.right = in.right || p.x >= client.right - edge;
+        in.right = in.right || p.x >= client.w - edge;
         in.forward = in.forward || p.y < 2 * edge;
-        in.back = in.back || p.y >= client.bottom - edge;
+        in.back = in.back || p.y >= client.h - edge;
     }
     return in;
 }
 
-void StationPlay::run(HWND hwnd) {
+void StationPlay::run(Window& window) {
     if (paused_) return;
     const double now = seconds();
     // As the original: it catches up with the clock, at most ten rounds per picture.
@@ -243,7 +226,7 @@ void StationPlay::run(HWND hwnd) {
     ticks_ = std::max(ticks_, due - 10);
     for (; ticks_ < due; ++ticks_) {
         before_ = camera;
-        camera.tick(read(hwnd));
+        camera.tick(read(window));
     }
 }
 
