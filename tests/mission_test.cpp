@@ -1,6 +1,7 @@
-// Mission 1 played from its first message to its win screen, by a player that only does what the interface offers:
-// read the messages, beam crates, build, hire, put junk into the recycler, open the next segment, trade. Messages,
-// trader and win screen are clicked on the panel; with STARTOPIA_SHOTS each step leaves a picture.
+// Mission 1 played from its first message to its win or lose screen, by a player that only does what the interface
+// offers: read the messages, beam crates, build, hire, put junk into the recycler, open the next segment, trade, answer
+// the emergency call. Messages, trader and end screen are clicked on the panel; with STARTOPIA_SHOTS each step leaves a
+// picture.
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -21,6 +22,8 @@ struct Player {
     World& world;
     MissionRun& script;
     MissionPanel& panel;
+    bool declines = false;  // the cross for every incoming call
+    int declined = 0;
 
     void click(const Rect& r) { panel.press(world, script, r.x + r.w / 2, r.y + r.h / 2); }
 
@@ -53,6 +56,11 @@ struct Player {
     void act() {
         if (const Message* m = script.shown()) {
             const bool trade = m->trade;
+            if (declines && !m->answer.empty()) {
+                ++declined;
+                click(panel.cross_button());
+                return;
+            }
             click(panel.tick_button());
             if (!trade) return;
             for (size_t i = 0; script.trade() && i < script.trade()->goods.size(); ++i)
@@ -165,66 +173,114 @@ private:
     Camera camera_;
 };
 
+// One mission 1 from its start until the script ends it.
+struct Play {
+    Play(const std::string& game_dir, bool declines)
+        : dir(game_dir + "/app"),
+          start(without_crates(load_mission(dir, 1))),
+          world(dir, 1, start),
+          script(dir, 1),
+          panel(dir, "English"),
+          pictures(dir, start),
+          prefix(declines ? "declined_" : "") {
+        panel.set_layout(pictures.layout());
+        player.declines = declines;
+    }
+
+    static MissionStart without_crates(MissionStart start) {
+        start.portables.clear();
+        return start;
+    }
+
+    void run() {
+        int spoken = 0, stage = 0, pictured = 0;
+        constexpr int kTwoHours = 2 * 3600 * World::kRoundsPerSecond;
+        while (world.round() < kTwoHours && script.result() == MissionRun::Result::kRunning) {
+            world.step();
+            script.step(world);
+            if (world.round() % World::kRoundsPerSecond == 0) {
+                // A minute of typing per second of the mission: every message is read in full.
+                panel.update(script, seconds += 60);
+                panel.update(script, seconds += 60);
+                const Message* m = script.shown();
+                if (m && m->number > pictured) {
+                    pictured = m->number;
+                    const std::string number = prefix + std::to_string(1000 + m->number).substr(1);
+                    const std::string name = number + "_" + (m->keys.empty() ? std::string("trade") : m->keys.front());
+                    pictures.take(world, script, panel, name);
+                    if (m->trade) {
+                        script.tick(world);
+                        pictures.take(world, script, panel, number + "_trade_window");
+                        for (size_t i = 0; script.trade() && i < script.trade()->goods.size(); ++i)
+                            while (script.buy(world, i)) {
+                            }
+                        script.close_trade();
+                        continue;
+                    }
+                }
+                player.act();
+                if (!player.declines && world.round() == 360 * World::kRoundsPerSecond)
+                    pictures.gallery(world, script, panel);
+            }
+            if (script.variable("speechcount") != spoken || script.variable("stage") != stage) {
+                spoken = script.variable("speechcount"), stage = script.variable("stage");
+                std::printf("  %5d s: speechcount %d, stage %d, energy %d, %zu peeps\n",
+                            world.round() / World::kRoundsPerSecond, spoken, stage, world.energy.stored,
+                            world.peeps().size());
+            }
+        }
+        // The screen of the end.
+        panel.update(script, seconds += 60);
+        check(panel.end_shown(), "the end screen");
+        pictures.take(world, script, panel,
+                      prefix + (script.result() == MissionRun::Result::kWon ? "999_win" : "999_lose"));
+    }
+
+    // Where the script stands, for a failed check.
+    std::string state() const {
+        std::string out = "speechcount " + std::to_string(script.variable("speechcount")) + ", stage " +
+                          std::to_string(script.variable("stage")) + ", round " + std::to_string(world.round()) +
+                          ", listed ";
+        for (const Message& m : script.messages())
+            for (const std::string& key : m.keys) out += key + " ";
+        return out;
+    }
+
+    const std::string dir;
+    const MissionStart start;
+    World world;
+    MissionRun script;
+    MissionPanel panel;
+    Pictures pictures;
+    const std::string prefix;  // of the pictures' names
+    Player player{world, script, panel};
+    double seconds = 0;
+};
+
 }  // namespace
 
 RE_TEST_DATA(mission_1_is_won) {
-    const std::string dir = game_dir + "/app";
-    MissionStart start = load_mission(dir, 1);
-    start.portables.clear();
-    World world(dir, 1, start);
-    MissionRun script(dir, 1);
-    MissionPanel panel(dir, "English");
-    Pictures pictures(dir, start);
-    panel.set_layout(pictures.layout());
-    Player player{world, script, panel};
+    Play play(game_dir, false);
+    play.run();
+    check(play.script.result() == MissionRun::Result::kWon, "won: " + play.state());
+    check(play.script.result_key() == "lev01_win01", play.script.result_key());
+    check(play.world.count("satcom") >= 2, "two comsensors stand");
+    check(play.script.variable("reply01") == MissionRun::kYes, "the emergency call is accepted");
+    play.player.click(play.panel.end_button(1));
+    check(play.panel.take_end() == MissionPanel::End::kNextLevel, "Next Level leaves the mission");
+}
 
-    int spoken = 0, stage = 0, pictured = 0;
-    double seconds = 0;
-    constexpr int kTwoHours = 2 * 3600 * World::kRoundsPerSecond;
-    while (world.round() < kTwoHours && script.result() == MissionRun::Result::kRunning) {
-        world.step();
-        script.step(world);
-        if (world.round() % World::kRoundsPerSecond == 0) {
-            // A minute of typing per second of the mission: every message is read in full.
-            panel.update(script, seconds += 60);
-            panel.update(script, seconds += 60);
-            const Message* m = script.shown();
-            if (m && m->number > pictured) {
-                pictured = m->number;
-                const std::string number = std::to_string(1000 + m->number).substr(1);
-                const std::string name = number + "_" + (m->keys.empty() ? std::string("trade") : m->keys.front());
-                pictures.take(world, script, panel, name);
-                if (m->trade) {
-                    script.tick(world);
-                    pictures.take(world, script, panel, number + "_trade_window");
-                    for (size_t i = 0; script.trade() && i < script.trade()->goods.size(); ++i)
-                        while (script.buy(world, i)) {
-                        }
-                    script.close_trade();
-                    continue;
-                }
-            }
-            player.act();
-            if (world.round() == 360 * World::kRoundsPerSecond) pictures.gallery(world, script, panel);
-        }
-        if (script.variable("speechcount") != spoken || script.variable("stage") != stage) {
-            spoken = script.variable("speechcount"), stage = script.variable("stage");
-            std::printf("  %5d s: speechcount %d, stage %d, energy %d, %zu peeps\n",
-                        world.round() / World::kRoundsPerSecond, spoken, stage, world.energy.stored,
-                        world.peeps().size());
-        }
-    }
-    std::string left;
-    for (const Message& m : script.messages())
-        for (const std::string& key : m.keys) left += key + " ";
-    check(script.result() == MissionRun::Result::kWon, "not won: speechcount " + std::to_string(spoken) + ", stage " +
-                                                           std::to_string(stage) + ", round " +
-                                                           std::to_string(world.round()) + ", listed " + left);
-    check(script.result_key() == "lev01_win01", script.result_key());
-
-    panel.update(script, seconds + 60);
-    check(panel.end_shown(), "the win screen");
-    pictures.take(world, script, panel, "999_win");
-    player.click(panel.end_button(1));
-    check(panel.take_end() == MissionPanel::End::kNextLevel, "Next Level leaves the mission");
+// The same mission until the call for the sick guest, which this player refuses each time it comes.
+RE_TEST_DATA(mission_1_is_lost_by_declining) {
+    Play play(game_dir, true);
+    play.run();
+    check(play.script.result() == MissionRun::Result::kLost, "lost: " + play.state());
+    check(play.script.result_key() == "lev01_lose02", play.script.result_key());
+    check(play.player.declined == 3, "calls declined: " + std::to_string(play.player.declined));
+    check(play.world.count("satcom") >= 2, "two comsensors stand");
+    check(play.world.peep_count("grey") > 0, "Greys visit");
+    check(play.world.peep_count("targ") >= 4, "the Targs of the script work here");
+    check(play.world.peep_count("zedem_monk") == 0, "the sick guest never comes");
+    play.player.click(play.panel.end_button(1));
+    check(play.panel.take_end() == MissionPanel::End::kQuit, "Quit leaves the mission");
 }
