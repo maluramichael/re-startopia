@@ -1,6 +1,9 @@
-// The display settings of startopia.ini next to the exe: "key=value" lines. Writing keeps every other line.
+// The settings of startopia.ini next to the exe: "key=value" lines. Writing keeps every other line. The launcher keeps
+// its own keys in the same file.
 #pragma once
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace startopia {
 
@@ -21,6 +24,15 @@ bool set(Settings& settings, const std::string& key, const std::string& value);
 
 // "1920x1080" into width and height. false if it is not that.
 bool parse_size(const std::string& text, int& width, int& height);
+
+// Key and value of every setting, as the file says them.
+std::vector<std::pair<std::string, std::string>> entries(const Settings& settings);
+
+// The "key=value" lines of a file, trimmed; a missing file has none.
+std::vector<std::pair<std::string, std::string>> load_lines(const std::string& path);
+
+// Sets these keys and keeps every other line. false if the file cannot be written.
+bool save_lines(const std::string& path, std::vector<std::pair<std::string, std::string>> lines);
 
 // Defaults for what the file does not say or says wrongly; a missing file is all defaults.
 Settings load_settings(const std::string& path);

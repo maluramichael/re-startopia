@@ -1,0 +1,27 @@
+// The command line of startopia.exe. The launcher has a control for every switch; tests/launcher_test.cpp reads
+// options.cpp for that.
+#pragma once
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace startopia {
+
+struct Options {
+    std::string game, renderer = "auto", shot, texture, language = "English", profiles;
+    bool background = false, quit = false, skip_intro = false;
+    int station = 0;  // mission number, 0: none
+    bool outside = false, pause = false;
+    std::vector<std::pair<std::string, std::string>> settings;  // switches that go before startopia.ini
+};
+
+// Throws on an unknown argument or a bad value.
+Options parse(int argc, const char* const* argv);
+
+// The folder of the running program, with the separator.
+std::string exe_folder();
+
+// The given folder, else the folder of the exe (copied into the installation), else the developer layout.
+std::string game_folder(const std::string& given);
+
+}  // namespace startopia

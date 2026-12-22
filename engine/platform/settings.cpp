@@ -23,13 +23,6 @@ std::string trimmed(const std::string& text) {
     return first == std::string::npos ? "" : text.substr(first, last - first + 1);
 }
 
-std::vector<std::pair<std::string, std::string>> entries(const Settings& s) {
-    return {{"window", kModes[static_cast<int>(s.window)]}, {"width", std::to_string(s.width)},
-            {"height", std::to_string(s.height)},           {"ui_scale", std::to_string(s.ui_scale)},
-            {"integer_scale", s.integer_scale ? "1" : "0"}, {"borders", s.blur_borders ? "blur" : "black"},
-            {"mouse_capture", s.mouse_capture ? "1" : "0"}};
-}
-
 }  // namespace
 
 bool set(Settings& s, const std::string& key, const std::string& value) {
@@ -74,18 +67,31 @@ bool parse_size(const std::string& text, int& width, int& height) {
     return true;
 }
 
-Settings load_settings(const std::string& path) {
-    Settings s;
+std::vector<std::pair<std::string, std::string>> entries(const Settings& s) {
+    return {{"window", kModes[static_cast<int>(s.window)]}, {"width", std::to_string(s.width)},
+            {"height", std::to_string(s.height)},           {"ui_scale", std::to_string(s.ui_scale)},
+            {"integer_scale", s.integer_scale ? "1" : "0"}, {"borders", s.blur_borders ? "blur" : "black"},
+            {"mouse_capture", s.mouse_capture ? "1" : "0"}};
+}
+
+std::vector<std::pair<std::string, std::string>> load_lines(const std::string& path) {
+    std::vector<std::pair<std::string, std::string>> lines;
     std::ifstream in(path);
     for (std::string line; std::getline(in, line);) {
         const size_t equals = line.find('=');
-        if (equals != std::string::npos) set(s, trimmed(line.substr(0, equals)), trimmed(line.substr(equals + 1)));
+        if (equals != std::string::npos)
+            lines.emplace_back(trimmed(line.substr(0, equals)), trimmed(line.substr(equals + 1)));
     }
+    return lines;
+}
+
+Settings load_settings(const std::string& path) {
+    Settings s;
+    for (const auto& line : load_lines(path)) set(s, line.first, line.second);
     return s;
 }
 
-bool save_settings(const std::string& path, const Settings& settings) {
-    std::vector<std::pair<std::string, std::string>> missing = entries(settings);
+bool save_lines(const std::string& path, std::vector<std::pair<std::string, std::string>> missing) {
     std::string text;
     {
         std::ifstream in(path);
@@ -110,6 +116,10 @@ bool save_settings(const std::string& path, const Settings& settings) {
     }
     std::remove(path.c_str());
     return std::rename(next.c_str(), path.c_str()) == 0;
+}
+
+bool save_settings(const std::string& path, const Settings& settings) {
+    return save_lines(path, entries(settings));
 }
 
 }  // namespace startopia

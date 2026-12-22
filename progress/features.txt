@@ -107,6 +107,6 @@ Modes | Multiplayer over the network | -
 Game | Save and load | -
 Game | Sound effects and music | -
 
-Extras | Launcher | -
+Extras | Launcher | launcher_has_a_control_for_every_switch_and_setting,launcher_command_line_is_read_by_the_engine,launcher_keeps_the_ini,launcher_window_has_every_field,launcher_saves_what_its_controls_say,launcher_starts_the_game
 Extras | Installer | -
 Extras | Modern controls | -

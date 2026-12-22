@@ -12,7 +12,8 @@ An own engine that reads the data of the player's StarTopia installation. No cod
 | `engine/menu` | the screens from start to mission choice and the display options, as a `Frame` | `formats`, `gfx` |
 | `engine/world` | the simulation (`world`, `scuzzers`, `class_data`, see [Simulation](#simulation)), the start of a mission (`mission`), the first station segment (`station`) and the station from outside (`exterior`) as 3D scenes, the game camera (`camera`) | `formats`, `gfx` |
 | `engine/platform` | the window with its modes, mouse and keyboard, including background mode; `startopia.ini` (`settings`); sound output (waveOut) | anvil (`re/background.h`) |
-| `app` | `startopia.exe`: command line, wiring, the station while played (`station_play`: camera ticks and game rounds) | `engine` |
+| `app` | `startopia.exe`: command line (`options`), wiring, the station while played (`station_play`: camera ticks and game rounds) | `engine` |
+| `launcher` | `re-startopia-launcher.exe`: one table (`model`) with a row per switch and ini key, a window built from it | `engine`, `app/options` |
 | `tests` | `startopia_test.exe` on anvil's test frame | `engine` |
 
 Shared code of the sibling projects comes from [anvil](https://github.com/maluramichael/anvil), fetched by CMake on a fixed tag.
@@ -324,12 +325,13 @@ The ring's radius is 65536 / 2 pi = 10430.
 
 The mouse is turned back with the same numbers (`Layout::scene_x`, `ui_x`): the floor is picked in design pixels, buttons are hit in interface pixels. The picture edge that scrolls the camera is one design pixel wide at the window's edge.
 
-`Window` has three modes. Borderless covers the monitor; full screen additionally switches the display mode (`ChangeDisplaySettingsEx`, given back on Alt+Tab). Alt+Enter goes between windowed and the configured full mode. The pointer is held in the window while a mission is played (not in the pause menu; in a window only after a click). `startopia.ini` beside the exe holds `window`, `width`, `height`, `ui_scale`, `integer_scale`, `borders`, `mouse_capture`; unknown lines are kept, the command line goes before the file, unattended runs do not read it. In background mode no display mode changes, the window stays off every monitor and the mouse is never held.
+`Window` has three modes. Borderless covers the monitor; full screen additionally switches the display mode (`ChangeDisplaySettingsEx`, given back on Alt+Tab). Alt+Enter goes between windowed and the configured full mode. The pointer is held in the window while a mission is played (not in the pause menu; in a window only after a click). `startopia.ini` beside the exe holds `window`, `width`, `height`, `ui_scale`, `integer_scale`, `borders`, `mouse_capture`; unknown lines are kept (the launcher keeps `game`, `language`, `renderer`, `profiles` and `skip_intro` there and passes them as switches), the command line goes before the file, unattended runs do not read it. In background mode no display mode changes, the window stays off every monitor and the mouse is never held.
 
 Not built: the original's own HUD (its status panel sits at the upper left, a second one at the lower left), and its pause menu, which the original shows on the ship with Save, Load and Options.
 
 ## Invariants
 
+- Every switch of `app/options.cpp` and every key of `startopia.ini` has a row in the launcher's table; `tests/launcher_test.cpp` fails otherwise.
 - A reader accepts a file only if it consumes it completely and all indices are in range. Errors are exceptions.
 - Everything runs without taking the focus and without sound when `STARTOPIA_BACKGROUND` is set.
 - XP SP3 is the minimum: toolset v141_xp, static runtime, `tools/xp_check.py` checks the imports.

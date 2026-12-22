@@ -1,0 +1,122 @@
+#include "model.h"
+
+#include <windows.h>
+
+#include <cstring>
+
+#include "platform/settings.h"
+
+namespace startopia::launcher {
+
+const std::vector<Field>& fields() {
+    static const std::vector<Field> list = {
+        {0, "game", "-game", Kind::kFolder, true, "Game folder", "", nullptr},
+        {0, "language", "-language", Kind::kChoice, true, "Language", "English", nullptr},
+        {0, "skip_intro", "-skipintro", Kind::kCheck, true, "Skip intro films (none yet)", "1", nullptr},
+        {0, "profiles", "-profiles", Kind::kText, true, "Profile list file", "", nullptr},
+        {1, "window", "-mode", Kind::kChoice, true, "Window", "windowed",
+         "windowed=Window|borderless=Borderless full screen|fullscreen=Full screen"},
+        {1, "resolution", "-res", Kind::kChoice, true, "Resolution", "", nullptr},
+        {1, "ui_scale", "-uiscale", Kind::kChoice, true, "Interface scale", "0",
+         "0=Automatic|1=1x|2=2x|3=3x|4=4x|5=5x|6=6x"},
+        {1, "integer_scale", "-integer", Kind::kToggle, true, "Whole-number scaling", "1", nullptr},
+        {1, "borders", "-borders", Kind::kChoice, true, "Beside 4:3 pictures", "blur",
+         "blur=Blurred picture|black=Black"},
+        {1, "renderer", "-renderer", Kind::kChoice, true, "Renderer", "auto",
+         "auto=Automatic|d3d9=Direct3D 9|gdi=Software (GDI)"},
+        {2, "mouse_capture", nullptr, Kind::kToggle, true, "Keep the mouse in the window", "1", nullptr},
+        {3, "station", "-station", Kind::kChoice, false, "Start in mission", "",
+         "=From the menus|1=1|2=2|3=3|4=4|5=5|6=6|7=7|8=8|9=9|10=10"},
+        {3, "outside", "-outside", Kind::kCheck, false, "Station seen from outside", "0", nullptr},
+        {3, "pause", "-pause", Kind::kCheck, false, "Start paused", "0", nullptr},
+        {3, "texture", "", Kind::kText, false, "Show only a texture", "", nullptr},
+        {3, "shot", "-shot", Kind::kText, false, "Write one picture to", "", nullptr},
+        {3, "quit", "-quit", Kind::kCheck, false, "Quit after one frame", "0", nullptr},
+        {3, "background", "-background", Kind::kCheck, false, "Hidden and silent", "0", nullptr},
+    };
+    return list;
+}
+
+std::vector<std::string> load(const std::string& ini) {
+    std::vector<std::string> values;
+    for (const Field& field : fields()) values.push_back(field.fallback);
+    if (ini.empty()) return values;
+    const auto lines = load_lines(ini);
+    Settings display;  // the engine's own reading of its keys
+    for (const auto& line : lines) set(display, line.first, line.second);
+    const auto known = entries(display);
+    for (size_t i = 0; i < fields().size(); ++i) {
+        const Field& field = fields()[i];
+        if (!field.remember) continue;
+        if (std::strcmp(field.id, "resolution") == 0) {
+            if (display.width > 0 && display.height > 0)
+                values[i] = std::to_string(display.width) + "x" + std::to_string(display.height);
+            continue;
+        }
+        bool engine_key = false;
+        for (const auto& entry : known)
+            if (entry.first == field.id) values[i] = entry.second, engine_key = true;
+        if (!engine_key)
+            for (const auto& line : lines)
+                if (line.first == field.id) values[i] = line.second;
+    }
+    return values;
+}
+
+bool save(const std::string& ini, const std::vector<std::string>& values) {
+    std::vector<std::pair<std::string, std::string>> lines;
+    for (size_t i = 0; i < fields().size() && i < values.size(); ++i) {
+        const Field& field = fields()[i];
+        if (!field.remember) continue;
+        if (std::strcmp(field.id, "resolution") != 0) {
+            lines.emplace_back(field.id, values[i]);
+            continue;
+        }
+        int width = 0, height = 0;
+        parse_size(values[i], width, height);  // stays 0x0, the automatic size
+        lines.emplace_back("width", std::to_string(width));
+        lines.emplace_back("height", std::to_string(height));
+    }
+    return save_lines(ini, lines);
+}
+
+std::string arguments(const std::vector<std::string>& values) {
+    std::string out;
+    for (size_t i = 0; i < fields().size() && i < values.size(); ++i) {
+        const Field& field = fields()[i];
+        const std::string& value = values[i];
+        if (!field.flag || value.empty()) continue;
+        if (field.kind == Kind::kCheck) {
+            if (value == "1") out += std::string(" ") + field.flag;
+        } else if (field.flag[0] == '\0') {
+            out += " " + quote(value);
+        } else {
+            out += std::string(" ") + field.flag + " " + quote(value);
+        }
+    }
+    return out;
+}
+
+std::string quote(const std::string& value) {
+    std::string out = "\"";
+    size_t backslashes = 0;
+    for (const char c : value) {
+        if (c == '\\') {
+            ++backslashes;
+            continue;
+        }
+        // Backslashes count double only in front of a quote.
+        out.append(c == '"' ? backslashes * 2 + 1 : backslashes, '\\');
+        backslashes = 0;
+        out += c;
+    }
+    out.append(backslashes * 2, '\\');
+    return out + "\"";
+}
+
+bool game_found(const std::string& folder) {
+    const std::string file = folder + "/data/Screens/backdrop texture.tga.ddt";
+    return GetFileAttributesA(file.c_str()) != INVALID_FILE_ATTRIBUTES;
+}
+
+}  // namespace startopia::launcher

@@ -12,7 +12,7 @@ $ErrorActionPreference = "Stop"
 
 # Projekt
 $Arch = "x86"                          # x64 für Projekte ohne XP-Ziel
-$Folders = "engine|app|tests"   # eigener Code
+$Folders = "engine|app|launcher|tests"   # eigener Code
 $Extensions = "c|cpp|h"                # z. B. "c|cpp|h|inc"
 $TestExe = @(".local/bin-{0}/startopia_test.exe")   # {0} = asan oder leak (ReCheck.cmake); mehrere Testprogramme möglich
 $DataDir = ".local/game"               # Spielordner; nur mit -Full, sonst laufen die Tests ohne Spieldaten

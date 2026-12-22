@@ -24,7 +24,13 @@ Visual Studio 2022 with the components "MSVC v141 x86/x64" and "C++ Windows XP S
 pwsh -File tools/build.ps1
 ```
 
-The programs end up in `.local/bin`. The tests use an installation under `.local/game/app`; without it the cases that need game data are skipped.
+The programs end up in `.local/bin`.
+
+`re-startopia-launcher.exe` is the way to play: a small window with the game folder, the language, the display settings and every start switch of the engine, then **Play**. It writes `startopia.ini` beside the programs.
+
+```
+.local\bin\re-startopia-launcher.exe
+``` The tests use an installation under `.local/game/app`; without it the cases that need game data are skipped.
 
 ```
 .local\bin\startopia.exe -game "C:\path\to\StarTopia"
@@ -40,6 +46,7 @@ The game runs in any window size up to 4K and beyond. The 3D view fills the wind
 | --- | --- |
 | `engine/` | file readers, renderer, menus, window and sound |
 | `app/` | `startopia.exe` |
+| `launcher/` | `re-startopia-launcher.exe` |
 | `tests/` | `startopia_test.exe` |
 | `docs/` | [architecture](docs/architecture.md), [progress](docs/progress.md), notes on the original game and the plan (German) |
 | `tools/` | build, checks, survey scripts |

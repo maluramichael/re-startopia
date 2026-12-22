@@ -33,8 +33,8 @@ try {
 finally { $null = $gate.Release(); $gate.Dispose() }
 
 New-Item -ItemType Directory -Force $bin | Out-Null
-Copy-Item (Join-Path $build "app/Release/startopia.exe"), (Join-Path $build "tests/Release/startopia_test.exe") $bin -Force
-Write-Host "gebaut: $bin/startopia.exe, $bin/startopia_test.exe"
+Copy-Item @("startopia.exe", "re-startopia-launcher.exe", "startopia_test.exe").ForEach({ Join-Path $build "bin/Release/$_" }) $bin -Force
+Write-Host "gebaut: $bin/startopia.exe, $bin/re-startopia-launcher.exe, $bin/startopia_test.exe"
 
 if (-not $NoTest) {
 	$env:STARTOPIA_BACKGROUND = "1"

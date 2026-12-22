@@ -1,7 +1,7 @@
 # RE Startopia engine for Windows XP and newer. Build: pwsh -File tools/build.ps1
 # Visual Studio 2022 with toolset v141_xp (C++17, Windows SDK 7.1A, XP SP3 minimum), 32 bit, static runtime.
 cmake_minimum_required(VERSION 3.20)
-project(startopia LANGUAGES CXX RC)
+project(startopia VERSION 0.1.0 LANGUAGES CXX RC)
 
 # RE_CHECK: check builds of tools/check.ps1 (Ninja, v143, ASan or debug heap), 32 bit like the real build.
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4 OR (NOT RE_CHECK AND NOT CMAKE_GENERATOR_TOOLSET STREQUAL "v141_xp"))
@@ -23,6 +23,10 @@ endif()
 add_compile_definitions(WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0501 WINVER=0x0501 _CRT_SECURE_NO_WARNINGS)
 
 include(cmake/ReCheck.cmake)
+# All programs side by side, as installed: the launcher starts the game beside it (check builds do this in ReCheck).
+if(NOT RE_CHECK)
+  set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+endif()
 
 # Shared code of the re-* rebuilds, always on a fixed tag. Raise it: uv run --no-project python -I tools/anvil_bump.py
 # Against a local checkout: -DFETCHCONTENT_SOURCE_DIR_ANVIL=<path>.
@@ -36,4 +40,5 @@ add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/W4;/WX>")
 
 add_subdirectory(engine)
 add_subdirectory(app)
+add_subdirectory(launcher)
 add_subdirectory(tests)

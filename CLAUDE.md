@@ -15,6 +15,7 @@ Eigene Engine für StarTopia (Mucky Foot, 2001) in C++. Sie liest die Original-S
 - Lange Such-, Analyse-, Build- und Parallelläufe nur in einem Windows-Job mit harter Grenze: `uv run tools/limited.py <Prozess-GB> <Gesamt-GB> <Sekunden> <Befehl>`, in Python `from guard import limit`.
 - Prozesse nur über die eigene PID beenden, nie nach Namensmuster.
 - Spieldaten liegen unter `.local/game/` im Hauptarbeitsbaum.
+- Neuer Schalter (`app/options.cpp`) oder ini-Schlüssel: im selben Commit eine Zeile in `launcher/model.cpp`.
 
 ## Wo was liegt
 
@@ -31,7 +32,7 @@ Eigene Engine für StarTopia (Mucky Foot, 2001) in C++. Sie liest die Original-S
 | Aufbau, Formate, Invarianten | `docs/architecture.md` |
 | Bauen und Testen | `pwsh -File tools/build.ps1` (Spieldaten kommen im Worktree aus dem Hauptarbeitsbaum) |
 | Format, Lint, ASan, Leckprüfung | `pwsh -File tools/check.ps1 [-Full] [-All] [-Fix]`, läuft auch im Pre-Push-Hook |
-| XP-Importe prüfen | `uv run --no-project python -I tools/xp_check.py .local/bin/startopia.exe` |
+| XP-Importe prüfen | `uv run --no-project python -I tools/xp_check.py .local/bin/startopia.exe` (ebenso `re-startopia-launcher.exe`) |
 | Fortschritt | `progress/features.txt` pflegen, `tools/progress.py --record` nach vollem Testlauf |
 | Icon neu zeichnen | `pwsh -File tools/make-icon.ps1` |
 

@@ -68,7 +68,7 @@ jobs:
       - name: XP-Prüfung der Exes
         shell: pwsh
         run: |
-          foreach ($exe in "startopia.exe", "startopia_test.exe") {
+          foreach ($exe in "startopia.exe", "re-startopia-launcher.exe", "startopia_test.exe") {
             python -I tools/xp_check.py ".local/bin/$exe"
             if ($LASTEXITCODE -ne 0) { throw "$exe läuft nicht auf XP" }
           }
