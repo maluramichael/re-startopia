@@ -203,7 +203,8 @@ bool Hand::furnish(const Camera& camera) {
 }
 
 std::optional<RoomPlacement> Hand::reshaped(const Camera& camera) const {
-    const std::optional<Vec3> at = grab_ ? pick(camera, x_, y_, kBlueprintHeight) : std::nullopt;
+    if (!grab_ || !draft_) return std::nullopt;
+    const std::optional<Vec3> at = pick(camera, x_, y_, kBlueprintHeight);
     if (!at) return std::nullopt;
     const int x = cell_of(at->x), y = cell_of(at->y);
     RoomPlacement room = *draft_;
@@ -224,6 +225,7 @@ std::optional<RoomPlacement> Hand::reshaped(const Camera& camera) const {
 
 // The first click takes the drawn plan up, the second sets it down.
 bool Hand::adjust(const Camera& camera, const World& world) {
+    if (!draft_) return false;
     if (grab_) {
         const std::optional<RoomPlacement> room = reshaped(camera);
         if (!room || !world.can_place(*room)) return false;  // it stays with the pointer, red
