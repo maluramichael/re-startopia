@@ -13,7 +13,7 @@
 
 namespace startopia {
 
-enum class Screen { kProfile, kNewProfile, kDeleteProfile, kMain, kQuit, kMissions, kDisplay };
+enum class Screen { kProfile, kNewProfile, kDeleteProfile, kMain, kQuit, kMissions, kLoad, kDisplay };
 
 // What the Options button offers to change about the window and the interface.
 struct DisplayChoice {
@@ -30,9 +30,13 @@ struct Mission {
     int folder = 0;  // missions/<folder>, two digits
 };
 
+// The folder of the mission after this one in the order of the campaign, 0: there is none that can be played yet.
+int next_mission(int folder);
+
 class FrontEnd {
 public:
-    // game_dir: the installation. profile_file: one name per line, created when needed; empty keeps them in memory.
+    // game_dir: the installation. profile_file: one name per line, behind a tab how many missions of the campaign are
+    // open, created when needed; empty keeps them in memory. The saved games of the profiles lie beside it.
     FrontEnd(const std::string& game_dir, const std::string& language, std::string profile_file);
 
     void move(int x, int y);
@@ -62,9 +66,18 @@ public:
     // After a mission was left: the list of missions again.
     void return_to_missions() {
         started_ = -1;
+        selected_mission_ = -1;
         screen_ = Screen::kMissions;
         anim_ = {};
     }
+    // The chosen profile has won that mission: the next one is open.
+    void won(int folder);
+    // Where the chosen profile's saved game of a mission lies. Empty: nothing is kept.
+    std::string save_file(int folder) const;
+    // The missions the chosen profile has a saved game of.
+    std::vector<Mission> saves() const;
+    // Whether started_mission() is to go on from its saved game.
+    bool from_save() const { return from_save_; }
     // Plays the original's animations: the picture comes up from black, and when a screen is held by the other arm
     // of the avatar the ship opens and closes around it. Off, a screen change shows at once (tests). Turning it on
     // starts the opening.
@@ -136,10 +149,13 @@ private:
     Sound act(Id id, int row);
     void add_profile();
     void save_profiles() const;
+    std::string save_file(const std::string& profile, int folder) const;
+    int& selected();  // the row of the list on screen
 
     std::map<std::string, std::string> texts_;
     std::string profile_file_, current_, typed_;
     std::vector<std::string> profiles_;
+    std::map<std::string, int> open_;  // by profile: how many missions of the campaign, 1 if it is not in here
     Image wide_, list_, cursor_;
     Avatar avatar_;
     mutable Image widgets_;  // the widgets of the last frame, over nothing
@@ -149,12 +165,13 @@ private:
     bool animated_ = false;
     Font font_;
     Screen screen_ = Screen::kProfile;
-    int selected_profile_ = -1, selected_mission_ = -1;
+    int selected_profile_ = -1, selected_mission_ = -1, selected_save_ = -1;
     int mouse_x_ = 0, mouse_y_ = 0;
     Id pressed_ = Id::kNone;
     int pressed_row_ = -1;
     bool tutorials_ = true, user_missions_ = false, quit_ = false;
     int started_ = -1;
+    bool from_save_ = false;
 };
 
 }  // namespace startopia

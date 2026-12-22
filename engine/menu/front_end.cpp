@@ -3,12 +3,15 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
+#include <iterator>
 
 #include "formats/dds.h"
 #include "formats/text.h"
 #include "formats/tga.h"
 #include "menu/backdrop.h"
+#include "platform/files.h"
 
 namespace startopia {
 namespace {
@@ -16,6 +19,17 @@ namespace {
 // Screen positions of the original at 640x480, taken from its code and checked against its pictures.
 constexpr Rect kProfileList{217, 165, 218, 183}, kMissionList{221, 137, 218, 183}, kNameBox{208, 203, 218, 29};
 constexpr int kRowHeight = 14, kListRows = 12, kFontCell = 12, kMaxName = 20;
+
+// The folders of the campaign's missions in the order of the menu.
+constexpr int kCampaign[] = {1, 2, 3, 11, 12, 5, 6, 7, 8, 9};
+// ponytail: the engine plays the first two; what is won beyond them is kept, but not listed yet.
+constexpr int kPlayable = 2;
+constexpr int kTutorialFolder = 30, kTutorialCount = 5;
+
+int number_of(int folder) {
+    const auto found = std::find(std::begin(kCampaign), std::end(kCampaign), folder);
+    return found == std::end(kCampaign) ? 0 : static_cast<int>(found - std::begin(kCampaign)) + 1;
+}
 
 // Parts of the atlas data/Interface/FrontEnd/32buttons*.tga: idle, pointed at, pressed.
 constexpr Rect kWideSprite[3] = {{11, 1, 225, 35}, {11, 37, 225, 35}, {11, 73, 225, 35}};
@@ -27,7 +41,9 @@ constexpr Rect kListSprite{11, 1, 225, 189}, kScrollSprite{238, 4, 15, 182};  //
 
 // The arm of the avatar that holds up a screen: a take of data/Avatar/avatar.SSM.
 const char* arm_of(Screen s) {
-    return s == Screen::kMissions ? "leftarm1out" : s == Screen::kNewProfile ? "rightarm2out" : "rightarm1out";
+    return s == Screen::kMissions || s == Screen::kLoad ? "leftarm1out"
+           : s == Screen::kNewProfile                   ? "rightarm2out"
+                                                        : "rightarm1out";
 }
 
 // Timing of the original's animations, measured from its pictures (docs/architecture.md, Front end).
@@ -59,6 +75,11 @@ void framed(Image& target, const Rect& r, uint32_t border, uint32_t inside) {
 
 }  // namespace
 
+int next_mission(int folder) {
+    const int number = number_of(folder);
+    return number > 0 && number < kPlayable ? kCampaign[number] : 0;
+}
+
 FrontEnd::FrontEnd(const std::string& game_dir, const std::string& language, std::string profile_file)
     : profile_file_(std::move(profile_file)), avatar_(game_dir) {
     // Patch1.txt carries the strings the 1.1 patch added.
@@ -71,8 +92,15 @@ FrontEnd::FrontEnd(const std::string& game_dir, const std::string& language, std
     cursor_ = decode_tga(read_file(data + "cursors/mouse.tga"));
     font_ = Font(decode_tga(read_file(data + "JohnTestFont1.tga")), kFontCell);
     std::ifstream in(profile_file_);
-    for (std::string name; std::getline(in, name);)
-        if (!name.empty()) profiles_.push_back(name);
+    for (std::string line; std::getline(in, line);) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const size_t tab = line.find('\t');
+        const std::string name = line.substr(0, tab);
+        if (name.empty()) continue;
+        profiles_.push_back(name);
+        const int open = tab == std::string::npos ? 1 : std::atoi(line.c_str() + tab + 1);
+        open_[name] = std::max(1, std::min(static_cast<int>(std::size(kCampaign)), open));
+    }
 }
 
 std::string FrontEnd::text(const std::string& name) const {
@@ -82,10 +110,62 @@ std::string FrontEnd::text(const std::string& name) const {
 
 std::vector<Mission> FrontEnd::missions() const {
     std::vector<Mission> out;
-    for (int i = 0; tutorials_ && i < 5; ++i) out.push_back({text("Missions.TMish" + std::to_string(i)), 30 + i});
-    // ponytail: only the first mission is open; winning (M1 step 6) unlocks the next ones in the order of the menu.
-    out.push_back({text("Missions.Mish1"), 1});
+    for (int i = 0; tutorials_ && i < kTutorialCount; ++i)
+        out.push_back({text("Missions.TMish" + std::to_string(i)), kTutorialFolder + i});
+    const auto open = open_.find(current_);
+    for (int i = 0; i < std::min(kPlayable, open == open_.end() ? 1 : open->second); ++i)
+        out.push_back({text("Missions.Mish" + std::to_string(i + 1)), kCampaign[i]});
     return out;
+}
+
+void FrontEnd::won(int folder) {
+    const int number = number_of(folder);
+    if (!number || current_.empty()) return;
+    int& open = open_[current_];
+    const int next = std::min(static_cast<int>(std::size(kCampaign)), number + 1);
+    if (next <= open) return;
+    open = next;
+    save_profiles();
+}
+
+std::string FrontEnd::save_file(int folder) const {
+    return save_file(current_, folder);
+}
+
+// Beside the list of profiles. Whatever a file system could take amiss in a name is written as its number, capitals
+// too: not every one tells them from small letters.
+std::string FrontEnd::save_file(const std::string& profile, int folder) const {
+    if (profile_file_.empty() || profile.empty()) return "";
+    const size_t slash = profile_file_.find_last_of("/\\");
+    std::string file = slash == std::string::npos ? "" : profile_file_.substr(0, slash + 1);
+    file += "save-";
+    char part[24];
+    for (const char c : profile) {
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
+            file += c;
+            continue;
+        }
+        std::snprintf(part, sizeof(part), "%%%02x", static_cast<unsigned>(static_cast<unsigned char>(c)));
+        file += part;
+    }
+    std::snprintf(part, sizeof(part), "-mission%02d.sav", folder);
+    return file + part;
+}
+
+std::vector<Mission> FrontEnd::saves() const {
+    std::vector<Mission> out;
+    for (int i = 0; i < static_cast<int>(std::size(kCampaign)); ++i) {
+        const std::string file = save_file(kCampaign[i]);
+        if (!file.empty() && path_exists(file))
+            out.push_back({text("Missions.Mish" + std::to_string(i + 1)), kCampaign[i]});
+    }
+    return out;
+}
+
+int& FrontEnd::selected() {
+    return screen_ == Screen::kProfile ? selected_profile_
+           : screen_ == Screen::kLoad  ? selected_save_
+                                       : selected_mission_;
 }
 
 std::vector<FrontEnd::Control> FrontEnd::controls(Screen screen) const {
@@ -145,6 +225,14 @@ std::vector<FrontEnd::Control> FrontEnd::controls(Screen screen) const {
             back(Id::kBack, 258, 360);
             break;
         }
+        case Screen::kLoad: {
+            std::vector<std::string> titles;
+            for (const Mission& m : saves()) titles.push_back(m.title);
+            rows(kMissionList, titles);
+            back(Id::kBack, 262, 367);
+            forward(Id::kForward, 346, 367, selected_save_ >= 0 && selected_save_ < static_cast<int>(titles.size()));
+            break;
+        }
         case Screen::kMissions: {
             std::vector<std::string> titles;
             for (const Mission& m : missions()) titles.push_back(m.title);
@@ -202,7 +290,7 @@ Sound FrontEnd::act(Id id, int row) {
             screen_ = Screen::kDeleteProfile;
             return Sound::kStandard;
         case Id::kRow:
-            (screen_ == Screen::kProfile ? selected_profile_ : selected_mission_) = row;
+            selected() = row;
             return Sound::kStandard;
         case Id::kOk:
             add_profile();
@@ -215,6 +303,12 @@ Sound FrontEnd::act(Id id, int row) {
                 quit_ = true;
                 return Sound::kForward;
             }
+            // Its saved games go with it: a new profile of that name starts anew.
+            for (const int folder : kCampaign) {
+                const std::string file = save_file(profiles_[selected_profile_], folder);
+                if (!file.empty()) std::remove(file.c_str());
+            }
+            open_.erase(profiles_[selected_profile_]);
             profiles_.erase(profiles_.begin() + selected_profile_);
             selected_profile_ = -1;
             save_profiles();
@@ -228,15 +322,17 @@ Sound FrontEnd::act(Id id, int row) {
                 current_ = profiles_[selected_profile_];
                 screen_ = Screen::kMain;
             } else {
-                started_ = missions()[selected_mission_].folder;
+                from_save_ = screen_ == Screen::kLoad;
+                started_ = from_save_ ? saves().at(selected_save_).folder : missions()[selected_mission_].folder;
             }
             return Sound::kForward;
         case Id::kBack:
             if (screen_ == Screen::kProfile)
                 quit_ = true;
             else
-                screen_ =
-                    screen_ == Screen::kMissions || screen_ == Screen::kDisplay ? Screen::kMain : Screen::kProfile;
+                screen_ = screen_ == Screen::kMissions || screen_ == Screen::kLoad || screen_ == Screen::kDisplay
+                              ? Screen::kMain
+                              : Screen::kProfile;
             return Sound::kBack;
         case Id::kPlayMissions:
             selected_mission_ = -1;
@@ -252,9 +348,12 @@ Sound FrontEnd::act(Id id, int row) {
         case Id::kUserMissions:
             user_missions_ = !user_missions_;
             return Sound::kStandard;  // none exist yet
-        // ponytail: these lead nowhere yet; sandbox, saves and multiplayer are cards of their own.
-        case Id::kSandbox:
         case Id::kLoad:
+            selected_save_ = -1;
+            screen_ = Screen::kLoad;
+            return Sound::kForward;
+        // ponytail: these lead nowhere yet; sandbox and multiplayer are cards of their own.
+        case Id::kSandbox:
         case Id::kMulti:
             return Sound::kStandard;
         // ponytail: only the display of the original's options, on three buttons of our own.
@@ -314,7 +413,10 @@ void FrontEnd::save_profiles() const {
     const std::string next = profile_file_ + ".new";
     {
         std::ofstream out(next, std::ios::trunc);
-        for (const std::string& name : profiles_) out << name << '\n';
+        for (const std::string& name : profiles_) {
+            const auto open = open_.find(name);
+            out << name << '\t' << (open == open_.end() ? 1 : open->second) << '\n';
+        }
         if (!out) return;
     }
     std::remove(profile_file_.c_str());
@@ -407,7 +509,7 @@ void FrontEnd::draw(Image& target) const {
 }
 
 void FrontEnd::draw_widgets(Image& target, Screen screen) const {
-    if (screen == Screen::kProfile || screen == Screen::kMissions) {
+    if (screen == Screen::kProfile || screen == Screen::kMissions || screen == Screen::kLoad) {
         const Rect& list = screen == Screen::kProfile ? kProfileList : kMissionList;
         draw_sprite(target, list_, kListSprite, list.x - 3, list.y - 3);
         draw_sprite(target, list_, kScrollSprite, list.x + list.w - 15, list.y);
@@ -447,7 +549,9 @@ void FrontEnd::draw_widgets(Image& target, Screen screen) const {
                 break;
             }
             case Look::kRow:
-                if (c.row == (screen == Screen::kProfile ? selected_profile_ : selected_mission_))
+                if (c.row == (screen == Screen::kProfile ? selected_profile_
+                              : screen == Screen::kLoad  ? selected_save_
+                                                         : selected_mission_))
                     framed(target, c.hit, 0x298F81, 0x22766B);
                 font_.draw(target, c.label, c.hit.x + 3, c.hit.y + 1, kWhite);
                 break;
