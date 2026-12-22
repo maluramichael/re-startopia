@@ -17,6 +17,7 @@
   "display_hits",
   "display_interface_factor",
   "display_menu_click",
+  "display_mouse_capture",
   "display_resolutions",
   "display_settings_file",
   "display_window_modes",
