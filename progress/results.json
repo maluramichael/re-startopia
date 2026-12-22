@@ -37,6 +37,8 @@
   "formats_text_lines",
   "front_end_animation",
   "front_end_click_to_mission_1",
+  "front_end_in_another_language",
+  "front_end_pause_menu",
   "gfx_background_window",
   "gfx_d3d9_readback",
   "gfx_soft_blit",
