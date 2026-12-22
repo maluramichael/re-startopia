@@ -26,9 +26,9 @@ Graphics | Any resolution and UI scaling | display_interface_factor,display_hits
 Graphics | Fullscreen, borderless and window | display_window_modes,display_settings_file
 
 Interface | Pause menu in a mission | app_pause_menu
-Interface | Main menu | front_end_click_to_mission_1
+Interface | Main menu | front_end_click_to_mission_1,saved_games_and_progress_of_a_profile
 Interface | Player profiles | front_end_click_to_mission_1
-Interface | Mission selection | front_end_click_to_mission_1
+Interface | Mission selection | front_end_click_to_mission_1,saved_games_and_progress_of_a_profile
 Interface | Animated menu ship | front_end_animation
 Interface | Game interface and panels | mission_1_is_won,station_mission_1_crates_become_rooms,mission_panel_moves_the_camera
 Interface | Unpack a crate and place its blueprint | station_mission_1_crates_become_rooms,station_crate_window
@@ -74,11 +74,12 @@ Aliens | Promote residents | -
 Aliens | Races with their own jobs and climate | -
 Aliens | Needs and mood | -
 Aliens | Pathfinding between decks | -
-Aliens | Disease and medical care | -
+Aliens | Patients, doctors and the diagnosis in the sick bay | mission_2_is_won,mission_2_is_lost_by_neglect
+Aliens | Treatment furniture, contagion and what diseases look like | -
 Aliens | Crime, arrest and prison | -
 Aliens | Spies and bombs | -
 
-Economy | Trading with Arona Daal | mission_1_is_won
+Economy | Trading with Arona Daal | mission_1_is_won,mission_2_is_won
 Economy | Star dock and merchant ships | -
 Economy | Factory production | -
 Economy | Research and technology tree | -
@@ -91,7 +92,7 @@ Conflict | Capture and defend segments | -
 
 Missions | Mission scripts, goals, victory and defeat | mission_1_is_won
 Missions | Mission 1: The Groulien Workers Party | mission_1_is_won
-Missions | Mission 2: The Grey Council | -
+Missions | Mission 2: The Grey Council | mission_2_is_won,mission_2_is_lost_by_neglect,mission_2_goes_on_from_saved_games
 Missions | Mission 3: The Targ Collective | -
 Missions | Mission 4: The Galactic Rehabilitation Authority | -
 Missions | Mission 5: The Turakken Committee | -
@@ -105,10 +106,11 @@ Modes | Five tutorials | -
 Modes | Sandbox with adjustable rules and difficulty | -
 Modes | Multiplayer over the network | -
 
-Game | Save and load | mission_1_goes_on_from_saved_games,saved_game_from_the_pause_menu
+Game | Save and load | mission_1_goes_on_from_saved_games,mission_2_goes_on_from_saved_games,saved_game_from_the_pause_menu,saved_games_and_progress_of_a_profile
 Game | Sound effects and music | -
 
 Extras | Autopilot through mission 1 | autopilot_wins_mission_1
+Extras | Autopilot through mission 2 | autopilot_wins_mission_2
 Extras | Launcher | launcher_has_a_control_for_every_switch_and_setting,launcher_command_line_is_read_by_the_engine,launcher_keeps_the_ini,launcher_window_has_every_field,launcher_saves_what_its_controls_say,launcher_starts_the_game
 Extras | Installer | setup_installs_and_removes,setup_installation_reaches_the_first_mission
 Extras | Modern controls | -

@@ -44,7 +44,7 @@ W and G share text and count as one source. "Deck" is one deck of one segment (4
   - More Greys than diagnosis units, about half as many again (once: A), or patients die during breaks (A, F).
   - Litter: bins, many Scuzzers, beam it up yourself when inspectors arrive (A, F, L).
   - Medical supplies run out (A, F).
-- **Contradiction:** bonus for a fully cured ship 10000 E (F) or 15000 E (W).
+- The bonus for a fully cured ship is 15000 E (script; W has it right, F says 10000 E).
 - **Contradiction:** hire only skilled Greys (F from 3 stars, L from 2) or every Grey (A).
 
 ## 3: The Targ Collective

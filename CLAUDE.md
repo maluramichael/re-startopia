@@ -1,6 +1,6 @@
 # re-startopia
 
-Eigene Engine für StarTopia (Mucky Foot, 2001) in C++. Sie liest die Original-Spieldaten und baut das Spiel nach: kein Code aus der Original-Exe, keine Original-DLLs. Stand: Mission 1 ist vom Menü bis zum Siegbild spielbar, alles danach fehlt (`progress/features.txt`). Setup und Releases auf GitHub. README-Bilder: `pwsh -File tools/shots.ps1`.
+Eigene Engine für StarTopia (Mucky Foot, 2001) in C++. Sie liest die Original-Spieldaten und baut das Spiel nach: kein Code aus der Original-Exe, keine Original-DLLs. Stand: Mission 1 und 2 sind vom Menü bis zum Siegbild spielbar, alles danach fehlt (`progress/features.txt`). Setup und Releases auf GitHub. README-Bilder: `pwsh -File tools/shots.ps1`.
 
 ## Regeln
 

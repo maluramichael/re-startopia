@@ -51,8 +51,8 @@ statt abgelehnt zu werden, verliert man laut Skript nicht: Es fragt dort allein 
 
 - Angenommen und nicht belegt: wohin sich das Panel beim Einblenden von Kugel und Regler schiebt, Größe und Dauer des
   Lichts unter einer abgesetzten Kiste, wie schnell der Lebenslauf getippt wird.
-- Nicht gebaut: der Flug des Diagnosedroiden, was ein Patient zahlt.
+- Nicht gebaut: der Flug des Diagnosedroiden.
 - Ein Kistenfenster packt über den Musterspeicher aus und braucht dort einen freien Platz, das Original nicht.
-- Die Skriptkommandos `title`, `disallow`, `place_room` (nach dem Start), `exterior_graphics` und `clear` tun nichts.
-- „Next Level“ startet Mission 2, sobald sie lädt. Bis dahin (STP-5346) führt es in die Missionswahl.
-- Gespeichert wird ein Spielstand je Mission, ohne Plätze und Namen.
+- Die Skriptkommandos `title`, `place_room` (nach dem Start), `exterior_graphics` und `clear` tun nichts.
+- „Next Level“ beginnt Mission 2, nach der letzten spielbaren Mission führt es in die Missionswahl.
+- Gespeichert wird ein Spielstand je Mission und Profil, ohne Plätze und Namen.
