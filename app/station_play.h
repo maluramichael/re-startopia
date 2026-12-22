@@ -34,6 +34,10 @@ struct StationPlay {
     static std::unique_ptr<StationPlay> load(const std::string& game_dir, const Bytes& file,
                                              const std::string& language = "English");
 
+    // The mission behind this one; nothing after the last, or if it cannot be played yet.
+    static std::unique_ptr<StationPlay> next_level(const std::string& game_dir, int number,
+                                                   const std::string& language = "English");
+
     // What the camera sees, with the panel and the pointer over it; seconds since the mission began.
     Frame view(double seconds, bool opening);
     // What view() settles before it draws: the panel and the camera the next click is measured against.
@@ -50,9 +54,11 @@ struct StationPlay {
     // The mouse in window pixels, and what is done with it. The station from outside takes nothing.
     void point(int x, int y) {
         mouse_x_ = x, mouse_y_ = y, pointed_ = true;
+        panel.point(layout_.ui_x(x), layout_.ui_y(y));
         hand.point(layout_.scene_x(x), layout_.scene_y(y), layout_.ui_x(x), layout_.ui_y(y));
     }
     void press();
+    void release() { panel.release(); }
     void cancel();
     void key(char c);
     // Sound files below the game folder that are due: speech, chimes.

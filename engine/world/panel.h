@@ -37,6 +37,14 @@ public:
     MissionPanel(const std::string& game_dir, const std::string& language);
 
     void set_layout(const Layout& layout) { ui_ = layout; }
+    // The pointer, in interface pixels: the button under it lights up.
+    void point(int x, int y) { x_ = x, y_ = y; }
+    // What of the camera's controls the left button holds: the ball turns the view, the slider moves it up and down.
+    enum class Hold { kNone, kBall, kSlider };
+    Hold held() const { return held_; }
+    void release() { held_ = Hold::kNone; }
+    // 1 above the middle of the slider, -1 below it, 0 on it.
+    int slide() const;
     // The left button at a point in interface pixels. true if the panel took it.
     bool press(World& world, MissionRun& script, int x, int y);
     // The right button closes the trader's window. true if it did.
@@ -54,6 +62,11 @@ public:
     void archive(Archive& a);  // how far the messages are read, as World::archive
 
     // Where things are, for clicks and tests; interface pixels.
+    Rect deck_button(int deck) const;  // 1 to 3
+    Rect camera_button() const;        // shows and hides the ball and the slider
+    Rect alien_button() const;
+    Rect camera_ball() const;
+    Rect camera_slider() const;
     Rect message_window() const;
     Rect tick_button() const;
     Rect cross_button() const;
@@ -87,6 +100,11 @@ private:
     std::map<std::string, Image> art_;
     std::map<std::string, Cached> elements_;
     std::vector<std::string> sounds_;
+
+    int x_ = -1, y_ = -1;
+    bool controls_ = false;  // the camera's are out
+    Hold held_ = Hold::kNone;
+    int hud_shift() const { return controls_ ? 40 : 0; }
 
     int listed_ = 0;    // the highest message number heard of
     int spoken_ = 0;    // the message whose words are on screen

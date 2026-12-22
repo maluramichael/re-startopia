@@ -30,12 +30,12 @@ Interface | Main menu | front_end_click_to_mission_1
 Interface | Player profiles | front_end_click_to_mission_1
 Interface | Mission selection | front_end_click_to_mission_1
 Interface | Animated menu ship | front_end_animation
-Interface | Game interface and panels | mission_1_is_won,station_mission_1_crates_become_rooms
-Interface | Unpack a crate and place its blueprint | station_mission_1_crates_become_rooms
+Interface | Game interface and panels | mission_1_is_won,station_mission_1_crates_become_rooms,mission_panel_moves_the_camera
+Interface | Unpack a crate and place its blueprint | station_mission_1_crates_become_rooms,station_crate_window
 Interface | Build menu and blueprints | station_mission_1_crates_become_rooms
 Interface | Resize and move a drawn floor plan | station_mission_1_crates_become_rooms
 Interface | Room editing and furniture placement | world_berth_with_five_bunks,station_mission_1_crates_become_rooms
-Interface | Alien information window | -
+Interface | Alien information window | world_applications,station_mission_1_crates_become_rooms
 Interface | Messages and VAL the advisor | mission_1_is_won
 Interface | Station overview and statistics | -
 Interface | Options and key bindings | -
@@ -54,7 +54,7 @@ Station | Game rounds and world state | world_rooms_take_their_cells,world_missi
 Station | Energy and power supply | world_energy_runs_out,world_mission_1_energy
 Station | Segment upkeep and energy from content visitors | -
 Station | Scuzzers build, carry, repair and clean | world_scuzzers_build_what_is_placed,world_scuzzers_carry_crates,world_scuzzers_repair_wear,world_scuzzers_clean_litter,world_scuzzers_recharge,station_mission_1_crates_become_rooms
-Station | Crates and the pattern buffer | world_crates_go_through_the_buffer,station_mission_1_crates_become_rooms
+Station | Crates and the pattern buffer | world_crates_go_through_the_buffer,station_mission_1_crates_become_rooms,station_crates_look_like_what_they_hold
 Station | Fixed rooms of mission 1 placed like the original | world_room_fits_like_the_original,station_mission_1_crates_become_rooms
 Station | Cargo hold and spoilage | -
 Station | Engineering deck facilities | -

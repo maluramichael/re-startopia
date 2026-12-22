@@ -127,6 +127,11 @@ int World::hire_price(const Peep& p) const {
     return data_.number("PEEP_COST_HIRE_SCALER") * sum * sum + 50;
 }
 
+int World::promote_price() const {
+    // The exe, 0x432A90, with its PEEP_COST_PROMOTE_SCALER of 10.
+    return (data_.number("PEEP_COST_HIRE_SCALER") * 9 + 50) / 10;
+}
+
 bool World::hire(int number) {
     Peep* p = peep(number);
     if (!p || p->resident || !afford(hire_price(*p))) return false;

@@ -273,6 +273,7 @@ int run(const Options& o) {
             default:
                 station->point(input.x, input.y);
                 if (input.kind == Input::Kind::kPress) station->press();
+                if (input.kind == Input::Kind::kRelease) station->release();
         }
         switch (station->take()) {
             case StationPlay::Choice::kSave:
@@ -297,8 +298,15 @@ int run(const Options& o) {
                 station = std::make_unique<StationPlay>(dir, running, o.outside && running == o.station, o.language);
                 renderer->forget_textures();
                 break;
-            // ponytail: the next mission is chosen in the menu, which is where "Next Level" leads for now.
             case StationPlay::Choice::kNextMission:
+                if (auto next = StationPlay::next_level(dir, running, o.language)) {
+                    station = std::move(next);
+                    ++running;
+                    renderer->forget_textures();
+                } else {
+                    leave();  // back to the choice of a mission
+                }
+                break;
             case StationPlay::Choice::kQuitMission:
                 leave();
                 break;

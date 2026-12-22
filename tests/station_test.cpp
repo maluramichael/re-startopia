@@ -416,6 +416,52 @@ RE_TEST_DATA(station_crates_look_like_what_they_hold) {
     }
 }
 
+// The right button on a crate opens its window, on the icon in it the crate is unpacked; a second right click closes
+// it.
+RE_TEST_DATA(station_crate_window) {
+    const std::string dir = game_dir + "/app";
+    MissionStart start = load_mission(dir, 1);
+    start.portables = {{"hard_plan_crate", "port", 7, 10}, {"scutter_crate", "1", 9, 10}};
+    World world(dir, 1, start);
+    Hand hand(dir);
+    Camera camera;
+    camera.position = {8 * kCellSize, 13 * kCellSize, -900};
+    camera.pitch = 250;
+    const auto point_at = [&](int x, int y) {
+        for (int py = 0; py < kSceneHeight; py += 4)
+            for (int px = 0; px < kSceneWidth; px += 4) {
+                const std::optional<Vec3> at = pick(camera, px, py, 58);
+                if (!at || static_cast<int>(at->x / kCellSize) != x || static_cast<int>(at->y / kCellSize) != y)
+                    continue;
+                hand.point(px + 8, py + 8);
+                return;
+            }
+    };
+    const auto click_icon = [&] {
+        const Rect icon = *hand.crate_icon(world);
+        hand.point(icon.x + icon.w / 2, icon.y + icon.h / 2);
+        return hand.press(camera, world);
+    };
+    point_at(7, 10);
+    hand.menu_press(camera, world);
+    check(hand.crate_window(world).has_value(), "a window over the crate");
+    std::vector<Layer> layers;
+    hand.draw(world, layers);
+    check(!layers.empty(), "it is drawn");
+    hand.menu_press(camera, world);
+    check(!hand.crate_window(world), "the second right click closes it");
+    hand.menu_press(camera, world);
+    click_icon();
+    check(hand.unpacking() && world.buffer.size() == 1 && world.portables.size() == 1, "the plan's blueprint is out");
+    hand.cancel(world);
+    const size_t droids = world.scuzzers().size();
+    point_at(9, 10);
+    hand.menu_press(camera, world);
+    check(hand.crate_window(world).has_value(), "over the droid's too");
+    click_icon();
+    check(world.scuzzers().size() == droids + 1 && world.portables.empty(), "the droid steps out where the crate was");
+}
+
 // The player's first actions in mission 1, clicked through the station camera: beam a crate into the pattern buffer,
 // unpack it, place the room, and so on to the charger.
 RE_TEST_DATA(station_mission_1_crates_become_rooms) {
@@ -702,6 +748,8 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
     point_at(before.x + 0.5f, before.y + 0.5f, 40);
     hand.press(camera, world);
     check(hand.peep() == before.number, "a click on it chooses it");
+    shot("alien_panel_opens");
+    for (int round = 0; round < 40; ++round) world.step();
     shot("alien_panel");
     click(Hand::button(Hand::kHire));
     check(world.resident_count() == 1, "hired");
@@ -732,7 +780,10 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
         if (room.at.type != "collector" && room.at.type != "collector_node")
             check(room.uses > 0, "used: " + room.at.type);
 
+    shot("alien_panel_resident");
     click(Hand::button(Hand::kHire));
+    check(world.resident_count() == 1, "the dark half of the panel does nothing");
+    click(Hand::button(Hand::kFire));
     check(world.resident_count() == 0, "fired");
 
     // Three more that need the lavotron at once stand in a line before it.

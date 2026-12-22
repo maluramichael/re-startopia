@@ -11,6 +11,7 @@
 #include "gfx/canvas.h"
 #include "gfx/frame.h"
 #include "gfx/layout.h"
+#include "world/cv.h"
 #include "world/panel.h"
 #include "world/station.h"
 #include "world/world.h"
@@ -40,8 +41,8 @@ public:
     // Drops the blueprint, closes what is open and lets go of the slot; nothing is paid. With nothing of that: the
     // build menu opens (the original's right click on the floor).
     void cancel(const World& world);
-    // The right button at the pointer: on a crate on the floor its window comes up, with the icon that unpacks it. A
-    // second one closes that. Anywhere else: cancel().
+    // The right button at the pointer: on a crate on the floor its window comes up, with the icon that unpacks it, on a
+    // peep the alien panel. A second one closes that. Anywhere else: cancel().
     void menu_press(const Camera& camera, const World& world);
     void rotate() { turns_ = (turns_ + 1) % 4; }
     void unpack(World& world);  // the selected crate: a plan shows its blueprint, a technology is learnt
@@ -69,8 +70,9 @@ public:
     // is still open.
     std::vector<std::string> pieces() const;
 
-    // kHire hires the chosen visitor or fires the chosen resident. kAccept and kDecline are those of the build window.
-    enum Button { kUnpack, kRotate, kCancel, kAccept, kHire, kDecline };
+    // kHire hires the chosen visitor, kFire fires the chosen resident. kAccept and kDecline are those of the build
+    // window.
+    enum Button { kUnpack, kRotate, kCancel, kAccept, kHire, kFire, kDecline };
     // Where they are in a window this many interface pixels large.
     static Rect slot(int index, int ui_width = kScreenWidth, int ui_height = kScreenHeight);
     static Rect button(Button which, int ui_width = kScreenWidth, int ui_height = kScreenHeight);
@@ -87,6 +89,7 @@ private:
     std::optional<Fitting> piece(const Camera& camera) const;
     bool furnish(const Camera& camera, World& world);
     int crate_under(const Camera& camera, const World& world) const;  // index into the world's portables, -1: none
+    int peep_under(const Camera& camera, const World& world) const;   // its number, -1: none
     int opened(const World& world) const;                             // the same, of the crate whose window is up
     bool unpack_opened(World& world);
     bool adjust(const Camera& camera, const World& world);
@@ -121,6 +124,11 @@ private:
     std::string dir_;
     Texts texts_;
     Font font_;
+    Applications applications_;
+    // The application as far as it is typed.
+    int cv_peep_ = -1, cv_since_ = 0;  // whose, and the round it came up
+    std::string cv_text_, cv_shown_;
+    Image cv_image_;
     std::map<std::string, Image> art_;
     // Every picture is drawn once and never changes: a renderer may keep it by its address.
     std::map<std::string, Image> pictures_;
