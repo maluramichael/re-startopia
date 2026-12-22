@@ -1,0 +1,148 @@
+#include "world/save.h"
+
+#include <cstring>
+
+#include "world/camera.h"
+#include "world/mission_run.h"
+#include "world/panel.h"
+#include "world/world.h"
+
+namespace startopia {
+namespace {
+
+constexpr char kMagic[8] = {'R', 'E', 'S', 'T', 'S', 'A', 'V', 'E'};
+
+// FNV-1a: finds a torn or damaged file.
+uint32_t checksum(const uint8_t* data, size_t size) {
+    uint32_t sum = 0x811C9DC5u;
+    for (size_t i = 0; i < size; ++i) sum = (sum ^ data[i]) * 0x01000193u;
+    return sum;
+}
+
+}  // namespace
+
+Bytes seal_save(SaveHeader header, const Bytes& state) {
+    Bytes file(std::begin(kMagic), std::end(kMagic));
+    Archive a(file);
+    int version = kSaveVersion;
+    a(version, header.mission, header.level_seed);
+    file.insert(file.end(), state.begin(), state.end());
+    uint32_t sum = checksum(file.data(), file.size());
+    a(sum);
+    return file;
+}
+
+SaveHeader open_save(const Bytes& file, Bytes& state) {
+    Reader in(file);
+    Archive a(in);
+    if (file.size() < sizeof(kMagic) || std::memcmp(in.take(sizeof(kMagic)), kMagic, sizeof(kMagic)) != 0)
+        a.fail("not one");
+    int version = 0;
+    a(version);
+    if (version != kSaveVersion) a.fail("of version " + std::to_string(version));
+    SaveHeader header;
+    a(header.mission, header.level_seed);
+    const size_t begin = in.pos();
+    if (file.size() < begin + sizeof(uint32_t)) a.fail("cut off");
+    const size_t end = file.size() - sizeof(uint32_t);
+    uint32_t sum = 0;
+    std::memcpy(&sum, file.data() + end, sizeof(sum));
+    if (sum != checksum(file.data(), end)) a.fail("damaged");
+    state.assign(file.begin() + static_cast<std::ptrdiff_t>(begin), file.begin() + static_cast<std::ptrdiff_t>(end));
+    return header;
+}
+
+static void archive(Archive& a, Vec3& v) {
+    a(v.x, v.y, v.z);
+}
+
+static void archive(Archive& a, Fitting& f) {
+    a(f.type, f.x, f.y, f.quarter_turns);
+}
+
+static void archive(Archive& a, RoomPlacement& r) {
+    a(r.type, r.x, r.y, r.deck, r.quarter_turns, r.along, r.across, r.fittings, r.stage);
+}
+
+static void archive(Archive& a, PortablePlacement& p) {
+    a(p.type, p.content, p.x, p.y, p.deck, p.angle);
+}
+
+static void archive(Archive& a, Room& r) {
+    a(r.at, r.size.along, r.size.across, r.running_cost, r.switched_on, r.power, r.priority, r.next_second, r.countdown,
+      r.work, r.work_needed, r.wear, r.uses);
+}
+
+static void archive(Archive& a, Walker& w) {
+    a(w.deck, w.x, w.y, w.from_x, w.from_y, w.walked, w.heading);
+}
+
+static void archive(Archive& a, Scuzzer& s) {
+    archive(a, static_cast<Walker&>(s));
+    a(s.job, s.target, s.busy, s.battery, s.condition, s.load);
+}
+
+static void archive(Archive& a, Peep& p) {
+    archive(a, static_cast<Walker&>(p));
+    a(p.number, p.race, p.resident, p.needs, p.money, p.job, p.target, p.busy, p.since, p.place, p.talent, p.diseases);
+}
+
+static void archive(Archive& a, Litter& l) {
+    a(l.number, l.deck, l.x, l.y);
+}
+
+static void archive(Archive& a, Message& m) {
+    a(m.number, m.keys, m.choice, m.trade, m.sticky, m.id, m.hidden, m.expires, m.answer, m.after);
+}
+
+static void archive(Archive& a, Goods& g) {
+    a(g.type, g.content, g.price, g.stock);
+}
+
+static void archive(Archive& a, Trade& t) {
+    a(t.goods, t.departs, t.open);
+}
+
+// Not in it: data_, locked_, node_spend_ and node_seconds_ come from the game's files, cells_ from the rooms.
+void World::archive(Archive& a) {
+    a(energy.stored, energy.available, energy.demand, energy.supply, portables, buffer);
+    a(techs_, cured_, deaths_, rooms_, scuzzers_, peeps_, arrived_, departed_, litter_, numbers_, dice_.state);
+    a.list(intakes_, [&](Intake& i) { a(i.race, i.every, i.most, i.wait); });
+    a.list(orders_, [&](Order& o) { a(o.number, o.deck, o.x, o.y, o.to_x, o.to_y); });
+    a(revision_, served_, round_, segments_, offered_);
+    if (!a.loading()) return;
+    for (auto& deck : cells_) deck.assign(deck.size(), -1);
+    for (size_t i = 0; i < rooms_.size(); ++i) {
+        const Room& r = rooms_[i];
+        if (r.at.deck < Deck::kSub || r.at.deck > Deck::kBio || r.at.x < 0 || r.at.y < 0 ||
+            r.at.y + r.size.across > kSegmentCellsAcross)
+            a.fail("a room outside the deck");
+        for (int y = r.at.y; y < r.at.y + r.size.across; ++y)
+            for (int x = r.at.x; x < r.at.x + r.size.along; ++x)
+                cells_[static_cast<size_t>(r.at.deck)][static_cast<size_t>(y * kRingCells + x % kRingCells)] =
+                    static_cast<int>(i);
+    }
+}
+
+// The script itself is read from the game's files; of its blocks only whether they are switched off.
+void MissionRun::archive(Archive& a) {
+    int blocks = static_cast<int>(blocks_.size());
+    a(blocks);
+    if (blocks != static_cast<int>(blocks_.size())) a.fail("of another mission script");
+    for (Block& block : blocks_) a(block.disabled);
+    a(variables_, arrivals_, messages_, trade_, camera_, result_, result_key_, numbers_);
+}
+
+void MissionPanel::archive(Archive& a) {
+    a(listed_, spoken_, since_, typed_, scrolled_, end_shown_, end_dismissed_, won_);
+}
+
+void Camera::archive(Archive& a) {
+    a(position, yaw, pitch, yaw_part, pitch_part, max_y, max_height, max_x, velocity_, yaw_rate_, pitch_rate_);
+    bool gliding = target_.has_value();
+    Target to = target_.value_or(Target{});
+    a(gliding, to.position, to.yaw, to.pitch);
+    target_ = gliding ? std::optional<Target>(to) : std::nullopt;
+}
+
+}  // namespace startopia

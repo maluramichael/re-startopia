@@ -6,15 +6,17 @@
 #include "formats/text.h"
 #include "formats/tga.h"
 #include "world/projection.h"
+#include "world/save.h"
 
 namespace startopia {
 namespace {
 
-// The pause menu of the original: four wide buttons under each other (FrontEnd.txt, section Pause).
-constexpr int kPauseButtons = 4;
-constexpr Rect kPauseButton[kPauseButtons] = {
-    {217, 130, 219, 29}, {217, 165, 219, 29}, {217, 200, 219, 29}, {217, 235, 219, 29}};
-constexpr const char* kPauseKeys[kPauseButtons] = {"ReplayMission", "ExitMission", "ExitGame", "Back"};
+// The pause menu of the original: wide buttons under each other (FrontEnd.txt, section Pause).
+enum PauseButton { kSaveGame, kLoadGame, kReplayMission, kExitMission, kExitGame, kBack, kPauseButtons };
+constexpr Rect kPauseButton[kPauseButtons] = {{217, 130, 219, 29}, {217, 165, 219, 29}, {217, 200, 219, 29},
+                                              {217, 235, 219, 29}, {217, 270, 219, 29}, {217, 305, 219, 29}};
+constexpr const char* kPauseKeys[kPauseButtons] = {"SaveGame",    "LoadGame", "ReplayMission",
+                                                   "ExitMission", "ExitGame", "Back"};
 constexpr int kFontCell = 12;
 
 MissionStart without_crates(MissionStart start) {
@@ -24,11 +26,14 @@ MissionStart without_crates(MissionStart start) {
 
 }  // namespace
 
-StationPlay::StationPlay(const std::string& game_dir, int mission, bool outside, const std::string& language)
-    : start(without_crates(load_mission(game_dir, mission))),
-      world(game_dir, mission, start),
-      script(game_dir, mission),
-      scene(game_dir, start, static_cast<uint32_t>(clock_now() / 1000000)),
+StationPlay::StationPlay(const std::string& game_dir, int number, bool outside, const std::string& language,
+                         std::optional<uint32_t> seed)
+    : mission(number),
+      level_seed(seed.value_or(static_cast<uint32_t>(clock_now() / 1000000))),
+      start(without_crates(load_mission(game_dir, number))),
+      world(game_dir, number, start),
+      script(game_dir, number),
+      scene(game_dir, start, level_seed),
       hand(game_dir, language),
       panel(game_dir, language) {
     if (outside) {
@@ -44,6 +49,38 @@ StationPlay::StationPlay(const std::string& game_dir, int mission, bool outside,
     dim_ = Image(1, 1);
     dim_.at(0, 0) = 0x80000000u;
     cursor_ = decode_tga(read_file(game_dir + "/data/cursors/mouse.tga"));
+}
+
+void StationPlay::archive(Archive& a) {
+    world.archive(a);
+    script.archive(a);
+    panel.archive(a);
+    camera.archive(a);
+    double now = seconds();
+    a(now, ticks_);
+    if (!a.loading()) return;
+    since_ = clock_now() - static_cast<long long>(now * kClockRate);
+    before_ = shown_ = camera;
+    redraw();
+}
+
+Bytes StationPlay::save() {
+    Bytes state;
+    Archive a(state);
+    archive(a);
+    return seal_save({mission, level_seed}, state);
+}
+
+std::unique_ptr<StationPlay> StationPlay::load(const std::string& game_dir, const Bytes& file,
+                                               const std::string& language) {
+    Bytes state;
+    const SaveHeader header = open_save(file, state);
+    auto play = std::make_unique<StationPlay>(game_dir, header.mission, false, language, header.level_seed);
+    Reader in(state);
+    Archive a(in);
+    play->archive(a);
+    if (!in.done()) a.fail("longer than its state");
+    return play;
 }
 
 double StationPlay::seconds() const {
@@ -68,8 +105,14 @@ void StationPlay::escape() {
     }
 }
 
+bool StationPlay::offered(int index) const {
+    return index == kSaveGame ? can_save_ : index == kLoadGame ? can_load_ : true;
+}
+
 const Image& StationPlay::pause_button(int index, bool pointed) {
-    Image& image = pause_pictures_[index * 2 + pointed];
+    const bool usable = offered(index);
+    pointed = pointed && usable;
+    Image& image = pause_pictures_[index * 3 + (pointed ? 1 : usable ? 0 : 2)];
     if (!image.px.empty()) return image;
     const Rect& r = kPauseButton[index];
     image = Image(r.w, r.h);
@@ -79,7 +122,7 @@ const Image& StationPlay::pause_button(int index, bool pointed) {
             image.at(x, y) = !edge ? 0xFF182028u : pointed ? 0xFFF0C040u : 0xFF607080u;
         }
     const std::string& label = pause_text_[index];
-    font_.draw(image, label, (r.w - font_.width(label)) / 2, (r.h - kFontCell) / 2, 0xFFFFFF);
+    font_.draw(image, label, (r.w - font_.width(label)) / 2, (r.h - kFontCell) / 2, usable ? 0xFFFFFF : 0x607080);
     return image;
 }
 
@@ -130,11 +173,13 @@ Frame StationPlay::view(double seconds, bool opening) {
 void StationPlay::press() {
     if (paused_) {
         for (int i = 0; i < kPauseButtons; ++i)
-            if (pause_rect(i).contains(layout_.ui_x(mouse_x_), layout_.ui_y(mouse_y_))) {
-                if (i == 0) choice_ = Choice::kRestart;
-                if (i == 1) choice_ = Choice::kQuitMission;
-                if (i == 2) choice_ = Choice::kQuitGame;
-                if (i == 3) escape();
+            if (offered(i) && pause_rect(i).contains(layout_.ui_x(mouse_x_), layout_.ui_y(mouse_y_))) {
+                if (i == kSaveGame) choice_ = Choice::kSave;
+                if (i == kLoadGame) choice_ = Choice::kLoad;
+                if (i == kReplayMission) choice_ = Choice::kRestart;
+                if (i == kExitMission) choice_ = Choice::kQuitMission;
+                if (i == kExitGame) choice_ = Choice::kQuitGame;
+                if (i == kBack) escape();
             }
         return;
     }

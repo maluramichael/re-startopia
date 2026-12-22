@@ -98,6 +98,7 @@ struct Energy {
     int demand = 0, supply = 0;  // running costs of this round
 };
 
+class Archive;
 class World;
 // Whether it has gone into a room and is out of sight there: the lavotron, a bunk of the berth.
 bool hidden(const World& world, const Peep& p);
@@ -211,6 +212,10 @@ public:
     // x counts along the whole ring, y across the tube; nullptr if the cell is free.
     const Room* room_at(Deck deck, int x, int y) const;
     int round() const { return round_; }
+
+    // Everything that changes while the mission runs, for a saved game (save.cpp). Loading takes a World of the same
+    // mission; after an exception it is of no use.
+    void archive(Archive& a);
 
     Energy energy;
     std::vector<PortablePlacement> portables;  // the crates on the floor

@@ -30,6 +30,8 @@ private:
     std::map<std::string, std::map<std::string, std::string>> files_;  // by name, keys in lower case
 };
 
+class Archive;
+
 class MissionPanel {
 public:
     MissionPanel(const std::string& game_dir, const std::string& language);
@@ -49,6 +51,7 @@ public:
     enum class End { kNone, kNextLevel, kReplay, kQuit };
     End take_end();
     bool end_shown() const { return end_shown_; }
+    void archive(Archive& a);  // how far the messages are read, as World::archive
 
     // Where things are, for clicks and tests; interface pixels.
     Rect message_window() const;

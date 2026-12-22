@@ -13,6 +13,9 @@ using Bytes = std::vector<uint8_t>;
 // Whole file into memory. Throws when it cannot be opened or read.
 Bytes read_file(const std::string& path);
 
+// Written beside and moved over, so that a failure leaves the old file. false if it could not be written.
+bool write_file(const std::string& path, const Bytes& data);
+
 class Reader {
 public:
     explicit Reader(const Bytes& data) : data_(data) {}

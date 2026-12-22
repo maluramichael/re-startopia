@@ -245,8 +245,18 @@ int run(const Options& o) {
     // (-station) it ends the program.
     int running = o.station;
     std::function<void()> leave = [&] { window.close(); };
+    // One saved game per mission, in the player's folder. A hidden run and the autopilot neither read nor write any.
+    // ponytail: slots, names and one set per profile come with "Play Saved Game" of the main menu.
+    const std::string saves = o.background || o.autopilot ? "" : user_folder();
+    const auto save_file = [&] {
+        char name[32];
+        std::snprintf(name, sizeof(name), "mission%02d.sav", running);
+        return saves + name;
+    };
     const auto play = [&](const Input& input) {
         station->set_layout(layout());
+        const bool saving = !saves.empty() && !station->exterior;
+        if (input.kind == Input::Kind::kEscape) station->offer_saves(saving, saving && path_exists(save_file()));
         switch (input.kind) {
             case Input::Kind::kEscape:
                 station->escape();
@@ -265,6 +275,24 @@ int run(const Options& o) {
                 if (input.kind == Input::Kind::kPress) station->press();
         }
         switch (station->take()) {
+            case StationPlay::Choice::kSave:
+                // The menu stays open if it did not work.
+                if (write_file(save_file(), station->save()))
+                    station->escape();
+                else
+                    re::log_line("cannot write %s", save_file().c_str());
+                break;
+            case StationPlay::Choice::kLoad:
+                try {
+                    auto loaded = StationPlay::load(dir, read_file(save_file()), o.language);
+                    if (loaded->mission != running) throw std::runtime_error("saved game: of another mission");
+                    station = std::move(loaded);
+                    renderer->forget_textures();
+                } catch (const std::exception& e) {
+                    re::log_line("%s: %s", save_file().c_str(), e.what());
+                    station->offer_saves(true, false);
+                }
+                break;
             case StationPlay::Choice::kRestart:
                 station = std::make_unique<StationPlay>(dir, running, o.outside && running == o.station, o.language);
                 renderer->forget_textures();

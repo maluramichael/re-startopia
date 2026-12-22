@@ -10,8 +10,11 @@
 #include <re/test.h>
 
 #include "gfx/bmp.h"
+#include "platform.h"
+#include "station_play.h"
 #include "world/hand.h"
 #include "world/mission_run.h"
+#include "world/save.h"
 
 using namespace startopia;
 using re::test::check;
@@ -198,6 +201,12 @@ struct Play {
         while (world.round() < kTwoHours && script.result() == MissionRun::Result::kRunning) {
             world.step();
             script.step(world);
+            if (reload_every && world.round() % reload_every == 0) {
+                const Bytes saved = state();
+                reload(saved);
+                same = same && state() == saved;
+                ++reloads;
+            }
             if (world.round() % World::kRoundsPerSecond == 0) {
                 // A minute of typing per second of the mission: every message is read in full.
                 panel.update(script, seconds += 60);
@@ -236,8 +245,34 @@ struct Play {
                       prefix + (script.result() == MissionRun::Result::kWon ? "999_win" : "999_lose"));
     }
 
+    // Everything a saved game holds.
+    Bytes state() {
+        Bytes out;
+        Archive a(out);
+        world.archive(a);
+        script.archive(a);
+        panel.archive(a);
+        return out;
+    }
+    // Goes on from that state in a world, a script and a panel that know nothing of what was before.
+    void reload(const Bytes& saved) {
+        World new_world(dir, 1, start);
+        MissionRun new_script(dir, 1);
+        MissionPanel new_panel(dir, "English");
+        new_panel.set_layout(pictures.layout());
+        Reader in(saved);
+        Archive a(in);
+        new_world.archive(a);
+        new_script.archive(a);
+        new_panel.archive(a);
+        same = same && in.done();
+        world = std::move(new_world);
+        script = std::move(new_script);
+        panel = std::move(new_panel);
+    }
+
     // Where the script stands, for a failed check.
-    std::string state() const {
+    std::string progress() const {
         std::string out = "speechcount " + std::to_string(script.variable("speechcount")) + ", stage " +
                           std::to_string(script.variable("stage")) + ", round " + std::to_string(world.round()) +
                           ", listed ";
@@ -255,6 +290,9 @@ struct Play {
     const std::string prefix;  // of the pictures' names
     Player player{world, script, panel};
     double seconds = 0;
+    int reload_every = 0;  // rounds; 0: never
+    int reloads = 0;
+    bool same = true;  // what was loaded gives the same file again
 };
 
 }  // namespace
@@ -262,7 +300,7 @@ struct Play {
 RE_TEST_DATA(mission_1_is_won) {
     Play play(game_dir, false);
     play.run();
-    check(play.script.result() == MissionRun::Result::kWon, "won: " + play.state());
+    check(play.script.result() == MissionRun::Result::kWon, "won: " + play.progress());
     check(play.script.result_key() == "lev01_win01", play.script.result_key());
     check(play.world.count("satcom") >= 2, "two comsensors stand");
     check(play.script.variable("reply01") == MissionRun::kYes, "the emergency call is accepted");
@@ -274,7 +312,7 @@ RE_TEST_DATA(mission_1_is_won) {
 RE_TEST_DATA(mission_1_is_lost_by_declining) {
     Play play(game_dir, true);
     play.run();
-    check(play.script.result() == MissionRun::Result::kLost, "lost: " + play.state());
+    check(play.script.result() == MissionRun::Result::kLost, "lost: " + play.progress());
     check(play.script.result_key() == "lev01_lose02", play.script.result_key());
     check(play.player.declined == 3, "calls declined: " + std::to_string(play.player.declined));
     check(play.world.count("satcom") >= 2, "two comsensors stand");
@@ -283,4 +321,101 @@ RE_TEST_DATA(mission_1_is_lost_by_declining) {
     check(play.world.peep_count("zedem_monk") == 0, "the sick guest never comes");
     play.player.click(play.panel.end_button(1));
     check(play.panel.take_end() == MissionPanel::End::kQuit, "Quit leaves the mission");
+}
+
+// The same mission saved and loaded every second must end like one that was never interrupted, to the byte: a field
+// the saved game forgets would change the course.
+RE_TEST_DATA(mission_1_goes_on_from_saved_games) {
+    Play through(game_dir, false), saved(game_dir, false);
+    saved.reload_every = 7;
+    through.run();
+    saved.run();
+    check(saved.reloads > 200 && saved.same, "loaded " + std::to_string(saved.reloads) + " times");
+    check(saved.script.result() == MissionRun::Result::kWon, "won: " + saved.progress());
+    check(saved.world.round() == through.world.round(), "in the same round: " + saved.progress());
+    check(saved.state() == through.state(), "with the same station");
+}
+
+// Save and Load of the pause menu, through the file on disk.
+RE_TEST_DATA(saved_game_from_the_pause_menu) {
+    const std::string dir = game_dir + "/app";
+    const auto layout = make_layout(640, 480, 0, true, false);
+    Window window("test", 640, 480, true);
+    StationPlay station(dir, 1);
+    station.set_layout(layout);
+    station.clock = 0;
+    for (int tick = 0; tick < 60 * 24; ++tick) {
+        station.clock = (tick + 0.5) / 24;
+        CameraInput keys;
+        keys.right = tick > 1000;
+        station.keys = keys;
+        station.run(window);
+        station.settle(*station.clock);
+        if (tick % 48 == 0 && station.script.shown() && !station.script.shown()->trade)
+            station.script.tick(station.world);
+        if (tick % 48 == 24 && !station.world.portables.empty()) station.world.beam_in(0);
+    }
+    check(station.world.round() > 350 && !station.world.buffer.empty(), "a mission under way");
+
+    const auto click = [&](int y) {
+        station.point(217 + 100, y + 10);
+        station.press();
+        return station.take();
+    };
+    station.escape();
+    check(click(130) == StationPlay::Choice::kNone && click(165) == StationPlay::Choice::kNone, "neither is offered");
+    station.offer_saves(true, false);
+    check(click(130) == StationPlay::Choice::kSave && click(165) == StationPlay::Choice::kNone, "only Save");
+    station.offer_saves(true, true);
+    check(click(165) == StationPlay::Choice::kLoad, "Load");
+    check(click(200) == StationPlay::Choice::kRestart && click(235) == StationPlay::Choice::kQuitMission &&
+              click(270) == StationPlay::Choice::kQuitGame,
+          "the other buttons");
+
+    const std::string path = temp_folder() + "startopia-test.sav";
+    const Bytes file = station.save();
+    check(write_file(path, {1, 2, 3}) && write_file(path, file), "written over an older one");
+    const auto loaded = StationPlay::load(dir, read_file(path));
+    std::remove(path.c_str());
+    check(!loaded->paused() && loaded->mission == 1 && loaded->level_seed == station.level_seed, "the mission runs");
+    check(loaded->world.round() == station.world.round(), "in the same round");
+    check(loaded->camera.position.x == station.camera.position.x && loaded->camera.yaw == station.camera.yaw,
+          "the camera is where it was");
+    check(loaded->seconds() >= *station.clock && loaded->seconds() < *station.clock + 30, "the clock goes on");
+    loaded->clock = station.clock;
+    check(loaded->save() == file, "saved again it is the same file");
+    // Both go on alike, with the same picture.
+    if (station.paused()) station.escape();
+    loaded->set_layout(layout);
+    for (int tick = 60 * 24; tick < 90 * 24; ++tick)
+        for (StationPlay* play : {&station, loaded.get()}) {
+            play->clock = (tick + 0.5) / 24;
+            play->keys = CameraInput();
+            play->run(window);
+            play->settle(*play->clock);
+        }
+    check(loaded->save() == station.save(), "half a minute later they are still the same");
+    station.point(0, 0), loaded->point(0, 0);
+    Image a(640, 480), b(640, 480);
+    compose(station.view(*station.clock, true), a);
+    compose(loaded->view(*loaded->clock, true), b);
+    check(a.px == b.px, "and look the same");
+
+    // What is no saved game of this version is refused.
+    const auto refused = [&](Bytes bad) {
+        try {
+            StationPlay::load(dir, bad);
+        } catch (const std::exception&) {
+            return true;
+        }
+        return false;
+    };
+    Bytes flipped = file, version = file;
+    flipped[file.size() / 2] ^= 1;
+    ++version[8];
+    check(refused(flipped), "a flipped bit");
+    check(refused(version), "another version");
+    check(refused(Bytes(file.begin(), file.end() - 1)), "cut off");
+    check(refused(Bytes(file.begin(), file.begin() + 10)), "cut off in the header");
+    check(refused({}), "empty");
 }

@@ -52,4 +52,4 @@ statt abgelehnt zu werden, verliert man laut Skript nicht: Es fragt dort allein 
   Sterberate Kranker, Recycler arbeitet ab einem Salt Hog, Preis eines Plans gleich `CostToBuild`.
 - Die Skriptkommandos `title`, `disallow`, `place_room` (nach dem Start), `exterior_graphics` und `clear` tun nichts.
 - „Next Level“ führt in die Missionswahl.
-- Speichern und Laden fehlt.
+- Gespeichert wird ein Spielstand je Mission, ohne Plätze und Namen.

@@ -20,6 +20,7 @@ An own engine for StarTopia (Mucky Foot, 2001), written in C++ for Windows XP an
 
 - **Mission 1 from start to finish.** VAL's messages with speech, the mission goals, the second station segment, the trader, the sick bay and the win screen.
 - **Building.** Beam crates into the pattern buffer, place blueprints, draw a berth in any size, resize or move the plan and furnish it. Scuzzers build, carry, repair and clean.
+- **Save and load.** Esc in a mission, one saved game per mission.
 - **Aliens.** Visitors arrive through the port, queue for the Dine-o-Mat, the Lavotron and their bunks, and can be hired and fired. Skill, dedication and loyalty set the price.
 - **Watch it play itself.** `-autopilot` goes from the first menu to the win screen of mission 1 with pointer, buttons and keys only, without helps.
 - **Modern screens.** Any window size up to 4K and beyond, window, borderless or full screen, a wider 3D view on wide screens and a scaled interface. Direct3D 9 with a software fallback.
@@ -36,7 +37,7 @@ All pictures are taken by the engine itself (`pwsh -File tools/shots.ps1`).
 ## Not there yet
 
 - Missions 2 to 10, the tutorials, the sandbox and multiplayer.
-- Saving and loading.
+- Slots and names for saved games, and continuing one from the main menu.
 - The entertainment deck and the bio deck, combat, research, factories and the rest of the economy. The trader only sells to you.
 - Sound effects and music during a mission (there is speech, and music in the menus).
 - The credits.
@@ -69,7 +70,7 @@ A native macOS build for development, without the launcher: `sh tools/build-mac.
 | Left click | beam, place and unpack crates, pick an alien, press buttons |
 | `r` | turn the blueprint |
 | Right button | drop the blueprint or close what is open; on the empty floor the build menu |
-| Esc | pause menu |
+| Esc | pause menu, with Save and Load |
 | Alt+Enter | window or full screen |
 
 ## Command line

@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "core/archive.h"
 #include "core/clock.h"
 #include "gfx/frame.h"
 #include "gfx/layout.h"
@@ -22,9 +23,16 @@ namespace startopia {
 
 struct StationPlay {
     // outside: the station from outside instead of the first segment, as the original shows it from the bio deck.
-    // language: the folder of text/ the pause menu reads.
-    StationPlay(const std::string& game_dir, int mission, bool outside = false,
-                const std::string& language = "English");
+    // language: the folder of text/ the pause menu reads. number: of the mission. seed: of the floor, else the clock's.
+    StationPlay(const std::string& game_dir, int number, bool outside = false, const std::string& language = "English",
+                std::optional<uint32_t> seed = std::nullopt);
+
+    // The running mission as a file, and the mission of such a file as it was. What the hand holds (a blueprint, an
+    // open floor plan) is not kept: nothing of it has been paid. load() throws if the file is damaged or of another
+    // version.
+    Bytes save();
+    static std::unique_ptr<StationPlay> load(const std::string& game_dir, const Bytes& file,
+                                             const std::string& language = "English");
 
     // What the camera sees, with the panel and the pointer over it; seconds since the mission began.
     Frame view(double seconds, bool opening);
@@ -55,19 +63,24 @@ struct StationPlay {
     void escape();
     bool paused() const { return paused_ != 0; }
     // What the player chose in the pause menu; take() reads it once.
-    enum class Choice { kNone, kRestart, kQuitMission, kNextMission, kQuitGame };
+    enum class Choice { kNone, kSave, kLoad, kRestart, kQuitMission, kNextMission, kQuitGame };
     Choice take() {
         const Choice c = choice_;
         choice_ = Choice::kNone;
         return c;
     }
 
+    // Which of Save and Load the pause menu offers; without this neither.
+    void offer_saves(bool save, bool load) { can_save_ = save, can_load_ = load; }
+
     // Runs the rounds and ticks that are due. Keys and mouse count only while the window is in front.
     void run(Window& window);
     // Time since the mission began, what the animations run on.
     double seconds() const;
 
-    MissionStart start;  // without its crates: the script sets them down
+    const int mission;
+    const uint32_t level_seed;  // the floor is laid with it
+    MissionStart start;         // without its crates: the script sets them down
     World world;
     MissionRun script;
     StationScene scene;
@@ -89,6 +102,10 @@ private:
     Rect pause_rect(int index) const;
     const Image& pause_button(int index, bool pointed);
     void redraw();
+    bool offered(int index) const;
+    void archive(Archive& a);
+
+    bool can_save_ = false, can_load_ = false;
 
     int drawn_ = 0;  // the world's revision the scene shows
 
@@ -105,9 +122,9 @@ private:
     bool pointed_ = false;
     Choice choice_ = Choice::kNone;
     Font font_;
-    std::string pause_text_[4];  // the buttons of the pause menu, top to bottom
+    std::string pause_text_[6];  // the buttons of the pause menu, top to bottom
     Image dim_, cursor_;
-    std::map<int, Image> pause_pictures_;  // by index and whether pointed at; a renderer may keep them by address
+    std::map<int, Image> pause_pictures_;  // by index and look; a renderer may keep them by address
 };
 
 }  // namespace startopia

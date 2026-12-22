@@ -8,6 +8,8 @@
 
 namespace startopia {
 
+class Archive;
+
 // What the player holds during one tick.
 struct CameraInput {
     bool forward = false, back = false, left = false, right = false, up = false, down = false;
@@ -42,6 +44,7 @@ public:
     bool gliding() const { return target_.has_value(); }
     // The camera a share t (0 to 1) of the way from a to b: pictures between two ticks move smoothly.
     static Camera between(const Camera& a, const Camera& b, float t);
+    void archive(Archive& a);
 
     // Unit vectors of the view.
     Vec3 forward() const;

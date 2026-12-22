@@ -353,7 +353,7 @@ The mouse is turned back with the same numbers (`Layout::scene_x`, `ui_x`): the 
 
 `Window` has three modes. Borderless covers the monitor; full screen additionally switches the display mode (`ChangeDisplaySettingsEx`, given back on Alt+Tab). Alt+Enter goes between windowed and the configured full mode. The pointer is held in the window while a mission is played (not in the pause menu; in a window only after a click). `startopia.ini` beside the exe holds `window`, `width`, `height`, `ui_scale`, `integer_scale`, `borders`, `mouse_capture`; unknown lines are kept (the launcher keeps `game`, `language`, `renderer`, `profiles` and `skip_intro` there and passes them as switches), the command line goes before the file, unattended runs do not read it. In background mode no display mode changes, the window stays off every monitor and the mouse is never held.
 
-Not built: the original's own HUD (its status panel sits at the upper left, a second one at the lower left), and its pause menu, which the original shows on the ship with Save, Load and Options.
+Not built: the original's own HUD (its status panel sits at the upper left, a second one at the lower left), and its pause menu, which the original shows on the ship, with Options.
 
 ## Invariants
 
@@ -364,4 +364,13 @@ Not built: the original's own HUD (its status panel sits at the upper left, a se
 
 ## Pausenmenü
 
-Esc in einer Mission öffnet das Pausenmenü (`StationPlay::escape`), nochmal Esc oder Back schließt es. Die Uhr der Mission steht dabei still (`seconds()` friert ein, beim Schließen wird `since_` verschoben), Runden und Kamera laufen nicht, Tasten und rechte Maustaste werden ignoriert. Die Knöpfe stehen wie im Hauptmenü auf den Plätzen 130, 165, 200 und 235 (Belegt: Abschnitt `[Pause]` in `FrontEnd.txt`: Restart Mission, Quit Mission, Quit StarTopia, Back). Restart Mission lädt dieselbe Mission neu, Quit Mission führt in die Missionswahl zurück (ohne Menüs, bei `-station`, beendet es das Programm). Vermutet: Aussehen, Lage und Abdunkelung der Knöpfe (die Vorlage des Originals fehlt noch, `tools/oracle/scenarios/mission1.txt` schreibt sie als `pause`); Save, Load und Options des Originals fehlen noch. In den Menüs vor der Mission schließt Esc weiter das Fenster. Das Fenster meldet Esc als `Input::Kind::kEscape`, nur ohne Eingabefunktion schließt es selbst.
+Esc in einer Mission öffnet das Pausenmenü (`StationPlay::escape`), nochmal Esc oder Back schließt es. Die Uhr der Mission steht dabei still (`seconds()` friert ein, beim Schließen wird `since_` verschoben), Runden und Kamera laufen nicht, Tasten und rechte Maustaste werden ignoriert. Die Knöpfe stehen wie im Hauptmenü im Abstand von 35 ab 130 (Belegt: Abschnitt `[Pause]` in `FrontEnd.txt`: Save, Load, Restart Mission, Quit Mission, Quit StarTopia, Back). Save schreibt den Spielstand der Mission und schließt das Menü, Load setzt ihn fort (Abschnitt „Spielstände“); was gerade nicht geht, ist grau. Restart Mission lädt dieselbe Mission neu, Quit Mission führt in die Missionswahl zurück (ohne Menüs, bei `-station`, beendet es das Programm). Vermutet: Aussehen, Lage und Abdunkelung der Knöpfe (die Vorlage des Originals fehlt noch, `tools/oracle/scenarios/mission1.txt` schreibt sie als `pause`); Options des Originals fehlt noch. In den Menüs vor der Mission schließt Esc weiter das Fenster. Das Fenster meldet Esc als `Input::Kind::kEscape`, nur ohne Eingabefunktion schließt es selbst.
+
+## Spielstände
+
+Eigenes Format, nicht das des Originals. Eine Datei je Mission im Ordner des Spielers (`platform/files.h`, `user_folder`): `mission01.sav`. Plätze mit Namen, Trennung nach Profil und „Play Saved Game“ im Hauptmenü fehlen noch.
+
+- **Aufbau:** `RESTSAVE`, Version (`kSaveVersion`), Mission, Startwert des Bodens, Zustand, Prüfsumme (FNV-1a über alles davor). Eine beschädigte Datei oder eine andere Version wird abgelehnt, die laufende Mission läuft dann weiter.
+- **Zustand:** Welt, Missionsskript (Variablen, abgeschaltete Blöcke, offene Meldungen, Händler), Stand des Meldungsfensters, Kamera, Missionsuhr. Was aus den Spieldaten kommt, steht nicht darin. Was die Hand hält (Blaupause, offener Grundriss), geht verloren, bezahlt ist davon nichts.
+- **Eine Feldliste für beide Richtungen:** `core/archive.h` liest oder schreibt je nach Aufbau, `world/save.cpp` zählt die Felder auf. Ein neues Feld in `World`, `Room`, `Peep`, `MissionRun` und den anderen kommt dort dazu, dabei `kSaveVersion` erhöhen.
+- **Probe:** `mission_1_goes_on_from_saved_games` lädt die Mission jede Sekunde neu und muss in derselben Runde mit demselben Zustand gewinnen wie ein Lauf ohne Unterbrechung. Felder, die in Mission 1 nichts bewirken (etwa der Verschleiß), fallen dabei nicht auf.

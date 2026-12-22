@@ -67,6 +67,7 @@ public:
     Result result() const { return result_; }
     const std::string& result_key() const { return result_key_; }  // the text of the win or lose screen
     int variable(const std::string& name) const;
+    void archive(Archive& a);  // as World::archive
 
 private:
     struct Block {

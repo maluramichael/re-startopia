@@ -45,7 +45,7 @@ CMake picks the file, the rest of the code knows only the header.
 - Sizes are real pixels. On a Retina display the window is half as large in points.
 - Full screen is always borderless, there is no change of the display mode.
 - Page Up and Page Down also move the camera up and down, and right Option looks around: most Macs have no Insert, Delete or right Ctrl.
-- Profiles lie in `~/Library/Application Support/re-startopia`, `startopia.ini` beside the program.
+- Profiles and saved games lie in `~/Library/Application Support/re-startopia`, `startopia.ini` beside the program.
 - clang runs with `-ffp-contract=off`. Without it, it fuses multiplications and additions and rounds differently from MSVC.
 
 ## Checks before a push
