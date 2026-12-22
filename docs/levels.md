@@ -66,7 +66,8 @@ Weniger als zwei Scuzzer oder abgerissene Grundbauten: einmal Ersatz (berichtet)
 ### 3: The Targ Collective (Handelsposten)
 
 - Grundbauten, Star Dock, Comsensor mit Targ, Handel mit vorbeifliegenden Schiffen (berichtet).
-- Ziel 100000 Energie (Skript). Recycler, Frachtraum und Fabrik helfen (berichtet).
+- Ziel 100000 Energie und kein offener Kredit (Skript). Recycler, Frachtraum und Fabrik helfen (berichtet).
+- Die Schiffe kommen der Reihe nach (Grey, Siren, Targ, Salthog), alle 3000 Skripttakte; Arona handelt ohne Dock. Verloren ist mit offenem Kredit und unter 25000 Energie (Skript).
 
 ### 4: The Galactic Rehabilitation Authority (Gefängnis)
 

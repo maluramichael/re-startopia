@@ -80,8 +80,8 @@ Aliens | Crime, arrest and prison | -
 Aliens | Spies and bombs | -
 
 Economy | Trading with Arona Daal | mission_1_is_won,mission_2_is_won
-Economy | Star dock and merchant ships | -
-Economy | Factory production | -
+Economy | Star dock and merchant ships | mission_3_merchants_buy_at_the_star_dock,mission_3_is_won
+Economy | Factory production | mission_3_factory_makes_what_is_ordered,mission_3_is_won
 Economy | Research and technology tree | -
 Economy | Auctions | -
 
@@ -93,7 +93,7 @@ Conflict | Capture and defend segments | -
 Missions | Mission scripts, goals, victory and defeat | mission_1_is_won
 Missions | Mission 1: The Groulien Workers Party | mission_1_is_won
 Missions | Mission 2: The Grey Council | mission_2_is_won,mission_2_is_lost_by_neglect,mission_2_goes_on_from_saved_games
-Missions | Mission 3: The Targ Collective | -
+Missions | Mission 3: The Targ Collective | mission_3_is_won,mission_3_loan_is_taken_and_repaid,mission_3_goes_on_from_saved_games
 Missions | Mission 4: The Galactic Rehabilitation Authority | -
 Missions | Mission 5: The Turakken Committee | -
 Missions | Mission 6: The Karmarama Commune | -
@@ -111,6 +111,7 @@ Game | Sound effects and music | -
 
 Extras | Autopilot through mission 1 | autopilot_wins_mission_1
 Extras | Autopilot through mission 2 | autopilot_wins_mission_2
+Extras | Autopilot through mission 3 | autopilot_wins_mission_3
 Extras | Launcher | launcher_has_a_control_for_every_switch_and_setting,launcher_command_line_is_read_by_the_engine,launcher_keeps_the_ini,launcher_window_has_every_field,launcher_saves_what_its_controls_say,launcher_starts_the_game
 Extras | Installer | setup_installs_and_removes,setup_installation_reaches_the_first_mission
 Extras | Modern controls | -

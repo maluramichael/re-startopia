@@ -104,12 +104,14 @@ private:
     Rect pause_rect(int index) const;
     const Image& pause_button(int index, bool pointed);
     void redraw();
+    bool merchant_docked() const;  // a ship lies at the star dock
     bool offered(int index) const;
     void archive(Archive& a);
 
     bool can_save_ = false, can_load_ = false;
 
-    int drawn_ = 0;  // the world's revision the scene shows
+    int drawn_ = 0;        // the world's revision the scene shows
+    bool docked_ = false;  // and whether with a merchant's ship in the dock
 
     long long since_ = clock_now();
     long long paused_ = 0;  // the clock when the pause began, 0: not paused

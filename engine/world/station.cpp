@@ -282,6 +282,8 @@ const RoomModel& room_model(const std::string& type) {
         {"port", "Portal/", "portal.SSM", {}},
         {"recycler", "Recycler/", "recycler.SSM", {}},
         {"satcom", "SatComs/", "satcoms.SSM", {}},
+        {"dry_dock", "DryDock/", "drydock.SSM", {}},
+        {"workshop", "Workshop/", "workshop.SSM", {}},
         {"charger", "Charger/", "charger.ssm", {}},
         {"vendor", "Vending/", "vending.SSM", {}},
         // "refresh engaged" is the lamp that shows somebody is in.
@@ -536,12 +538,13 @@ std::vector<Figure> figures(const World& world, float fraction) {
         figure.take = walking ? (world.ill(p) ? "walksick" : "Walk") : "Stand";
         const std::string room =
             p.job == Peep::Job::kUse ? world.rooms()[static_cast<size_t>(p.target)].at.type : std::string();
-        if (room == "lavotron" || room == "berth" || room == "recycler") {
-            // Into the booth or the bunk; once there it is out of sight, as in the original. At the recycler it stays
-            // in sight at the machine, and walks out again.
+        const bool machine = room == "recycler" || room == "workshop";
+        if (room == "lavotron" || room == "berth" || machine) {
+            // Into the booth or the bunk; once there it is out of sight, as in the original. At the recycler or the
+            // factory it stays in sight at the machine, and walks out again.
             const std::array<float, 2> to = world.inside(p);
             const int way = std::max(1, world.walk_in(p));
-            const bool out_again = p.busy < 0, works = room == "recycler" && p.busy >= way;
+            const bool out_again = p.busy < 0, works = machine && p.busy >= way;
             const float done = std::min(1.0f, std::abs(p.busy + fraction) / static_cast<float>(way));
             const float dx = to[0] - p.x - 0.5f, dy = to[1] - p.y - 0.5f;
             figure.position = {(p.x + 0.5f + dx * done) * kCellSize, (p.y + 0.5f + dy * done) * kCellSize, 0};
@@ -578,7 +581,7 @@ void StationScene::slide(int bulkhead) {
 }
 
 void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vector<PortablePlacement>& portables,
-                         const std::vector<Litter>& litter, int segments, int bulkhead) {
+                         const std::vector<Litter>& litter, int segments, int bulkhead, bool ship) {
     Parts* const parts = parts_.get();
     const std::string& data = parts->data;
     parts->lamps.clear();
@@ -680,6 +683,8 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
         for (int cy = room.y; built && pit && cy < room.y + f.across && cy < kSegmentCellsAcross; ++cy)
             for (int cx = room.x; cx < room.x + f.along && cx < wide; ++cx) covered.at(cy * wide + cx) = true;
         scene.model(folder, model.file, at, model.only);
+        // The merchant's ship lies in the dock while its captain trades.
+        if (ship && built && room.type == "dry_dock") scene.model(folder, "ships.SSM", at, {"carrier", "cargopod"});
         if (built && room.type == "collector") collectors.push_back(at.offset);
         if (built && room.type == "collector_node") nodes.push_back(at.offset);
     }

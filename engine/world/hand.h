@@ -56,6 +56,9 @@ public:
     int selected() const { return selected_; }  // slot, -1: none
     bool unpacking() const { return unpacking_; }
     bool menu() const { return menu_; }
+    // The factory whose window is up, an index into the world's rooms, -1: none. Its rows are the world's products()
+    // and below them, while something is ordered, "take the last order back".
+    int factory() const { return factory_; }
     // The window over a crate on the floor, and in it the icon to click; nothing while there is none.
     std::optional<Rect> crate_window(const World& world) const;
     std::optional<Rect> crate_icon(const World& world) const;
@@ -99,6 +102,10 @@ private:
     const Image& art(const std::string& file);
     std::string crate_name(const PortablePlacement& crate);  // what it holds
     void draw_window(const World& world, std::vector<Layer>& out);
+    void draw_factory(const World& world, std::vector<Layer>& out);
+    // A row of a list: the name to the left, the price or count to the right.
+    void draw_row(const Rect& r, const std::string& name, int price, bool marked, std::vector<Layer>& out);
+    int factory_rows(const World& world) const;
     void draw_alien(const World& world, std::vector<Layer>& out);
     void draw_crate(const World& world, std::vector<Layer>& out);
 
@@ -120,6 +127,7 @@ private:
     };
     std::optional<Opened> opened_;
     int editing_ = -1;  // index of that room, -1: draft_ is a new one
+    int factory_ = -1;
     std::string tool_;  // the piece to set down; none while the plan itself is still open
     std::string dir_;
     Texts texts_;

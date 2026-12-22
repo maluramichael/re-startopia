@@ -195,6 +195,8 @@ Kisten, Musterspeicher und Räume (`world/world`, `world/hand`).
 | Recharger | 12 | 1 x 1 | Technik, Vergnügung | `data/Charger/charger.ssm` |
 | Dine-o-Mat | 13 | 3 x 3 | Technik, Vergnügung | `data/Vending/vending.SSM` |
 | Lavotron | 24 | 2 x 3 | Technik, Vergnügung | `data/refresh/refresh.SSM` |
+| Star Dock | | 14 x 10 | Technik | `data/DryDock/drydock.SSM` |
+| Fabrik | | 7 x 10 | Technik | `data/Workshop/workshop.SSM` |
 
 | Koje | 5 | frei, je Seite ab 3, Fläche höchstens 256 | Technik | `data/bunk/bunk double.SSM` |
 
@@ -226,6 +228,14 @@ Jede Kiste ist dasselbe Modell mit dem Bild ihres Inhalts aus `data/Cargo/cargo 
 **Spätere Bauplankisten:** Mission 1 legt die Pläne für Lavotron, Dine-o-Mat und Recharger erst nach Zielen ab. Ohne Skript-VM sammelt `load_mission` den ersten solchen Befehl je Raumart, und nach jedem fertig gebauten Raum fällt die nächste bekannte Kiste in die Station, nach der Koje erst ab fünf Schlafplätzen (`berth_count > 0`, `bunk_count > 4` im Skript).
 
 **Zeigen:** `pick` schneidet den Sehstrahl durch den Bildpunkt mit dem Zylinder des Bodens (oder einer Höhe darüber) und liefert Gitterkoordinaten. Die Blaupause liegt 137 Einheiten über dem Boden und besteht aus `blueprintbknd`, `blueprintedge`, `blueprintcornerin` und `blueprintblock`; die rote Fassung tauscht Rot und Blau (Annahme, das Original zeichnet vermutlich auch Wände). Die Leiste mit den zehn Plätzen erscheint, sobald etwas im Speicher ist, und ist eine eigene, einfache Fläche, noch nicht die Oberfläche des Spiels.
+
+## Handel und Fabrik
+
+**Händler** (`world/mission_run`): `trader <datei.csv>` zieht für jede Ware den Verkaufs- und den Ankaufsprozentsatz aus den Spannen der Datei und zählt `price adjust` zu beiden (Exe `0x57BDC0`). Der Preis ist der Listenpreis mal diesem Prozentsatz; Waren haben die Listenpreise `CARGO_BASIC_RRP_0001` bis `0008` in der Reihenfolge der Frachttypen der Exe (Industrie, Medizin, Nahrung, Hardware, Technik, Luxus, Erz, Schwarzmarkt). Wie viele Stück er verkauft und ankauft, sind zwei eigene Zahlen, verteilt nach je einer Spalte; was er ankauft, dann mindestens fünf je Ware. Arona handelt jederzeit, jeder andere nur bei fertigem Star Dock und einem eingestellten Targ am Comsensor; sonst bleibt er aus. Abweichung: das Original sagt dann offenbar etwas dazu (`0x57E1F0`, Meldung vermutet), hier nicht. Während ein Händlerschiff da ist, liegt ein Frachter im Dock (Meshes `carrier` und `cargopod` aus `data/DryDock/ships.SSM`, die Lage vermutet).
+
+**Fabrik** (`World::produce`): bis zu neun Aufträge (Exe `0x47F460`), bezahlt bei der Bestellung mit `CARGO_BUILD_GENERIC_PERCENT`, `_SCUTTER_PERCENT` oder `_HARDPLAN_PERCENT` des Listenpreises; der letzte Auftrag lässt sich gegen volle Erstattung zurücknehmen. Bis zu vier eingestellte Salthogs arbeiten daran, die fertige Kiste steht neben der Maschine. Vermutet: die Arbeit je Kiste (`CARGO_BUILD_ENERGY_TO_LABOUR` Prozent des Preises, je Salthog Talent + 1 in der Sekunde) und die Liste der herstellbaren Dinge (Waren, Scuzzer, Pläne der baubaren Räume). Das Fenster der Fabrik ist eine eigene, einfache Liste.
+
+Nicht gebaut: Frachtraum und Verderb der Waren, der zweite Nachbar, den das Skript mit `unlock` anbietet (nur das nächste Segment lässt sich öffnen).
 
 ## Scuzzers
 

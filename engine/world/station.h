@@ -82,7 +82,7 @@ public:
     // The rooms, crates or litter changed: the picture is built again from them. segments: the player's, from 0 on;
     // bulkhead: how far the one to the newest has opened (World::bulkhead).
     void place(const std::vector<RoomPlacement>& rooms, const std::vector<PortablePlacement>& portables,
-               const std::vector<Litter>& litter, int segments = 1, int bulkhead = kBulkheadOpen);
+               const std::vector<Litter>& litter, int segments = 1, int bulkhead = kBulkheadOpen, bool ship = false);
 
     // What the camera sees so many seconds into the mission, projected for a kSceneWidth x kSceneHeight picture.
     // opening: the script has run its opening block, which puts the crates down. The textures live as long as the

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <numeric>
 #include <stdexcept>
 
 #include "core/bytes.h"
@@ -49,11 +50,11 @@ int need_named(const std::string& name) {
     throw std::runtime_error("unknown mood in a mission script: " + name);
 }
 
-// Whether the station has any use for it. ponytail: the others (food, ore and luxury goods, plans of furniture and of
-// rooms that cannot be built yet) are left out of the traders' stock.
+// Whether the station has any use for it: everything with a price but the plans of rooms that cannot be built yet.
+// ponytail: plans of furniture and technology are left out of the traders' stock.
 bool of_use(const Goods& g) {
-    return g.type == "scutter_crate" || g.type == "medical_supply_crate" ||
-           (g.type == "hard_plan_crate" && room_known(g.content));
+    if (g.type == "hard_plan_crate") return room_known(g.content);
+    return g.type == "scutter_crate" || World::goods(g.type);
 }
 
 // Average of a need or the number of the peeps the words ask for: "race grey allset resident mood mind roger".
@@ -282,6 +283,8 @@ int MissionRun::value(const World& world, const Words& w) const {
     if (name == "bunk_count") return world.fitted("bunk");
     if (name == "health_charts_count") return world.fitted("health_charts");
     if (name == "blueprint_count") return world.sites();
+    if (name == "lift_count") return world.lifts();
+    if (ends_with(name, "_crate_count")) return world.cargo(name.substr(0, name.size() - 6));
     if (ends_with(name, "_count")) {
         std::string what = name.substr(0, name.size() - 6);
         const std::string standing = "not_destroyed_";
@@ -420,15 +423,17 @@ void MissionRun::trader(World& world, const Words& w) {
     Trade trade;
     trade.departs = world.round() + std::stoi(w.at(2)) * World::kRoundsPerSecond;
     // Percent and pieces are drawn from the ranges; what is essential is there once, the rest of the pieces go by the
-    // ratios (the exe, 0x57BDC0).
+    // ratios. What it wants to buy is a number of pieces of its own, shared out by the second ratio, and at least five
+    // of each ware it wants at all (the exe, 0x57BDC0).
     std::array<int, 2> sells{100, 100}, stocks{1, 1}, buys{0, 0}, wants{0, 0};
     const auto draw = [&](const std::array<int, 2>& range) {
         return range[0] + dice_.next() % std::max(1, range[1] - range[0] + 1);
     };
     const auto whole = [](const std::string& s) { return s.empty() ? 0 : std::stoi(s); };
-    std::vector<int> ratios;
-    int all = 0, pieces = 0;
+    std::vector<int> ratios, wishes;
+    int all = 0, pieces = 0, wanted = 0;
     bool goods = false;
+    std::string race;
     for (size_t at = 0; at < text.size();) {
         size_t end = text.find('\n', at);
         if (end == std::string::npos) end = text.size();
@@ -441,37 +446,50 @@ void MissionRun::trader(World& world, const Words& w) {
         }
         at = end + 1;
         field.resize(std::max<size_t>(field.size(), 6));
+        if (field[0] == "race") race = lower(field[1]);
         if (field[0] == "sell range") sells = {whole(field[1]), whole(field[2])};
         if (field[0] == "stock range") stocks = {whole(field[1]), whole(field[2])}, pieces = draw(stocks);
         if (field[0] == "buy range") buys = {whole(field[1]), whole(field[2])};
-        if (field[0] == "wanted range") wants = {whole(field[1]), whole(field[2])};
+        if (field[0] == "wanted range") wants = {whole(field[1]), whole(field[2])}, wanted = draw(wants);
         if (field[0] == "spend range") trade.cash = draw({whole(field[1]), whole(field[2])});
         if (goods && !field[0].empty()) {
             // A scuzzer crate holds "1" in the scripts, "scutter" in the lists.
             Goods g{field[0], field[0] == "scutter_crate" ? "1" : lower(field[1])};
             if (of_use(g)) {
-                // Assumption: the last column but one is a surcharge in percent.
-                const int list = world.list_price(g.type, g.content);
-                g.offer = list * draw(buys) / 100;
-                g.wanted = draw(wants);
-                g.price = list * std::max(0, draw(sells) + whole(field[4])) / 100;
+                // "price adjust" moves what it asks and what it pays (the exe, 0x57BDC0).
+                const int list = world.list_price(g.type, g.content), adjust = whole(field[4]);
+                g.offer = list * std::max(0, draw(buys) + adjust) / 100;
+                g.price = list * std::max(0, draw(sells) + adjust) / 100;
                 if (whole(field[5]) && pieces > 0) g.stock = 1, --pieces;
                 trade.goods.push_back(g);
                 ratios.push_back(whole(field[2]));
                 all += ratios.back();
+                wishes.push_back(whole(field[3]));
             }
         }
         if (field[0] == "type") goods = true;
     }
-    for (; pieces > 0 && all > 0; --pieces) {
-        int left = dice_.next() % all;
+    // One of the wares, by its share of the ratios.
+    const auto one_of = [&](const std::vector<int>& shares, int sum) {
+        int left = dice_.next() % sum;
         size_t i = 0;
-        while (left >= ratios[i]) left -= ratios[i++];
-        ++trade.goods[i].stock;
-    }
-    trade.goods.erase(std::remove_if(trade.goods.begin(), trade.goods.end(), [](const Goods& g) { return !g.stock; }),
-                      trade.goods.end());
+        while (left >= shares[i]) left -= shares[i++];
+        return i;
+    };
+    for (; pieces > 0 && all > 0; --pieces) ++trade.goods[one_of(ratios, all)].stock;
+    const int wished = std::accumulate(wishes.begin(), wishes.end(), 0);
+    for (; wanted > 0 && wished > 0; --wanted) ++trade.goods[one_of(wishes, wished)].wanted;
+    for (Goods& g : trade.goods)
+        if (g.wanted > 0) g.wanted = std::max(g.wanted, 5);
+    trade.goods.erase(
+        std::remove_if(trade.goods.begin(), trade.goods.end(), [](const Goods& g) { return !g.stock && !g.wanted; }),
+        trade.goods.end());
+    // Only Arona trades without a ship. ponytail: the others stay away without a word.
+    trade.merchant = race != "arona";
+    if (trade.merchant && !world.trading_port()) return;
     trade_ = std::move(trade);
+    messages_.erase(std::remove_if(messages_.begin(), messages_.end(), [](const Message& m) { return m.trade; }),
+                    messages_.end());
     Message m;
     m.choice = m.trade = true;
     m.keys = {lower(w.at(3))};
@@ -531,7 +549,7 @@ bool MissionRun::sell(World& world, size_t item) {
 void MissionRun::close_trade() {
     if (!trade_) return;
     trade_->open = false;
-    if (std::all_of(trade_->goods.begin(), trade_->goods.end(), [](const Goods& g) { return !g.stock; }))
+    if (std::all_of(trade_->goods.begin(), trade_->goods.end(), [](const Goods& g) { return !g.stock && !g.wanted; }))
         trade_.reset();
 }
 

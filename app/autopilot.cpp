@@ -14,6 +14,7 @@ namespace {
 
 constexpr int kRead = 2 * Autopilot::kFramesPerSecond;  // a message stays two seconds before it is ticked
 constexpr int kAfterClick = Autopilot::kFramesPerSecond / 4;
+constexpr size_t kOrdersAhead = 4;  // crates in the factory's queue
 // Where it looks from: high up, a quarter turn down, towards the near wall.
 constexpr int kPitch = 256;
 // Rounds in which something was waiting for a click and no click achieved it: it gives up.
@@ -60,14 +61,30 @@ std::optional<RoomPlacement> spot(const World& world, const std::string& type) {
 
 // How many of a kind of room it wants, and how many of a race in its pay.
 int wanted(const StationPlay& play, const std::string& type) {
+    if (play.mission == 3) return 0;  // every energy goes into the goods
     if (play.mission != 2) return type == "sick_bay" ? 1 : 2;
     return type == "sick_bay" || type == "lavotron" ? 5 : 3;
 }
 
 int hands(const StationPlay& play, const std::string& race) {
     if (play.mission == 2) return race == "grey" ? 8 : 0;
+    if (play.mission == 3) return race == "targ" ? 1 : race == "salt_hog" && play.world.count("workshop") ? 4 : 0;
     if (race == "grey") return play.world.count("sick_bay") ? 1 : 0;
     return race == "salt_hog" && play.script.variable("speechcount") >= 12 ? 6 : 0;
+}
+
+// What the goods on the floor and in the buffer would bring at the usual price.
+int stock_value(const World& world) {
+    int sum = 0;
+    for (const auto* crates : {&world.portables, &world.buffer})
+        for (const PortablePlacement& p : *crates)
+            if (World::goods(p.type)) sum += world.list_price(p.type, p.content);
+    return sum;
+}
+
+// Mission 3 makes luxury goods, which sell for nearly twice what they cost there, until the goal is in sight.
+bool factory_pays(const World& world) {
+    return world.energy.stored > 30000 && world.energy.stored + stock_value(world) < 100000;
 }
 
 bool recycler_works(const World& world) {
@@ -238,6 +255,7 @@ void Autopilot::act(const StationPlay& play) {
     if (trade && trade->open) {
         last_click_round_ = world.round();
         const std::vector<Goods>& goods = trade->goods;
+        if (play.mission == 3 && deal(play, *trade)) return;
         // In mission 2 the energy goes to the sick bays.
         for (size_t i = 0; play.mission == 1 && i < std::min(goods.size(), MissionPanel::kTradeRows); ++i)
             if (goods[i].stock && world.energy.stored >= goods[i].price) return click(play, play.panel.trade_item(i));
@@ -267,7 +285,17 @@ void Autopilot::act(const StationPlay& play) {
         return;
     }
 
-    if (hand.draft()) {
+    if (hand.factory() >= 0) {
+        const Room& room = world.rooms()[static_cast<size_t>(hand.factory())];
+        const std::vector<Product> products = world.products();
+        const auto luxury = std::find_if(products.begin(), products.end(),
+                                         [](const Product& p) { return p.type == "luxury_item_crate"; });
+        if (luxury == products.end() || room.queue.size() >= kOrdersAhead || !factory_pays(world)) return right_click();
+        last_click_round_ = world.round();
+        click(play, Hand::row(static_cast<int>(luxury - products.begin()),
+                              static_cast<int>(products.size()) + (room.queue.empty() ? 0 : 1), play.layout().ui_width,
+                              play.layout().ui_height));
+    } else if (hand.draft()) {
         if (!finish_room(play)) right_click();
     } else if (hand.unpacking()) {
         if (!place_blueprint(play)) right_click();
@@ -299,6 +327,39 @@ void Autopilot::act(const StationPlay& play) {
     } else if (!start_something(play)) {
         last_click_round_ = world.round();  // nothing to do but wait
     }
+}
+
+// Sells what is paid well for and buys what is cheap, one click at a time; near the goal it only sells, at any price.
+// false if it wants nothing of this trader.
+bool Autopilot::deal(const StationPlay& play, const Trade& trade) {
+    const World& world = play.world;
+    const std::vector<Goods>& goods = trade.goods;
+    const bool cashing_in = world.energy.stored + stock_value(world) >= 110000;
+    const auto row = [&](size_t i, bool sell) {
+        const Rect pages = play.panel.trade_pages();
+        const size_t page = i / MissionPanel::kTradeRows;
+        if (play.panel.trade_page() == page)
+            click(play, sell ? play.panel.sell_item(i) : play.panel.trade_item(i));
+        else
+            click(play,
+                  {play.panel.trade_page() < page ? pages.x + pages.w / 2 : pages.x, pages.y, pages.w / 2, pages.h});
+        return true;
+    };
+    for (size_t i = 0; i < goods.size(); ++i) {
+        const Goods& g = goods[i];
+        if (World::goods(g.type) && world.cargo(g.type) > 0 && g.wanted > 0 && trade.cash >= play.script.offer(i) &&
+            play.script.offer(i) >= (cashing_in ? 1 : world.list_price(g.type, g.content)))
+            return row(i, true);
+    }
+    for (size_t i = 0; i < goods.size(); ++i) {
+        const Goods& g = goods[i];
+        // The plan of the factory at any price, goods well below their usual one.
+        const bool factory = g.content == "workshop" && !world.standing("workshop") && !world.cargo(g.type, g.content);
+        const bool cheap =
+            !cashing_in && World::goods(g.type) && g.price <= world.list_price(g.type, g.content) * 8 / 10;
+        if (g.stock > 0 && (factory || cheap) && world.energy.stored - g.price >= 20000) return row(i, false);
+    }
+    return false;
 }
 
 bool Autopilot::finish_room(const StationPlay& play) {
@@ -414,6 +475,7 @@ bool Autopilot::start_something(const StationPlay& play) {
     // Crates on the floor into the pattern buffer, junk only once it can be used up.
     for (const PortablePlacement& p : world.portables) {
         if (world.buffer.size() >= kBufferSlots || p.deck != Deck::kSub || (p.type == "junk" && !recycler)) continue;
+        if (play.mission == 3 && World::goods(p.type)) continue;  // the goods stay on the floor
         if (click_cell(play, 58, p.x, p.y)) last_click_round_ = world.round();
         return true;
     }
@@ -431,6 +493,20 @@ bool Autopilot::start_something(const StationPlay& play) {
             continue;
         }
         click(play, Hand::slot(static_cast<int>(slot), w, h));
+        return true;
+    }
+    // An order for the factory, which opens with a click on its floor where nobody stands.
+    for (const Room& room : world.rooms()) {
+        if (room.at.type != "workshop" || !room.working() || room.queue.size() >= kOrdersAhead / 2 ||
+            !residents(world, "salt_hog") || !factory_pays(world))
+            continue;
+        const Footprint f = room_footprint(room.at);
+        click_floor(play, 0, room.at.x + f.along / 2.0f, room.at.y + f.across / 2.0f, [&](const Vec3& at) {
+            const int x = cell_of(at.x), y = cell_of(at.y);
+            return world.room_at(Deck::kSub, x, y) == &room &&
+                   std::none_of(world.peeps().begin(), world.peeps().end(),
+                                [&](const Peep& p) { return std::abs(p.x - x) < 3 && std::abs(p.y - y) < 3; });
+        });
         return true;
     }
     // More of what the technology offers, one at a time.

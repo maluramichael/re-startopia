@@ -34,8 +34,8 @@ const std::vector<Field>& fields() {
         {3, "quit", "-quit", Kind::kCheck, false, "Quit after one frame", "0", nullptr},
         {3, "background", "-background", Kind::kCheck, false, "Hidden and silent", "0", nullptr},
         {3, "playintro", "-playintro", Kind::kText, false, "Show so many seconds of each film", "", nullptr},
-        {3, "autopilot", "-autopilot", Kind::kCheck, false, "Autopilot plays mission 1 (or 2, if chosen above)", "0",
-         nullptr},
+        {3, "autopilot", "-autopilot", Kind::kCheck, false, "Autopilot plays mission 1 (or 2 or 3, if chosen above)",
+         "0", nullptr},
     };
     return list;
 }

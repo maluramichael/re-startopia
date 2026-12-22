@@ -1,5 +1,5 @@
 // The autopilot of -autopilot (handbook chapter 30): it plays from the first menu to the win screen of mission 1, or
-// a mission that is running already to its own (1 and 2). It
+// a mission that is running already to its own (1 to 3). It
 // reads the screen (the state of menus, panels and world) and answers only with what a player has: pointer, buttons,
 // typed characters and held camera keys, which the program handles as if they came from the window.
 #pragma once
@@ -44,7 +44,8 @@ private:
     void right_click() { send_({Input::Kind::kCancel}); }
 
     void act(const StationPlay& play);
-    bool finish_room(const StationPlay& play);  // the open floor plan
+    bool deal(const StationPlay& play, const Trade& trade);  // a trader of mission 3
+    bool finish_room(const StationPlay& play);               // the open floor plan
     bool place_blueprint(const StationPlay& play);
     bool handle_slot(const StationPlay& play, size_t slot);
     bool start_something(const StationPlay& play);

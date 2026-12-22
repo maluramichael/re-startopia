@@ -156,12 +156,14 @@ bool Hand::shown(const World& world, Button which) const {
         return p && p->resident == (which == kFire);
     }
     // While the plan is taken up there is no window, the next click sets it down.
-    if (which == kDecline) return (draft_ && !grab_) || menu_;
+    if (which == kDecline) return (draft_ && !grab_) || menu_ || factory_ >= 0;
     return draft_ && !grab_;
 }
 
 void Hand::cancel(const World& world) {
-    const bool anything = opened(world) >= 0 || selected_ >= 0 || peep_ >= 0 || unpacking_ || draft_ || menu_;
+    const bool anything =
+        opened(world) >= 0 || selected_ >= 0 || peep_ >= 0 || unpacking_ || draft_ || menu_ || factory_ >= 0;
+    factory_ = -1;
     selected_ = -1;
     peep_ = -1;
     opened_.reset();
@@ -219,7 +221,7 @@ std::optional<Rect> Hand::crate_icon(const World& world) const {
 }
 
 void Hand::menu_press(const Camera& camera, const World& world) {
-    const bool busy = opened_ || peep_ >= 0 || selected_ >= 0 || unpacking_ || draft_ || menu_;
+    const bool busy = opened_ || peep_ >= 0 || selected_ >= 0 || unpacking_ || draft_ || menu_ || factory_ >= 0;
     if (!busy && peep_under(camera, world) >= 0) {
         peep_ = peep_under(camera, world);
         return;
@@ -428,6 +430,20 @@ bool Hand::press(const Camera& camera, World& world) {
         cancel(world);
         return planned;
     }
+    if (factory_ >= 0) {
+        const std::vector<Product> products = world.products();
+        const int rows = factory_rows(world);
+        for (int i = 0; i < rows; ++i) {
+            if (!row(i, rows, ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) continue;
+            const size_t room = static_cast<size_t>(factory_);
+            if (i < static_cast<int>(products.size()))
+                world.produce(room, products[static_cast<size_t>(i)].type, products[static_cast<size_t>(i)].content);
+            else
+                world.cancel_product(room);
+            return false;
+        }
+        if (panel_at(ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) return false;
+    }
     // The rest of an open window takes the click.
     if ((draft_ && !grab_) || menu_) {
         const std::vector<std::string> offered = menu_ ? orders(world) : pieces();
@@ -520,6 +536,12 @@ bool Hand::press(const Camera& camera, World& world) {
         tool_ = room_furniture(room->at.type).at(0);
         return false;
     }
+    if (room && room->built() && room->at.type == "workshop") {
+        cancel(world);
+        menu_ = false;
+        factory_ = static_cast<int>(room - world.rooms().data());
+        return false;
+    }
     // The bulkhead at the end of the player's last segment, once the script offers the one behind it.
     if (at && world.offered_segment() == world.segments() && cell_of(at->x) >= world.wide() - 1)
         return world.open_segment();
@@ -527,9 +549,8 @@ bool Hand::press(const Camera& camera, World& world) {
 }
 
 std::string Hand::crate_name(const PortablePlacement& crate) {
-    return texts_.interface_text(crate.type == "scutter_crate" ? "Scutter"
-                                 : crate.content.empty()       ? crate.type
-                                                               : text_key(crate.content));
+    return texts_.interface_text(
+        crate.type == "scutter_crate" ? "Scutter" : text_key(crate.content.empty() ? crate.type : crate.content));
 }
 
 const Image& Hand::picture(const std::string& key, const Rect& size, const std::string& label, const Image* icon,
@@ -543,28 +564,64 @@ const Image& Hand::picture(const std::string& key, const Rect& size, const std::
     return image;
 }
 
+void Hand::draw_row(const Rect& r, const std::string& name, int price, bool marked, std::vector<Layer>& out) {
+    Image& image = pictures_["row " + name + " " + std::to_string(price) + (marked ? "*" : " ")];
+    if (image.px.empty()) {
+        image = Image(r.w, r.h);
+        for (uint32_t& pixel : image.px) pixel = marked ? kMarkBack : kListBack;
+        const std::string cost = std::to_string(price);
+        font_.draw(image, name, 6, 0, marked ? kWhite : kCyan);
+        font_.draw(image, cost, r.w - font_.width(cost) - 6, 0, marked ? kWhite : kCyan);
+    }
+    out.push_back({&image, ui_.place(r)});
+}
+
+int Hand::factory_rows(const World& world) const {
+    if (factory_ < 0) return 0;
+    const bool queued = !world.rooms()[static_cast<size_t>(factory_)].queue.empty();
+    return static_cast<int>(world.products().size()) + (queued ? 1 : 0);
+}
+
+void Hand::draw_factory(const World& world, std::vector<Layer>& out) {
+    if (factory_ < 0) return;
+    const Room& room = world.rooms()[static_cast<size_t>(factory_)];
+    const std::vector<Product> products = world.products();
+    const int rows = factory_rows(world);
+    const auto name = [&](const std::string& type, const std::string& content) { return crate_name({type, content}); };
+    for (size_t i = 0; i < products.size(); ++i)
+        draw_row(row(static_cast<int>(i), rows, ui_.ui_width, ui_.ui_height),
+                 name(products[i].type, products[i].content), products[i].price,
+                 !room.queue.empty() && room.queue.front().type == products[i].type &&
+                     room.queue.front().content == products[i].content,
+                 out);
+    if (!room.queue.empty())
+        draw_row(row(rows - 1, rows, ui_.ui_width, ui_.ui_height),
+                 texts_.interface_text("Decline") + ": " + name(room.queue.back().type, room.queue.back().content),
+                 room.queue.back().price, false, out);
+    const std::string title = texts_.interface_text("Workshop") + " " + std::to_string(room.queue.size()) + " / " +
+                              std::to_string(kFactoryQueue);
+    const Rect panel = panel_at(ui_.ui_width, ui_.ui_height);
+    Image& image = pictures_["factory " + title];
+    if (image.px.empty()) {
+        image = Image(panel.w, panel.h);
+        draw_sprite(image, art("32newmain"), {3, 9, kWindowWide, 95}, 0, 0);
+        const std::string decline = texts_.interface_text("Decline");
+        font_.draw(image, decline, 111 - font_.width(decline) / 2, 9, kWhite);
+        font_.draw(image, title, (kWindowWide - font_.width(title)) / 2, 33, kCyan);
+    }
+    out.push_back({&image, ui_.place(panel)});
+}
+
 void Hand::draw_window(const World& world, std::vector<Layer>& out) {
     if ((!draft_ || grab_) && !menu_) return;
     const auto add = [&](const Rect& r, const Image& image) { out.push_back({&image, ui_.place(r)}); };
-    // A row of a list: the name to the left, the price to the right.
-    const auto list = [&](const Rect& r, const std::string& name, int price, bool marked) {
-        const std::string key = "row " + name + " " + std::to_string(price) + (marked ? "*" : " ");
-        Image& image = pictures_[key];
-        if (image.px.empty()) {
-            image = Image(r.w, r.h);
-            for (uint32_t& pixel : image.px) pixel = marked ? kMarkBack : kListBack;
-            const std::string cost = std::to_string(price);
-            font_.draw(image, name, 6, 0, marked ? kWhite : kCyan);
-            font_.draw(image, cost, r.w - font_.width(cost) - 6, 0, marked ? kWhite : kCyan);
-        }
-        add(r, image);
-    };
     const std::vector<std::string> offered = menu_ ? orders(world) : pieces();
     const int rows = static_cast<int>(offered.size());
     for (int i = 0; i < rows; ++i) {
         const std::string& what = offered[static_cast<size_t>(i)];
-        list(row(i, rows, ui_.ui_width, ui_.ui_height), texts_.interface_text(text_key(what)),
-             menu_ ? world.list_price("hard_plan_crate", what) : world.price({{what, 0, 0, 0}}), what == tool_);
+        draw_row(row(i, rows, ui_.ui_width, ui_.ui_height), texts_.interface_text(text_key(what)),
+                 menu_ ? world.list_price("hard_plan_crate", what) : world.price({{what, 0, 0, 0}}), what == tool_,
+                 out);
     }
     const std::string title = menu_ ? "" : texts_.interface_text(text_key(draft_->type));
     const Rect panel = panel_at(ui_.ui_width, ui_.ui_height);
@@ -710,12 +767,8 @@ void Hand::draw(const World& world, std::vector<Layer>& out) {
         const Image* icon = nullptr;
         std::string what;
         if (filled) {
-            const std::string& type = world.buffer[static_cast<size_t>(i)].type;
-            what = type == "hard_plan_crate"    ? "hardplan"
-                   : type == "scutter_crate"    ? "scuzzer"
-                   : type == "technology_crate" ? "technology"
-                                                : "litter";
-            icon = &art("Pattern Buffer Icons/32cargo_" + what);
+            what = cargo_icon(world.buffer[static_cast<size_t>(i)].type);
+            icon = &art("Pattern Buffer Icons/" + what);
         }
         add(slot(i, ui_.ui_width, ui_.ui_height),
             picture((marked ? "*slot " : " slot ") + what, slot(i), "", icon, kWhite, marked ? kMarkBack : kSlotBack));
@@ -733,6 +786,7 @@ void Hand::draw(const World& world, std::vector<Layer>& out) {
         add(r, picture(std::string("button ") + label, r, label, nullptr, kWhite, kMarkBack));
     }
     draw_window(world, out);
+    draw_factory(world, out);
     draw_alien(world, out);
     draw_crate(world, out);
 }

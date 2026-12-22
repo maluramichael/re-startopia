@@ -33,6 +33,12 @@ bool on_wall(const std::string& type);
 // A door and the piece the room works with at least.
 bool furnished(const RoomPlacement& room);
 
+// A crate the factory is to make, and what was paid for it.
+struct Product {
+    std::string type, content;
+    int price = 0;
+};
+
 struct Room {
     RoomPlacement at;
     Footprint size;        // after its rotation
@@ -46,6 +52,9 @@ struct Room {
     int uses = 0;                        // how often a peep or scuzzer has used it
     // Recycler: the rubbish that waits in it, and the energy it is worth. Sick bay: treatments its supplies last for.
     int units = 0, value = 0;
+    // Factory: what it has to make, the first one in work, and the labour that has gone into that.
+    std::vector<Product> queue;
+    int labour = 0;
 
     bool built() const { return work >= work_needed; }
     bool working() const { return built() && power > 127; }
@@ -167,8 +176,22 @@ public:
     // script's cargoexists.
     int cargo(const std::string& type, const std::string& content = "") const;
     // What a crate is worth before a trader's percentage: a room's plans its CostToBuild, furniture its
-    // CostToBuyFurniture, a scuzzer 1000 (the exe, 0x57F570). 0: nobody trades it.
+    // CostToBuyFurniture, a scuzzer 1000, goods their CARGO_BASIC_RRP (the exe, 0x57F570). 0: nobody trades it.
     int list_price(const std::string& type, const std::string& content) const;
+    // Whether a crate type is trade goods: it has no use on the station but to be sold.
+    static bool goods(const std::string& type);
+    // What a factory can make: goods, scuzzers and the plans of the rooms the player knows.
+    // ponytail: assumption, the original's list is not read; research (mission 5) will add to it.
+    std::vector<Product> products() const;
+    // Orders one of products() at the factory rooms()[room] and pays for it. false if that is none that stands, its
+    // queue of kFactoryQueue is full or the energy is not there.
+    bool produce(size_t room, const std::string& type, const std::string& content);
+    // The last order of its queue is taken back, for what was paid. false if the queue is empty.
+    bool cancel_product(size_t room);
+    // Whether merchant ships can trade: a working star dock and a Targ at a working comsensor (docs/mechanik.md).
+    bool trading_port() const;
+    // The lifts of the player's segments: the script's lift_count.
+    int lifts() const { return segments_ * static_cast<int>(std::size(kLifts)); }
     // The script's placeportable.
     void add_portable(const PortablePlacement& p);
     // The crate portables[portable] is gone, and nobody is to carry it.
@@ -253,7 +276,10 @@ public:
     int wide() const { return segments_ * kSegmentCellsAlong; }  // in cells
     // The script's "unlock n": segment n can be opened from its neighbour. open() is the player's click on the
     // bulkhead. false if it is not offered.
-    void offer_segment(int n) { offered_ = n; }
+    void offer_segment(int n) {
+        // ponytail: only the next one along the ring can be opened; the mission also offers the one before.
+        if (n >= segments_) offered_ = n;
+    }
     int offered_segment() const { return offered_; }
     bool open_segment();
     // How far the bulkhead to the newest segment has opened, up to kBulkheadOpen.
@@ -300,8 +326,14 @@ private:
     void choose(Peep& p);
     // The room for its lowest need that has one, and the number of its service; -1: no need or no room.
     std::array<int, 2> wish(const Peep& p) const;
-    // Recycler: whether there is something to do, where a worker goes in to a place, and a round of its work.
+    // Recycler and factory: whether there is something to do, where a worker goes in to a place, and a round of
+    // its work.
     bool recycles(const Room& room) const;
+    bool makes(const Room& room) const;
+    bool has_work(const Room& room) const { return recycles(room) || makes(room); }
+    void manufacture(Peep& p);
+    void deliver(Room& room);
+    bool manned(int room) const;  // a Targ is at that comsensor
     std::vector<int> work_cells(const Room& room, int place) const;
     void recycle(Peep& p);
     std::vector<int> entrances(const Room& room) const;
