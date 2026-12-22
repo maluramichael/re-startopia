@@ -90,7 +90,7 @@ A font is a TGA sheet with glyphs in rows of fixed height, starting at `!`; a gl
 
 ## Front end
 
-`menu/front_end` holds the screens (profiles, new and delete profile, main menu, quit question, missions) and reacts to mouse and keys; it returns which button sound to play and, once a mission is started, its number. It knows nothing about windows, so tests click through it directly (mouse in design pixels, see [Windows and scaling](#windows-and-scaling)). Options leads to three buttons of our own for window, size and interface scale. Texts come from `text/<language>/FrontEnd.txt` and `Patch1.txt`. Profiles are one name per line in `%APPDATA%\re-startopia\profiles.txt`.
+`menu/front_end` holds the screens (profiles, new and delete profile, main menu, quit question, missions) and reacts to mouse and keys; it returns which button sound to play and, once a mission is started, its number. It knows nothing about windows, so tests click through it directly (mouse in design pixels, see [Windows and scaling](#windows-and-scaling)). Options leads to three buttons of our own for window, size and interface scale. Texts come from `text/<language>/FrontEnd.txt` and `Patch1.txt`. Profiles are one line each in `%APPDATA%\re-startopia\profiles.txt`: the name, a tab and how many missions of the campaign are won. A win opens the next mission of the profile, in the order of the campaign (folders 1, 2, 3, 11, 12, 5 to 9); the list shows only what the engine can play.
 
 `menu/backdrop` draws what lies behind the widgets, as the original does: the flat picture `data/Screens/backdrop texture.tga.ddt` stretched over 640x480 (there is no 3D sky in the menus) and in front of it the whole avatar model `data/Avatar/avatar.SSM` through the rasteriser of `gfx/raster`. What looks like a station beside the screen is the avatar's own body.
 
@@ -249,7 +249,7 @@ Nicht gebaut: Scuzzer MkII und MkIII, Security Scuzzer, die Oberfläche zum Befe
 | Ein eingestellter Salt Hog ohne dringendes Bedürfnis arbeitet am Recycler, solange dort Müll wartet und ein Sammler läuft: bis zu vier zugleich, jeder an seiner Seite der Maschine. Je Durchgang nimmt er skill + 1 Stück und bringt ihren Wert in den Energiespeicher; dabei gilt `MOOD_INC_WORK` | Exe `0x43C8D0`, `0x46A540`, `0x46A820`, `0x46A8E0` |
 | Müll, den der Spieler auf den Recycler legt, wartet dort ebenso | Exe `0x46B480` |
 | Ein Durchgang am Recycler (`fix`) dauert 6 Runden | Länge des Takes; `MOOD_INC_WORK` je Sekunde ist vermutet |
-| Krank (Mission 1: Blotchy Green) verliert ein Peep `MOOD_INC_DISEASE_BLOTCHYGREEN` = 10 body je Sekunde, ein Zedem mit 6000 stirbt nach 600 s | Exe `0x41A190`, Stimmungsdatei |
+| Krank verliert ein Peep je Sekunde die Werte seiner Krankheit, siehe [Sick bay and diseases](#sick-bay-and-diseases) | Stimmungsdatei |
 | Eine Behandlung dauert 9 + 10 x (6 - skill) Bilder zu 1/30 s und danach 50 Runden, kostet 50 E und bringt `MOOD_INC_CURING`; gesund ab `CUTOFF_ILLNESS` | Exe `0x477850`, `0x47A260` |
 | Lebenslauf (`world/cv`): Zufall mit der Nummer des Peeps als Startwert; 1 von 50 hat einen eigenen Namen, sonst Name aus drei Teilen, ein bis drei Hobbys nach Gewicht, Planet, Vorstrafe | Exe `0x53ED30`, `0x53EE60`; `hobbies.nam` |
 | Kosten der Beförderung: `PEEP_COST_HIRE_SCALER` x (3 x (Stufe + 1))² + 50, geteilt durch 10 | Exe `0x432A90`, nur angezeigt |
@@ -259,6 +259,23 @@ Nicht gebaut: Scuzzer MkII und MkIII, Security Scuzzer, die Oberfläche zum Befe
 | Ein Platz am Dine-o-Mat und im Lavotron, 24 Runden am Automaten, ein Feld in zwei Runden, ohne Ziel ein Spaziergang | vermutet |
 
 Offen: Greys kommen in Mission 1 erst in der zweiten Etappe (`set grey_every 20`), die ohne Skript nicht erreicht wird. Soul, love, fun und drunkness haben noch keinen Raum. Der Arm des Recyclers, der die Energie auf den Sammler schießt, fehlt, sie kommt sofort an; kriminelle Salt Hogs zweigen noch nichts ab, und der Recycler nimmt nur Müll, keine Kisten oder Möbel. Die Türen von Lavotron und Koje bewegen sich nicht. Außerhalb der Schlange teilen sich Peeps beim Gehen ein Feld.
+
+## Sick bay and diseases
+
+`World::attend`, `bay_for` and `bay_place` in `world/peeps`. Read in the original: whoever has a disease or a body below `CUTOFF_ILLNESS` goes to a sick bay, a hired Grey without a need of its own goes to a free medidroid (`health_charts`). A patient takes a medidroid with a doctor, else a couch; from the couches the weakest goes first.
+
+| Rule | Source |
+| --- | --- |
+| Diseases have the numbers 1 to 12 of the exe's own list, `infected 5` is the cold. Each lowers the values by its `MOOD_INC_DISEASE_*` a second | exe `0x5C44D0`, mood file |
+| A treatment takes 9 + 10 x (6 - skill) frames of 30 a second at the pod and 50 rounds of the droid | exe `0x41A190` |
+| Then `MOOD_INC_CURING`; with a body of `CUTOFF_ILLNESS` or more the patient is cured and pays 200, else `MOOD_BAD_CURE` and it comes again | exe `0x4796E0`; that the patient pays then is assumed |
+| A medical crate put on a sick bay lasts for 20 treatments, without one each costs 50 energy | exe `0x47A260` |
+| A body below `CUTOFF_DIE` is death | exe `0x430ED0` |
+| The numbers after `infected` say which transports a peep belongs to; `curedsofar`, `deathssofar`, `arrivalssofar` and `departuressofar` count each apart | script and exe |
+| Values at arrival lie at random between `MOOD_AT_BIRTH` and `MOOD_AT_BIRTH2`, the script's `mood` goes before them | exe `0x4BCFA0` |
+| A trader's stock: percent and pieces drawn from the ranges of its list, what is essential once, the rest by the ratios | exe `0x57BDC0`; the surcharge column as percent is assumed |
+
+Assumed: price of a medical crate (1000), where doctor and patient stand at the medidroid, where the counter of cures is on screen. Missing: furniture for the hard cases (Medi Bed, Z-ray, dispenser), contagion, exploding patients, vermin (its count is always 0), and goods of the traders that nothing on the station uses yet (food, ore, luxury goods, furniture): they are left out of the stock.
 
 ## Station geometry
 
@@ -384,9 +401,9 @@ Esc in einer Mission öffnet das Pausenmenü (`StationPlay::escape`), nochmal Es
 
 ## Spielstände
 
-Eigenes Format, nicht das des Originals. Eine Datei je Mission im Ordner des Spielers (`platform/files.h`, `user_folder`): `mission01.sav`. Plätze mit Namen, Trennung nach Profil und „Play Saved Game“ im Hauptmenü fehlen noch.
+Eigenes Format, nicht das des Originals. Eine Datei je Profil und Mission neben der Profildatei: `save-<Profil>-mission01.sav`, im Namen des Profils sind Sonderzeichen als `%xx` geschrieben (`FrontEnd::save_file`). „Play Saved Game“ im Hauptmenü listet die des Profils. Ohne Menüs (`-station`) heißt die Datei `mission01.sav`. Wer ein Profil löscht, löscht seine Spielstände mit. Plätze mit Namen fehlen noch.
 
 - **Aufbau:** `RESTSAVE`, Version (`kSaveVersion`), Mission, Startwert des Bodens, Zustand, Prüfsumme (FNV-1a über alles davor). Eine beschädigte Datei oder eine andere Version wird abgelehnt, die laufende Mission läuft dann weiter.
 - **Zustand:** Welt, Missionsskript (Variablen, abgeschaltete Blöcke, offene Meldungen, Händler), Stand des Meldungsfensters, Kamera, Missionsuhr. Was aus den Spieldaten kommt, steht nicht darin. Was die Hand hält (Blaupause, offener Grundriss), geht verloren, bezahlt ist davon nichts.
 - **Eine Feldliste für beide Richtungen:** `core/archive.h` liest oder schreibt je nach Aufbau, `world/save.cpp` zählt die Felder auf. Ein neues Feld in `World`, `Room`, `Peep`, `MissionRun` und den anderen kommt dort dazu, dabei `kSaveVersion` erhöhen.
-- **Probe:** `mission_1_goes_on_from_saved_games` lädt die Mission jede Sekunde neu und muss in derselben Runde mit demselben Zustand gewinnen wie ein Lauf ohne Unterbrechung. Felder, die in Mission 1 nichts bewirken (etwa der Verschleiß), fallen dabei nicht auf.
+- **Probe:** `mission_1_goes_on_from_saved_games` (ebenso `mission_2_...`, zehn Minuten lang) lädt die Mission jede Sekunde neu und muss in derselben Runde mit demselben Zustand gewinnen wie ein Lauf ohne Unterbrechung. Felder, die in Mission 1 nichts bewirken (etwa der Verschleiß), fallen dabei nicht auf.

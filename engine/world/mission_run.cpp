@@ -465,11 +465,9 @@ void MissionRun::trader(World& world, const Words& w) {
     }
     for (; pieces > 0 && all > 0; --pieces) {
         int left = dice_.next() % all;
-        for (size_t i = 0; i < ratios.size(); ++i)
-            if ((left -= ratios[i]) < 0) {
-                ++trade.goods[i].stock;
-                break;
-            }
+        size_t i = 0;
+        while (left >= ratios[i]) left -= ratios[i++];
+        ++trade.goods[i].stock;
     }
     trade.goods.erase(std::remove_if(trade.goods.begin(), trade.goods.end(), [](const Goods& g) { return !g.stock; }),
                       trade.goods.end());

@@ -41,7 +41,7 @@ Schritt 7 steht im Spiel vorn, wird aber zuletzt gebaut, weil Filme überspringb
 
 ## Karten
 
-Angelegt sind das Epic für M1 (STP-5305) mit den Schritten 1 bis 3 und STP-5342 bis STP-5345 (Schritte 4 bis 7) sowie das Epic für M2 (STP-5309) mit STP-5346 (Spielstände und Mission 2). Alle sind nacheinander gesperrt.
+Angelegt sind das Epic für M1 (STP-5305) mit den Schritten 1 bis 3 und STP-5342 bis STP-5345 (Schritte 4 bis 7) sowie das Epic für M2 (STP-5309) mit STP-5346 (Spielstände und Mission 2). Alle sind nacheinander gesperrt. Stand 2026-12-22: Mission 2 ist spielbar, die Tests `mission_2_is_won` und `autopilot_wins_mission_2` gewinnen sie.
 
 Schritt 4 ist für eine Sitzung zu groß und in STP-5305 zerlegt, wieder nacheinander gesperrt:
 

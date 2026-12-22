@@ -58,6 +58,8 @@ Weniger als zwei Scuzzer oder abgerissene Grundbauten: einmal Ersatz (berichtet)
 ### 2: The Grey Council (Raumspital)
 
 - Grundbauten und Krankenstation, dann Comsensor für Krankentransporte (berichtet).
+- Ablauf im Skript (4 Takte je Runde, 24 je Sekunde): Die ersten Patienten kommen 500 Takte nach Port, Krankenstation und einem Bewohner, danach sechs alle 6000 - 20 x Geheilte Takte, ab Etappe 3 acht. Etappe 2 beginnt bei genau 9 Geheilten, das Mitteldeck öffnet mit den fünf Technologiekisten dieser Etappe.
+- Erster Notruf 7900 Takte nach der ersten Heilung, acht Patienten je Schiff, 15000 Energie, wenn alle acht geheilt sind (Skript). Inspektoren ab 5 Geheilten, dann alle 10100 Takte: Abfall und Ungeziefer über 4 je Sektion ist eine Verwarnung, höchstens 2 je Sektion bringt 10000 Energie (Skript).
 - Patientenwellen etwa alle 250 s, ab 9 Geheilten auch Sirenen. Dazu fünf ablehnbare Sondertransporte im Abstand von 4 bis 5 Minuten: Bergbauunfall, Vergiftung, Ansteckung, explosive Krankheit, Strahlung (berichtet).
 - Inspektoren kommen unangemeldet: saubere Station gibt Geld, drei Verwarnungen schließen sie (Ziel und Grenze im Skript, Schwellen berichtet).
 
