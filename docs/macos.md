@@ -50,7 +50,7 @@ CMake picks the file, the rest of the code knows only the header.
 
 ## Checks before a push
 
-`.githooks/pre-push` runs `tools/build-mac.sh -t` on macOS in place of `tools/check.ps1`, and still enforces the rules for the history and the progress chart. Format, clang-tidy, AddressSanitizer, the leak check, the XP imports and the Direct3D 9 comparison run only on Windows: in its hook and in the CI on GitHub.
+`.githooks/pre-push` runs `tools/check.sh` on macOS in place of `tools/check.ps1` (clang-format, clang-tidy over the changed `.cpp`, tests with AddressSanitizer without game data; `--fix` formats), then `tools/build-mac.sh -t`, and still enforces the rules for the history and the progress chart. The leak check, the XP imports and the Direct3D 9 comparison run only on Windows: in its hook and in the CI on GitHub. clang-tidy is 19.1.0.1 here and 19.1.5 there, and a few checks that misfire on macOS are off (`TIDY_OFF` in the script).
 
 Progress is recorded from full test runs on Windows (`.local/bin`), since the features count cases that exist only there.
 

@@ -24,10 +24,11 @@ if [ ! -f "$rules" ]; then echo "pre-push: $rules fehlt (aus re-playbook/templat
 refs=$(cat)
 printf '%s\n' "$refs" | sh "$rules" push "$1" || exit 1
 cd "$(git rev-parse --show-toplevel)" || exit 1
-# check.ps1, shots.ps1 and clang-tidy need pwsh and Visual Studio. Elsewhere (macOS, Linux) those steps are skipped,
-# everything else still stops the push: history, removed code, progress, text rules of sauber.py (PLY-5689).
+# check.ps1 and shots.ps1 need pwsh and Visual Studio. Elsewhere (macOS, Linux) tools/check.sh takes the place of
+# check.ps1: format, clang-tidy over the changed .cpp, the native build and its tests with AddressSanitizer, then
+# sauber.py --gate in full. Without a native build (tools/build-mac.sh) only format and text rules (PLY-5823).
 case $(uname -s) in MINGW* | MSYS* | CYGWIN*) windows=1 ;; *) windows=0 ;; esac
-[ $windows = 1 ] || echo "pre-push: not Windows, skipping the steps that need pwsh and Visual Studio (check.ps1, shots.ps1)" >&2
+[ $windows = 1 ] || echo "pre-push: not Windows, tools/check.sh instead of check.ps1, the CI checks the gallery" >&2
 # In a linked worktree git hands the hook GIT_DIR. Everything started below would inherit it, so a git call in
 # another folder (CMake FetchContent in tools/check.ps1) would check out its tag in this repo instead.
 unset $(git rev-parse --local-env-vars)
@@ -62,7 +63,10 @@ if [ "${RE_CHECK_SKIP:-0}" != 1 ]; then
         uv run --no-project python -I tools/sauber.py --gate < /dev/null >&2 || { echo "pre-push: tools/sauber.py --gate: Funde oben abbauen (code/06-aufraeumen.md)" >&2; exit 1; }
       fi
     else
-      # macOS: the native build and its tests take the place of check.ps1 (docs/macos.md).
+      if [ -f tools/check.sh ]; then
+        sh tools/check.sh < /dev/null >&2 || { echo "pre-push: tools/check.sh failed" >&2; exit 1; }
+      fi
+      # macOS: the native build and its tests, with game data where the machine has it (docs/macos.md).
       if [ "$(uname -s)" = Darwin ] && [ -f tools/build-mac.sh ]; then
         sh tools/build-mac.sh -t < /dev/null >&2 || { echo "pre-push: tools/build-mac.sh -t failed" >&2; exit 1; }
       fi
