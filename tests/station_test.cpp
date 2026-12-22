@@ -310,10 +310,17 @@ RE_TEST_DATA(station_exterior) {
     check(lit(first, 420, 25, 480, 100, 32, 30, 35), "the window glass lets through like the original's");
     check(lit(first, 560, 190, 635, 245, 15, 2, 4), "the planet stands where the original's does");
     same_on_the_card(outside.view(camera, kAsPictured), first, "d3d9-exterior");
+    // The far end of the way back (docs/camera.md): the whole station small at the top, in the original's colours.
+    camera.position.y = camera.max_y;
+    Image far_end(kSceneWidth, kSceneHeight);
+    draw_scene(outside.view(camera, 149.75 / kSpaceDegreesPerSecond), far_end);
+    check(lit(far_end, 290, 68, 350, 92, 27, 10, 15), "the ring from the far end");
+    check(lit(far_end, 310, 0, 334, 22, 21, 13, 16), "the hub from the far end");
     if (const char* folder = std::getenv("STARTOPIA_SHOTS")) {
         check(write_bmp(std::string(folder) + "/exterior.bmp", first), "write exterior");
         check(write_bmp(std::string(folder) + "/exterior-on.bmp", on), "write exterior");
         check(write_bmp(std::string(folder) + "/exterior-off.bmp", off), "write exterior");
+        check(write_bmp(std::string(folder) + "/exterior-far.bmp", far_end), "write exterior");
     }
 }
 
