@@ -1,5 +1,6 @@
 #include <windows.h>
 
+#include <algorithm>
 #include <fstream>
 #include <map>
 #include <stdexcept>
@@ -509,14 +510,17 @@ RE_TEST(world_hire_and_fire) {
     world.add_room({"port", 8, 2, Deck::kSub, 0}, {4, 4});
     check(rounds_until(world, [&] { return world.peep_count("salt_hog") == 1; }) >= 0, "arrived");
     const int number = world.peeps()[0].number;
-    check(world.resident_count() == 0 && world.hire_price() == 2075, "a visitor, 25 x 9 x 9 + 50");
+    const std::array<int, 3> talent = world.peeps()[0].talent;
+    const int sum = talent[0] + talent[1] + talent[2], price = 25 * sum * sum + 50;
+    check(std::all_of(talent.begin(), talent.end(), [](int t) { return t >= 0 && t <= 5; }), "drawn, 0 to 5");
+    check(world.resident_count() == 0 && world.hire_price(world.peeps()[0]) == price, "a visitor, 25 x sum x sum + 50");
 
-    world.energy.stored = 2074;
-    check(!world.hire(number) && !world.fire(number) && world.energy.stored == 2074, "too dear, and no resident");
-    world.energy.stored = 5000;
+    world.energy.stored = price - 1;
+    check(!world.hire(number) && !world.fire(number) && world.energy.stored == price - 1, "too dear, and no resident");
+    world.energy.stored = 10000;
     int mind = world.peep(number)->needs[kMind];
     check(world.hire(number) && !world.hire(number), "hired once");
-    check(world.resident_count() == 1 && world.energy.stored == 2925, "paid");
+    check(world.resident_count() == 1 && world.energy.stored == 10000 - price, "paid");
     check(world.peep(number)->needs[kMind] == mind + 500, "glad");
 
     // A resident pays nothing and stays without money.
@@ -533,4 +537,43 @@ RE_TEST(world_hire_and_fire) {
     world.peep(number)->needs[kNourishment] = 100;
     check(rounds_until(world, [&] { return !world.peep(number); }) >= 0 && world.departed() == 1, "gone");
     check(!world.hire(number), "nobody to hire");
+}
+
+// One toilet and three who need it: one is in, the others stand in a line and come in the order of arrival.
+RE_TEST(world_peeps_queue_in_a_line) {
+    World world(made_up_game(), 1, two_rooms(10000));
+    world.add_room({"port", 8, 2, Deck::kSub, 0}, {4, 4});
+    world.add_room({"lavotron", 12, 9, Deck::kSub, 0}, {2, 3});
+    for (int i = 0; i < 3; ++i) world.add_peep("salt_hog", true, -1, 0, {5, 0, 2});
+    check(world.peeps()[0].talent == std::array<int, 3>{5, 0, 2}, "as the script places it");
+    for (const Peep& p : world.peeps()) world.peep(p.number)->needs[kToilet] = 100;
+
+    const auto waiting = [&] {
+        std::vector<const Peep*> out;
+        for (const Peep& p : world.peeps())
+            if (p.job == Peep::Job::kGo && p.since >= 0) out.push_back(&p);
+        std::sort(out.begin(), out.end(), [](const Peep* a, const Peep* b) {
+            return std::pair(a->since, a->number) < std::pair(b->since, b->number);
+        });
+        return out;
+    };
+    int first = 0, second = 0;
+    check(rounds_until(world,
+                       [&] {
+                           const std::vector<const Peep*> line = waiting();
+                           if (line.size() != 2) return false;
+                           first = line[0]->number, second = line[1]->number;
+                           return line[0]->x != line[1]->x || line[0]->y != line[1]->y;
+                       }) >= 0,
+          "two wait, each on a cell of its own");
+    int served = 0;
+    check(rounds_until(world,
+                       [&] {
+                           const Peep &a = *world.peep(first), &b = *world.peep(second);
+                           if (!served && a.job == Peep::Job::kUse) served = first;
+                           if (!served && b.job == Peep::Job::kUse) served = second;
+                           return b.job == Peep::Job::kUse;
+                       }) >= 0,
+          "both get in");
+    check(served == first, "the first in the line first");
 }

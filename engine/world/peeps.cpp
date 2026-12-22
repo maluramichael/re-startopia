@@ -1,7 +1,9 @@
 // What visitors and residents do in a round (docs/architecture.md, "Peeps"): they arrive through the port, their needs
 // change by the second, they walk to the room that serves the lowest one, queue, use it, and visitors leave again.
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 
 #include "world/world.h"
 
@@ -21,10 +23,25 @@ constexpr Service kServices[] = {
     {"vendor", kNourishment, "CUTOFF_UNDERNOURISHED", "MOOD_INC_USE_VENDING_MACHINE", 13},
     {"berth", kSleep, "CUTOFF_TIRED", "MOOD_INC_RESTING", 5},
 };
-// ponytail: the original waits for the end of the animation at the machine.
-constexpr int kVendorRounds = 24;
-// ponytail: every peep has skill, dedication and loyalty 3, as the scripts place them; the original draws them.
-constexpr int kTalent = 3 + 3 + 3;
+// A talent of a new peep: 0 to 5, the low ones more often (the exe, 0x435650).
+int talent(LevelRandom& dice) {
+    const int drawn = dice.next() % 22;
+    int level = 0;
+    for (int upto = 6; level < 5 && drawn > upto;) upto += 6 - ++level;
+    return level;
+}
+
+// The lavotron and the berth are gone into, the dine-o-mat is used from in front of it.
+bool enters(const Room& room) {
+    return room.at.type == "lavotron" || room.at.type == "berth";
+}
+
+// The cells around a room, in quarter turns from north.
+constexpr int kOut[4][2] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
+
+int side_of(const Room& room, int x, int y) {
+    return y < room.at.y ? 0 : x >= room.at.x + room.size.along ? 1 : y >= room.at.y + room.size.across ? 2 : 3;
+}
 
 struct Bad {
     Need need;
@@ -51,8 +68,23 @@ void change(Peep& p, const std::vector<int>& by) {
 
 }  // namespace
 
-bool asleep(const World& world, const Peep& p) {
-    return p.job == Peep::Job::kUse && room_scalable(world.rooms()[static_cast<size_t>(p.target)].at.type);
+bool hidden(const World& world, const Peep& p) {
+    return p.job == Peep::Job::kUse && enters(world.rooms()[static_cast<size_t>(p.target)]) &&
+           p.busy >= world.walk_in(p);
+}
+
+std::array<float, 2> World::inside(const Peep& p) const {
+    const Room& room = rooms_[static_cast<size_t>(p.target)];
+    if (p.place >= 0 && p.place < static_cast<int>(room.at.fittings.size())) {
+        const Fitting& bunk = room.at.fittings[static_cast<size_t>(p.place)];
+        return {bunk.x + 0.5f, bunk.y + 0.5f};
+    }
+    return {room.at.x + room.size.along / 2.0f, room.at.y + room.size.across / 2.0f};
+}
+
+int World::walk_in(const Peep& p) const {
+    const std::array<float, 2> to = inside(p);
+    return kRoundsPerCell * static_cast<int>(std::lround(std::abs(to[0] - p.x - 0.5f) + std::abs(to[1] - p.y - 0.5f)));
 }
 
 int World::peep_count(const std::string& race) const {
@@ -79,14 +111,15 @@ Peep* World::peep(int number) {
     return nullptr;
 }
 
-int World::hire_price() const {
+int World::hire_price(const Peep& p) const {
     // The exe, 0x432A60.
-    return data_.number("PEEP_COST_HIRE_SCALER") * kTalent * kTalent + 50;
+    const int sum = p.talent[0] + p.talent[1] + p.talent[2];
+    return data_.number("PEEP_COST_HIRE_SCALER") * sum * sum + 50;
 }
 
 bool World::hire(int number) {
     Peep* p = peep(number);
-    if (!p || p->resident || !afford(hire_price())) return false;
+    if (!p || p->resident || !afford(hire_price(*p))) return false;
     p->resident = true;
     change(*p, data_.mood("MOOD_HIRED", p->race));
     if (p->job == Peep::Job::kLeave) p->job = Peep::Job::kIdle;
@@ -127,7 +160,6 @@ void World::count_use(Deck deck, int cell) {
 // A berth is entered through its doors, every other room is used from beside it.
 std::vector<int> World::entrances(const Room& room) const {
     if (!room_scalable(room.at.type)) return beside(room);
-    constexpr int kOut[4][2] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
     std::vector<int> out;
     for (const Fitting& piece : room.at.fittings) {
         if (piece.type != "door") continue;
@@ -143,6 +175,43 @@ int World::places_of(const Room& room) const {
     if (!room_scalable(room.at.type)) return 1;
     return static_cast<int>(std::count_if(room.at.fittings.begin(), room.at.fittings.end(),
                                           [](const Fitting& f) { return f.type == "bunk"; }));
+}
+
+// The cells of a room's queue, its head first: at the door of a berth, else in front of the room, then straight away
+// from it and round what stands in the way. The front is the side the model's +y looks to: the lavotron's door is
+// there, and the dine-o-mat's user looks back from it (the exe, 0x47DF30 and 0x42AA10).
+std::vector<int> World::queue(const Room& room, size_t length) const {
+    std::vector<int> line = entrances(room);
+    if (line.empty()) return line;
+    int head = line.front();
+    if (!room_scalable(room.at.type)) {
+        const int side = (room.at.quarter_turns + 2) & 3;
+        const int x = side == 1   ? room.at.x + room.size.along
+                      : side == 3 ? room.at.x - 1
+                                  : room.at.x + (room.size.along - (side == 2)) / 2;
+        const int y = side == 0   ? room.at.y - 1
+                      : side == 2 ? room.at.y + room.size.across
+                                  : room.at.y + (room.size.across - (side == 3)) / 2;
+        const int front = y * kGridAlong + x;
+        if (std::find(line.begin(), line.end(), front) != line.end()) head = front;
+    }
+    int towards = side_of(room, head % kGridAlong, head / kGridAlong);
+    line = {head};
+    while (line.size() < length) {
+        int next = -1;
+        for (const int turn : {0, 1, 3}) {
+            const int side = (towards + turn) & 3;
+            const int x = line.back() % kGridAlong + kOut[side][0], y = line.back() / kGridAlong + kOut[side][1];
+            if (x < 0 || x >= wide() || y < 0 || y >= kSegmentCellsAcross || blocked(room.at.deck, x, y) ||
+                std::find(line.begin(), line.end(), y * kGridAlong + x) != line.end())
+                continue;
+            next = y * kGridAlong + x, towards = side;
+            break;
+        }
+        if (next < 0) break;
+        line.push_back(next);
+    }
+    return line;
 }
 
 // Once a second: who is due comes out of the port.
@@ -164,6 +233,10 @@ void World::appear(Peep p) {
     const int cell = cells.empty() ? (kSegmentCellsAcross / 2) * kGridAlong + kSegmentCellsAlong / 2 : cells.front();
     count_use(Deck::kSub, cell);
     p.number = ++numbers_;
+    for (int& t : p.talent) {
+        const int drawn = talent(dice_);
+        if (t < 0) t = drawn;
+    }
     p.x = p.from_x = cell % kGridAlong;
     p.y = p.from_y = cell / kGridAlong;
     change(p, data_.mood("MOOD_AT_BIRTH", p.race));
@@ -172,8 +245,9 @@ void World::appear(Peep p) {
     ++arrived_;
 }
 
-void World::add_peep(const std::string& race, bool resident, int body, int diseases) {
+void World::add_peep(const std::string& race, bool resident, int body, int diseases, std::array<int, 3> talent) {
     Peep p;
+    p.talent = talent;
     p.race = race;
     p.resident = resident;
     p.diseases = diseases;
@@ -336,28 +410,39 @@ bool World::run(Peep& p) {
     if (p.job != Peep::Job::kGo) return true;
 
     Room& room = rooms_[static_cast<size_t>(p.target)];
-    const int there = room.working() ? approach(p, entrances(room)) : -1;
+    const bool sick_bay = room.at.type == "sick_bay";
+    // Who uses the room, and who waits for it and came before.
+    int users = 0, ahead = 0;
+    std::vector<bool> taken(room.at.fittings.size());
+    for (const Peep& other : peeps_) {
+        if (other.number == p.number || other.target != p.target) continue;
+        if (other.job == Peep::Job::kUse) {
+            ++users;
+            if (other.place >= 0 && other.place < static_cast<int>(taken.size())) taken[other.place] = true;
+        } else if (other.job == Peep::Job::kGo && other.since >= 0 &&
+                   (p.since < 0 || other.since < p.since || (other.since == p.since && other.number < p.number))) {
+            ++ahead;
+        }
+    }
+    // Its place in the line. Whoever uses the dine-o-mat stands at the head of it.
+    const size_t spot = static_cast<size_t>(ahead + (users && !enters(room) ? 1 : 0));
+    std::vector<int> goals = sick_bay ? entrances(room) : queue(room, spot + 1);
+    if (!sick_bay && !goals.empty()) goals = {goals[std::min(spot, goals.size() - 1)]};
+    const int there = room.working() ? approach(p, goals) : -1;
     if (there <= 0) {
         if (there < 0) p.job = Peep::Job::kIdle;
-        p.since = -1;
         return true;
     }
-    if (room.at.type == "sick_bay") {
+    if (sick_bay) {
         p.job = Peep::Job::kUse;
         p.busy = 0;
         ++room.uses;
         use(static_cast<size_t>(p.target));
         return true;
     }
-    // Beside the room: in the order of coming, as many as it has places.
     if (p.since < 0) p.since = round_;
-    const auto before = std::count_if(peeps_.begin(), peeps_.end(), [&](const Peep& other) {
-        if (other.target != p.target) return false;
-        if (other.job == Peep::Job::kUse) return true;
-        return other.job == Peep::Job::kGo && other.since >= 0 &&
-               (other.since < p.since || (other.since == p.since && other.number < p.number));
-    });
-    if (before >= places_of(room)) return true;
+    if (!room_scalable(room.at.type)) face(p, room);
+    if (spot > 0 || users >= places_of(room)) return true;
     if (!p.resident) {
         char price[32];
         std::snprintf(price, sizeof(price), "ROOM_ENERGY_USE_COST_%04d", service(room.at.type)->number);
@@ -367,7 +452,9 @@ bool World::run(Peep& p) {
     }
     p.job = Peep::Job::kUse;
     p.busy = 0;
-    if (!room_scalable(room.at.type)) face(p, room);
+    p.place = -1;
+    for (size_t i = 0; i < room.at.fittings.size() && p.place < 0; ++i)
+        if (room.at.fittings[i].type == "bunk" && !taken[i]) p.place = static_cast<int>(i);
     ++room.uses;
     use(static_cast<size_t>(p.target));
     return true;

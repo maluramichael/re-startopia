@@ -358,6 +358,20 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
         return frame.triangles;
     };
 
+    // Close to a cell, without the panels.
+    const auto closeup = [&](const std::string& name, int x, int y) {
+        const char* folder = std::getenv("STARTOPIA_SHOTS");
+        if (!folder) return;
+        Camera close;
+        close.position = {(x + 0.5f) * kCellSize, (y + 0.5f) * kCellSize + 900, -800};
+        close.pitch = 230;
+        Frame frame;
+        frame.triangles = scene.view(close, 0, true, std::nullopt, figures(world, 0));
+        Image picture(kSceneWidth, kSceneHeight);
+        compose(frame, picture);
+        check(write_bmp(std::string(folder) + "/" + name + ".bmp", picture), "write " + name);
+    };
+
     // The scuzzers build what was placed; a picture of each stage of the first room.
     const auto build = [&](const char* type) {
         int stage = 0;
@@ -586,6 +600,11 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
             meal |= room == "vendor" && p.needs[kNourishment] > before.needs[kNourishment];
             sleep |= room == "berth" && p.needs[kSleep] > before.needs[kSleep];
         }
+        // A picture of each room while the resident is at it.
+        if (p.job == Peep::Job::kUse && (p.busy == 2 || p.busy == World::kVendorRounds - 2)) {
+            const std::string& room = world.rooms()[static_cast<size_t>(p.target)].at.type;
+            closeup("peep_" + room + "_" + std::to_string(p.busy), p.x, p.y);
+        }
         before = p;
         for (const Room& room : world.rooms()) charge |= room.at.type == "charger" && room.uses > 0;
     }
@@ -599,6 +618,19 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
 
     click(Hand::button(Hand::kHire));
     check(world.resident_count() == 0, "fired");
+
+    // Three more that need the lavotron at once stand in a line before it.
+    world.set_arrivals("salt_hog", 1000000, 1);
+    for (int i = 0; i < 3; ++i) world.add_peep("salt_hog", true, -1, 0);
+    for (const Peep& p : world.peeps()) world.peep(p.number)->needs[kToilet] = 100;
+    const auto waiting = [&] {
+        return std::count_if(world.peeps().begin(), world.peeps().end(),
+                             [](const Peep& p) { return p.job == Peep::Job::kGo && p.since >= 0; });
+    };
+    for (int round = 0; round < 2000 && waiting() < 3; ++round) world.step();
+    check(waiting() >= 2, "a queue");
+    const Peep& last = world.peeps().back();
+    closeup("peep_queue", last.x, last.y);
     // The right button: first it closes the alien panel, then it opens the build menu on what the station knows.
     hand.cancel(world);
     check(!hand.menu() && hand.peep() == -1, "the panel closes first");

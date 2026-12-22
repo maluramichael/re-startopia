@@ -49,8 +49,10 @@ struct Figure {
     const char* take = "stand";  // of the model's animation
     bool crate = false;          // carried in its arms
     Model model = kScuzzer;
+    float since = -1;  // seconds into a take played once; below zero: the take loops on the clock
 };
-// The scuzzers and peeps of the sub deck, so far into the world's next round (0 to 1). Who sleeps is inside the berth.
+// The scuzzers and peeps of the sub deck, so far into the world's next round (0 to 1). Who is in the lavotron or a bunk
+// is left out.
 std::vector<Figure> figures(const World& world, float fraction);
 
 // The first segment with the rooms and crates on it. Models and textures are read once.

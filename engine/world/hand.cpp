@@ -419,7 +419,7 @@ bool Hand::press(const Camera& camera, World& world) {
         const std::optional<Vec3> at = pick(camera, x_, y_, height);
         if (!at) continue;
         for (const Peep& p : world.peeps()) {
-            if (p.deck != Deck::kSub || asleep(world, p) || p.x != cell_of(at->x) || p.y != cell_of(at->y)) continue;
+            if (p.deck != Deck::kSub || hidden(world, p) || p.x != cell_of(at->x) || p.y != cell_of(at->y)) continue;
             peep_ = p.number;
             return false;
         }
@@ -520,6 +520,7 @@ void Hand::draw_alien(const World& world, std::vector<Layer>& out) {
     constexpr int kIconMiddle[] = {22, 58, 92, 128, 162, 197, 232};
     std::string needs;
     for (const Need need : kShown) needs += std::to_string(p->needs[need] * 8 / kNeedMost) + " ";
+    for (const int talent : p->talent) needs += std::to_string(talent);
     const std::string key = "alien " + race + (p->resident ? " resident " : " visitor ") + needs;
     Image& image = pictures_[key];
     if (image.px.empty()) {
@@ -538,13 +539,13 @@ void Hand::draw_alien(const World& world, std::vector<Layer>& out) {
         }
         const char* const talents[] = {"Skill", "Dedication", "Loyalty"};
         for (int i = 0; i < 3; ++i) {
-            const std::string talent = texts_.interface_text(talents[i]) + " 3";
+            const std::string talent = texts_.interface_text(talents[i]) + " " + std::to_string(p->talent[i]);
             font_.draw(image, talent, 46 + 82 * i - font_.width(talent) / 2, 191, kCyan);
         }
     }
     out.push_back({&image, ui_.place({at.x, at.y, at.w, at.h})});
     const std::string label =
-        p->resident ? "Fire" : texts_.interface_text("CostToHire") + " " + std::to_string(world.hire_price());
+        p->resident ? "Fire" : texts_.interface_text("CostToHire") + " " + std::to_string(world.hire_price(*p));
     const Rect hire = button(kHire, ui_.ui_width, ui_.ui_height);
     out.push_back(
         {&picture("hire " + label, hire, label, nullptr, p->resident ? kRed : kWhite, kMarkBack), ui_.place(hire)});

@@ -453,12 +453,30 @@ std::vector<Figure> figures(const World& world, float fraction) {
         out.push_back(figure);
     }
     for (const Peep& p : world.peeps()) {
-        if (p.deck != Deck::kSub || asleep(world, p)) continue;
+        if (p.deck != Deck::kSub || hidden(world, p)) continue;
         Figure figure;
         const bool walking = stand(p, figure);
         figure.model = p.race == "grey" ? Figure::kGrey : Figure::kSaltHog;
-        // ponytail: standing beside the room while using it; the original's peeps go in and act it out.
-        figure.take = walking ? "Walk" : p.job == Peep::Job::kUse ? "getitem" : "Stand";
+        figure.take = walking ? "Walk" : "Stand";
+        const std::string room =
+            p.job == Peep::Job::kUse ? world.rooms()[static_cast<size_t>(p.target)].at.type : std::string();
+        if (room == "lavotron" || room == "berth") {
+            // Into the booth or the bunk; once there it is out of sight, as in the original.
+            const std::array<float, 2> to = world.inside(p);
+            const float done = std::min(1.0f, (p.busy + fraction) / std::max(1, world.walk_in(p)));
+            const float dx = to[0] - p.x - 0.5f, dy = to[1] - p.y - 0.5f;
+            figure.position = {(p.x + 0.5f + dx * done) * kCellSize, (p.y + 0.5f + dy * done) * kCellSize, 0};
+            figure.heading = static_cast<int>(std::lround(std::atan2(-dx, dy) * 1024 / kPi)) & 2047;
+            figure.take = "Walk";
+        } else if (room == "vendor") {
+            // The exe, 0x47DF30: it presses the button, stands, and takes what comes out.
+            constexpr int kPress = World::kRoundsPerSecond, kTake = World::kVendorRounds - World::kRoundsPerSecond / 2;
+            if (p.busy < kPress || p.busy >= kTake) {
+                const bool press = p.busy < kPress;
+                figure.take = press ? "pressbutton" : "getitem";
+                figure.since = (p.busy - (press ? 0 : kTake) + fraction) / World::kRoundsPerSecond;
+            }
+        }
         out.push_back(figure);
     }
     return out;
@@ -620,7 +638,7 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
         emit(m.mesh, m.pictures, m.at, &joints, parts_->lamps, posed);
     }
     const auto put = [&](const Model& model, const std::vector<const Image*>& all, const Transform& at,
-                         const char* take) {
+                         const char* take, float since) {
         size_t first = 0;
         for (const Mesh& mesh : model.meshes) {
             const std::vector<const Image*> pictures(
@@ -630,17 +648,20 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
             if (mesh.animation.joints.empty()) {
                 emit(mesh, pictures, at, nullptr, parts_->lamps, posed);
             } else {
-                const std::vector<Affine> joints =
-                    pose(mesh.animation, take_moment(mesh.animation, take, seconds * mesh.animation.frame_rate));
+                // A take played once rests on its last frame.
+                const double frame = since < 0 ? seconds * mesh.animation.frame_rate
+                                               : std::min<double>(since * mesh.animation.frame_rate,
+                                                                  take_length(mesh.animation, take) - 1.0);
+                const std::vector<Affine> joints = pose(mesh.animation, take_moment(mesh.animation, take, frame));
                 emit(mesh, pictures, at, &joints, parts_->lamps, posed);
             }
         }
     };
     for (const Figure& figure : figures) {
         const Transform at{figure.position, figure.heading};
-        put(parts_->actors[figure.model], parts_->actor_pictures[figure.model], at, figure.take);
+        put(parts_->actors[figure.model], parts_->actor_pictures[figure.model], at, figure.take, figure.since);
         if (figure.crate)
-            put(parts_->crate, parts_->crate_pictures, {at.apply(kCarryAt), figure.heading, kCarryScale}, nullptr);
+            put(parts_->crate, parts_->crate_pictures, {at.apply(kCarryAt), figure.heading, kCarryScale}, nullptr, -1);
     }
     for (const WorldTriangle& t : posed) add(t);
     if (ghost)

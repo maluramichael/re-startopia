@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "world/class_data.h"
+#include "world/floor.h"
 #include "world/mission.h"
 
 namespace startopia {
@@ -76,9 +77,11 @@ struct Peep : Walker {
     std::array<int, kNeeds> needs{};
     int money = 0;  // what a visitor can still pay with
     Job job = Job::kIdle;
-    int target = -1;  // the room it walks to or is in
-    int busy = 0;     // rounds in the room
-    int since = -1;   // the round it began to wait beside the room, -1: not waiting
+    int target = -1;                        // the room it walks to or is in
+    int busy = 0;                           // rounds in the room
+    int since = -1;                         // the round it took its place in the room's queue, -1: not there yet
+    int place = -1;                         // the bunk it sleeps in, an index into the room's fittings
+    std::array<int, 3> talent{-1, -1, -1};  // skill, dedication, loyalty, 0 to 5; -1: not drawn yet
     // The diseases it has, one bit each, bit 0 for being ill at all (the script's "infected"); 0: healthy.
     int diseases = 0;
 };
@@ -96,14 +99,16 @@ struct Energy {
 };
 
 class World;
-// Whether it is in a berth, out of sight.
-bool asleep(const World& world, const Peep& p);
+// Whether it has gone into a room and is out of sight there: the lavotron, a bunk of the berth.
+bool hidden(const World& world, const Peep& p);
 
 class World {
 public:
     static constexpr int kRoundsPerSecond = 6;
     // ponytail: the scuzzers' speed is not measured in the original; a cell in two rounds looks like it.
     static constexpr int kRoundsPerCell = 2;
+    // ponytail: the original waits for the end of each take at the machine.
+    static constexpr int kVendorRounds = 24;
 
     // The mission's rooms, portables and energy, with the numbers from the game's files.
     World(const std::string& game_dir, int mission, const MissionStart& start);
@@ -143,8 +148,9 @@ public:
     bool can_order(const std::string& type) const;
     // A room from the build menu, without a crate: for CostToBuild and what is in it, for the scuzzers to build.
     bool order(const RoomPlacement& at);
-    // The script's place_peep: it comes out of the port. skill 0 to 5; diseases as Peep::diseases.
-    void add_peep(const std::string& race, bool resident, int body, int diseases);
+    // The script's place_peep: it comes out of the port. talent as Peep::talent; diseases as Peep::diseases.
+    void add_peep(const std::string& race, bool resident, int body, int diseases,
+                  std::array<int, 3> talent = {-1, -1, -1});
     // curedsofar and deathssofar: by disease, 0 counts all of them.
     int cured(int disease) const { return cured_.at(static_cast<size_t>(disease)); }
     int deaths(int disease) const { return deaths_.at(static_cast<size_t>(disease)); }
@@ -162,7 +168,10 @@ public:
     int arrived() const { return arrived_; }    // the mission's ArrivalsSoFar
     int departed() const { return departed_; }  // and DeparturesSoFar
     // What hiring costs in energy.
-    int hire_price() const;
+    int hire_price(const Peep& p) const;
+    // Where a peep that has gone into its room ends up, in cells, and the rounds it takes to walk there.
+    std::array<float, 2> inside(const Peep& p) const;
+    int walk_in(const Peep& p) const;
     // The visitor with that number becomes a resident for hire_price(). false if it is none or the energy is not there.
     bool hire(int number);
     // The resident becomes a visitor again. false if it is none.
@@ -231,6 +240,7 @@ private:
     // peeps.cpp
     void arrive();
     bool run(Peep& p);  // false: it has left the station
+    std::vector<int> queue(const Room& room, size_t length) const;
     void feel(Peep& p);
     void choose(Peep& p);
     std::vector<int> entrances(const Room& room) const;
@@ -271,7 +281,8 @@ private:
     int arrived_ = 0, departed_ = 0;
     std::vector<Litter> litter_;
     std::vector<Order> orders_;
-    int numbers_ = 0;  // handed out to litter and orders
+    int numbers_ = 0;                     // handed out to litter and orders
+    LevelRandom dice_{kOracleLevelSeed};  // for the talents
     int revision_ = 0;
     std::vector<int> served_;  // indices into rooms_, in the order they get energy
     // One cell per deck, along the ring and across: the index into rooms_, -1 if free.

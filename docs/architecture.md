@@ -201,7 +201,7 @@ Nicht gebaut: Scuzzer MkII und MkIII, Security Scuzzer, die Oberfläche zum Befe
 
 ## Besucher und Bewohner
 
-`world/peeps.cpp`. Salt Hogs und Greys kommen durch den Port, gehen wie die Scuzzer von Feld zu Feld und suchen den Raum für das niedrigste Bedürfnis, das unter seiner Grenze liegt: Toilette im Lavotron, Nahrung am Dine-o-Mat, Schlaf im Berth (so viele Plätze wie Kojen, betreten durch die Tür). Vor einem vollen Raum wird in der Reihenfolge der Ankunft gewartet. Die Bedürfnisse sind die neun Spalten der Stimmungsdatei (mind, body, soul, love, nourishment, sleep, fun, toilet, drunkness), 0 bis 10000. Besucher gehen, wenn mind auf `CUTOFF_LEAVE` fällt oder das Geld für den nächsten Raum fehlt. Einstellen macht aus einem Besucher einen Bewohner, Feuern macht ihn wieder zum Besucher; im Bild wählt ein Klick auf den Peep ihn aus, darüber stehen Hire oder Fire.
+`world/peeps.cpp`. Salt Hogs und Greys kommen durch den Port, gehen wie die Scuzzer von Feld zu Feld und suchen den Raum für das niedrigste Bedürfnis, das unter seiner Grenze liegt: Toilette im Lavotron, Nahrung am Dine-o-Mat, Schlaf im Berth (so viele Plätze wie Kojen, betreten durch die Tür). Vor einem vollen Raum steht eine Schlange: ein Peep je Feld, in der Reihenfolge, in der sie ihren Platz erreicht haben. Ihr Kopf ist die Tür des Berth, sonst das Feld mitten vor der Vorderseite (+y des Modells), von dort geht sie gerade weg und um Hindernisse herum. Am Dine-o-Mat sieht man den Peep: Knopf drücken (`pressbutton`), kurz stehen, Essen nehmen (`getitem`). In das Lavotron und in eine freie Koje geht er hinein (`Walk`) und ist dort außer Sicht. Die Bedürfnisse sind die neun Spalten der Stimmungsdatei (mind, body, soul, love, nourishment, sleep, fun, toilet, drunkness), 0 bis 10000. Besucher gehen, wenn mind auf `CUTOFF_LEAVE` fällt oder das Geld für den nächsten Raum fehlt. Einstellen macht aus einem Besucher einen Bewohner, Feuern macht ihn wieder zum Besucher; im Bild wählt ein Klick auf den Peep ihn aus, darüber stehen Hire oder Fire.
 
 | Regel | Beleg |
 | --- | --- |
@@ -209,12 +209,16 @@ Nicht gebaut: Scuzzer MkII und MkIII, Security Scuzzer, die Oberfläche zum Befe
 | Werte bei Ankunft `MOOD_AT_BIRTH`, je Sekunde `MOOD_INC_DEFAULT`, `MOOD_BAD_*` unter `CUTOFF_BAD_*`, beim Benutzen `MOOD_INC_LAVOTRONING`, `..._RESTING` (je Sekunde), `..._USE_VENDING_MACHINE` (einmal), dazu `MOOD_HIRED`, `MOOD_FIRED`, `MOOD_UNABLE_TO_LEAVE`, `MOOD_GONE_FOR_A_PISS` | Stimmungsdatei; welcher Block wann gilt, folgt aus den Namen und ist vermutet |
 | Ankunft: `<art>_every` Sekunden im Schnitt, bis `<art>_max` | Exe um `0x4F4DA4` und `0x4210D0`; das Original würfelt, hier genau alle `every` Sekunden |
 | Salt Hogs kommen, sobald der Plan des Lavotron da ist (`set salt_hog_every 10` im selben Block) | `mish01.txt`; das Skript selbst läuft noch nicht |
-| Preis zum Einstellen: `PEEP_COST_HIRE_SCALER` x (skill + dedication + loyalty)² + 50 | Exe `0x432A60`; jeder Peep hat hier 3, 3, 3 |
+| Preis zum Einstellen: `PEEP_COST_HIRE_SCALER` x (skill + dedication + loyalty)² + 50 | Exe `0x432A60` |
+| Skill, Dedication, Loyalty je 0 bis 5, gewürfelt bei der Ankunft: `rand % 22` mit Grenzen 6, 11, 15, 18, 20, niedrige Werte häufiger; das Skript (`place_peep ... skill N`) geht vor | Exe `0x435650`; der Startwert des Würfels ist hier fest, Beförderung (`0x4272A0`) ist nicht gebaut |
+| Im Lavotron und im Berth unsichtbar, am Dine-o-Mat Knopf, Warten, Nehmen | Exe `0x462B10`, `0x452760`, `0x47DF30` |
+| Vorderseite von Dine-o-Mat und Lavotron | Tür des Lavotron-Modells; Blickrichtung am Automaten aus Exe `0x47DF30`, `0x42AA10` |
+| Schlange in gerader Linie, ein Feld je Peep | vermutet; wie das Original die Wartenden stellt, ist nicht gelesen |
 | Besucher zahlen `ROOM_ENERGY_USE_COST_<Raumnummer>` in den Energiespeicher, Bewohner nichts | `build changers`, `docs/mechanik.md`; der Geldfluss in der Exe ist nicht gelesen |
 | Geld bei Ankunft: Mitte zwischen `POOREST` und `RICHEST` | Stimmungsdatei; die Verteilung ist vermutet |
 | Ein Platz am Dine-o-Mat und im Lavotron, 24 Runden am Automaten, ein Feld in zwei Runden, ohne Ziel ein Spaziergang | vermutet |
 
-Offen: Greys kommen in Mission 1 erst in der zweiten Etappe (`set grey_every 20`), die ohne Skript nicht erreicht wird. Soul, love, fun und drunkness haben noch keinen Raum. Die Peeps stehen beim Benutzen neben dem Raum und im Gedränge auf demselben Feld.
+Offen: Greys kommen in Mission 1 erst in der zweiten Etappe (`set grey_every 20`), die ohne Skript nicht erreicht wird. Soul, love, fun und drunkness haben noch keinen Raum. Die Türen von Lavotron und Koje bewegen sich nicht. Außerhalb der Schlange teilen sich Peeps beim Gehen ein Feld.
 
 ## Station geometry
 

@@ -189,12 +189,13 @@ bool MissionRun::command(World& world, size_t block, const Words& w) {
         const std::string race = lower(w.at(1));
         bool resident = false;
         int body = -1, diseases = 0;
+        std::array<int, 3> talent{-1, -1, -1};
         for (size_t i = 2; i < w.size(); ++i) {
             const std::string word = lower(w[i]);
             if (word == "resident") {
                 resident = true;
             } else if (word == "skill" || word == "loyalty" || word == "dedication") {
-                ++i;
+                talent[word == "skill" ? 0 : word == "dedication" ? 1 : 2] = arg(++i);
             } else if (word == "mood") {
                 if (lower(w.at(i + 1)) == "body") body = arg(i + 2);
                 i += 2;
@@ -205,7 +206,7 @@ bool MissionRun::command(World& world, size_t block, const Words& w) {
                 diseases |= 1 << arg(i);  // which illness it is
             }
         }
-        world.add_peep(race, resident, body, diseases);
+        world.add_peep(race, resident, body, diseases, talent);
     } else if (name == "discover") {
         world.discover(lower(w.at(1)));
     } else if (name == "cam_pos") {

@@ -66,6 +66,8 @@ Station | Solar flares, starquakes and meteors | -
 
 Aliens | Visitors arrive, pay and leave | world_peeps_use_the_basic_rooms,world_hire_and_fire
 Aliens | Residents and visitors use lavotron, dine-o-mat and berth | world_peeps_use_the_basic_rooms,station_mission_1_crates_become_rooms
+Aliens | Aliens queue in a line and act out the dine-o-mat, the lavotron and the berth | world_peeps_queue_in_a_line,station_mission_1_crates_become_rooms
+Aliens | Skill, dedication and loyalty drawn per alien, setting the hire price | world_hire_and_fire
 Aliens | Hire and fire residents | world_hire_and_fire,station_mission_1_crates_become_rooms
 Aliens | Promote residents | -
 Aliens | Races with their own jobs and climate | -
