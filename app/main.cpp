@@ -8,8 +8,8 @@
 // whole station from outside, with -pause under the pause menu that Esc opens. In the station: cursor keys or the mouse
 // at an edge move, Insert, Delete and the wheel change the height, the middle button or right Ctrl held looks around. A
 // click beams a crate into the pattern buffer, puts it down or unpacks it; r turns the blueprint, the right button
-// drops it. A plan of free size takes two corners, then bunks and a door and Accept; a click on the finished room
-// furnishes it anew.
+// drops it. A plan of free size takes two corners; a click on an edge or corner resizes it, one inside moves it, and
+// Accept goes on to bunks and a door, Accept again builds. A click on the finished room furnishes it anew.
 // Window: startopia.ini beside the exe (platform/settings.h), the switches above go before it, unattended runs do not
 // read it. Alt+Enter and Options of the main menu change it and write it.
 #include <windows.h>

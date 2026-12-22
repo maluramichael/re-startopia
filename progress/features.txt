@@ -33,6 +33,7 @@ Interface | Animated menu ship | front_end_animation
 Interface | Game interface and panels | mission_1_is_won,station_mission_1_crates_become_rooms
 Interface | Unpack a crate and place its blueprint | station_mission_1_crates_become_rooms
 Interface | Build menu and blueprints | station_mission_1_crates_become_rooms
+Interface | Resize and move a drawn floor plan | station_mission_1_crates_become_rooms
 Interface | Room editing and furniture placement | world_berth_with_five_bunks,station_mission_1_crates_become_rooms
 Interface | Alien information window | -
 Interface | Messages and VAL the advisor | mission_1_is_won

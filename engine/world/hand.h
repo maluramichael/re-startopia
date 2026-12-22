@@ -31,9 +31,11 @@ public:
     // The left button at the pointer: a button or slot of a panel, else the floor. true if what rooms() or the world's
     // crates show changed.
     //
-    // A plan of free size takes two clicks on two corners. In the plan the chosen piece is set down with a click, a
-    // click on a piece takes it out, and Accept builds the room. A click on a standing room of free size opens it
-    // again. A click on the closed bulkhead at the end of the player's segments opens it once the script offers that.
+    // A plan of free size takes two clicks on two corners. The drawn plan can still be changed: a click on an edge or
+    // a corner takes those sides along with the pointer, a click inside it the whole plan, and the next click sets it
+    // down if it still fits; Accept goes on to the furniture. There the chosen piece is set down with a click, a click
+    // on a piece takes it out, and Accept builds the room. A click on a standing room of free size opens it again. A
+    // click on the closed bulkhead at the end of the player's segments opens it once the script offers that.
     bool press(const Camera& camera, World& world);
     // Drops the blueprint, closes what is open and lets go of the slot; nothing is paid. With nothing of that: the
     // build menu opens (the original's right click on the floor).
@@ -71,6 +73,8 @@ private:
     std::optional<RoomPlacement> target(const Camera& camera, const World& world) const;
     std::optional<Fitting> piece(const Camera& camera) const;
     bool furnish(const Camera& camera);
+    bool adjust(const Camera& camera, const World& world);
+    std::optional<RoomPlacement> reshaped(const Camera& camera) const;  // the drawn plan while it is taken up
     std::vector<std::string> orders(const World& world) const;
     const Image& picture(const std::string& key, const Rect& size, const std::string& label, const Image* icon,
                          uint32_t colour, uint32_t back);
@@ -84,9 +88,15 @@ private:
     std::string order_;                         // the room chosen in the build menu
     std::optional<std::array<int, 2>> corner_;  // the first one of a plan of free size
     std::optional<RoomPlacement> draft_;
+    // The drawn plan taken up again: the cell it was clicked in and the sides that follow the pointer (1 low x, 2 low
+    // y, 4 high x, 8 high y); with none of them the whole plan moves. The original's, 0x5206C0.
+    struct Grab {
+        int x, y, sides;
+    };
+    std::optional<Grab> grab_;
     std::vector<Fitting> before_;  // what a standing room holds while draft_ changes it
     int editing_ = -1;             // index of that room, -1: draft_ is a new one
-    std::string tool_ = "bunk";
+    std::string tool_;             // the piece to set down; none while the plan itself is still open
     std::string dir_;
     Texts texts_;
     Font font_;

@@ -141,12 +141,15 @@ bool Hand::shown(const World& world, Button which) const {
     const bool droid = crate_selected(world, "scutter_crate");
     if (which == kUnpack)
         return !unpacking_ && !draft_ && (plan_selected(world) || droid || crate_selected(world, "technology_crate"));
-    if (which == kRotate) return draft_ || (unpacking_ && !drawing_plan(world) && !droid);
+    const bool furnishing = draft_ && !tool_.empty();
+    if (which == kRotate) return furnishing || (unpacking_ && !drawing_plan(world) && !droid);
     if (which == kCancel) return !draft_ && (selected_ >= 0 || unpacking_ || numbered(world, peep_));
     if (which == kHire) return numbered(world, peep_) != nullptr;
-    if (which == kDecline) return draft_ || menu_;
-    if (which == kCouch) return draft_ && room_furniture(draft_->type).size() > 1;
-    return draft_.has_value();
+    // While the plan is taken up there is no window, the next click sets it down.
+    if (which == kDecline) return (draft_ && !grab_) || menu_;
+    if (which == kAccept) return draft_ && !grab_;
+    if (which == kCouch) return furnishing && room_furniture(draft_->type).size() > 1;
+    return furnishing;
 }
 
 void Hand::cancel(const World& world) {
@@ -157,6 +160,7 @@ void Hand::cancel(const World& world) {
     turns_ = 0;
     corner_.reset();
     draft_.reset();
+    grab_.reset();
     before_.clear();
     editing_ = -1;
     order_.clear();
@@ -167,13 +171,13 @@ std::vector<RoomPlacement> Hand::rooms(const World& world) const {
     std::vector<RoomPlacement> out;
     for (size_t i = 0; i < world.rooms().size(); ++i)
         if (static_cast<int>(i) != editing_) out.push_back(world.rooms()[i].at);
-    if (draft_) out.push_back(*draft_);
+    if (draft_ && !grab_) out.push_back(*draft_);  // taken up, it is the blueprint under the pointer
     return out;
 }
 
 // What would be set down at the pointer. A door turns to a wall its cell lies on, the chosen one if it can.
 std::optional<Fitting> Hand::piece(const Camera& camera) const {
-    if (!draft_) return std::nullopt;
+    if (!draft_ || tool_.empty()) return std::nullopt;
     const std::optional<Vec3> at = pick(camera, x_, y_, kBlueprintHeight);
     if (!at) return std::nullopt;
     Fitting piece{tool_, cell_of(at->x), cell_of(at->y), turns_};
@@ -195,6 +199,44 @@ bool Hand::furnish(const Camera& camera) {
     }
     if (!can_fit(*draft_, *next)) return false;
     fittings.push_back(*next);
+    return true;
+}
+
+std::optional<RoomPlacement> Hand::reshaped(const Camera& camera) const {
+    const std::optional<Vec3> at = grab_ ? pick(camera, x_, y_, kBlueprintHeight) : std::nullopt;
+    if (!at) return std::nullopt;
+    const int x = cell_of(at->x), y = cell_of(at->y);
+    RoomPlacement room = *draft_;
+    if (!grab_->sides) {
+        room.x += x - grab_->x, room.y += y - grab_->y;
+        return room;
+    }
+    // A side follows the pointer, the one opposite stays; drawn past it, they change places.
+    const auto follow = [](int& from, int& length, int pointer, bool low, bool high) {
+        if (!low && !high) return;
+        const int stays = low ? from + length - 1 : from;
+        from = std::min(pointer, stays), length = std::abs(pointer - stays) + 1;
+    };
+    follow(room.x, room.along, x, grab_->sides & 1, grab_->sides & 4);
+    follow(room.y, room.across, y, grab_->sides & 2, grab_->sides & 8);
+    return room;
+}
+
+// The first click takes the drawn plan up, the second sets it down.
+bool Hand::adjust(const Camera& camera, const World& world) {
+    if (grab_) {
+        const std::optional<RoomPlacement> room = reshaped(camera);
+        if (!room || !world.can_place(*room)) return false;  // it stays with the pointer, red
+        draft_ = room;
+        grab_.reset();
+        return true;
+    }
+    const std::optional<Vec3> at = pick(camera, x_, y_, kBlueprintHeight);
+    if (!at) return false;
+    const int x = cell_of(at->x), y = cell_of(at->y);
+    // As in the original, a click beyond a side takes that side too.
+    const int right = draft_->x + draft_->along - 1, far = draft_->y + draft_->across - 1;
+    grab_ = Grab{x, y, (x >= right ? 4 : x <= draft_->x ? 1 : 0) | (y >= far ? 8 : y <= draft_->y ? 2 : 0)};
     return true;
 }
 
@@ -229,6 +271,11 @@ std::optional<RoomPlacement> Hand::target(const Camera& camera, const World& wor
 }
 
 std::optional<Ghost> Hand::ghost(const Camera& camera, const World& world) const {
+    // The drawn plan stays a blueprint until it is confirmed: empty it would not show at all.
+    if (draft_ && tool_.empty()) {
+        const RoomPlacement plan = reshaped(camera).value_or(*draft_);
+        return Ghost{plan.x, plan.y, plan.along, plan.across, world.can_place(plan)};
+    }
     if (draft_) {
         const std::optional<Fitting> next = piece(camera);
         if (!next) return std::nullopt;
@@ -281,6 +328,10 @@ bool Hand::press(const Camera& camera, World& world) {
             return false;
         }
         if (which == kAccept) {
+            if (tool_.empty()) {  // the plan is confirmed, on to the furniture
+                if (world.can_place(*draft_)) tool_ = room_furniture(draft_->type).at(0);
+                return false;
+            }
             bool built = false;
             if (!order_.empty())
                 built = world.order(*draft_);
@@ -296,7 +347,7 @@ bool Hand::press(const Camera& camera, World& world) {
         return planned;
     }
     // The rest of an open window takes the click.
-    if ((draft_ || menu_) && window_at(ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) {
+    if (((draft_ && !grab_) || menu_) && window_at(ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) {
         const std::vector<std::string> offered = orders(world);
         for (size_t i = 0; menu_ && i < offered.size(); ++i) {
             if (!menu_row(static_cast<int>(i), ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) continue;
@@ -306,7 +357,7 @@ bool Hand::press(const Camera& camera, World& world) {
         }
         return false;
     }
-    if (draft_) return furnish(camera);
+    if (draft_) return tool_.empty() ? adjust(camera, world) : furnish(camera);
     for (int i = 0; i < kBufferSlots && !world.buffer.empty(); ++i) {
         if (!slot(i, ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) continue;
         // A second click on a crate unpacks it.
@@ -340,7 +391,7 @@ bool Hand::press(const Camera& camera, World& world) {
         unpacking_ = false;
         corner_.reset();
         draft_ = room;
-        tool_ = room_furniture(room->type).at(0);
+        tool_.clear();
         return true;
     }
     if (unpacking_) {
@@ -408,7 +459,7 @@ const Image& Hand::picture(const std::string& key, const Rect& size, const std::
 }
 
 void Hand::draw_window(const World& world, std::vector<Layer>& out) {
-    if (!draft_ && !menu_) return;
+    if ((!draft_ || grab_) && !menu_) return;
     const Rect w = window_at(ui_.ui_width, ui_.ui_height);
     const auto add = [&](const Rect& r, const Image& image) { out.push_back({&image, ui_.place(r)}); };
     // A row of a list: the name to the left, the price to the right.
@@ -432,9 +483,10 @@ void Hand::draw_window(const World& world, std::vector<Layer>& out) {
                 world.list_price("hard_plan_crate", offered[i]), false);
     } else {
         const std::vector<std::string> pieces = room_furniture(draft_->type);
-        row(button(kDoor, ui_.ui_width, ui_.ui_height), texts_.interface_text("Door"), world.price({{"door", 0, 0, 0}}),
-            tool_ == "door");
-        for (size_t i = 0; i < pieces.size() && i < 2; ++i)
+        if (!tool_.empty())
+            row(button(kDoor, ui_.ui_width, ui_.ui_height), texts_.interface_text("Door"),
+                world.price({{"door", 0, 0, 0}}), tool_ == "door");
+        for (size_t i = 0; !tool_.empty() && i < pieces.size() && i < 2; ++i)
             row(button(i ? kCouch : kBunk, ui_.ui_width, ui_.ui_height), texts_.interface_text(text_key(pieces[i])),
                 world.price({{pieces[i], 0, 0, 0}}), tool_ == pieces[i]);
         // The name of the room and what Accept takes from the store.

@@ -407,6 +407,44 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
               "blue, five by five");
         shot("berth_plan");
         check(cell(5, 10) && hand.draft(), "the plan is drawn");
+        point_at(8.5f, 12.5f, kBlueprintHeight);
+        const std::optional<Ghost> drawn = hand.ghost(camera, world);
+        check(drawn && drawn->fits && drawn->x == 1 && drawn->along == 5 && drawn->across == 5,
+              "it stays where it is, a blueprint");
+
+        const auto plan_is = [&](int x, int y, int along, int across) {
+            const auto& d = hand.draft();
+            return d && d->x == x && d->y == y && d->along == along && d->across == across &&
+                   hand.rooms(world).size() == world.rooms().size() + 1;
+        };
+        // By a corner: the corner opposite stays.
+        check(cell(5, 10) && hand.rooms(world).size() == world.rooms().size(), "the corner is taken up");
+        check(cell(4, 9) && plan_is(1, 6, 4, 4), "dragged by a corner");
+        // Picked up inside, it moves as far as the pointer does.
+        check(cell(2, 7), "picked up");
+        point_at(3.5f, 8.5f, kBlueprintHeight);
+        std::optional<Ghost> held = hand.ghost(camera, world);
+        check(held && held->fits && held->x == 2 && held->y == 7 && held->along == 4, "it follows the pointer");
+        shot("berth_moved");
+        check(cell(3, 8) && plan_is(2, 7, 4, 4), "set down");
+        // By each edge: only that side follows.
+        check(cell(2, 8) && cell(1, 8) && plan_is(1, 7, 5, 4), "the left edge");
+        check(cell(5, 8) && cell(4, 8) && plan_is(1, 7, 4, 4), "the right edge");
+        check(cell(2, 7) && cell(2, 6) && plan_is(1, 6, 4, 5), "the near edge");
+        check(cell(2, 10) && cell(2, 9) && plan_is(1, 6, 4, 4), "the far edge");
+        // Over the collector it does not fit: it stays with the pointer until it does.
+        check(cell(2, 7), "picked up again");
+        check(!cell(2, 13) && hand.rooms(world).size() == world.rooms().size(), "refused");
+        held = hand.ghost(camera, world);
+        check(held && !held->fits, "red");
+        check(cell(2, 7) && plan_is(1, 6, 4, 4), "moved back");
+        // Too narrow (the mission asks for 4) is refused the same way.
+        check(cell(4, 7) && !cell(3, 7) && cell(5, 7) && plan_is(1, 6, 5, 4), "three cells are too narrow");
+        check(cell(3, 9) && cell(3, 10) && plan_is(1, 6, 5, 5), "five by five again");
+        check(!click(Hand::button(Hand::kBunk)) && hand.draft()->fittings.empty(), "no furniture yet");
+        shot("berth_adjusting");
+        check(!click(Hand::button(Hand::kAccept)) && hand.draft(), "the plan is confirmed");
+        shot("berth_confirmed");
 
         for (int x = 1; x <= 5; ++x) check(cell(x, 6), "bunk " + std::to_string(x));
         check(cell(3, 6) && hand.draft()->fittings.size() == 4 && cell(3, 6), "taken out and put back");
@@ -425,7 +463,7 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
         shot("berth_built");
 
         // Opened again: a bunk less, then left as it was.
-        check(!cell(3, 8) && hand.draft(), "the berth opens");
+        check(!cell(3, 8) && hand.draft(), "the berth opens, at its furniture");
         check(cell(1, 6) && hand.draft()->fittings.size() == 5, "a bunk out");
         click(Hand::button(Hand::kDecline));
         redraw();

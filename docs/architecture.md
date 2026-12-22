@@ -159,7 +159,9 @@ Die Grundrisse stehen in der Raumtabelle der Exe (Einträge zu 0x41 Byte, der Na
 
 Offen: ob das Original eine Kiste als Hindernis zählt, ließ sich nicht prüfen (im stummen Lauf legt es keine ab, und im Dekompilat von `0x46D520` steht keine Kistenprüfung). Nicht gebaut: die Prüfungen auf Personen, Wegpunkte und freie Seiten, und die Räume, die an eine Längswand müssen.
 
-**Freier Grundriss (Koje):** zwei Klicks auf zwei Ecken, blau oder rot. Die Grenzen sind `ROOM_MIN_SIZE` (3) und `ROOM_MAX_SIZE` (16, als Fläche 16 x 16) aus `build changers`, geprüft wie in der Exe bei `0x472CF0`. Mit dem Rand ist das Minimum das bekannte 5 x 5. In der Raumtabelle stehen für die Koje außerdem 3 und 4; vermutlich sind das die Maße für den Computerspieler, sie werden nicht benutzt. Das Original lässt den gezeichneten Grundriss noch an Ecken und Kanten ändern, das ist nicht gebaut (Abbrechen und neu zeichnen).
+**Freier Grundriss (Koje):** zwei Klicks auf zwei Ecken, blau oder rot. Die Grenzen sind `ROOM_MIN_SIZE` (3) und `ROOM_MAX_SIZE` (16, als Fläche 16 x 16) aus `build changers`, geprüft wie in der Exe bei `0x472CF0`; Missionen setzen eigene Werte (Mission 1: 4 und 6). Mit dem Rand ist das allgemeine Minimum das bekannte 5 x 5. In der Raumtabelle stehen für die Koje außerdem 3 und 4; vermutlich sind das die Maße für den Computerspieler, sie werden nicht benutzt. 
+
+**Gezeichneten Plan ändern** (Vorbild `0x5206C0` Klick, `0x522110` Ziehen, `0x520200` Verschieben; Tutorial 30 bis 35 und Handbuch S. 18): Nach dem zweiten Klick zeigt das Baufenster nur Accept und Decline. Ein Klick auf eine Kante oder Ecke nimmt diese Seiten an den Zeiger (auch ein Klick jenseits der Seite), ein Klick ins Innere den ganzen Plan; der nächste Klick legt ihn ab. Accept bestätigt den Plan, erst dann kommt die Möbelliste. Abweichung: das Original lässt auch einen roten Plan ablegen und sperrt erst Accept, hier bleibt er am Zeiger, bis er passt (wie beim Zeichnen).
 
 **Einrichten:** Danach setzt man Kojen und Türen in den Plan, ein Klick auf ein Stück nimmt es wieder heraus, Accept baut, Cancel verwirft ohne Kosten. Ein Klick auf eine fertige Koje öffnet sie wieder.
 
