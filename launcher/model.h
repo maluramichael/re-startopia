@@ -1,6 +1,8 @@
 // What the launcher shows: one row per switch of startopia.exe and per key of startopia.ini, and how the rows become
 // the ini and the command line. The window is built from this table, so every row has a control. No window here.
 #pragma once
+#include <windows.h>
+
 #include <string>
 #include <vector>
 
@@ -48,5 +50,15 @@ std::string missing_file(const std::string& folder);
 inline bool game_found(const std::string& folder) {
     return missing_file(folder).empty();
 }
+
+// A REG_SZ value of the registry, empty if there is none. view: KEY_WOW64_64KEY for the 64-bit keys.
+std::string reg_get(HKEY root, const std::string& path, const char* name, REGSAM view = 0);
+
+// Backslashes only, without spaces, quotes and closing backslashes; "C:\" stays.
+std::string trimmed(std::string path);
+
+// The folder of an installed GOG or Steam copy that holds the game, else empty. test_key (tests): the shops' keys below
+// this key of the user instead of the machine's.
+std::string shop_game(const std::string& test_key = "");
 
 }  // namespace startopia::launcher

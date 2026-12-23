@@ -19,6 +19,7 @@
 #include "model.h"
 #include "options.h"
 #include "platform/settings.h"
+#include "stand_in_game.h"
 
 using namespace startopia;
 using re::test::check;
@@ -67,11 +68,11 @@ Options engine_reads(const std::vector<std::string>& values) {
 }
 
 // Runs the launcher and says its exit code; the limit is as generous as for the engine (gfx_test.cpp).
-DWORD run_launcher(const std::string& args) {
+DWORD run_launcher(const std::string& args, const char* cwd = nullptr) {
     std::string command = std::string("\"") + STARTOPIA_LAUNCHER + "\" " + args;
     STARTUPINFOA startup = {sizeof(startup)};
     PROCESS_INFORMATION process = {};
-    if (!CreateProcessA(nullptr, &command[0], nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &process))
+    if (!CreateProcessA(nullptr, &command[0], nullptr, nullptr, FALSE, 0, nullptr, cwd, &startup, &process))
         return STILL_ACTIVE;
     if (WaitForSingleObject(process.hProcess, 6 * 60 * 1000) != WAIT_OBJECT_0) {
         TerminateProcess(process.hProcess, 1);
@@ -227,6 +228,53 @@ RE_TEST(launcher_saves_what_its_controls_say) {
               text.find("profiles=p q.txt\n") != std::string::npos &&
               text.find("language=English\n") != std::string::npos,
           "own keys written");
+}
+
+// A GOG or Steam copy, registered in the user's registry below a key of this run (-shops), fills the empty field.
+RE_TEST(launcher_finds_a_shop_copy) {
+    const std::string run = std::to_string(GetCurrentProcessId()), key = "Software\\re-startopia-test\\shops-" + run;
+    const std::string gog = key + "\\GOG.com\\Games\\1207659100",
+                      steam = key + "\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Steam App 243040";
+    const auto set_value = [](const std::string& path, const char* name, const std::string& value) {
+        HKEY handle = nullptr;
+        check(RegCreateKeyExA(HKEY_CURRENT_USER, path.c_str(), 0, nullptr, 0, KEY_WRITE, nullptr, &handle, nullptr) ==
+                  ERROR_SUCCESS,
+              "test key");
+        RegSetValueExA(handle, name, 0, REG_SZ, reinterpret_cast<const BYTE*>(value.c_str()),
+                       static_cast<DWORD>(value.size()) + 1);
+        RegCloseKey(handle);
+    };
+    char temp[MAX_PATH] = {};
+    check(GetTempPathA(MAX_PATH, temp) > 0, "temp folder");
+    const std::string root = std::string(temp) + "re-startopia-shop-test";
+    CreateDirectoryA(root.c_str(), nullptr);
+    const std::string game = stand_in_game(root), ini = temp_file("launcher_shop_" + run + ".ini");
+    // Beside the launcher and in its working folder lies no game, as on a player's PC.
+    const std::string args = "-ini \"" + ini + "\" -shops \"" + key + "\" -save -quit";
+
+    check(launcher::shop_game(key).empty(), "no shop, no folder");
+    check(run_launcher(args, root.c_str()) == 0 && read_text(ini).find("game=\n") != std::string::npos,
+          "without a shop copy the field stays empty");
+
+    set_value(steam, "InstallLocation", game + "\\");
+    check(launcher::shop_game(key) == game, "Steam");
+    set_value(gog, "path", root);
+    check(launcher::shop_game(key) == game, "a registered folder without the game is passed over");
+    set_value(gog, "path", game);
+    set_value(steam, "InstallLocation", root);
+    check(launcher::shop_game(key) == game, "GOG");
+
+    DeleteFileA(ini.c_str());
+    check(run_launcher(args, root.c_str()) == 0 && read_text(ini).find("game=" + game + "\n") != std::string::npos,
+          "the launcher takes the shop copy");
+    std::ofstream(ini) << "game=C:\\mine\n";
+    check(run_launcher(args, root.c_str()) == 0 && read_text(ini).find("game=C:\\mine\n") != std::string::npos,
+          "the player's folder stays");
+
+    DeleteFileA(ini.c_str());
+    for (std::string path : {gog, steam})  // the leaf and every key above it that is empty now
+        while (path.size() > key.size() - 1 && RegDeleteKeyA(HKEY_CURRENT_USER, path.c_str()) == ERROR_SUCCESS)
+            path.erase(path.find_last_of('\\'));
 }
 
 // -play: the launcher starts the game with the chosen settings, which draws one frame and ends.

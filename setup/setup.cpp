@@ -28,6 +28,9 @@ namespace {
 using launcher::game_found;
 using launcher::missing_file;
 using launcher::quote;
+using launcher::reg_get;
+using launcher::shop_game;
+using launcher::trimmed;
 
 const char kTitle[] = "RE Startopia Setup";
 const char kAppsKey[] = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\re-startopia";
@@ -66,17 +69,6 @@ bool exists(const std::string& path) {
     return GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES;
 }
 
-// Backslashes only (the running copy compares its own path), without spaces, quotes and closing backslashes; "C:\"
-// stays.
-std::string trimmed(std::string path) {
-    for (char& c : path)
-        if (c == '/') c = '\\';
-    while (!path.empty() && (path.back() == ' ' || path.back() == '"')) path.pop_back();
-    while (!path.empty() && (path.front() == ' ' || path.front() == '"')) path.erase(0, 1);
-    while (path.size() > 3 && path.back() == '\\') path.pop_back();
-    return path;
-}
-
 // A relative folder would depend on where the setup was started from.
 bool full_path(const std::string& path) {
     if (path.size() < 3) return false;
@@ -102,16 +94,6 @@ Places places(const std::string& test_root) {
     return p;
 }
 
-std::string reg_get(HKEY root, const std::string& path, const char* name, REGSAM view = 0) {
-    HKEY key = nullptr;
-    if (RegOpenKeyExA(root, path.c_str(), 0, KEY_READ | view, &key) != ERROR_SUCCESS) return {};
-    char value[MAX_PATH] = {};
-    DWORD size = sizeof(value) - 1, type = 0;
-    const LONG read = RegQueryValueExA(key, name, nullptr, &type, reinterpret_cast<BYTE*>(value), &size);
-    RegCloseKey(key);
-    return read == ERROR_SUCCESS && type == REG_SZ ? value : "";
-}
-
 std::string registered(const char* name) {
     return reg_get(HKEY_CURRENT_USER, g_places.key, name);
 }
@@ -122,21 +104,14 @@ std::string install_folder() {
     return dir.empty() ? g_places.default_dir : dir;
 }
 
-// The player's choice of the last time (launcher or setup), then GOG (product 1207659100), then Steam (app 243040,
-// which registers in the 64-bit view). Empty if none of them holds the game.
+// The player's choice of the last time (launcher or setup), then a GOG or Steam copy. Empty if none holds the game.
 std::string find_game() {
     std::string chosen;
     for (const auto& line : load_lines(install_folder() + "\\startopia.ini"))
         if (line.first == "game") chosen = line.second;
-    const std::string candidates[] = {
-        chosen, registered("GameDir"),
-        // A 32-bit program reads HKLM\SOFTWARE from WOW6432Node, where GOG writes.
-        reg_get(HKEY_LOCAL_MACHINE, "SOFTWARE\\GOG.com\\Games\\1207659100", "path"),
-        reg_get(HKEY_LOCAL_MACHINE, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Steam App 243040",
-                "InstallLocation", KEY_WOW64_64KEY)};
-    for (const std::string& folder : candidates)
+    for (const std::string& folder : {chosen, registered("GameDir")})
         if (!folder.empty() && game_found(trimmed(folder))) return trimmed(folder);
-    return {};
+    return shop_game();
 }
 
 bool write_payload(const std::string& path, int id) {

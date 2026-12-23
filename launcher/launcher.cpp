@@ -1,10 +1,11 @@
 // re-startopia-launcher.exe: a window with every setting of startopia.ini and every switch of startopia.exe as a
 // control (model.h). Play writes startopia.ini beside the exe and starts the game, which lies in the same folder.
 //   re-startopia-launcher [-ini <file>] [-set <id>=<value>]... [-tab <n>] [-save] [-play] [-shot <file.bmp>]
-//                         [-background] [-quit]
+//                         [-background] [-quit] [-shops <key>]
 // The switches drive it without mouse and keyboard. In background mode (-background, -quit, -shot,
 // STARTOPIA_BACKGROUND) the window lies outside every screen, startopia.ini is only touched when -ini names a file, and
-// -play waits for the game, which runs hidden for one frame, and exits with its code.
+// -play waits for the game, which runs hidden for one frame, and exits with its code. -shops (tests) looks for GOG and
+// Steam below this key of the user. An installed copy of theirs fills the empty game folder field.
 #include <windows.h>
 
 #include <commctrl.h>
@@ -35,7 +36,7 @@ constexpr int kField = 100, kLabel = 200, kTabStrip = 2, kSave = 3, kBrowse = 4,
 constexpr int kWidth = 480, kRow = 28, kMargin = 14, kLabelWidth = 180, kTop = 44;  // at 96 dpi
 
 struct Command {
-    std::string ini, shot;
+    std::string ini, shot, shops;
     std::vector<std::string> sets;  // id=value
     int tab = 0;
     bool save = false, play = false, background = false, quit = false;
@@ -323,6 +324,8 @@ Command read_command(int argc, char** argv) {
             c.tab = std::atoi(argv[++i]);
         else if (a == "-shot" && has_value)
             c.shot = argv[++i];
+        else if (a == "-shops" && has_value)
+            c.shops = argv[++i];
         else if (a == "-save")
             c.save = true;
         else if (a == "-play")
@@ -368,7 +371,10 @@ int run(HINSTANCE instance) {
     SetWindowPos(g.hwnd, nullptr, 0, 0, area.right - area.left, area.bottom - area.top,
                  SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
 
-    fill(load(g.command.ini));
+    std::vector<std::string> stored = load(g.command.ini);
+    std::string& game = stored[index_of("game")];
+    if (game.empty() && !game_found(game_folder(""))) game = shop_game(g.command.shops);
+    fill(stored);
     for (const std::string& assignment : g.command.sets) {
         const size_t equals = assignment.find('=');
         const size_t i = index_of(assignment.substr(0, equals));

@@ -27,7 +27,7 @@ This is an early state, not a finished game. Missions 2 to 10, the tutorials, th
 
 ## Portable
 
-Extract the portable zip to a folder you can write to (not into the StarTopia folder), start `re-startopia-launcher.exe`, choose your StarTopia folder and press Play.
+Extract the portable zip to a folder you can write to (not into the StarTopia folder), start `re-startopia-launcher.exe` and press Play. The launcher finds a GOG or Steam installation by itself, otherwise choose your StarTopia folder.
 
 ## Good to know
 

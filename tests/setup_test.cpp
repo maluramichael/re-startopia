@@ -11,6 +11,7 @@
 #include <re/test.h>
 
 #include "platform/settings.h"
+#include "stand_in_game.h"
 
 using namespace startopia;
 using re::test::check;
@@ -75,19 +76,6 @@ std::string test_folder(const char* name) {
 bool gone(const std::string& path) {
     for (int i = 0; i < 300 && exists(path); ++i) Sleep(100);
     return !exists(path);
-}
-
-// A folder with every file the setup asks for, each with one byte: enough to install, not to play.
-std::string stand_in_game(const std::string& root) {
-    const std::string game = root + "\\game";
-    for (const char* folder : {"", "\\data", "\\data\\Screens", "\\data\\Avatar", "\\data\\sfx", "\\data\\sfx\\music",
-                               "\\missions", "\\missions\\01"})
-        CreateDirectoryA((game + folder).c_str(), nullptr);
-    for (const char* file : {"\\data\\Screens\\backdrop texture.tga.ddt", "\\data\\Screens\\loading screen.tga",
-                             "\\data\\JohnTestFont1.tga", "\\data\\Avatar\\avatar.SSM", "\\data\\sfx\\music\\menu.TFA",
-                             "\\missions\\01\\mish01.txt"})
-        std::ofstream(game + file) << "x";
-    return game;
 }
 
 }  // namespace
