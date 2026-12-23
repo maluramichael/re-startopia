@@ -217,6 +217,39 @@ void scatter(std::vector<WorldTriangle>& posed, size_t first, const Figure& figu
     }
 }
 
+// A crate being beamed down (the exe, 0x5D15D0 and 0x5D17B0): it turns solid as alpha goes from 0 to 1, and out of
+// every face grows a spike, cyan at its foot and black at its tip, that lights up and goes out again.
+void beam_ghost(const std::vector<WorldTriangle>& crate, const Vec3& place, float alpha, const Image& spark,
+                std::map<std::string, Image>& textures, std::vector<WorldTriangle>& out) {
+    const int eighths = static_cast<int>(std::ceil(alpha * 8));
+    const float shine = std::sin(kPi * alpha), height = 255 * alpha;
+    const Vec3 middle{place.x, place.y, place.z - 58};
+    for (const WorldTriangle& t : crate) {
+        if (eighths > 0) {
+            WorldTriangle body = t;
+            body.texture = &faded(textures, *t.texture, eighths), body.blend = true;
+            out.push_back(body);
+        }
+        const Vec3 &a = t.c[0].p, &b = t.c[1].p, &c = t.c[2].p;
+        const Vec3 one{b.x - a.x, b.y - a.y, b.z - a.z}, two{c.x - a.x, c.y - a.y, c.z - a.z};
+        Vec3 normal{one.y * two.z - one.z * two.y, one.z * two.x - one.x * two.z, one.x * two.y - one.y * two.x};
+        const Vec3 centre{(a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3, (a.z + b.z + c.z) / 3};
+        const float length = std::sqrt(dot(normal, normal));
+        if (length <= 0) continue;
+        const Vec3 away{centre.x - middle.x, centre.y - middle.y, centre.z - middle.z};
+        normal = normal * ((dot(normal, away) < 0 ? -height : height) / length);
+        const std::array<float, 3> foot{0.3f * shine, 0.9f * shine, shine};
+        const WorldCorner tip{centre + normal, alpha + 1, 0, {0, 0, 0}};
+        for (int i = 0; i < 3; ++i) {
+            const int j = (i + 1) % 3;
+            const WorldCorner first{t.c[i].p, alpha, 0.3f * static_cast<float>(i), foot},
+                second{t.c[j].p, alpha, 0.3f * static_cast<float>(j), foot};
+            out.push_back({{first, second, tip}, &spark, true});
+            out.push_back({{second, first, tip}, &spark, true});
+        }
+    }
+}
+
 // Collects the triangles of the segment in world coordinates.
 class Builder {
 public:
@@ -741,13 +774,15 @@ struct StationScene::Parts {
     Span span;               // the player's segments
     Deck deck = Deck::kSub;  // the one that is drawn
     std::array<Model, Figure::kModels> actors;
-    Model crate;
-    std::vector<Thing> things;  // what the pointer can find in the standing picture
-    Image mark;                 // hilite/border1 in the colour it is drawn with
+    Model crate, pod;             // the crate, and the one that opens
+    std::vector<CratePose> open;  // those that move
+    std::vector<Thing> things;    // what the pointer can find in the standing picture
+    Image mark;                   // hilite/border1 in the colour it is drawn with
     std::array<std::vector<const Image*>, Figure::kModels> actor_pictures;  // per submesh, all meshes in a row
     struct Landing {
         Vec3 place;
         int round;
+        size_t first = 0, count = 0;  // the crate's triangles in opening, none: it has no ghost
     };
     std::vector<Landing> landings;  // of the crates on the floor
     struct Recycler {
@@ -787,6 +822,7 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
     parts_->data = game_dir + "/data/";
     parts_->floor = lay_floor(level_seed);
     parts_->crate = load_ssm(read_file(parts_->data + "Cargo/crate.SSM"));
+    parts_->pod = load_ssm(read_file(parts_->data + "Cargo/pod2 ani.SSM"));
     const auto pictures = [&](const Model& model, const std::string& folder, std::vector<const Image*>& out) {
         for (const Mesh& mesh : model.meshes)
             for (const Submesh& s : mesh.submeshes)
@@ -1232,6 +1268,33 @@ void StationScene::guard(SecurityPose security) {
     parts_->security = std::move(security);
 }
 
+std::vector<CratePose> crate_poses(const World& world, float fraction, Deck deck) {
+    std::vector<CratePose> out;
+    for (const CrateShow& show : world.crate_shows()) {
+        if (show.crate.deck != deck) continue;
+        const float now = static_cast<float>(world.round()) + fraction;
+        CratePose pose{show.crate, "crateopen"};
+        pose.rounds = now - static_cast<float>(show.opened);
+        if (show.ends < 0 || now < static_cast<float>(show.ends)) {
+            pose.sheet = std::min(1.0f, pose.rounds / kCrateOpening);
+            if (pose.sheet < 1) pose.take = "crateopening", pose.progress = pose.sheet;
+        } else if (show.used) {
+            pose.take = "folddown", pose.sheet = 1;
+            pose.progress = pose.fade = std::min(1.0f, (now - static_cast<float>(show.ends)) / kCrateFolding);
+        } else {
+            pose.take = "crateclosing";
+            pose.progress = std::min(1.0f, (now - static_cast<float>(show.ends)) / kCrateClosing);
+            pose.sheet = 1 - pose.progress;
+        }
+        out.push_back(pose);
+    }
+    return out;
+}
+
+void StationScene::unpack(std::vector<CratePose> crates) {
+    parts_->open = std::move(crates);
+}
+
 void StationScene::treat(std::vector<MedidroidPose> medidroids) {
     parts_->droids = std::move(medidroids);
 }
@@ -1464,6 +1527,7 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
         Thing crate{{text_key(portable.type)}, portable.x, portable.y, 1, 1};
         if (!portable.content.empty()) crate.keys.push_back(text_key(portable.content));
         tag(std::move(crate), parts->opening, first, moving);
+        parts->landings.back().first = first, parts->landings.back().count = parts->opening.size() - first;
     }
 }
 
@@ -1634,13 +1698,31 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
     float nearest = -1e30f;
     int found = -1;
     std::vector<Thing> walking;
+    // The point light of a beaming swells and fades: cyan. assumption: its reach, 384 units; the exe only says which
+    // colour and how it goes over time (0x5CF5C0).
+    std::vector<std::pair<Vec3, float>> flashes;
+    if (opening)
+        for (const Parts::Landing& l : parts_->landings) {
+            const float alpha =
+                static_cast<float>(seconds - l.round / double{World::kRoundsPerSecond}) / kBeamGhostSeconds;
+            if (l.count && alpha > 0 && alpha < 1)
+                flashes.push_back({{l.place.x, l.place.y, l.place.z - 50}, std::sin(kPi * alpha)});
+        }
     const auto add = [&](const WorldTriangle& t) {
         ViewCorner c[3];
         for (int i = 0; i < 3; ++i) {
             const WorldCorner& in = t.c[i];
             // Bent around the ring, seen from the camera's place on it.
             const Vec3 b = bend(in.p, eye.x), d{b.x, b.y - eye.y, b.z - eye.z};
-            c[i] = {{dot(d, right), dot(d, down), dot(d, forward)}, in.u, in.v, in.light};
+            std::array<float, 3> light = in.light;
+            for (const auto& [at, strength] : flashes) {
+                const Vec3 gap{at.x - in.p.x, at.y - in.p.y, at.z - in.p.z};
+                const float fade = strength * (1 - std::sqrt(dot(gap, gap)) / 384);
+                if (fade <= 0 || t.blend) continue;
+                constexpr std::array<float, 3> kColour{0.5f, 0.9f, 1.0f};
+                for (size_t k = 0; k < 3; ++k) light[k] = std::min(1.0f, light[k] + fade * kColour[k]);
+            }
+            c[i] = {{dot(d, right), dot(d, down), dot(d, forward)}, in.u, in.v, light};
         }
         const size_t first = out.size();
         clip_and_project(c, t.texture, out, t.blend);
@@ -1663,9 +1745,37 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
             for (WorldCorner& c : t.c) c.p.y += i ? parts_->slid : -parts_->slid;
             add(t);
         }
-    if (opening)
-        for (const WorldTriangle& t : parts_->opening) add(t);
+    const auto age = [&](int round) { return static_cast<float>(seconds - round / double{World::kRoundsPerSecond}); };
     std::vector<WorldTriangle> posed;  // what is put together anew for this picture
+    if (opening) {
+        size_t next = 0;
+        const Image& spark = load_glow(parts_->textures, parts_->data, parts_->data, "spark01.tga");
+        for (const Parts::Landing& l : parts_->landings) {
+            const float alpha = age(l.round) / kBeamGhostSeconds;
+            if (!l.count || alpha >= 1 || alpha < 0) continue;
+            for (; next < l.first; ++next) add(parts_->opening[next]);
+            next += l.count;
+            beam_ghost({parts_->opening.begin() + static_cast<std::ptrdiff_t>(l.first),
+                        parts_->opening.begin() + static_cast<std::ptrdiff_t>(next)},
+                       l.place, alpha, spark, parts_->textures, posed);
+        }
+        for (; next < parts_->opening.size(); ++next) add(parts_->opening[next]);
+    }
+    for (const CratePose& pose_of_crate : parts_->open) {
+        Transform at;
+        at.turn = static_cast<float>(pose_of_crate.crate.angle);
+        at.offset = portable_position(pose_of_crate.crate);
+        const Image& skin =
+            load_texture(parts_->textures, parts_->data, parts_->data + "Cargo/", crate_skin(pose_of_crate.crate.type));
+        for (const Mesh& mesh : parts_->pod.meshes) {
+            // The other mesh of the file is a crate that does not move.
+            if (mesh.animation.joints.empty() || mesh.name != "pod1") continue;
+            const uint32_t last = take_length(mesh.animation, pose_of_crate.take) - 1;
+            const std::vector<Affine> joints =
+                pose(mesh.animation, take_moment(mesh.animation, pose_of_crate.take, pose_of_crate.progress * last));
+            emit(mesh, std::vector<const Image*>(mesh.submeshes.size(), &skin), at, &joints, parts_->lamps, posed);
+        }
+    }
     for (const Moving& m : parts_->moving) {
         const std::vector<Affine> joints =
             pose(m.mesh.animation, take_moment(m.mesh.animation, m.take, seconds * m.rate));
@@ -1860,7 +1970,9 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
             parts_->effects->ball(camera, {figure.position.x, figure.position.y, -figure.marked}, figure.restless, out);
     for (const SecurityPose::Shot& s : parts_->security.shots) parts_->effects->laser(camera, s.from, s.to, s.age, out);
     for (const SecurityPose::Blast& b : parts_->security.blasts) parts_->effects->blast(camera, b.at, b.age, out);
-    const auto age = [&](int round) { return static_cast<float>(seconds - round / double{World::kRoundsPerSecond}); };
+    for (const CratePose& c : parts_->open)
+        if (c.crate.type == "hard_plan_crate")
+            parts_->effects->sheet(camera, portable_position(c.crate), c.rounds, c.sheet, c.fade, out);
     if (opening)
         for (const Parts::Landing& l : parts_->landings) parts_->effects->landing(camera, l.place, age(l.round), out);
     for (const PriceTag& p : prices)

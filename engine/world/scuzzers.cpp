@@ -13,8 +13,6 @@ constexpr int kRepairFactor = 4;  // the exe takes FURNITURE_DETERIORATION_FIX_R
 // ponytail: the original waits for the end of the animation; these are about as long.
 constexpr int kChargeRounds = 18, kCleanRounds = 12, kDumpRounds = 3;
 
-constexpr int kStowAfter = 180;  // rounds a crate has to have stood there (the exe, 0x440940)
-
 constexpr int kCellUnits = 256;  // of the bulkhead's way in a cell
 
 constexpr int kDeep = kSegmentCellsAcross;
@@ -407,7 +405,7 @@ void World::run(Scuzzer& s) {
         if (!hold.working() || hold.at.cargo.size() >= kCargoSlots) {
             const int other = hold_for(s.deck);
             if (other < 0) {
-                s.load->landed = round_;
+                s.load->left_alone = round_ + kStowAfter;
                 if (lay_down(s, at(s.x, s.y))) s.job = Scuzzer::Job::kIdle;
                 return;
             }
@@ -425,7 +423,7 @@ void World::run(Scuzzer& s) {
         work(s);
     } else if (there < 0) {  // walled in for now
         if (s.job == Scuzzer::Job::kStow && s.load) {
-            s.load->landed = round_;
+            s.load->left_alone = round_ + kStowAfter;
             if (lay_down(s, at(s.x, s.y))) s.job = Scuzzer::Job::kIdle;
             return;
         }

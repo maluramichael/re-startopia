@@ -213,6 +213,9 @@ Effects::Effects(const std::string& data, std::map<std::string, Image>& textures
     haze_ = &load_glow(textures, data, data + "prison/", "field02.tga");
     hum_ = &load_glow(textures, data, data + "prison/", "field03.tga");
     blast_ = &load_glow(textures, data, data + "explosion/", "explosion.tga");
+    Image& white = textures["white:add"] = Image(1, 1);
+    white.at(0, 0) = 0x00FFFFFFu;
+    white_ = &white;
 
     // An icosahedron with its poles on z, every face cut into four, twice.
     const float height = 1 / std::sqrt(5.0f), radius = 2 * height;
@@ -286,6 +289,24 @@ void Effects::landing(const Camera& camera, const Vec3& place, float age, std::v
             if (old < static_cast<float>(kFlareRounds)) sprite(at, 2.5f * half, shine(kFlare, old), spark_, out);
         }
     }
+}
+
+// The exe, 0x636A70: eight times eight squares on a plane that turns in two ways, lifted over the crate as it opens.
+void Effects::sheet(const Camera& camera, const Vec3& place, float rounds, float open, float fade,
+                    std::vector<Triangle>& out) const {
+    if (open <= 0 || fade >= 1) return;
+    constexpr float kApart = 15, kUp = 150, kTurn = kPi / 1024;
+    const float a = 40 * rounds * kTurn, b = 64 * rounds * kTurn;
+    const float ca = std::cos(a), sa = std::sin(a), cb = std::cos(b), sb = std::sin(b);
+    // The plane's two sides, in the original's axes.
+    const Vec3 u = station_axes({ca * cb, -sb, sa * cb}), v = station_axes({ca * sb, cb, sa * sb});
+    const Vec3 middle{place.x, place.y, place.z - kUp * std::sin(open * kPi / 2)};
+    const float shine = 1 - fade;
+    for (int i = -4; i < 4; ++i)
+        for (int j = -4; j < 4; ++j) {
+            const Vec3 at = middle + u * (kApart * static_cast<float>(i)) + v * (kApart * static_cast<float>(j));
+            sprite(seen_from(camera, at), kApart / 2 * open, {0, shine, shine * 168 / 255}, white_, out);
+        }
 }
 
 // The exe, 0x5E3530.

@@ -227,6 +227,9 @@ clicks in the same coordinates. The panel gets a click first, then the hand.
 
 A crate opened by its window is unpacked where it stands: it needs no slot, stays on the floor until its room is laid
 out and is only closed again if the plan is put away (exe `0x407D20`). Assumed: the cell under it stays taken until then.
+Crates with a room's plans, a piece of furniture, a technology or a scuzzer open with the takes of
+`data/Cargo/pod2 ani.SSM` (`crateopening`, `crateopen`, `crateclosing`, `folddown`, see [What moves](#what-moves)).
+`World::crate_shows` holds them for the picture only, it is not part of a saved game.
 
 `world/roster` is the management window behind the button with the alien: residents or visitors with talents, price or
 rank and mood. A click on a heading sorts, a click on the same one turns the order round; an icon at the bottom lets a
@@ -585,6 +588,8 @@ A model's texture lies in its folder or in `data/`.
 
 Of the models placed at the start of mission 1 only the wall flag has joints; collector, collector node and crate are static. The flag plays its take `flagflap` in a loop. The file says 30 frames a second, the original plays it at 7.65: measured with 40 pictures over 9 and 52 seconds, matched against every frame of the engine (the height of the emblem on screen agrees within 0.2 pixels). The speed hangs on time, not on the frame rate.
 
+The crate that opens is the mesh `pod1` with joints in `pod2 ani.SSM`, drawn in the skin of its kind (exe `0x635DE0`). A closed one takes 3 rounds to open and to close and 6 to fold up once its content is out; a scuzzer's stays open 22 rounds (exe `0x407790`). Assumed: the takes run at 10 pictures a second, which fits the opening in the footage; the reach of the beam's light, 384.
+
 **Blinking lights** are meshes named `name*A/B+C`, hung on the mesh they belong to: the two halves of the ceiling windows (`ceiling01*50/100+0`, `ceiling02*50/100+33`) and the lamps of the lifts. Lit while `(place + 4 x rounds of the game + C) % B` is at most `A`, with 6 rounds a second (see [oracle.md](oracle.md)), so one period of 100 takes 4.2 s. `place` shifts by the model's x along the ring: `((x / 2 + x) & 0xFFF) x B >> 12`. They are drawn without lamps in the picture's own colours; the `si0N` pictures of the windows are added to what is behind them, the lift lamps cover it (`0x6560A0` onwards).
 
 **Effects the exe draws itself** (`world/effects.cpp`), no model holds them:
@@ -595,6 +600,8 @@ Of the models placed at the start of mission 1 only the wall flag has joints; co
 | lightning | every 11th corner that comes within 530 of one of the pit's four posts throws a bolt there: a jagged strip of `litebolt.tga` and 30 sparks of `glowbright.tga` or `border.tga` | `0x606410` |
 | amount over a place | the energy sign and the digits of `numbers.tga`, red if paid and yellow if earned; rises 50 a second from 256, grows and fades within 5 s (`World::price_tags`) | `0x6AE570` |
 | light under a crate that was beamed down | for 20 rounds four pairs of sparks a round on a ring of 86 around it, 40 high: a big `glow.tga` that lasts 20 rounds, yellow and white, then orange, and a bright `glowbright.tga` that flares up blue for five | `0x609460` |
+| crate being beamed down | over 1.916 s (`BEAM_GHOST_TIME`) the crate turns solid; out of every face grows a spike up to 255 high, `spark01.tga` in (0.3, 0.9, 1.0) at its foot and black at its tip, lit by the sine of half a turn; a point light of that colour swells and fades with it | `0x5CF5C0`, `0x5D15D0`, `0x5D17B0` |
+| sheet over an open crate with a room's plans | eight times eight squares of colour `0x00FFA8`, 15 apart, on a plane that turns in two ways (40 and 64 of 2048 a round), 150 above the floor once open; a grid of dots while the crate opens, fading while it folds up | `0x636A70` |
 | light of the droid in the sick bay | for half the treatment two blue cones of `cloudcircular.tga` between droid and patient that open and close, then a red one of `circular.tga` that goes over the patient from head to foot | `0x5E3530` |
 | ring over the node | 255 squares of `border.tga`, the path of two swings that turn around at random strengths | `0x5D2730` |
 

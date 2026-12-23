@@ -57,6 +57,19 @@ std::string tech_name(const std::string& type);
 int study_rounds(const std::string& piece);
 int study_points(const std::string& piece, int skill);
 
+// A crate on the floor that is opening, open, or on its way back: closing, or folding up once its content is out (the
+// exe, 0x407D20). Only for the picture: not saved.
+struct CrateShow {
+    PortablePlacement crate;
+    int opened = 0;     // the round its lid started
+    int ends = -1;      // the round it starts to close or fold, -1: as long as it is in hand
+    bool used = false;  // it folds up and is gone, instead of closing
+};
+// Rounds. assumption: 10 pictures a second of the model's takes, as the footage shows.
+constexpr int kCrateOpening = 3, kCrateClosing = 3, kCrateFolding = 6;
+constexpr int kScutterUnpack = 22;  // rounds a scuzzer's crate stays open (the exe, 0x407790)
+constexpr int kStowAfter = 180;     // rounds a crate has to have stood there (the exe, 0x440940)
+
 // A crate the factory is to make, and what was paid for it.
 struct Product {
     std::string type, content;
@@ -525,6 +538,11 @@ public:
 
     // The energy that came and went lately, for the numbers over it.
     const std::vector<PriceTag>& price_tags() const { return price_tags_; }
+    const std::vector<CrateShow>& crate_shows() const { return crate_shows_; }
+    // The crate the player holds the plan of, nullptr: none. That one opens, any other closes again.
+    void hold_open(const PortablePlacement* crate);
+    // The crates that just stand there: portables without those a show draws.
+    std::vector<PortablePlacement> resting() const;
     void tag_price(int amount, float x, float y, Deck deck = Deck::kSub);
 
     // Somebody used the room: it wears, and a scuzzer repairs it from FURNITURE_DETERIORATION_FIXIT on.
@@ -767,6 +785,7 @@ private:
     std::vector<Litter> litter_;
     std::vector<Order> orders_;
     std::vector<PriceTag> price_tags_;
+    std::vector<CrateShow> crate_shows_;
     int numbers_ = 0;                           // handed out to peeps, litter and orders
     LevelRandom dice_{kOracleLevelSeed};        // for the talents
     LevelRandom chance_{kOracleLevelSeed + 1};  // for chats and vermin: they leave the draws of dice_ alone

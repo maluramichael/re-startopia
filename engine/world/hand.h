@@ -92,6 +92,10 @@ public:
     // Likewise the cargo hold, -1: none. Its rows are what lies in it, a kind each with its number, and a click beams
     // one of them into the pattern buffer; the last row turns the page if there are more than fit.
     int hold() const { return hold_; }
+    // The crate on the floor whose plan is in hand or lies to be accepted, nullptr: none.
+    const PortablePlacement* open_crate(const World& world) const {
+        return standing_ && opened(world) >= 0 ? &world.portables[static_cast<size_t>(opened(world))] : nullptr;
+    }
     // The window over a crate on the floor, and in it the icon to click; nothing while there is none.
     std::optional<Rect> crate_window(const World& world) const;
     std::optional<Rect> crate_icon(const World& world) const;

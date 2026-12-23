@@ -155,6 +155,7 @@ Frame StationPlay::view(double seconds, bool opening) {
         const float share = static_cast<float>(std::max(0.0, std::min(1.0, into)));
         scene.work(recyclers(world, share));
         scene.treat(medidroids(world, share, deck));
+        scene.unpack(crate_poses(world, share, deck));
         scene.guard(security(world, share, deck));
         const std::vector<Ghost> ghosts = hand.ghosts(shown_, world);
         // Label and marks are for the pointer over the station, not over a panel or a blueprint.
@@ -302,7 +303,7 @@ void StationPlay::tell_script() {
 void StationPlay::redraw() {
     drawn_ = world.revision();
     docked_ = merchant_docked();
-    scene.place(hand.rooms(world), world.portables, world.litter(), world.span(), docked_, deck);
+    scene.place(hand.rooms(world), world.resting(), world.litter(), world.span(), docked_, deck);
     camera.max_x = world.span().end_cell() * kCellSize - 356;
     camera.min_x = world.span().first_cell() * kCellSize + 512;
 }
@@ -392,6 +393,7 @@ void StationPlay::run(Window& window) {
     for (int n = 0; n < 10 && world.round() < rounds; ++n) world.step(), script.step(world), feel_quake();
     const std::optional<std::array<int, 5>> look = script.take_camera();
     if (look && !exterior) show(Deck::kSub), camera.glide_to(*look);  // a point of the sub deck
+    world.hold_open(hand.open_crate(world));
     // What the scuzzers did.
     if (world.revision() != drawn_ || docked_ != merchant_docked()) redraw();
     const long long due = static_cast<long long>(now * Camera::kTicksPerSecond);

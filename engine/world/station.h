@@ -114,6 +114,21 @@ struct RecyclerPose {
 // Those of the sub deck, so far into the world's next round (0 to 1).
 std::vector<RecyclerPose> recyclers(const World& world, float fraction);
 
+// The beaming of a crate: how long its ghost takes to turn solid (the exe's BEAM_GHOST_TIME, 1916 ms).
+constexpr float kBeamGhostSeconds = 1.916f;
+
+// A crate that is opening, open, closing or folding up, as it is drawn at one moment.
+struct CratePose {
+    PortablePlacement crate;
+    const char* take;    // of data/Cargo/pod2 ani.SSM
+    float progress = 0;  // through that take, 0 to 1
+    float sheet = 0;     // the sheet over a room's plans, 0 to 1
+    float fade = 0;      // of it, 1: gone
+    float rounds = 0;    // since the crate started to open, for the sheet's tumbling
+};
+// Those of a deck, so far into the world's next round (0 to 1).
+std::vector<CratePose> crate_poses(const World& world, float fraction, Deck deck = Deck::kSub);
+
 // The droid of a sick bay's health charts as it is drawn at one moment.
 struct MedidroidPose {
     int x = 0, y = 0;            // of the charts, by which it is found
@@ -163,6 +178,8 @@ public:
     void slide(int bulkhead);
     // What the recyclers do; one that is not named here is at rest.
     void work(std::vector<RecyclerPose> recyclers);
+    // The crates that move; place() is not given these.
+    void unpack(std::vector<CratePose> crates);
     // Likewise the droids of the sick bays.
     void treat(std::vector<MedidroidPose> medidroids);
     // And of the brigs; without it their cells stand open and the fences are off.

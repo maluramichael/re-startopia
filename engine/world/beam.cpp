@@ -12,7 +12,7 @@ bool World::beam_scuzzer(size_t scuzzer) {
     if (scuzzer >= scuzzers_.size() || buffer.size() >= kBufferSlots) return false;
     Scuzzer& s = scuzzers_[scuzzer];
     if (s.load) {
-        s.load->landed = round_;
+        s.load->left_alone = round_ + kStowAfter;
         if (!lay_down(s, grid_cell(s.x, s.y))) return false;
         // Somebody else brings the crate where it was to go.
         for (Order& o : orders_)

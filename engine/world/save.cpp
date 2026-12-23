@@ -172,6 +172,7 @@ void World::archive(Archive& a) {
     a.list(price_tags_, [&](PriceTag& t) { a(t.amount, t.x, t.y, t.round, t.lift, t.deck); });
     a(revision_, served_, round_, span_.first, span_.count, span_.moving, span_.opened, offered_);
     if (!a.loading()) return;
+    crate_shows_.clear();  // only for the picture, not in the file
     for (auto& deck : cells_) deck.assign(deck.size(), -1);
     for (size_t i = 0; i < rooms_.size(); ++i) {
         const Room& r = rooms_[i];

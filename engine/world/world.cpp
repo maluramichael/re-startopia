@@ -9,6 +9,11 @@
 namespace startopia {
 namespace {
 
+// Crates stand one to a cell.
+bool same_cell(const PortablePlacement& a, const PortablePlacement& b) {
+    return a.deck == b.deck && a.x == b.x && a.y == b.y;
+}
+
 // Numbers of the exe (docs/architecture.md, "Energy").
 constexpr int kDrainPerRound = 40;  // COLLECTOR_DRAIN 240 a second, taken from what is stored beyond that
 constexpr int kPowerRate = 8;       // ROOM_POWER_RATE
@@ -379,7 +384,51 @@ bool World::unpack_standing(size_t portable, int x, int y, Deck deck, int quarte
     if (crate.type == "scutter_crate") x = crate.x, y = crate.y, deck = crate.deck;
     if (!unpack(crate, x, y, deck, quarter_turns)) return false;
     remove_portable(portable);
+    // It folds up where it stood; one that was not open yet opens first.
+    const auto show = std::find_if(crate_shows_.begin(), crate_shows_.end(),
+                                   [&](const CrateShow& s) { return s.ends < 0 && same_cell(s.crate, crate); });
+    if (show != crate_shows_.end())
+        show->ends = round_, show->used = true;
+    else
+        crate_shows_.push_back(
+            {crate, round_, round_ + (crate.type == "scutter_crate" ? kScutterUnpack : kCrateOpening), true});
     return true;
+}
+
+void World::hold_open(const PortablePlacement* crate) {
+    bool held = false;
+    for (auto show = crate_shows_.begin(); show != crate_shows_.end();) {
+        if (show->ends >= 0) {
+            ++show;
+        } else if (crate && same_cell(show->crate, *crate)) {
+            held = true, ++show;
+        } else if (std::any_of(portables.begin(), portables.end(),
+                               [&](const PortablePlacement& p) { return same_cell(p, show->crate); })) {
+            show->ends = round_, ++revision_, ++show;
+        } else {
+            show = crate_shows_.erase(show), ++revision_;  // somebody has taken it away
+        }
+    }
+    if (!crate || held) return;
+    // The kinds that have the model that opens (the exe, 0x635DE0).
+    const std::string& type = crate->type;
+    if (type != "hard_plan_crate" && type != "furniture_plan_crate" && type != "technology_crate" &&
+        type != "scutter_crate")
+        return;
+    crate_shows_.erase(std::remove_if(crate_shows_.begin(), crate_shows_.end(),
+                                      [&](const CrateShow& s) { return !s.used && same_cell(s.crate, *crate); }),
+                       crate_shows_.end());
+    crate_shows_.push_back({*crate, round_});
+    ++revision_;
+}
+
+std::vector<PortablePlacement> World::resting() const {
+    std::vector<PortablePlacement> out;
+    for (const PortablePlacement& p : portables)
+        if (std::none_of(crate_shows_.begin(), crate_shows_.end(),
+                         [&](const CrateShow& s) { return !s.used && same_cell(s.crate, p); }))
+            out.push_back(p);
+    return out;
 }
 
 // A room as the player places it: nothing of it stands until the scuzzers have built it.
@@ -645,6 +694,14 @@ void World::step() {
         balance_.earned.back() = energy.earned, balance_.spent.back() = energy.spent;
         energy.earned = energy.spent = 0;
     }
+    const size_t shows = crate_shows_.size();
+    crate_shows_.erase(std::remove_if(crate_shows_.begin(), crate_shows_.end(),
+                                      [&](const CrateShow& s) {
+                                          return s.ends >= 0 &&
+                                                 round_ >= s.ends + (s.used ? kCrateFolding : kCrateClosing);
+                                      }),
+                       crate_shows_.end());
+    if (crate_shows_.size() != shows) ++revision_;
     price_tags_.erase(std::remove_if(price_tags_.begin(), price_tags_.end(),
                                      [&](const PriceTag& tag) { return round_ - tag.round >= kPriceTagRounds; }),
                       price_tags_.end());

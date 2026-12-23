@@ -34,6 +34,10 @@ public:
     // The light around a crate that was beamed down so many seconds ago, for kLandingSeconds: 40 rounds.
     static constexpr float kLandingSeconds = 40 / 6.0f;
     void landing(const Camera& camera, const Vec3& place, float age, std::vector<Triangle>& out) const;
+    // The sheet that tumbles over an open crate with a room's plans: rounds: since it opened; open: 0 to 1, at first a
+    // grid of dots; fade: 0 to 1, gone.
+    void sheet(const Camera& camera, const Vec3& place, float rounds, float open, float fade,
+               std::vector<Triangle>& out) const;
     // An amount of energy that rises over a place and fades: what was paid in red, what came in yellow.
     void number(const Camera& camera, const Vec3& place, int amount, float age, std::vector<Triangle>& out) const;
     // The green flame at the muzzle of the recycler's arm: a cone from `from` along `axis`. glow: 0 to 1; round: counts
@@ -74,7 +78,7 @@ private:
 
     std::vector<Vec3> collectors_, nodes_;
     const Image *plasma_, *shine_, *bolt_, *spark_, *dot_, *digits_, *flame_, *scan_, *glow_, *field_, *haze_, *hum_,
-        *blast_;
+        *blast_, *white_;
     // The base shape of the ball, on the unit sphere and in the original's axes (y down, z across).
     std::vector<Vec3> sphere_;
     std::vector<std::array<int, 3>> faces_;

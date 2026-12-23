@@ -594,6 +594,77 @@ RE_TEST_DATA(station_crates_look_like_what_they_hold) {
     }
 }
 
+// A crate beamed down fades in as a cyan ghost; a room's plans open under their tumbling sheet, close again, or fold up
+// once the room stands.
+RE_TEST_DATA(station_crate_is_beamed_in_and_opens) {
+    const std::string dir = game_dir + "/app";
+    MissionStart start = load_mission(dir, 1);
+    start.portables.clear();
+    World world(dir, 1, start);
+    StationScene scene(dir, start);
+    Camera camera;
+    camera.position = {8 * kCellSize, 13 * kCellSize, -900};
+    camera.pitch = 250;
+    world.add_portable({"hard_plan_crate", "port", 8, 10, Deck::kSub, 0});
+    const auto look = [&](double seconds, const char* name = nullptr) {
+        scene.place(start.rooms, world.resting(), {});
+        const double into = seconds * World::kRoundsPerSecond - world.round();
+        scene.unpack(crate_poses(world, static_cast<float>(std::max(0.0, into))));
+        Image out(kSceneWidth, kSceneHeight);
+        draw_scene(scene.view(camera, seconds, true), out);
+        if (const char* folder = std::getenv("STARTOPIA_SHOTS"); folder && name)
+            check(write_bmp(std::string(folder) + "/" + name + ".bmp", out), std::string("write ") + name);
+        return out;
+    };
+    const auto cyan = [](const Image& picture) {
+        int n = 0;
+        for (const uint32_t p : picture.px) n += static_cast<int>(p & 255) - static_cast<int>(p >> 16 & 255) > 90;
+        return n;
+    };
+
+    const int ghost = cyan(look(0.9, "crate_ghost"));
+    look(0.3, "crate_ghost_early"), look(1.6, "crate_ghost_late");
+    const int solid = cyan(look(2.5, "crate_solid"));
+    check(ghost > solid + 150, "cyan while it is beamed: " + std::to_string(ghost) + " and " + std::to_string(solid));
+
+    while (world.round() < 60) world.step();
+    const Image closed = look(10, "crate_closed");
+    const int revision = world.revision();
+    world.hold_open(&world.portables[0]);
+    check(world.crate_shows().size() == 1 && world.resting().empty() && world.revision() > revision, "it opens");
+    check(cyan(look(10.1, "crate_opening_1")) < cyan(look(10.35, "crate_opening_2")) + 1, "the sheet grows");
+    while (world.round() < 66) world.step();
+    world.hold_open(&world.portables[0]);
+    check(world.crate_shows().size() == 1, "once is enough");
+    const int open = cyan(look(11, "crate_open"));
+    check(open > cyan(closed) + 300, "the sheet over it: " + std::to_string(open));
+    look(11.7, "crate_open_turned");
+    world.hold_open(nullptr);
+    look(11.2, "crate_closing");
+    for (int i = 0; i < kCrateClosing; ++i) world.step();
+    check(world.crate_shows().empty() && world.resting().size() == 1, "closed, it stands as before");
+
+    world.hold_open(&world.portables[0]);
+    while (world.round() < 80) world.step();
+    bool built = false;
+    for (int x = 0; x < kSegmentCellsAlong && !built; ++x)
+        for (int y = 0; y < kSegmentCellsAcross && !built; ++y) built = world.unpack_standing(0, x, y, Deck::kSub, 0);
+    check(built, "the room");
+    check(world.portables.empty() && world.crate_shows().size() == 1 && world.crate_shows()[0].used, "it folds up");
+    world.hold_open(nullptr);
+    check(world.crate_shows().size() == 1, "letting go does not stop that");
+    look(13.4, "crate_folding_1"), look(13.7, "crate_folding_2"), look(14.0, "crate_folding_3");
+    look(14.25, "crate_folding_4");
+    for (int i = 0; i < kCrateFolding; ++i) world.step();
+    check(world.crate_shows().empty(), "gone");
+
+    // A scuzzer's crate opens and folds up by itself.
+    world.add_portable({"scutter_crate", "1", 10, 10, Deck::kSub, 0});
+    check(world.unpack_standing(0, 0, 0, Deck::kSub, 0) && world.crate_shows().size() == 1, "a scuzzer out of it");
+    for (int i = 0; i < kScutterUnpack + kCrateFolding; ++i) world.step();
+    check(world.crate_shows().empty(), "and the crate is gone");
+}
+
 // The right button on a crate opens its window, on the icon in it the crate is unpacked; a second right click closes
 // it.
 RE_TEST_DATA(station_crate_window) {
