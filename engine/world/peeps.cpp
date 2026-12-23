@@ -282,8 +282,8 @@ std::vector<int> World::entrances(const Room& room) const {
     for (const Fitting& piece : room.at.fittings) {
         if (piece.type != "door") continue;
         const int x = piece.x + kOut[piece.quarter_turns & 3][0], y = piece.y + kOut[piece.quarter_turns & 3][1];
-        if (x >= 0 && x < wide() && y >= 0 && y < kSegmentCellsAcross && !blocked(room.at.deck, x, y))
-            out.push_back(y * kGridAlong + x);
+        if (span_.has(segment_of(x)) && y >= 0 && y < kSegmentCellsAcross && !blocked(room.at.deck, x, y))
+            out.push_back(grid_cell(x, y));
     }
     return out;
 }
@@ -310,20 +310,20 @@ std::vector<int> World::queue(const Room& room, size_t length) const {
         const int y = side == 0   ? room.at.y - 1
                       : side == 2 ? room.at.y + room.size.across
                                   : room.at.y + (room.size.across - (side == 3)) / 2;
-        const int front = y * kGridAlong + x;
+        const int front = grid_cell(x, y);
         if (std::find(line.begin(), line.end(), front) != line.end()) head = front;
     }
-    int towards = side_of(room, head % kGridAlong, head / kGridAlong);
+    int towards = side_of(room, grid_x(head), grid_y(head));
     line = {head};
     while (line.size() < length) {
         int next = -1;
         for (const int turn : {0, 1, 3}) {
             const int side = (towards + turn) & 3;
-            const int x = line.back() % kGridAlong + kOut[side][0], y = line.back() / kGridAlong + kOut[side][1];
-            if (x < 0 || x >= wide() || y < 0 || y >= kSegmentCellsAcross || blocked(room.at.deck, x, y) ||
-                std::find(line.begin(), line.end(), y * kGridAlong + x) != line.end())
+            const int x = grid_x(line.back()) + kOut[side][0], y = grid_y(line.back()) + kOut[side][1];
+            if (!span_.has(segment_of(x)) || y < 0 || y >= kSegmentCellsAcross || blocked(room.at.deck, x, y) ||
+                std::find(line.begin(), line.end(), grid_cell(x, y)) != line.end())
                 continue;
-            next = y * kGridAlong + x, towards = side;
+            next = grid_cell(x, y), towards = side;
             break;
         }
         if (next < 0) break;
@@ -351,8 +351,8 @@ void World::arrive() {
 void World::appear(Peep p, const std::vector<int>& needs) {
     const std::vector<int> cells = ports(Deck::kSub);
     // Without a working port it steps out in the middle of the deck.
-    const int cell = p.x || p.y      ? p.y * kGridAlong + p.x
-                     : cells.empty() ? (kSegmentCellsAcross / 2) * kGridAlong + kSegmentCellsAlong / 2
+    const int cell = p.x || p.y      ? grid_cell(p.x, p.y)
+                     : cells.empty() ? grid_cell(kSegmentCellsAlong / 2, kSegmentCellsAcross / 2)
                                      : cells.front();
     count_use(Deck::kSub, cell);
     p.number = ++numbers_;
@@ -367,8 +367,8 @@ void World::appear(Peep p, const std::vector<int>& needs) {
         const int drawn = talent(dice_);
         if (t < 0) t = drawn;
     }
-    p.x = p.from_x = cell % kGridAlong;
-    p.y = p.from_y = cell / kGridAlong;
+    p.x = p.from_x = grid_x(cell);
+    p.y = p.from_y = grid_y(cell);
     p.money = (data_.mood("POOREST", p.race)[0] + data_.mood("RICHEST", p.race)[0]) / 2;
     p.learns = next_lesson();
     peeps_.push_back(p);
@@ -471,7 +471,7 @@ bool World::trading_port() const {
 void World::deliver(Room& room) {
     const Product& made = room.queue.front();
     for (const int cell : beside(room)) {
-        const int x = cell % kGridAlong, y = cell / kGridAlong;
+        const int x = grid_x(cell), y = grid_y(cell);
         if (!free_cell(room.at.deck, x, y)) continue;
         add_portable({made.type, made.content, x, y, room.at.deck, 0});
         room.queue.erase(room.queue.begin());
@@ -507,7 +507,7 @@ std::vector<int> World::work_cells(const Room& room, int place) const {
     std::vector<int> all = beside(room);
     std::vector<int> side;
     for (const int cell : all)
-        if (side_of(room, cell % kGridAlong, cell / kGridAlong) == place) side.push_back(cell);
+        if (side_of(room, grid_x(cell), grid_y(cell)) == place) side.push_back(cell);
     if (side.empty()) return all;
     return {side[side.size() / 2]};
 }
@@ -832,7 +832,7 @@ bool World::run(Peep& p) {
     }
     // The exe, 0x428410: what is left of the meal goes onto the first cell with nothing on it, but not in the first
     // hundred seconds of a mission. ponytail: the original also looks for a litter bin, which cannot be built yet.
-    if (p.wrapper && round_ > 100 * kRoundsPerSecond && !rubbish(p.deck, p.y * kGridAlong + p.x) &&
+    if (p.wrapper && round_ > 100 * kRoundsPerSecond && !rubbish(p.deck, grid_cell(p.x, p.y)) &&
         free_cell(p.deck, p.x, p.y) &&
         static_cast<int>(litter_.size()) < tuned("LITTER_PER_SEGMENT_DECK", 50) * segment_decks()) {
         p.wrapper = false;
@@ -845,10 +845,10 @@ bool World::run(Peep& p) {
     if (p.job == Peep::Job::kIdle) {
         if (p.crime >= 0 && !p.spy && chats(p)) return true;
         // ponytail: nothing to do: it strolls to a spot of its own, another one every minute.
-        const int cells = wide() * kSegmentCellsAcross;
+        const int wide = span_.count * kSegmentCellsAlong, cells = wide * kSegmentCellsAcross;
         const int spot = (p.number * 131 + round_ / (60 * kRoundsPerSecond) * 37) % cells;
-        const int x = spot % wide(), y = spot / wide();
-        if (!blocked(p.deck, x, y)) approach(p, {y * kGridAlong + x});
+        const int x = span_.first_cell() + spot % wide, y = spot / wide;
+        if (!blocked(p.deck, x, y)) approach(p, {grid_cell(x, y)});
         return true;
     }
 
@@ -856,7 +856,7 @@ bool World::run(Peep& p) {
         const std::vector<int> out = ports(p.deck);
         const int there = out.empty() ? -1 : approach(p, out);
         if (there > 0) {
-            count_use(p.deck, p.y * kGridAlong + p.x);
+            count_use(p.deck, grid_cell(p.x, p.y));
             tally(departed_, p);
             if (p.crime < 0) tally(escapes_, p);
             return false;

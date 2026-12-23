@@ -30,6 +30,7 @@ public:
     float max_y = 7972, max_height = 2350;
     // How far along the ring: 356 short of the end of the player's last segment.
     float max_x = 3740;
+    float min_x = 512;  // two cells in from the start of the first one
 
     // The bio deck's limits (CAMERA_BIODECK_ZRANGE lets it 100000 further back, docs/camera.md) and a place outside the
     // tube, on the way the original takes while "back" and "up" are held.

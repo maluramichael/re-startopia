@@ -145,7 +145,7 @@ Frame StationPlay::view(double seconds, bool opening) {
         out.triangles = exterior->view(shown_, seconds);
     } else {
         const double into = seconds * World::kRoundsPerSecond - world.round();
-        scene.slide(world.bulkhead());
+        scene.slide(world.span().opened);
         const float share = static_cast<float>(std::max(0.0, std::min(1.0, into)));
         scene.work(recyclers(world, share));
         scene.treat(medidroids(world, share));
@@ -270,8 +270,9 @@ void StationPlay::tell_script() {
 void StationPlay::redraw() {
     drawn_ = world.revision();
     docked_ = merchant_docked();
-    scene.place(hand.rooms(world), world.portables, world.litter(), world.segments(), world.bulkhead(), docked_);
-    camera.max_x = world.wide() * kCellSize - 356;
+    scene.place(hand.rooms(world), world.portables, world.litter(), world.span(), docked_);
+    camera.max_x = world.span().end_cell() * kCellSize - 356;
+    camera.min_x = world.span().first_cell() * kCellSize + 512;
 }
 
 void StationPlay::key(char c) {

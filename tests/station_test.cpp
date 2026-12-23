@@ -378,7 +378,7 @@ RE_TEST_DATA(station_both_segments) {
     camera.position = {2500, 4096, -1500};
     camera.yaw = 1536, camera.pitch = 120;
     const auto view = [&](int segments, int bulkhead) {
-        scene.place(rooms, {}, {}, segments, bulkhead);
+        scene.place(rooms, {}, {}, Span{0, segments, segments - 1, bulkhead});
         return scene.view(camera);
     };
     const auto draw = [](const std::vector<Triangle>& triangles) {
@@ -409,7 +409,7 @@ RE_TEST_DATA(station_both_segments) {
             if (ajar.px[i] != open.px[i]) ++(x < 80 ? left : x < 560 ? middle : right);
         }
     check(middle == 0 && left > 5000 && right > 5000, "a leaf on each side");
-    scene.place(rooms, {}, {}, 2, 0);
+    scene.place(rooms, {}, {}, Span{0, 2, 1, 0});
     scene.slide(900);
     check(draw(scene.view(camera)).px == ajar.px, "sliding is as good as placing");
     same_on_the_card(both, open, "both segments");

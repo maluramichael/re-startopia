@@ -86,6 +86,9 @@ public:
     // The factory whose window is up, an index into the world's rooms, -1: none. Its rows are the world's products()
     // and below them, while something is ordered, "take the last order back".
     int factory() const { return factory_; }
+    // Likewise the cargo hold, -1: none. Its rows are what lies in it, a kind each with its number, and a click beams
+    // one of them into the pattern buffer; the last row turns the page if there are more than fit.
+    int hold() const { return hold_; }
     // The window over a crate on the floor, and in it the icon to click; nothing while there is none.
     std::optional<Rect> crate_window(const World& world) const;
     std::optional<Rect> crate_icon(const World& world) const;
@@ -142,6 +145,13 @@ private:
     // A row of a list: the name to the left, the price or count to the right.
     void draw_row(const Rect& r, const std::string& name, int price, bool marked, std::vector<Layer>& out);
     int factory_rows(const World& world) const;
+    struct Shelf {
+        PortablePlacement crate;  // the least spoiled of its kind
+        int slot, count;
+    };
+    std::vector<Shelf> shelves(const World& world) const;  // all kinds in the open hold
+    void draw_hold(const World& world, std::vector<Layer>& out);
+    void draw_panel(const std::string& title, std::vector<Layer>& out);  // the foot of a list with only Decline
     void draw_alien(const World& world, std::vector<Layer>& out);
     void draw_crate(const World& world, std::vector<Layer>& out);
 
@@ -164,7 +174,7 @@ private:
     std::optional<Opened> opened_;
     bool standing_ = false;  // that crate is being unpacked, instead of one from the buffer
     int editing_ = -1;       // index of that room, -1: draft_ is a new one
-    int factory_ = -1;
+    int factory_ = -1, hold_ = -1, page_ = 0;
     std::string tool_;  // the piece to set down; none while the plan itself is still open
     std::vector<std::string> actions_, sounds_;
     std::string dir_;

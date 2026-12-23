@@ -12,6 +12,8 @@
 namespace startopia {
 namespace {
 
+// The words of the original's status line when a merchant finds no star dock to land at.
+constexpr const char* kShipDetected = "trade_shipdetected";
 constexpr int kTurnsPerRound = 4;         // the script counts 24 turns a second
 constexpr int kShortMessageRounds = 120;  // "say !"
 constexpr size_t kNoBlock = static_cast<size_t>(-1);
@@ -155,10 +157,13 @@ void MissionRun::step(World& world) {
         if (m.trade && trade_ && !trade_->open) trade_.reset();
         remove(world, i);
     }
-    if (trade_ && world.round() >= trade_->departs) {
+    // The merchant whose call nobody has answered yet leaves with the dock or the comsensor (the exe, 0x57DC10).
+    const bool lost = trade_ && trade_->merchant && !trade_->open && !world.trading_port();
+    if (trade_ && (lost || world.round() >= trade_->departs)) {
         messages_.erase(std::remove_if(messages_.begin(), messages_.end(), [](const Message& m) { return m.trade; }),
                         messages_.end());
         trade_.reset();
+        if (lost) passed_by(world);
     }
     for (size_t i = 0; i < blocks_.size(); ++i) {
         Block& block = blocks_[i];
@@ -272,7 +277,7 @@ bool MissionRun::command(World& world, size_t block, const Words& w) {
     } else if (name == "cam_pos") {
         camera_ = std::array<int, 5>{arg(1), arg(2), arg(3), arg(4), arg(5)};
     } else if (name == "unlock") {
-        for (size_t i = 1; i < w.size(); ++i) world.offer_segment(arg(i) - world.first_segment());
+        for (size_t i = 1; i < w.size(); ++i) world.offer_segment(world.segment_numbered(arg(i)));
     } else if (name == "meteor_shower" || name == "quake") {
         // ponytail: counted only, nothing is damaged yet.
         ++variables_[name];
@@ -313,7 +318,10 @@ bool MissionRun::command(World& world, size_t block, const Words& w) {
                 continue;
             }
             const auto held = std::find_if(world.buffer.begin(), world.buffer.end(), is);
-            if (held != world.buffer.end()) world.buffer.erase(held);
+            if (held != world.buffer.end())
+                world.buffer.erase(held);
+            else
+                world.use_up(type, "");
         }
     }
     // title, place_room, exterior_graphics and clear: the start of the mission reads them (load_mission).
@@ -356,9 +364,9 @@ int MissionRun::value(const World& world, const Words& w) const {
     if (name == "array") {
         const int i = std::stoi(w[2]);
         if (w[1] == "ownsubdeck" || w[1] == "ownmiddeck" || w[1] == "ownbiodeck") {
-            const int own = i - world.first_segment();
             const Deck deck = w[1] == "ownsubdeck" ? Deck::kSub : w[1] == "ownmiddeck" ? Deck::kMid : Deck::kBio;
-            return own >= 0 && own < world.segments() && !world.locked(deck) ? 1 : 0;  // the player is number 1
+            return world.span().has(world.segment_numbered(i)) && !world.locked(deck) ? 1
+                                                                                      : 0;  // the player is number 1
         }
         if (w[1] == "curedsofar") return world.cured(i);
         if (w[1] == "deathssofar") return world.deaths(i);
@@ -600,6 +608,17 @@ void MissionRun::reopen() {
     for (Message& m : messages_) m.hidden = false;
 }
 
+void MissionRun::passed_by(const World& world) {
+    // Assumption: the original's line stands once, however many pass by.
+    if (std::any_of(messages_.begin(), messages_.end(),
+                    [](const Message& m) { return m.keys == std::vector<std::string>{kShipDetected}; }))
+        return;
+    Message m;
+    m.keys = {kShipDetected};
+    m.expires = world.round() + kShortMessageRounds;
+    post(m);
+}
+
 void MissionRun::trader(World& world, const Words& w) {
     const Bytes bytes = read_file((std::ifstream(folder_ + w.at(1)) ? folder_ : shared_) + w.at(1));
     const std::string text(bytes.begin(), bytes.end());
@@ -668,9 +687,10 @@ void MissionRun::trader(World& world, const Words& w) {
     trade.goods.erase(
         std::remove_if(trade.goods.begin(), trade.goods.end(), [](const Goods& g) { return !g.stock && !g.wanted; }),
         trade.goods.end());
-    // Only Arona trades without a ship. ponytail: the others stay away without a word.
+    // Only Arona trades without a ship. The others turn round when there is nowhere to land or nobody to call them in
+    // (the exe, 0x57E1F0), and all the player hears of it is that one was near.
     trade.merchant = race != "arona";
-    if (trade.merchant && !world.trading_port()) return;
+    if (trade.merchant && !world.trading_port()) return passed_by(world);
     trade_ = std::move(trade);
     messages_.erase(std::remove_if(messages_.begin(), messages_.end(), [](const Message& m) { return m.trade; }),
                     messages_.end());
@@ -684,14 +704,22 @@ bool MissionRun::buy(World& world, size_t item) {
     if (!trade_ || item >= trade_->goods.size()) return false;
     Goods& g = trade_->goods[item];
     if (!g.stock || world.energy.stored < g.price) return false;
-    // It is beamed down where the script sets its own crates down, or as near to that as there is room.
+    // Into a cargo hold with a free place (the exe, 0x405260), else it is beamed down where the script sets its own
+    // crates down, or as near to that as there is room.
     int x = 12, y = 18;
-    if (!free_near(world, Deck::kSub, x, y)) return false;
+    const int hold = World::storable(g.type) ? world.hold_for(Deck::kSub) : -1;
+    if (hold >= 0) {
+        const RoomPlacement& at = world.rooms()[static_cast<size_t>(hold)].at;
+        x = at.x + 2, y = at.y + 2;
+        world.store(static_cast<size_t>(hold), {g.type, g.content, x, y, Deck::kSub, 0});
+    } else if (!free_near(world, Deck::kSub, x, y)) {
+        return false;
+    }
     world.energy.stored -= g.price;
     world.tag_price(-g.price, x + 0.5f, y + 0.5f);
     trade_->cash += g.price;
     --g.stock, ++g.bought;
-    world.add_portable({g.type, g.content, x, y, Deck::kSub, 0});
+    if (hold < 0) world.add_portable({g.type, g.content, x, y, Deck::kSub, 0});
     return true;
 }
 
@@ -707,6 +735,13 @@ bool MissionRun::sell(World& world, size_t item) {
     const int pays = offer(item);
     if (!trade_ || !pays || trade_->cash < pays) return false;
     Goods& g = trade_->goods[item];
+    const auto paid = [&] {
+        world.energy.stored += pays;
+        trade_->cash -= pays;
+        ++g.stock;
+        if (g.bought > 0) --g.bought;
+        return true;
+    };
     for (std::vector<PortablePlacement>* const from : {&world.buffer, &world.portables})
         for (size_t i = from->size(); i-- > 0;) {
             const PortablePlacement crate = (*from)[i];
@@ -717,13 +752,9 @@ bool MissionRun::sell(World& world, size_t item) {
             } else {
                 from->erase(from->begin() + static_cast<std::ptrdiff_t>(i));
             }
-            world.energy.stored += pays;
-            trade_->cash -= pays;
-            ++g.stock;
-            if (g.bought > 0) --g.bought;
-            return true;
+            return paid();
         }
-    return false;
+    return world.use_up(g.type, g.content) && paid();
 }
 
 void MissionRun::close_trade() {

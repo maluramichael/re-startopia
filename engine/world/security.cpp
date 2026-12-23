@@ -31,10 +31,6 @@ int apart(const Walker& a, int x, int y) {
     return std::max(std::abs(a.x - x), std::abs(a.y - y));
 }
 
-int cell_of(int x, int y) {
-    return y * kGridAlong + x;
-}
-
 bool brig(const Room& room) {
     return room.at.type == "brig";
 }
@@ -45,7 +41,7 @@ std::optional<RoomPlacement> brig_plan(const World& world, int cells_a_row) {
     RoomPlacement room{"brig", 0, 0, Deck::kSub, 0};
     room.along = 2 * cells_a_row, room.across = 7;
     for (room.y = 1; room.y < kSegmentCellsAcross - 1; ++room.y)
-        for (room.x = 1; room.x < world.wide() - 1; ++room.x) {
+        for (room.x = world.span().first_cell() + 1; room.x < world.span().end_cell() - 1; ++room.x) {
             if (!world.can_place(room)) continue;
             room.fittings = {{"door", room.x, room.y + 3, 3}, {"door", room.x + room.along - 1, room.y + 3, 1}};
             for (int i = 0; i < cells_a_row; ++i) {
@@ -165,9 +161,9 @@ bool World::send_police(const Peep& p, int within) {
         if (!s.police || s.deck != p.deck) continue;
         if (s.job == Scuzzer::Job::kArrest && s.target == p.number) return true;
         if ((s.job != Scuzzer::Job::kIdle && s.job != Scuzzer::Job::kPatrol) || !s.battery ||
-            apart(s, p.x, p.y) > within || from.steps[cell_of(s.x, s.y)] < 0)
+            apart(s, p.x, p.y) > within || from.steps[grid_cell(s.x, s.y)] < 0)
             continue;
-        if (!nearest || from.steps[cell_of(s.x, s.y)] < from.steps[cell_of(nearest->x, nearest->y)]) nearest = &s;
+        if (!nearest || from.steps[grid_cell(s.x, s.y)] < from.steps[grid_cell(nearest->x, nearest->y)]) nearest = &s;
     }
     if (!nearest) return false;
     nearest->job = Scuzzer::Job::kArrest, nearest->target = p.number;
@@ -202,12 +198,12 @@ void World::search(Scuzzer& s) {
     };
     int nearest = -1;
     const auto offer = [&](Scuzzer::Job job, int target, int x, int y) {
-        const int steps = from.steps[cell_of(x, y)];
+        const int steps = from.steps[grid_cell(x, y)];
         if (apart(s, x, y) > kSight || steps < 0 || (nearest >= 0 && steps >= nearest) || taken(job, target)) return;
         nearest = steps, s.job = job, s.target = target;
     };
     for (const PortablePlacement& p : portables)
-        if (p.fuse && p.deck == s.deck) offer(Scuzzer::Job::kDefuse, cell_of(p.x, p.y), p.x, p.y);
+        if (p.fuse && p.deck == s.deck) offer(Scuzzer::Job::kDefuse, grid_cell(p.x, p.y), p.x, p.y);
     if (nearest >= 0) return;
     const bool room_for_convicts = free_cells() > 0;
     for (const Peep& p : peeps_)
@@ -246,9 +242,9 @@ void World::police(Scuzzer& s) {
     const auto around = [&](int x, int y) {
         std::vector<int> cells;
         for (const auto& [dx, dy] : {std::array<int, 2>{0, -1}, {1, 0}, {0, 1}, {-1, 0}})
-            if (x + dx >= 0 && x + dx < wide() && y + dy >= 0 && y + dy < kSegmentCellsAcross &&
+            if (span_.has(segment_of(x + dx)) && y + dy >= 0 && y + dy < kSegmentCellsAcross &&
                 !blocked(s.deck, x + dx, y + dy))
-                cells.push_back(cell_of(x + dx, y + dy));
+                cells.push_back(grid_cell(x + dx, y + dy));
         return cells;
     };
     if (s.job == Job::kArrest || s.job == Job::kEscort) {
@@ -260,7 +256,7 @@ void World::police(Scuzzer& s) {
             return;
         }
         std::vector<int> cells = around(victim->x, victim->y);
-        cells.push_back(cell_of(victim->x, victim->y));
+        cells.push_back(grid_cell(victim->x, victim->y));
         const int there = approach(s, cells);
         if (there < 0) s.job = Job::kIdle;
         if (s.job != Job::kArrest) return;
@@ -269,7 +265,7 @@ void World::police(Scuzzer& s) {
         return;
     }
     if (s.job == Job::kDefuse) {
-        const int x = s.target % kGridAlong, y = s.target / kGridAlong;
+        const int x = grid_x(s.target), y = grid_y(s.target);
         const auto bomb = std::find_if(portables.begin(), portables.end(), [&](const PortablePlacement& p) {
             return p.fuse && p.deck == s.deck && p.x == x && p.y == y;
         });
@@ -286,8 +282,8 @@ void World::police(Scuzzer& s) {
     // To some cell in the neighbourhood, and on to the next (the exe, 0x43B2D0).
     if (s.job == Job::kIdle) {
         const int x = s.x + watch_.next() % 11 - 5, y = s.y + watch_.next() % 11 - 5;
-        if (x < 0 || x >= wide() || y < 0 || y >= kSegmentCellsAcross || blocked(s.deck, x, y)) return;
-        s.job = Job::kPatrol, s.target = cell_of(x, y);
+        if (!span_.has(segment_of(x)) || y < 0 || y >= kSegmentCellsAcross || blocked(s.deck, x, y)) return;
+        s.job = Job::kPatrol, s.target = grid_cell(x, y);
     }
     if (approach(s, {s.target})) s.job = Job::kIdle;
 }
@@ -364,7 +360,7 @@ void World::plot(Peep& p) {
 bool World::attack(Peep& p) {
     Peep* const victim = peep(p.target);
     if (!victim || victim->deck != p.deck || hidden(*this, *victim)) return false;
-    if (apart(p, victim->x, victim->y) > kRange) return approach(p, {cell_of(victim->x, victim->y)}) >= 0;
+    if (apart(p, victim->x, victim->y) > kRange) return approach(p, {grid_cell(victim->x, victim->y)}) >= 0;
     const double kTurn = 1024 / 3.14159265358979;
     if (victim->x != p.x || victim->y != p.y)
         p.heading = static_cast<int>(std::lround(std::atan2(p.x - victim->x, victim->y - p.y) * kTurn)) & 2047;
@@ -410,7 +406,7 @@ void World::tick_bombs() {
     const int within = guards() ? kBombFar : kBombNear;
     for (const PortablePlacement& p : portables) {
         if (!p.fuse) continue;
-        const int cell = cell_of(p.x, p.y);
+        const int cell = grid_cell(p.x, p.y);
         Scuzzer* nearest = nullptr;
         for (Scuzzer& s : scuzzers_) {
             if (!s.police || s.deck != p.deck || !s.battery) continue;

@@ -41,7 +41,7 @@ struct Player {
     // The first spot a room fits, near where the mission plays.
     bool spot(RoomPlacement& room) const {
         for (int y = 1; y < kSegmentCellsAcross - 1; ++y)
-            for (int x = 1; x < world.wide() - 1; ++x)
+            for (int x = world.span().first_cell() + 1; x < world.span().end_cell() - 1; ++x)
                 for (int turn = 0; turn < 4; ++turn) {
                     room.x = x, room.y = y, room.quarter_turns = room_scalable(room.type) ? 0 : turn;
                     if (world.can_place(room)) return true;
@@ -197,10 +197,7 @@ struct Player {
             panel.cancel(script, 0, 0);
             return;
         }
-        if (world.offered_segment() == world.segments()) {
-            world.open_segment();
-            return;
-        }
+        if (world.open_segment(world.span().end())) return;
         const bool recycler = world.count("recycler") > 0;
         for (size_t i = 0; i < world.portables.size(); ++i) {
             if (world.portables[i].type == "junk" && !recycler) continue;
@@ -279,7 +276,7 @@ public:
         for (int i = 0; i < 300; ++i) camera_.tick({});
         const char* folder = std::getenv("STARTOPIA_SHOTS");
         if (!folder) return;
-        scene_.place(hand_.rooms(world), world.portables, world.litter(), world.segments(), world.bulkhead());
+        scene_.place(hand_.rooms(world), world.portables, world.litter(), world.span());
         scene_.guard(security(world, 0));
         Frame frame;
         frame.scale = layout_.scale, frame.x = layout_.x, frame.y = layout_.y;
@@ -315,7 +312,7 @@ private:
               const std::string& name) {
         const char* folder = std::getenv("STARTOPIA_SHOTS");
         if (!folder) return;
-        scene_.place(hand_.rooms(world), world.portables, world.litter(), world.segments(), world.bulkhead());
+        scene_.place(hand_.rooms(world), world.portables, world.litter(), world.span());
         scene_.guard(security(world, 0));
         Frame frame;
         frame.scale = layout_.scale, frame.x = layout_.x, frame.y = layout_.y;
@@ -1003,6 +1000,89 @@ RE_TEST_DATA(mission_3_merchants_buy_at_the_star_dock) {
                      [&] { return empty.script.trade() && empty.script.trade()->merchant; }),
           "without a Targ at the comsensor no ship comes");
     check(!empty.world.trading_port(), "the port is not open");
+}
+
+// A ship that finds no star dock turns round, and one line says it was there. The same goes for one whose call nobody
+// has answered when the dock goes.
+RE_TEST_DATA(mission_3_ships_without_a_port_are_announced) {
+    Post empty(game_dir, false);
+    const auto line = [&] {
+        return empty.script.shown() && empty.script.shown()->keys == std::vector<std::string>{"trade_shipdetected"};
+    };
+    bool told = false;
+    for (int i = 0; i < 1800 * World::kRoundsPerSecond && !told; ++i) {
+        empty.world.step();
+        empty.script.step(empty.world);
+        told = line();
+        while (!told && empty.script.shown()) empty.script.tick(empty.world);
+    }
+    check(told && !empty.script.trade(), "it says so and stays away");
+    check(!Texts(empty.dir, "English").get("trade_shipdetected").empty(), "with the game's own words");
+}
+
+// What is bought goes into the cargo hold, and is sold out of it again. The script counts it all the same.
+RE_TEST_DATA(mission_3_trades_from_the_cargo_hold) {
+    Post post(game_dir);
+    World& world = post.world;
+    const RoomPlacement at{"cargo_bay", 20, 0, Deck::kSub, 0};  // the first segment is full
+    world.add_room(at, room_footprint(at));
+    check(world.recycle_value("hard_plan_crate", "cargo_bay") == 1250, "its plan");
+    world.energy.stored = 200000;
+    check(post.run(900 * World::kRoundsPerSecond, [&] { return post.script.trade() && post.script.shown(); }), "trade");
+    if (!post.script.trade()) return;
+    post.script.tick(world);
+    const std::vector<Goods>& goods = post.script.trade()->goods;
+    size_t item = 0;
+    while (item < goods.size() && !goods[item].stock) ++item;
+    check(item < goods.size(), "something to buy");
+    if (item == goods.size()) return;
+    const auto stored = [&] { return world.rooms().back().at.cargo.size(); };
+    const size_t before = stored(), floor = world.portables.size();
+    const int count = world.cargo(goods[item].type, goods[item].content);
+    check(post.script.buy(world, item), "bought");
+    check(stored() == before + 1 && world.portables.size() == floor, "into the hold");
+    check(world.cargo(goods[item].type, goods[item].content) == count + 1, "counted");
+    check(post.script.sell(world, item) && world.cargo(goods[item].type, goods[item].content) == count, "sold");
+}
+
+// A plan that rots before its room stands: the script sends another one the first time, and the second time it is over.
+RE_TEST_DATA(mission_3_is_lost_with_a_rotten_plan) {
+    const std::string dir = game_dir + "/app";
+    MissionStart start = Play::without_crates(load_mission(dir, 3));
+    start.rooms.clear();
+    World world(dir, 3, start);
+    MissionRun script(dir, 3);
+    const auto run = [&](int rounds) {
+        for (int i = 0; i < rounds && script.result() == MissionRun::Result::kRunning; ++i) {
+            world.step();
+            script.step(world);
+            while (script.shown()) script.tick(world);
+        }
+    };
+    const auto rot = [&] {
+        for (PortablePlacement& p : world.portables)
+            if (p.content == "satcom") p.rot = 0.999f;
+        run(20 * World::kRoundsPerSecond);
+    };
+    world.add_portable({"hard_plan_crate", "satcom", 8, 10, Deck::kSub, 0});
+    run(60);
+    check(script.variable("satcomdelivered") == 1, "the plan is there");
+    rot();
+    check(world.cargo("damaged_goods_crate") >= 1 && script.variable("satcomdelivered") == 2, "rotten");
+    check(world.cargo("hard_plan_crate", "satcom") == 1, "and another one sent");
+    check(script.result() == MissionRun::Result::kRunning, "the mission goes on");
+    rot();
+    run(60 * World::kRoundsPerSecond);
+    check(script.result() == MissionRun::Result::kLost, "until that one rots too");
+}
+
+// The script opens the segments on both sides of the first one, and they can both be the player's.
+RE_TEST_DATA(mission_3_offers_both_neighbours) {
+    Post post(game_dir);
+    World& world = post.world;
+    check(post.run(600 * World::kRoundsPerSecond, [&] { return world.can_open(1) && world.can_open(-1); }), "offered");
+    check(world.open_segment(-1) && world.open_segment(1) && world.segments() == 3, "both opened");
+    check(world.segment_numbered(7) == -1 && world.segment_numbered(9) == 1, "7 and 9 for the script");
 }
 
 // Arona's loan: 20000 for a call that is accepted, 25000 back once the money is there.

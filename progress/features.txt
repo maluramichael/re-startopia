@@ -51,14 +51,14 @@ Station | Textures and light of the first segment like the original | station_mi
 Station | Hull, bio doors, hub and space seen from outside | station_exterior
 Station | Collector plasma ball and lightning, node ring, blinking lights | station_mission_1
 Station | Three decks of sixteen segments | -
-Station | Open and close segment doors | world_second_segment_is_used,station_both_segments,mission_1_is_won
+Station | Open and close segment doors | world_second_segment_is_used,world_segment_before_the_first_is_used,station_both_segments,station_left_bulkhead,mission_1_is_won
 Station | Game rounds and world state | world_rooms_take_their_cells,world_mission_1_energy
 Station | Energy and power supply | world_energy_runs_out,world_mission_1_energy
 Station | Segment upkeep and energy from content visitors | -
 Station | Scuzzers build, carry, repair and clean | world_scuzzers_build_what_is_placed,world_scuzzers_carry_crates,world_scuzzers_repair_wear,world_scuzzers_clean_litter,world_scuzzers_recharge,station_mission_1_crates_become_rooms
 Station | Crates and the pattern buffer | world_crates_go_through_the_buffer,station_mission_1_crates_become_rooms,station_crates_look_like_what_they_hold,station_crate_window
 Station | Fixed rooms of mission 1 placed like the original | world_room_fits_like_the_original,station_mission_1_crates_become_rooms
-Station | Cargo hold and spoilage | -
+Station | Cargo hold and spoilage | world_goods_spoil_on_the_floor,world_cargo_hold_keeps_goods,world_scuzzers_stow_cargo,mission_3_trades_from_the_cargo_hold,mission_3_is_lost_with_a_rotten_plan,station_cargo_hold
 Station | Engineering deck facilities | -
 Station | Entertainment deck facilities | -
 Station | Biodeck terraforming: height, water, humidity, temperature | -

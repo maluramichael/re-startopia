@@ -126,4 +126,4 @@ Weniger als zwei Scuzzer oder abgerissene Grundbauten: einmal Ersatz (berichtet)
 | `33` | Biodeck: Höhe, Wasser, Feuchte, Temperatur |
 | `34` | Kampf und Eroberung |
 
-Spielbar ist `30`. `31` bis `34` warten auf Dinge, die die Engine noch nicht hat: frei gestellte Möbel und das zweite Segment, Frachtraum, Biodeck-Werkzeuge, Kampf. Das Menü führt bei ihnen zurück zur Missionswahl (`-station 31` lädt sie trotzdem). In `30` wird die Blaupause des Collectors hingelegt, wieder aufgenommen, hingelegt und mit Accept bestätigt (Panels 18, 19, 20, 22). Panel 21 sieht nur, wer schon vorher bestätigt.
+Spielbar ist `30`. `31` bis `34` warten auf Dinge, die die Engine noch nicht hat: frei gestellte Möbel und das zweite Segment, Biodeck-Werkzeuge, Kampf. Das Menü führt bei ihnen zurück zur Missionswahl (`-station 31` lädt sie trotzdem). In `30` wird die Blaupause des Collectors hingelegt, wieder aufgenommen, hingelegt und mit Accept bestätigt (Panels 18, 19, 20, 22). Panel 21 sieht nur, wer schon vorher bestätigt.

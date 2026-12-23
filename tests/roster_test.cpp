@@ -225,8 +225,8 @@ RE_TEST_DATA(station_map_moves_the_camera) {
     click(first + 1);
     check(!station.camera.gliding(), "nothing to go to in a segment of nobody's");
 
-    world.offer_segment(first + 1);
-    check(world.open_segment(), "the second segment");
+    world.offer_segment(1);
+    check(world.open_segment(1), "the second segment");
     play.run(24 * 60);
     const float before = station.camera.position.x;
     click(first + 1);
@@ -252,4 +252,81 @@ RE_TEST_DATA(station_map_moves_the_camera) {
 
     play.left(station.panel.map_button());
     check(station.panel.deck_button(1).x == energy.x, "and goes in again");
+}
+
+// The cargo hold at its wall with crates in the shelves, its window, and the bulkhead on the left. STARTOPIA_SHOTS
+// keeps the pictures.
+RE_TEST_DATA(station_cargo_hold) {
+    Player play(game_dir, 3);
+    StationPlay& station = play.station;
+    World& world = station.world;
+    const RoomPlacement at{"cargo_bay", 6, 0, Deck::kSub, 0};
+    check(world.can_place(at), "room for it");
+    station.camera.position = {8.0f * kCellSize, 14.0f * kCellSize, -1100};
+    station.camera.yaw = 0, station.camera.pitch = 60;
+    play.run(24);
+    play.shot("cargo_hold_before");
+    world.add_room(at, room_footprint(at));
+    const size_t hold = world.rooms().size() - 1;
+    play.run(24);
+    const Image empty = play.shot("cargo_hold_empty");
+    const char* const kinds[] = {"ore_crate", "food_supply_crate", "luxury_item_crate", "industrial_crate"};
+    for (int i = 0; i < 16; ++i) {
+        PortablePlacement crate{kinds[i % 4], ""};
+        crate.rot = i < 8 ? 0.0f : 0.95f;
+        check(world.store(hold, crate), "stored");
+    }
+    play.run(24);
+    const Image filled = play.shot("cargo_hold_filled");
+    check(differing(empty, filled, {0, 0, 640, 480}) > 2000, "the crates are to be seen");
+
+    const std::optional<std::array<int, 2>> on = screen_of(station.camera, {8.0f * kCellSize, 4.5f * kCellSize, 0});
+    check(on.has_value(), "in view");
+    if (!on) return;
+    station.point((*on)[0], (*on)[1]);
+    play.press();
+    check(station.hand.hold() == static_cast<int>(hold), "a click opens its window");
+    play.shot("cargo_hold_window");
+    const Rect first = Hand::row(0, 4);
+    station.point(first.x + 5, first.y + 5);
+    play.press();
+    check(world.buffer.size() == 1 && world.rooms()[hold].at.cargo.size() == 15, "a click on a row beams one out");
+    check(world.buffer.size() == 1 && world.buffer[0].rot < 0.5f, "the fresher one");
+}
+
+// The bulkhead before the first segment opens with a click too once the script offers it, and the camera may go there.
+RE_TEST_DATA(station_left_bulkhead) {
+    Player play(game_dir, 3);
+    StationPlay& station = play.station;
+    World& world = station.world;
+    // Seen from the middle towards -x.
+    station.camera.position = {9.0f * kCellSize, 16.0f * kCellSize, -900};
+    station.camera.yaw = 512, station.camera.pitch = 60;
+    play.run(24);
+    const Image shut = play.shot("left_bulkhead_shut");
+    const auto click = [&] {
+        const std::optional<std::array<int, 2>> on =
+            screen_of(station.camera, {0.5f * kCellSize, 15.5f * kCellSize, 0});
+        check(on.has_value(), "in view");
+        if (on) station.point((*on)[0], (*on)[1]), play.press();
+    };
+    click();
+    check(world.segments() == 1, "not offered yet");
+    world.offer_segment(-1);
+    click();
+    check(world.segments() == 2 && world.span().first == -1, "opened");
+    play.run(24 * 10);
+    play.shot("left_bulkhead_ajar");
+    play.run(24 * 35);
+    const Image open = play.shot("left_bulkhead_open");
+    check(world.span().opened == kBulkheadOpen && differing(shut, open, {100, 100, 440, 300}) > 40000, "a way through");
+    check(station.camera.min_x < 0, "the camera may go there");
+    station.camera.position.x = -6.0f * kCellSize;
+    play.run(24);
+    check(station.camera.position.x < -5 * kCellSize, "and does");
+    play.shot("left_bulkhead_behind");
+    station.point(320, 330);
+    const std::optional<Vec3> at = pick(station.camera, 320, 330);
+    check(at && at->x < 0 && segment_of(static_cast<int>(std::floor(at->x / kCellSize))) == -1,
+          "the pointer finds the floor there");
 }

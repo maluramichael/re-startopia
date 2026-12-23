@@ -16,7 +16,6 @@ constexpr float kGlideSpeed = 80;
 constexpr int kGlideTurn = 10;
 constexpr float kLowest = 100;  // height above the floor
 constexpr float kMinY = 220;
-constexpr float kMinX = 512;  // two cells in from the first segment's end
 
 // -1024 to 1023: the short way round.
 int short_way(int turn) {
@@ -105,7 +104,7 @@ void Camera::tick(const CameraInput& in) {
 }
 
 void Camera::keep_inside() {
-    position.x = std::max(kMinX, std::min(max_x, position.x));
+    position.x = std::max(min_x, std::min(max_x, position.x));
     position.y = std::max(kMinY, std::min(max_y, position.y));
     position.z = std::max(-max_height, std::min(-kLowest, position.z));
 }

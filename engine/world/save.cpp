@@ -62,12 +62,16 @@ static void archive(Archive& a, Fitting& f) {
     a(f.type, f.x, f.y, f.quarter_turns);
 }
 
-static void archive(Archive& a, RoomPlacement& r) {
-    a(r.type, r.x, r.y, r.deck, r.quarter_turns, r.along, r.across, r.fittings, r.stage);
+static void archive(Archive& a, PortablePlacement& p) {
+    a(p.type, p.content, p.x, p.y, p.deck, p.angle, p.landed, p.left_alone, p.breeds, p.fuse, p.rot, p.rots, p.value);
 }
 
-static void archive(Archive& a, PortablePlacement& p) {
-    a(p.type, p.content, p.x, p.y, p.deck, p.angle, p.landed, p.left_alone, p.breeds, p.fuse);
+static void archive(Archive& a, StoredCrate& s) {
+    a(s.crate, s.slot);
+}
+
+static void archive(Archive& a, RoomPlacement& r) {
+    a(r.type, r.x, r.y, r.deck, r.quarter_turns, r.along, r.across, r.fittings, r.stage, r.cargo);
 }
 
 static void archive(Archive& a, Arm::Door& d) {
@@ -153,22 +157,22 @@ static void archive(Archive& a, Trade& t) {
 void World::archive(Archive& a) {
     a(energy.stored, energy.available, energy.demand, energy.supply, portables, buffer);
     a(locked_, techs_, cured_, deaths_, arrived_, departed_, rooms_, scuzzers_, peeps_, litter_, numbers_, dice_.state,
-      vermin_, vermin_born_, bursts_, chance_.state, rehabs_, escapes_, blasts_, watch_.state);
+      vermin_, vermin_born_, bursts_, chance_.state, rehabs_, escapes_, blasts_, watch_.state, decay_.state);
     a.list(intakes_, [&](Intake& i) { a(i.race, i.every, i.most, i.wait); });
     a.list(orders_, [&](Order& o) { a(o.number, o.deck, o.x, o.y, o.to_x, o.to_y); });
     a.list(price_tags_, [&](PriceTag& t) { a(t.amount, t.x, t.y, t.round, t.lift); });
-    a(revision_, served_, round_, segments_, offered_, bulkhead_);
+    a(revision_, served_, round_, span_.first, span_.count, span_.moving, span_.opened, offered_);
     if (!a.loading()) return;
     for (auto& deck : cells_) deck.assign(deck.size(), -1);
     for (size_t i = 0; i < rooms_.size(); ++i) {
         const Room& r = rooms_[i];
-        if (r.at.deck < Deck::kSub || r.at.deck > Deck::kBio || r.at.x < 0 || r.at.y < 0 ||
+        if (r.at.deck < Deck::kSub || r.at.deck > Deck::kBio || r.at.x < kGridFirst || r.at.y < 0 ||
             r.at.y + r.size.across > kSegmentCellsAcross)
             a.fail("a room outside the deck");
         for (int y = r.at.y; y < r.at.y + r.size.across; ++y)
             for (int x = r.at.x; x < r.at.x + r.size.along; ++x)
-                cells_[static_cast<size_t>(r.at.deck)][static_cast<size_t>(y * kRingCells + x % kRingCells)] =
-                    static_cast<int>(i);
+                cells_[static_cast<size_t>(r.at.deck)]
+                      [static_cast<size_t>(y * kRingCells + (x + kRingCells) % kRingCells)] = static_cast<int>(i);
     }
 }
 
@@ -187,7 +191,7 @@ void MissionPanel::archive(Archive& a) {
 }
 
 void Camera::archive(Archive& a) {
-    a(position, yaw, pitch, yaw_part, pitch_part, max_y, max_height, max_x, velocity_, yaw_rate_, pitch_rate_);
+    a(position, yaw, pitch, yaw_part, pitch_part, max_y, max_height, min_x, max_x, velocity_, yaw_rate_, pitch_rate_);
     bool gliding = target_.has_value();
     Target to = target_.value_or(Target{});
     a(gliding, to.position, to.yaw, to.pitch);

@@ -20,7 +20,7 @@ An own engine for StarTopia (Mucky Foot, 2001), written in C++ for Windows XP an
 
 - **Mission 1 from start to finish.** VAL's messages with speech, the mission goals, the second station segment, the trader, the sick bay and the win screen.
 - **Mission 2, the hospital.** Waves of patients, doctors at the sick bays, five calls for help, inspectors, and a hundred cures to win.
-- **Mission 3, the trading post.** The star dock and the merchants' ships, a factory that makes goods, a loan with a bank that wants it back.
+- **Mission 3, the trading post.** The star dock and the merchants' ships, a factory that makes goods, a cargo hold for what would spoil on the floor, both neighbouring segments, a loan with a bank that wants it back.
 - **Mission 4, the prison.** A brig with its cells, security scuzzers and guards, a hundred convicts to rehabilitate, bombs and disguised assassins.
 - **Building.** Beam crates into the pattern buffer, place blueprints, draw a berth in any size, resize or move the plan and furnish it. Scuzzers build, carry, repair and clean.
 - **Save and load.** Esc in a mission saves, "Play Saved Game" in the main menu goes on. Every profile has its own saved games and its own progress: a won mission opens the next.
@@ -41,7 +41,6 @@ All pictures are taken by the engine itself (`pwsh -File tools/shots.ps1`).
 
 - Missions 5 to 10, tutorials 2 to 5, the sandbox and multiplayer.
 - Mission 4 without the Security Column.
-- Mission 3 without the cargo hold and spoiling goods.
 - Names and several slots for saved games: there is one per mission and profile.
 - Mission 2 without the rooms on the entertainment deck.
 - The entertainment deck and the bio deck, combat, research, factories and the rest of the economy. The trader only sells to you.

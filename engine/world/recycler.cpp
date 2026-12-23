@@ -53,16 +53,14 @@ int World::recycle_value(const std::string& type, const std::string& content) co
     }
     if (type == "scutter_crate")
         return of(content == "3" ? "peep hover_scutter" : content == "2" ? "peep wheel_scutter" : "peep scutter");
-    // assumption: what has gone bad is named by its content; nothing rots here yet.
-    if (type == "damaged_goods_crate")
-        return list_price(content, "") * tuned("DAMAGED_GOODS_RECYCLE_PERCENTAGE", 25) / 100;
+    if (type == "damaged_goods_crate") return 0;  // the crate knows what it is still worth
     const int price = list_price(type, content);
     return price ? price * data_.number("CARGO_BUILD_GENERIC_PERCENT") / 100 : 0;
 }
 
 // The exe, 0x46B480. ponytail: peeps and furniture (20 units each, their RecycleValue) cannot be beamed up yet.
 void World::feed(Room& room, const PortablePlacement& crate) {
-    const int value = recycle_value(crate.type, crate.content);
+    const int value = recycle_value(crate);
     const bool by_value = crate.type == "scutter_crate" || crate.type == "technology_crate" ||
                           crate.type == "hard_plan_crate" || crate.type == "furniture_crate" ||
                           crate.type == "furniture_plan_crate";

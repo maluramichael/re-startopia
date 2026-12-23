@@ -192,7 +192,8 @@ bool World::run(Vermin& v) {
     const int ahead = (v.heading + 256) / 512 + (drawn / 4 % 3 ? 0 : 1 + drawn / 12 % 3);
     for (int turn = 0; turn < 4; ++turn) {
         const int side = (ahead + turn) & 3, x = v.x + kSides[side][0], y = v.y + kSides[side][1];
-        if (x < 0 || x >= wide() || y < 0 || y >= kSegmentCellsAcross || blocked(v.deck, x, y) || !passes(v.x, x, y))
+        if (!span_.has(segment_of(x)) || y < 0 || y >= kSegmentCellsAcross || blocked(v.deck, x, y) ||
+            !passes(v.x, x, y))
             continue;
         v.from_x = v.x, v.from_y = v.y, v.x = x, v.y = y;
         v.walked = 0, v.heading = side * 512;

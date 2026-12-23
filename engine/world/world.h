@@ -15,8 +15,21 @@
 namespace startopia {
 
 constexpr int kRingCells = 16 * kSegmentCellsAlong;
-constexpr int kGridAlong = 4 * kSegmentCellsAlong;  // walkers' cell numbers: room for the segments a mission opens
-constexpr int kBufferSlots = 10;                    // of the pattern buffer
+// The numbers of the cells walkers go to, over a grid with room for the segments a mission opens on either side of the
+// first one.
+constexpr int kGridSegmentsBefore = 2, kGridSegments = 6;
+constexpr int kGridAlong = kGridSegments * kSegmentCellsAlong, kGridFirst = -kGridSegmentsBefore * kSegmentCellsAlong;
+constexpr int kGridCells = kGridAlong * kSegmentCellsAcross;
+constexpr int grid_cell(int x, int y) {
+    return y * kGridAlong + x - kGridFirst;
+}
+constexpr int grid_x(int cell) {
+    return cell % kGridAlong + kGridFirst;
+}
+constexpr int grid_y(int cell) {
+    return cell / kGridAlong;
+}
+constexpr int kBufferSlots = 10;  // of the pattern buffer
 // A room takes this much work a cell of its floor; a scuzzer does SCUTTER_BUILD_RATE (15) x 4 of it a round.
 constexpr int kWorkPerCell = 255, kWorkPerRound = 60;
 constexpr int kWearMost = 65535;  // Room::wear
@@ -106,10 +119,23 @@ struct Walker {
 // A droid.
 struct Scuzzer : Walker {
     // The last four are those of the security scuzzers (security.cpp).
-    enum class Job { kIdle, kCharge, kCarry, kBuild, kRepair, kDump, kClean, kPatrol, kArrest, kEscort, kDefuse };
+    enum class Job {
+        kIdle,
+        kCharge,
+        kCarry,
+        kBuild,
+        kRepair,
+        kDump,
+        kClean,
+        kStow,
+        kPatrol,
+        kArrest,
+        kEscort,
+        kDefuse
+    };
     Job job = Job::kIdle;
     // Room (charge, build, repair, dump), the cell of the rubbish, of the bomb or of the patrol, the number of the
-    // carry order or of the peep.
+    // carry order or of the peep. Stowing: the cell of the crate, once that is in its arms the cargo hold.
     int target = -1;
     int busy = 0;  // rounds spent at the job
     int battery = 0, condition = 0;
@@ -286,8 +312,8 @@ public:
     bool free_cell(Deck deck, int x, int y) const;
     // The crate portables[portable] goes into the pattern buffer. false if that is full.
     bool beam_in(size_t portable);
-    // The crate in buffer[slot] goes back onto the floor, whatever it is also into a recycler, and medical supplies
-    // into a sick bay. false if the cell is not free.
+    // The crate in buffer[slot] goes back onto the floor, whatever it is also into a recycler, medical supplies into a
+    // sick bay and what keeps there into a cargo hold with a free place. false if the cell is not free.
     bool put_down(size_t slot, Deck deck, int x, int y);
     // The hard plan crate in buffer[slot] becomes its room, at no cost, for the scuzzers to build. A scuzzer crate
     // becomes a scuzzer on the free cell, a technology crate its technology. false if the crate is none of these or
@@ -300,16 +326,29 @@ public:
     int count(const std::string& type) const;
     int standing(const std::string& type) const;  // those still being built as well
     int sites() const;                            // rooms the scuzzers have still to build: blueprint_count
-    // Portables of the type on the floor, in the pattern buffer and on a scuzzer. An empty content: any. This is the
-    // script's cargoexists.
+    // Portables of the type on the floor, in the pattern buffer, in the cargo holds and on a scuzzer. An empty content:
+    // any. This is the script's cargoexists.
     int cargo(const std::string& type, const std::string& content = "") const;
     // What a crate is worth before a trader's percentage: a room's plans its CostToBuild, furniture its
     // CostToBuyFurniture, a scuzzer 1000, goods their CARGO_BASIC_RRP (the exe, 0x57F570). 0: nobody trades it.
     int list_price(const std::string& type, const std::string& content) const;
     // What a crate is worth in a recycler (the exe's virtual slot 0x74 of the crates).
     int recycle_value(const std::string& type, const std::string& content) const;
+    int recycle_value(const PortablePlacement& crate) const {
+        return crate.value ? crate.value : recycle_value(crate.type, crate.content);
+    }
     // Whether a crate type is trade goods: it has no use on the station but to be sold.
     static bool goods(const std::string& type);
+    // Whether a crate type can be stored in a cargo hold, and spoils outside of it: everything but rubbish.
+    static bool storable(const std::string& type);
+    // The working cargo hold of that deck with a free place, an index into rooms(), -1: none.
+    int hold_for(Deck deck) const;
+    // The crate into the hold rooms()[room]. false if it does not keep there, or there is no place.
+    bool store(size_t room, const PortablePlacement& crate);
+    // The crate on that place of the hold into the pattern buffer. false if there is none or the buffer is full.
+    bool take_out(size_t room, int slot);
+    // One of the crates in the holds is gone. false if there is none of that kind.
+    bool use_up(const std::string& type, const std::string& content);
     // What a factory can make: goods, scuzzers and the plans of the rooms the player knows.
     // ponytail: assumption, the original's list is not read; research (mission 5) will add to it.
     std::vector<Product> products() const;
@@ -321,7 +360,7 @@ public:
     // Whether merchant ships can trade: a working star dock and a Targ at a working comsensor (docs/mechanik.md).
     bool trading_port() const;
     // The lifts of the player's segments: the script's lift_count.
-    int lifts() const { return segments_ * static_cast<int>(std::size(kLifts)); }
+    int lifts() const { return span_.count * static_cast<int>(std::size(kLifts)); }
     // The script's placeportable.
     void add_portable(const PortablePlacement& p);
     // The crate portables[portable] is gone, and nobody is to carry it.
@@ -434,21 +473,25 @@ public:
     bool refit(size_t room, const std::vector<Fitting>& fittings);
 
     const std::vector<Room>& rooms() const { return rooms_; }  // in the order they were added
-    // The player's segments, from segment 0 on along the ring.
-    int segments() const { return segments_; }
+    // The player's segments: how many, and which. Cells count from the start of the segment the mission began with, so
+    // they are below 0 in the ones before it.
+    int segments() const { return span_.count; }
+    const Span& span() const { return span_; }
     // What the scripts call the first of them: they count around the whole ring, and not every mission starts at 0.
     int first_segment() const { return first_segment_; }
-    int wide() const { return segments_ * kSegmentCellsAlong; }  // in cells
-    // The script's "unlock n": segment n can be opened from its neighbour. open() is the player's click on the
-    // bulkhead. false if it is not offered.
+    // The script's number of a segment as ours, the short way round the ring.
+    int segment_numbered(int script) const { return ((script - first_segment_ + 8) % 16 + 16) % 16 - 8; }
+    // The script's "unlock n", for our segment n: it can be opened from its neighbour.
     void offer_segment(int n) {
-        if (n >= segments_ && n < 16) offered_ |= 1 << n;
+        if (!span_.has(n)) offered_ |= 1 << (n & 15);
     }
-    // The next one along the ring if it may be opened, else -1. ponytail: missions also offer the one before segment 0.
-    int offered_segment() const { return offered_ >> segments_ & 1 ? segments_ : -1; }
-    bool open_segment();
-    // How far the bulkhead to the newest segment has opened, up to kBulkheadOpen.
-    int bulkhead() const { return bulkhead_; }
+    // Whether it can be opened now: it is offered and lies beside the player's.
+    bool can_open(int n) const {
+        return (n == span_.first - 1 || n == span_.end()) && n >= -kGridSegmentsBefore &&
+               n < kGridSegments - kGridSegmentsBefore && offered_ >> (n & 15) & 1;
+    }
+    // The player's click on the bulkhead. false if it cannot be opened.
+    bool open_segment(int n);
     // x counts along the whole ring, y across the tube; nullptr if the cell is free.
     const Room* room_at(Deck deck, int x, int y) const;
     int round() const { return round_; }
@@ -477,6 +520,11 @@ private:
     void feed(Room& room, const PortablePlacement& crate);  // it is gone, and waits there as units of a value
     void swing(Room& room);                                 // a round of its doors and its arm
     int tuned(const char* name, int otherwise) const;       // otherwise: the exe's own, where no file names it
+    // cargo.cpp
+    enum class Kept { kOpen, kHold, kStill };  // on the floor, in a hold, in the pattern buffer or in somebody's arms
+    void spoil();                              // a round of all crates
+    bool spoil(PortablePlacement& crate, Kept how);  // true: it looks different now
+    int gate(const Room& hold) const;                // the cell a scuzzer hands a crate over from
     bool afford(int cost);
     void appear(Peep p, const std::vector<int>& needs);             // at the port
     static void tally(std::array<int, 32>& counts, const Peep& p);  // by the transports it belongs to
@@ -581,6 +629,8 @@ private:
     bool low(const Scuzzer& s) const;
     bool charger_ready(Deck deck) const;
     void forget_orders(const PortablePlacement& crate);
+    bool stowable(const PortablePlacement& p) const;
+    bool lay_down(Scuzzer& s, int cell);  // what it carries, there or on the nearest free cell. false if there is none
     void choose(Scuzzer& s);
     void work(Scuzzer& s);
 
@@ -607,12 +657,14 @@ private:
     LevelRandom dice_{kOracleLevelSeed};        // for the talents
     LevelRandom chance_{kOracleLevelSeed + 1};  // for chats and vermin: they leave the draws of dice_ alone
     LevelRandom watch_{kOracleLevelSeed + 2};   // for security, for the same reason
+    LevelRandom decay_{kOracleLevelSeed + 3};   // for what spoils, likewise
     int revision_ = 0;
     std::vector<int> served_;  // indices into rooms_, in the order they get energy
     // One cell per deck, along the ring and across: the index into rooms_, -1 if free.
     std::array<std::vector<int>, 3> cells_;
     int round_ = 0;
-    int segments_ = 1, offered_ = 0, bulkhead_ = kBulkheadOpen;  // offered_: a bit a segment
+    Span span_;
+    int offered_ = 0;  // a bit a segment, by our number & 15
     int node_spend_ = 0, node_seconds_ = 0, first_segment_ = 0, collector_holds_ = 0;
 };
 

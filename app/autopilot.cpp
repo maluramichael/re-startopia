@@ -43,7 +43,7 @@ std::optional<RoomPlacement> spot(const World& world, const std::string& type) {
     RoomPlacement room{type, 0, 0, Deck::kSub, 0};
     if (room_scalable(type)) room.along = room.across = 5;
     for (room.y = 1; room.y < kSegmentCellsAcross - 1; ++room.y)
-        for (room.x = 1; room.x < world.wide() - 1; ++room.x)
+        for (room.x = world.span().first_cell() + 1; room.x < world.span().end_cell() - 1; ++room.x)
             for (room.quarter_turns = 0; room.quarter_turns < (room_scalable(type) ? 1 : 4); ++room.quarter_turns) {
                 if (!world.can_place(room)) continue;
                 if (!room_scalable(type)) return room;
@@ -493,8 +493,8 @@ bool Autopilot::start_something(const StationPlay& play) {
     const World& world = play.world;
     const int w = play.layout().ui_width, h = play.layout().ui_height;
     plan_.reset();
-    if (world.offered_segment() == world.segments()) {
-        const int end = world.wide() - 1;
+    if (world.can_open(world.span().end())) {
+        const int end = world.span().end_cell() - 1;
         if (click_floor(play, 0, end + 0.5f, 8.5f, [=](const Vec3& at) {
                 return cell_of(at.x) == end && cell_of(at.y) >= 2 && cell_of(at.y) < 14;
             }))

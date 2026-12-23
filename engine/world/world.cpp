@@ -22,6 +22,10 @@ int& cell(std::vector<int>& deck, int x, int y) {
     return deck[static_cast<size_t>(y) * kRingCells + static_cast<size_t>(x)];
 }
 
+int ring(int x) {
+    return (x % kRingCells + kRingCells) % kRingCells;
+}
+
 // What a collector or node adds to the priority of a room: its strength over the distance of their middles.
 int pull(const Room& room, const Room& source) {
     const int strength = source.at.type == "collector"        ? kCollectorStrength
@@ -130,15 +134,15 @@ void World::add_room(const RoomPlacement& at, Footprint size) {
     room.size = size;
     room.running_cost = size.along * size.across * data_.room(at.type).running_cost_per_square;
 
-    if (at.x < 0 || at.x >= kRingCells || at.y < 0 || at.y + size.across > kSegmentCellsAcross || size.along <= 0 ||
-        size.along > kRingCells || size.across <= 0)
+    if (at.x < kGridFirst || at.x >= kRingCells || at.y < 0 || at.y + size.across > kSegmentCellsAcross ||
+        size.along <= 0 || size.along > kRingCells || size.across <= 0)
         throw std::runtime_error("room outside the deck: " + at.type);
     std::vector<int>& deck = cells_[static_cast<size_t>(at.deck)];
     for (int y = at.y; y < at.y + size.across; ++y)
         for (int x = at.x; x < at.x + size.along; ++x)
-            if (cell(deck, x % kRingCells, y) != -1) throw std::runtime_error("room on a room: " + at.type);
+            if (cell(deck, ring(x), y) != -1) throw std::runtime_error("room on a room: " + at.type);
     for (int y = at.y; y < at.y + size.across; ++y)
-        for (int x = at.x; x < at.x + size.along; ++x) cell(deck, x % kRingCells, y) = static_cast<int>(rooms_.size());
+        for (int x = at.x; x < at.x + size.along; ++x) cell(deck, ring(x), y) = static_cast<int>(rooms_.size());
     rooms_.push_back(room);
     rooms_.back().at.stage = kStageBuilt;
     litter_.erase(std::remove_if(litter_.begin(), litter_.end(),
@@ -162,7 +166,9 @@ void World::reorder() {
 }
 
 // The original's check, 0x46D520, for a segment whose doors to the neighbours are shut: the room keeps a cell to the
-// walls and the ends of the deck, and its cells and the red outline around it share none with another outline.
+// walls and the ends of the deck, and its cells and the red outline around it share none with another outline. A cargo
+// hold stands right at a long wall instead, turned with its back to it.
+// ponytail: around such a room the original lets the corners of two outlines meet.
 // ponytail: without the original's checks for people, their paths and a free side; they matter once anybody walks.
 bool World::can_place(const RoomPlacement& at) const {
     if (!room_allowed(at.type, at.deck) || std::find(locked_.begin(), locked_.end(), at.deck) != locked_.end())
@@ -173,13 +179,14 @@ bool World::can_place(const RoomPlacement& at) const {
         if (f.along < least || f.across < least || f.along * f.across > most * most) return false;
     }
     // Inside one segment, a cell from its walls and from the ends of the deck.
-    const int within = at.x % kSegmentCellsAlong;
-    if (at.x < 1 || at.x >= wide() || within < 1 || within + f.along > kSegmentCellsAlong - 1 || at.y < 1 ||
-        at.y + f.across > kSegmentCellsAcross - 1)
+    const int within = within_segment(at.x);
+    if (!span_.has(segment_of(at.x)) || within < 1 || within + f.along > kSegmentCellsAlong - 1) return false;
+    if (room_at_wall(at.type) ? at.quarter_turns != (at.y ? 2 : 0) || (at.y && at.y + f.across != kSegmentCellsAcross)
+                              : at.y < 1 || at.y + f.across > kSegmentCellsAcross - 1)
         return false;
 
     std::vector<Area> taken;
-    for (int base = 0; base < wide(); base += kSegmentCellsAlong)
+    for (int base = span_.first_cell(); base < span_.end_cell(); base += kSegmentCellsAlong)
         for (const Area& lift : kLifts) taken.push_back({base + lift.x, lift.y, lift.along, lift.across});
     for (const Room& room : rooms_)
         if (room.at.deck == at.deck) taken.push_back({room.at.x, room.at.y, room.size.along, room.size.across});
@@ -199,9 +206,9 @@ bool World::can_place(const RoomPlacement& at) const {
 }
 
 bool World::free_cell(Deck deck, int x, int y) const {
-    if (x < 0 || x >= wide() || y < 0 || y >= kSegmentCellsAcross || room_at(deck, x, y)) return false;
+    if (!span_.has(segment_of(x)) || y < 0 || y >= kSegmentCellsAcross || room_at(deck, x, y)) return false;
     for (const Area& lift : kLifts) {
-        const int lx = x % kSegmentCellsAlong;
+        const int lx = within_segment(x);
         if (lx >= lift.x && lx < lift.x + lift.along && y >= lift.y && y < lift.y + lift.across) return false;
     }
     return std::none_of(portables.begin(), portables.end(),
@@ -232,6 +239,10 @@ bool World::put_down(size_t slot, Deck deck, int x, int y) {
         rooms_[static_cast<size_t>(under - rooms_.data())].units += kCrateUses;
         buffer.erase(buffer.begin() + static_cast<std::ptrdiff_t>(slot));
         ++revision_;
+        return true;
+    }
+    if (under && store(static_cast<size_t>(under - rooms_.data()), buffer[slot])) {
+        buffer.erase(buffer.begin() + static_cast<std::ptrdiff_t>(slot));
         return true;
     }
     if (!free_cell(deck, x, y)) return false;
@@ -396,6 +407,9 @@ int World::cargo(const std::string& type, const std::string& content) const {
     auto total =
         std::count_if(portables.begin(), portables.end(), is) + std::count_if(buffer.begin(), buffer.end(), is);
     for (const Scuzzer& s : scuzzers_) total += s.load && is(*s.load);
+    for (const Room& room : rooms_)
+        total += std::count_if(room.at.cargo.begin(), room.at.cargo.end(),
+                               [&](const StoredCrate& stored) { return is(stored.crate); });
     return static_cast<int>(total);
 }
 
@@ -422,7 +436,7 @@ std::vector<Product> World::products() const {
     std::vector<Product> out;
     for (const auto& goods : kGoods) out.push_back({goods.first, "", 0});
     out.push_back({"scutter_crate", "1", 0});
-    for (const char* room : {"vendor", "lavotron", "berth", "sick_bay", "satcom", "dry_dock", "workshop"})
+    for (const char* room : {"vendor", "lavotron", "berth", "sick_bay", "satcom", "dry_dock", "workshop", "cargo_bay"})
         if (can_order(room)) out.push_back({"hard_plan_crate", room, 0});
     for (Product& p : out) {
         const char* percent = p.type == "scutter_crate"     ? "CARGO_BUILD_SCUTTER_PERCENT"
@@ -465,7 +479,7 @@ int World::segment_decks() const {
     int open = 0;
     for (const Deck deck : {Deck::kSub, Deck::kMid, Deck::kBio})
         open += std::find(locked_.begin(), locked_.end(), deck) == locked_.end();
-    return open * segments_;
+    return open * span_.count;
 }
 
 void World::add_portable(const PortablePlacement& p) {
@@ -499,18 +513,21 @@ bool World::order(const RoomPlacement& at) {
     return true;
 }
 
-bool World::open_segment() {
-    if (offered_segment() != segments_ || segments_ >= kGridAlong / kSegmentCellsAlong) return false;
-    offered_ &= ~(1 << segments_);
-    ++segments_;
-    bulkhead_ = 0;
+bool World::open_segment(int n) {
+    if (!can_open(n)) return false;
+    offered_ &= ~(1 << (n & 15));
+    span_.moving = n < span_.first ? span_.first : n;
+    span_.first = std::min(span_.first, n);
+    ++span_.count;
+    span_.opened = 0;
     ++revision_;
     return true;
 }
 
 const Room* World::room_at(Deck deck, int x, int y) const {
-    if (x < 0 || x >= kRingCells || y < 0 || y >= kSegmentCellsAcross) return nullptr;
-    const int room = cells_[static_cast<size_t>(deck)][static_cast<size_t>(y) * kRingCells + static_cast<size_t>(x)];
+    if (x < kGridFirst || x >= kRingCells || y < 0 || y >= kSegmentCellsAcross) return nullptr;
+    const int room =
+        cells_[static_cast<size_t>(deck)][static_cast<size_t>(y) * kRingCells + static_cast<size_t>(ring(x))];
     return room < 0 ? nullptr : &rooms_[static_cast<size_t>(room)];
 }
 
@@ -520,10 +537,11 @@ void World::step() {
     price_tags_.erase(std::remove_if(price_tags_.begin(), price_tags_.end(),
                                      [&](const PriceTag& tag) { return round_ - tag.round >= kPriceTagRounds; }),
                       price_tags_.end());
-    if (bulkhead_ < kBulkheadOpen) {
-        bulkhead_ = std::min(kBulkheadOpen, bulkhead_ + 16);
-        revision_ += bulkhead_ == kBulkheadOpen;
+    if (span_.opened < kBulkheadOpen) {
+        span_.opened = std::min(kBulkheadOpen, span_.opened + 16);
+        revision_ += span_.opened == kBulkheadOpen;
     }
+    spoil();
     const auto collectors = std::count_if(rooms_.begin(), rooms_.end(),
                                           [](const Room& r) { return r.at.type == "collector" && r.working(); });
     const int beyond = energy.stored - collector_holds_ * static_cast<int>(collectors);

@@ -390,6 +390,8 @@ const RoomModel& room_model(const std::string& type) {
         {"satcom", "SatComs/", "satcoms.SSM", {}},
         {"dry_dock", "DryDock/", "drydock.SSM", {}},
         {"workshop", "Workshop/", "workshop.SSM", {}},
+        // ponytail: its droid and barrier stand still; in the original the droid sorts the crates.
+        {"cargo_bay", "Cargo/", "cargo.SSM", {}},
         {"charger", "Charger/", "charger.ssm", {}},
         {"vendor", "Vending/", "vending.SSM", {}},
         // "refresh engaged" is the lamp that shows somebody is in.
@@ -601,6 +603,28 @@ void rubbish(Builder& scene, const std::string& data, bool junk, int number, con
                 {pieces[static_cast<size_t>(number) % pieces.size()]});
 }
 
+// A crate, and over it the mould of what has spoiled more than half (the exe, 0x5E2830 and its picture degen_trashed).
+void crate_model(Builder& scene, const std::string& data, const PortablePlacement& crate, const Transform& at,
+                 std::vector<WorldTriangle>& out, std::map<std::string, Image>& textures) {
+    scene.skin = crate_skin(crate.type);
+    scene.model(data + "Cargo/", "crate.SSM", at);
+    if (const int mould = std::min(7, rot_look(crate))) {
+        const size_t first = out.size();
+        scene.skin = "cargo types/degen_trashed.tga";
+        scene.model(data + "Cargo/", "crate.SSM", at);
+        for (size_t i = first; i < out.size(); ++i)
+            out[i].texture = &faded(textures, *out[i].texture, mould), out[i].blend = true;
+    }
+    scene.skin.clear();
+}
+
+// Where a crate stands in the shelves, seen from the origin of the hold's model (the exe, 0x576BE0): six columns, the
+// rows from the top down, each a little further out than the one above.
+Vec3 cargo_place(int slot) {
+    const auto column = static_cast<float>(slot % kCargoColumns), row = static_cast<float>(slot / kCargoColumns);
+    return {-359.3f + 146 * column, 11 * row - 570, 168 * row - 873};
+}
+
 struct StationScene::Parts {
     std::string data;
     std::vector<FloorCell> floor;
@@ -614,7 +638,7 @@ struct StationScene::Parts {
     std::vector<Moving> moving;
     std::vector<BlinkingLight> blinking;
     std::unique_ptr<Effects> effects;
-    int wide = 0;  // cells along the ring that are the player's
+    Span span;  // the player's segments
     std::array<Model, Figure::kModels> actors;
     Model crate;
     std::vector<Thing> things;  // what the pointer can find in the standing picture
@@ -1090,14 +1114,14 @@ void StationScene::slide(int bulkhead) {
 }
 
 void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vector<PortablePlacement>& portables,
-                         const std::vector<Litter>& litter, int segments, int bulkhead, bool ship) {
+                         const std::vector<Litter>& litter, const Span& segments, bool ship) {
     Parts* const parts = parts_.get();
     const std::string& data = parts->data;
     parts->lamps.clear();
     parts->triangles.clear();
     parts->opening.clear();
     for (auto& leaf : parts->leaves) leaf.clear();
-    slide(bulkhead);
+    slide(segments.opened);
     parts->moving.clear();
     parts->blinking.clear();
     parts->things.clear();
@@ -1128,7 +1152,7 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
         return std::array<Transform, 2>{{{{x + 512, 256, 0}, 0}, {{x + 3584, 7936, 0}, 1024}}};
     };
 
-    for (int segment = 0; segment < segments; ++segment) {
+    for (int segment = segments.first; segment < segments.end(); ++segment) {
         for (const Transform& at : halves(segment)) scene.lamps(hull, hull_file, at, at.turn == 0);
         for (const Transform& at : lifts(segment)) scene.lamps(data + "Lift/", "lift.ssm", at);
     }
@@ -1137,11 +1161,11 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
         if (room.deck == Deck::kSub && (room.type == "collector" || room.type == "collector_node"))
             parts->lamps.push_back(room_lamp(room));
 
-    for (int segment = 0; segment < segments; ++segment) {
+    for (int segment = segments.first; segment < segments.end(); ++segment) {
         for (const Transform& at : halves(segment)) {
             // Towards a neighbour of the player's the bulkhead stands open, else the doors are shut and locked. The
             // blinking windows are one model half each, so they come once.
-            const bool open = at.turn == 0 ? segment + 1 < segments : segment > 0;
+            const bool open = segments.has(at.turn == 0 ? segment + 1 : segment - 1);
             scene.model(hull, hull_file, at, {"hull", "ceiling", "segment"}, {}, 0, at.turn == 0);
             if (!open) {
                 const size_t first = parts->triangles.size(), moving = parts->moving.size();
@@ -1151,7 +1175,7 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
             }
             // The leaves slide apart along the wall (the exe, 0x5E7FE0). The short ones of the model are for the end of
             // the way, where the long ones would stick out of the hull (assumed).
-            const bool opening = bulkhead < kBulkheadOpen && segment + (at.turn == 0) == segments - 1;
+            const bool opening = segments.opened < kBulkheadOpen && segment + (at.turn == 0) == segments.moving;
             for (const bool left : {true, false}) {
                 const std::string part = left ? "door left" : "door right";
                 if (opening) {
@@ -1169,16 +1193,24 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
             // Without "lifthood", which the original draws only while the lift runs (assumed).
             scene.model(data + "Lift/", "lift.ssm", at, {"lift"});
         }
+        // Where a cargo hold stands before it, the original hangs no flag (seen in play, not read in the exe).
+        const int middle = segment * kSegmentCellsAlong + kSegmentCellsAlong / 2;
+        if (std::any_of(rooms.begin(), rooms.end(), [&](const RoomPlacement& room) {
+                return room.deck == Deck::kSub && room_at_wall(room.type) && room.y == 0 && room.x <= middle &&
+                       room.x + room_footprint(room).along >= middle;
+            }))
+            continue;
         Transform flag;
         flag.offset = {(segment + 0.5f) * kSegmentLength, kFlagFromWall, 0};
         scene.model(data + "wallflag/", "wallflag.SSM", flag, {"pod", "flag"}, "flagflap", kFlagFrameRate);
     }
 
-    const int wide = parts->wide = segments * kSegmentCellsAlong;
+    parts->span = segments;
+    const int low = segments.first_cell(), high = segments.end_cell(), wide = high - low;
     std::vector<bool> covered(static_cast<size_t>(wide) * kSegmentCellsAcross);
     // What gets a red line around it: every room and the lifts.
     std::vector<Area> outlined;
-    for (int base = 0; base < wide; base += kSegmentCellsAlong)
+    for (int base = low; base < high; base += kSegmentCellsAlong)
         for (const Area& lift : kLifts) outlined.push_back({base + lift.x, lift.y, lift.along, lift.across});
     for (const RoomPlacement& room : rooms) {
         if (room.deck != Deck::kSub) continue;
@@ -1190,7 +1222,7 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
         const bool built = room.stage >= kStageBuilt;
         if (room_scalable(room.type)) {
             for (int cy = room.y; built && cy < room.y + f.across; ++cy)
-                for (int cx = room.x; cx < room.x + f.along; ++cx) covered.at(cy * wide + cx) = true;
+                for (int cx = room.x; cx < room.x + f.along; ++cx) covered.at(cy * wide + cx - low) = true;
             if (room.type == "brig") {
                 build_brig(scene, data, room);
                 for (const Fitting& piece : room.fittings)
@@ -1212,7 +1244,7 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
         const Vec3 shift = at.rotate(pit_centre);
         at.offset = {at.offset.x - shift.x, at.offset.y - shift.y, 0};
         for (int cy = room.y; built && pit && cy < room.y + f.across && cy < kSegmentCellsAcross; ++cy)
-            for (int cx = room.x; cx < room.x + f.along && cx < wide; ++cx) covered.at(cy * wide + cx) = true;
+            for (int cx = room.x; cx < room.x + f.along && cx < high; ++cx) covered.at(cy * wide + cx - low) = true;
         scene.model(folder, model.file, at, model.only);
         if (room.type == "recycler") {
             Transform machine = at;
@@ -1223,6 +1255,11 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
             else
                 for (const RecyclerPart& part : recycler_parts(at, {}))
                     scene.model(folder, model.file, part.at, {part.mesh});
+        }
+        for (const StoredCrate& stored : room.cargo) {
+            Transform shelf = at;
+            shelf.offset = at.apply(cargo_place(stored.slot));
+            crate_model(scene, data, stored.crate, shelf, parts->triangles, parts->textures);
         }
         tag({{text_key(room.type)}, room.x, room.y, f.along, f.across}, parts->triangles, first, moving);
         // The merchant's ship lies in the dock while its captain trades.
@@ -1242,12 +1279,12 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
     const std::vector<FloorCell>& floor = parts->floor;
     const std::string flooring = data + "flooring/", red = flooring + "multiplayer/player1/lower deck/";
     for (int y = 0; y < kSegmentCellsAcross; ++y)
-        for (int x = 0; x < wide; ++x) {
-            if (covered[y * wide + x]) continue;
+        for (int x = low; x < high; ++x) {
+            if (covered[y * wide + x - low]) continue;
             FloorPiece piece;
             for (const Area& a : outlined)
                 if (!piece.name) piece = outline(x - a.x, y - a.y, a.along, a.across);
-            const FloorCell& cell = floor[y * kDeckCellsAlong + x];
+            const FloorCell& cell = floor[y * kDeckCellsAlong + (x + kDeckCellsAlong) % kDeckCellsAlong];
             const std::string number = std::to_string(cell.tile);
             const std::string tile = "deck" + std::string(2 - number.size(), '0') + number + ".tga";
             if (piece.name)
@@ -1255,8 +1292,8 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
             else
                 scene.floor_cell(x, y, flooring, tile, cell.turn);
             // The rail along the two long walls lies on top; where the picture is see-through the tile shows.
-            if (x % kSegmentCellsAlong == 0) scene.floor_cell(x, y, flooring, "door track alpha.tga", 5);
-            if (x % kSegmentCellsAlong == kSegmentCellsAlong - 1)
+            if (within_segment(x) == 0) scene.floor_cell(x, y, flooring, "door track alpha.tga", 5);
+            if (within_segment(x) == kSegmentCellsAlong - 1)
                 scene.floor_cell(x, y, flooring, "door track alpha.tga", 6);
         }
 
@@ -1289,8 +1326,7 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
             tag({{"BombCrate"}, portable.x, portable.y, 1, 1}, parts->opening, first, moving);
             continue;
         }
-        crates.skin = crate_skin(portable.type);
-        crates.model(data + "Cargo/", "crate.SSM", at);
+        crate_model(crates, data, portable, at, parts->opening, parts->textures);
         // assumption: a crate with something in it reads "crate: content" (CCargoHardPlan::GetName, 0x407BB0)
         Thing crate{{text_key(portable.type)}, portable.x, portable.y, 1, 1};
         if (!portable.content.empty()) crate.keys.push_back(text_key(portable.content));
@@ -1498,7 +1534,7 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
         }
         // Free floor: one cell of the segments the player has.
         const bool free =
-            cell && (*cell)[0] >= 0 && (*cell)[0] < parts_->wide && (*cell)[1] >= 0 && (*cell)[1] < kSegmentCellsAcross;
+            cell && parts_->span.has(segment_of((*cell)[0])) && (*cell)[1] >= 0 && (*cell)[1] < kSegmentCellsAcross;
         const Thing marked = aim->thing ? *aim->thing : free ? Thing{{}, (*cell)[0], (*cell)[1], 1, 1} : Thing{};
         const float shift = 0.05f * std::cos(2 * kPi * static_cast<float>(seconds - std::floor(seconds)));
         for (int corner = 0; aim->marks && marked.along > 0 && corner < 4; ++corner) {

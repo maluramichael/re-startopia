@@ -79,6 +79,7 @@ const char* cargo_icon(const std::string& type) {
     if (type == "luxury_item_crate") return "32cargo_luxury_item";
     if (type == "ore_crate") return "32cargo_ore";
     if (type == "black_market_goods_crate") return "32cargo_black_market_goods";
+    if (type == "damaged_goods_crate") return "32cargo_damaged_goods";
     return "32cargo_litter";
 }
 
@@ -312,8 +313,8 @@ bool MissionPanel::press(World& world, MissionRun& script, int x, int y) {
     if (Rect{hud_x(), 0, 86, 109 + hud_shift()}.contains(x, y)) return true;
     if (!map_ || !Rect{0, 0, kMapPanel, kMapPanelHigh}.contains(x, y)) return false;
     const MapPoint at = map_point(static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f);
-    const int own = static_cast<int>(at.segment) - world.first_segment();
-    if (at.deck >= 0 && at.deck < 1.0f / 3 && own >= 0 && own < world.segments()) segment_ = own;
+    const int own = world.segment_numbered(static_cast<int>(at.segment));
+    if (at.deck >= 0 && at.deck < 1.0f / 3 && world.span().has(own)) segment_ = own;
     return true;
 }
 
@@ -518,8 +519,9 @@ void MissionPanel::draw_hud(const World& world, std::vector<Layer>& out) {
 void MissionPanel::draw_map(const World& world, std::vector<Layer>& out) {
     const float camera = static_cast<float>(world.first_segment()) + camera_x_ / (kSegmentCellsAlong * kCellSize);
     const bool lit = map_button().contains(x_, y_);
-    const std::string key = std::to_string(world.first_segment()) + " " + std::to_string(world.segments()) + " " +
-                            std::to_string(std::lround(camera * 16)) + (lit ? " lit" : "");
+    const std::string key = std::to_string(world.first_segment()) + " " + std::to_string(world.span().first) + " " +
+                            std::to_string(world.segments()) + " " + std::to_string(std::lround(camera * 16)) +
+                            (lit ? " lit" : "");
     add(out, {0, 0, kMapPanel, kMapPanelHigh}, element("map", key, kMapPanel, kMapPanelHigh, [&](Image& image) {
             const Image& osd = art("Interface/32osdnew5.tga.ddt");
             draw_sprite(image, osd, {6, 3, kMapPanel, kMapPanelHigh}, 0, 0);
@@ -553,10 +555,10 @@ void MissionPanel::draw_map(const World& world, std::vector<Layer>& out) {
                         uint32_t point = bare;
                         if (at.deck >= 0 && at.deck < 1) {
                             const float segment = std::floor(at.segment);
-                            const int own = static_cast<int>(segment) - world.first_segment();
+                            const int own = world.segment_numbered(static_cast<int>(segment));
                             // ponytail: only the sub deck is there, the other two rings stay empty.
                             point = lay(point, box, (at.segment - segment - 0.05f) / 0.9f, (at.deck - 0.0315f) / 0.3f,
-                                        own >= 0 && own < world.segments() ? kOwn : kNobody);
+                                        world.span().has(own) ? kOwn : kNobody);
                             const float past =
                                 std::fmod(at.segment - camera + 0.5f + kMapSegments, float{kMapSegments});
                             point = lay(point, dot, past, at.deck * 3, kWhereAmI);

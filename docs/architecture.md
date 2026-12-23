@@ -319,15 +319,35 @@ Jede Kiste ist dasselbe Modell mit dem Bild ihres Inhalts aus `data/Cargo/cargo 
 
 ## Handel und Fabrik
 
-**Händler** (`world/mission_run`): `trader <datei.csv>` zieht für jede Ware den Verkaufs- und den Ankaufsprozentsatz aus den Spannen der Datei und zählt `price adjust` zu beiden (Exe `0x57BDC0`). Der Preis ist der Listenpreis mal diesem Prozentsatz; Waren haben die Listenpreise `CARGO_BASIC_RRP_0001` bis `0008` in der Reihenfolge der Frachttypen der Exe (Industrie, Medizin, Nahrung, Hardware, Technik, Luxus, Erz, Schwarzmarkt). Wie viele Stück er verkauft und ankauft, sind zwei eigene Zahlen, verteilt nach je einer Spalte; was er ankauft, dann mindestens fünf je Ware. Arona handelt jederzeit, jeder andere nur bei fertigem Star Dock und einem eingestellten Targ am Comsensor; sonst bleibt er aus. Abweichung: das Original sagt dann offenbar etwas dazu (`0x57E1F0`, Meldung vermutet), hier nicht. Während ein Händlerschiff da ist, liegt ein Frachter im Dock (Meshes `carrier` und `cargopod` aus `data/DryDock/ships.SSM`, die Lage vermutet).
+**Händler** (`world/mission_run`): `trader <datei.csv>` zieht für jede Ware den Verkaufs- und den Ankaufsprozentsatz aus den Spannen der Datei und zählt `price adjust` zu beiden (Exe `0x57BDC0`). Der Preis ist der Listenpreis mal diesem Prozentsatz; Waren haben die Listenpreise `CARGO_BASIC_RRP_0001` bis `0008` in der Reihenfolge der Frachttypen der Exe (Industrie, Medizin, Nahrung, Hardware, Technik, Luxus, Erz, Schwarzmarkt). Wie viele Stück er verkauft und ankauft, sind zwei eigene Zahlen, verteilt nach je einer Spalte; was er ankauft, dann mindestens fünf je Ware. Arona handelt jederzeit, jeder andere nur bei fertigem Star Dock und einem eingestellten Targ am Comsensor; sonst dreht er ab, und eine Zeile (`Trade.txt`, `ShipDetected`) sagt, dass ein Schiff in der Nähe war (Exe `0x57E1F0`). Dasselbe gilt, wenn Dock oder Comsensor wegfallen, solange sein Ruf noch offen ist (`0x57DC10`). Während ein Händlerschiff da ist, liegt ein Frachter im Dock (Meshes `carrier` und `cargopod` aus `data/DryDock/ships.SSM`, die Lage vermutet).
 
 **Fabrik** (`World::produce`): bis zu neun Aufträge (Exe `0x47F460`), bezahlt bei der Bestellung mit `CARGO_BUILD_GENERIC_PERCENT`, `_SCUTTER_PERCENT` oder `_HARDPLAN_PERCENT` des Listenpreises; der letzte Auftrag lässt sich gegen volle Erstattung zurücknehmen. Bis zu vier eingestellte Salthogs arbeiten daran, die fertige Kiste steht neben der Maschine. Vermutet: die Arbeit je Kiste (`CARGO_BUILD_ENERGY_TO_LABOUR` Prozent des Preises, je Salthog Talent + 1 in der Sekunde) und die Liste der herstellbaren Dinge (Waren, Scuzzer, Pläne der baubaren Räume). Das Fenster der Fabrik ist eine eigene, einfache Liste.
 
-Nicht gebaut: Frachtraum und Verderb der Waren, der zweite Nachbar, den das Skript mit `unlock` anbietet (nur das nächste Segment lässt sich öffnen).
+Gekauftes geht in einen Frachtraum mit freiem Platz, sonst auf den Boden (Exe `0x405260`). Verkauft wird aus dem Musterspeicher, vom Boden, dann aus dem Frachtraum (Reihenfolge angenommen).
+
+## Cargo hold
+
+`world/cargo`. Its dice are the world's own (`World::decay_`), so that nothing else shifts when something spoils.
+
+| Rule | Source |
+| --- | --- |
+| Every crate but junk and damaged goods spoils. Its clock runs from `CARGO_ROT_TIMER` seconds plus 0 to 31 after it came up, then every `CARGO_ROT_TIMER` seconds | exe `0x4061B0`, `0x406630`; defaults 10 s and 0.02, `missions/00` has 5 s and 0.01, mission 3 has 10 s |
+| On the floor it rots by `CARGO_ROT_RATE` each time, in a hold it recovers by twice that, in the pattern buffer and in a scuzzer's arms nothing happens | exe `0x406730` |
+| At 1 it becomes a crate of damaged goods in the same place, worth `DAMAGED_GOODS_RECYCLE_PERCENTAGE` of what it would have brought in the recycler | exe `0x409070` |
+| From a half on the mould shows: `degen_trashed.tga` over the picture of the crate | exe `0x635C70`; the strength in eighths is ours |
+| The hold is a room of 4 x 5 cells, not of free size. It has to stand at one of the two long walls of the hull with its back to it (`room_at_wall`) | exe `0x46D520`, flag 8 |
+| It has 36 places in six rows of shelves | exe `0x576BE0`, `CARGO_*` in the tuning |
+| Scuzzers stow what has stood on the floor for 180 rounds and nobody wants elsewhere (`Scuzzer::Job::kStow`), from the cell beside the barrier | exe `0x440940`, `0x43F2F0`, `0x5762E0` |
+| A click on the hold opens a list of what is in it, a click on a row beams one of them into the pattern buffer. A crate from the buffer dropped onto the hold goes in | recordings of tutorial 3; the original's window has five kinds to choose from, ours is one list |
+| No flag hangs behind it | recordings of tutorial 3 |
+
+Assumed: the shelves are filled from the bottom up. In the original a droid sorts the crates in, one after another. Missing: that droid and the barrier moving, and the auction.
+
+The segments (`World::span`): 0 is the one the mission starts with, those before it count down from -1, and so do their cells. The script's numbers go around the whole ring; `World::segment_numbered` turns them into ours the short way round. Either neighbour can be opened once `unlock` has offered it, with a click on the bulkhead.
 
 ## Scuzzers
 
-`world/scuzzers.cpp`. Ein Scuzzer steht auf einem Feld seines Decks, geht in vier Richtungen um Räume und Kisten herum (Breitensuche über das Raster, der Ring schließt sich nicht: durch ein offenes Schott geht es ins nächste Segment) und sucht sich Arbeit in dieser Reihenfolge, bei gleicher Art die nächste: sich laden, eine Kiste tragen, bauen, reparieren, Müll zum Recycler bringen, Müll aufheben. An einem Raum wird von den freien Feldern daneben gearbeitet, mehrere Scuzzer bauen am selben Raum.
+`world/scuzzers.cpp`. Ein Scuzzer steht auf einem Feld seines Decks, geht in vier Richtungen um Räume und Kisten herum (Breitensuche über das Raster, der Ring schließt sich nicht: durch ein offenes Schott geht es ins nächste Segment) und sucht sich Arbeit in dieser Reihenfolge, bei gleicher Art die nächste: sich laden, eine Kiste tragen, bauen, reparieren, Müll zum Recycler bringen, Müll aufheben oder eine Kiste in den Frachtraum bringen. An einem Raum wird von den freien Feldern daneben gearbeitet, mehrere Scuzzer bauen am selben Raum.
 
 | Regel | Beleg |
 | --- | --- |

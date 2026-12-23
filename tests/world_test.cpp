@@ -603,11 +603,12 @@ RE_TEST(world_second_segment_is_used) {
     World world(made_up_game(), 1, two_rooms(1000));
     add_scuzzer(world, 8, 20);
     const RoomPlacement charger{"charger", 24, 10, Deck::kSub, 0};
-    check(world.wide() == kSegmentCellsAlong && !world.can_place(charger) && !world.free_cell(Deck::kSub, 24, 10),
+    check(world.span().end_cell() == kSegmentCellsAlong && !world.can_place(charger) &&
+              !world.free_cell(Deck::kSub, 24, 10),
           "shut");
-    check(!world.open_segment(), "not offered");
+    check(!world.open_segment(1), "not offered");
     world.offer_segment(1);
-    check(world.open_segment() && world.segments() == 2 && world.bulkhead() == 0, "opened");
+    check(world.open_segment(1) && world.segments() == 2 && world.span().opened == 0, "opened");
     check(world.can_place(charger) && world.free_cell(Deck::kSub, 24, 10), "the player's");
     world.buffer.push_back({"hard_plan_crate", "charger", 0, 0, Deck::kSub, 0});
     check(world.unpack(0, 24, 10, Deck::kSub, 0), "a site behind it");
@@ -622,7 +623,126 @@ RE_TEST(world_second_segment_is_used) {
                        }) > 0,
           "built");
     check(crossed >= 3 && crossed < 29, "between the leaves");
-    check(rounds_until(world, [&] { return world.bulkhead() == kBulkheadOpen; }, 221) >= 0, "open after 221 rounds");
+    check(rounds_until(world, [&] { return world.span().opened == kBulkheadOpen; }, 221) >= 0, "open after 221 rounds");
+}
+
+// The segment before the first one: its cells count down from -1, and the scripts' number for it goes the other way
+// round the ring.
+RE_TEST(world_segment_before_the_first_is_used) {
+    World world(made_up_game(), 1, two_rooms(1000));
+    add_scuzzer(world, 8, 20);
+    check(world.segment_numbered(15) == -1 && world.segment_numbered(1) == 1, "the short way round");
+    check(segment_of(-1) == -1 && segment_of(-16) == -1 && segment_of(-17) == -2 && within_segment(-1) == 15, "cells");
+    world.offer_segment(-1);
+    check(!world.open_segment(1) && !world.open_segment(-2) && world.open_segment(-1), "only the one offered");
+    check(world.span().first == -1 && world.segments() == 2 && world.first_segment() == 0, "one before the first");
+    world.offer_segment(1);
+    check(world.open_segment(1) && world.segments() == 3, "and the one behind it");
+    world.offer_segment(0);
+    check(!world.can_open(0), "nothing to offer that is the player's");
+    world.buffer.push_back({"hard_plan_crate", "charger", 0, 0, Deck::kSub, 0});
+    check(world.unpack(0, -8, 10, Deck::kSub, 0) && world.room_at(Deck::kSub, -8, 10), "a site in it");
+    check(rounds_until(world, [&] { return world.count("charger") == 1; }) > 0, "a scuzzer goes there and builds");
+    world.add_portable({"junk", "", -3, 20, Deck::kSub, 0});
+
+    Bytes file;
+    Archive out(file);
+    world.archive(out);
+    World loaded(made_up_game(), 1, two_rooms(1000));
+    Reader reader(file);
+    Archive in(reader);
+    loaded.archive(in);
+    check(loaded.span().first == -1 && loaded.span().count == 3 && loaded.room_at(Deck::kSub, -8, 10), "saved");
+    steps(world, 500), steps(loaded, 500);
+    check(same(world, loaded), "and goes on the same");
+}
+
+// A crate rots by a fiftieth every ten seconds, the first time up to 31 seconds later: after 50 times it is damaged
+// goods. Not in the pattern buffer, and rubbish has nothing to lose.
+RE_TEST(world_goods_spoil_on_the_floor) {
+    World world(made_up_game(), 1, two_rooms(1000));
+    world.add_portable({"hard_plan_crate", "vendor", 10, 20, Deck::kSub, 0});
+    world.add_portable({"junk", "", 12, 20, Deck::kSub, 0});
+    world.buffer.push_back({"hard_plan_crate", "vendor", 0, 0, Deck::kSub, 0});
+    const int half = rounds_until(world, [&] { return rot_look(world.portables[0]) > 0; }, 4000);
+    check(half >= 60 + 25 * 60 && half <= 246 + 30 * 60, "it shows from the half on: " + std::to_string(half));
+    const int gone = half + rounds_until(world, [&] { return world.cargo("damaged_goods_crate") == 1; }, 4000);
+    check(gone >= 60 + 49 * 60 && gone <= 246 + 50 * 60, "rotten after " + std::to_string(gone));
+    const PortablePlacement& bad = world.portables[0];
+    check(bad.x == 10 && bad.y == 20 && bad.content.empty() && world.recycle_value(bad) == 1250 * 25 / 100,
+          "where it stood, worth a quarter");
+    check(world.cargo("hard_plan_crate", "vendor") == 1 && world.buffer[0].rot == 0, "the pattern buffer keeps");
+    check(world.portables[1].type == "junk", "rubbish stays rubbish");
+    steps(world, 4000);
+    check(world.portables[0].type == "damaged_goods_crate" && world.portables[0].value == 312, "it gets no worse");
+}
+
+// The hold stands with its back to a long wall. What lies in it recovers twice as fast as it rotted.
+RE_TEST(world_cargo_hold_keeps_goods) {
+    World world(made_up_game(), 1, two_rooms(1000));
+    const auto fits = [&](int x, int y, int turns) { return world.can_place({"cargo_bay", x, y, Deck::kSub, turns}); };
+    check(fits(7, 0, 0) && fits(7, 27, 2), "at either wall");
+    check(!fits(7, 0, 2) && !fits(7, 27, 0) && !fits(7, 1, 0) && !fits(7, 26, 2) && !fits(7, 12, 0), "nowhere else");
+
+    const RoomPlacement at{"cargo_bay", 7, 0, Deck::kSub, 0};
+    world.add_room(at, room_footprint(at));
+    world.add_room({"charger", 12, 6, Deck::kSub, 0}, room_footprint(RoomPlacement{"charger"}));
+    const size_t hold = world.rooms().size() - 2;
+    check(rounds_until(world, [&] { return world.hold_for(Deck::kSub) == static_cast<int>(hold); }) >= 0, "it works");
+    world.add_portable({"hard_plan_crate", "vendor", 10, 20, Deck::kSub, 0});
+    check(rounds_until(world, [&] { return world.portables[0].rot > 0.3f; }, 4000) > 0, "half spoiled");
+    check(world.beam_in(0) && world.put_down(0, Deck::kSub, 8, 2), "dropped onto the hold");
+    const std::vector<StoredCrate>& cargo = world.rooms()[hold].at.cargo;
+    check(world.buffer.empty() && world.portables.empty() && cargo.size() == 1, "it is in the shelves");
+    check(world.cargo("hard_plan_crate", "vendor") == 1, "and still counts for the script");
+    const int better = rounds_until(world, [&] { return cargo[0].crate.rot == 0; }, 4000);
+    check(better > 6 * 60 && better <= 9 * 60, "as good as new after " + std::to_string(better));
+    steps(world, 4000);
+    check(cargo.size() == 1 && cargo[0].crate.type == "hard_plan_crate", "and it stays so");
+
+    check(!world.store(hold, {"junk", ""}) && !world.store(hold, {"damaged_goods_crate", ""}), "no rubbish");
+    for (int i = 1; i < kCargoSlots; ++i) check(world.store(hold, {"ore_crate", ""}), "a place each");
+    check(!world.store(hold, {"ore_crate", ""}) && world.hold_for(Deck::kSub) < 0, "36 and no more");
+    check(world.take_out(hold, cargo[0].slot) && world.buffer.size() == 1 && world.buffer[0].content == "vendor",
+          "beamed out of it");
+    check(!world.take_out(hold, -1), "no such place");
+    check(world.use_up("ore_crate", "") && world.cargo("ore_crate") == kCargoSlots - 2, "one of them used up");
+
+    Bytes file;
+    Archive out(file);
+    world.archive(out);
+    World loaded(made_up_game(), 1, two_rooms(1000));
+    Reader reader(file);
+    Archive in(reader);
+    loaded.archive(in);
+    check(loaded.cargo("ore_crate") == kCargoSlots - 2, "saved with the station");
+}
+
+// Scuzzers bring in what has stood on the floor for half a minute.
+RE_TEST(world_scuzzers_stow_cargo) {
+    World world(made_up_game(), 1, two_rooms(1000));
+    add_scuzzer(world, 8, 20);
+    world.add_portable({"hard_plan_crate", "vendor", 10, 16, Deck::kSub, 0});
+    world.add_portable({"damaged_goods_crate", "", 5, 20, Deck::kSub, 0});
+    steps(world, 400);
+    check(world.portables.size() == 2, "without a hold everything stays where it is");
+    for (const RoomPlacement& at : {RoomPlacement{"cargo_bay", 7, 27, Deck::kSub, 2}})
+        world.add_room(at, room_footprint(at));
+    const std::vector<StoredCrate>& cargo = world.rooms().back().at.cargo;
+    int carried = 0;
+    check(rounds_until(
+              world,
+              [&] {
+                  carried += world.scuzzers()[0].load.has_value();
+                  return cargo.size() == 1;
+              },
+              600) > 0,
+          "stowed");
+    check(carried > 0 && world.portables.size() == 1 && world.scuzzers()[0].job == Scuzzer::Job::kIdle, "carried");
+    world.add_portable({"ore_crate", "", 10, 16, Deck::kSub, 0});
+    steps(world, 170);
+    check(world.portables.size() == 2, "a new crate is left alone at first");
+    check(rounds_until(world, [&] { return cargo.size() == 2; }, 600) > 0, "then it follows");
 }
 
 RE_TEST(world_scuzzers_recharge) {

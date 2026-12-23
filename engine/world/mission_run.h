@@ -131,6 +131,7 @@ private:
     void remove(World& world, size_t index);  // and runs what was waiting for it
     void say(const World& world, const Words& w, size_t from, std::vector<Words> after);
     void trader(World& world, const Words& w);
+    void passed_by(const World& world);  // a merchant found nowhere to land
     void place_peep(World& world, const Words& w);
     void tutorial(const World& world, const Words& w);
     void finish_tutorial();

@@ -1,5 +1,6 @@
 // What the scuzzers do in a round (docs/architecture.md, "Scuzzers"). A scuzzer takes the job that comes first in
-// this order: charge itself, carry a crate, build, repair, dump its rubbish, clean; among equals the nearest one.
+// this order: charge itself, carry a crate, build, repair, dump its rubbish, clean or stow cargo; among equals the
+// nearest one.
 #include <algorithm>
 
 #include "world/world.h"
@@ -11,13 +12,14 @@ constexpr int kRepairFactor = 4;  // the exe takes FURNITURE_DETERIORATION_FIX_R
 // ponytail: the original waits for the end of the animation; these are about as long.
 constexpr int kChargeRounds = 18, kCleanRounds = 12, kDumpRounds = 3;
 
+constexpr int kStowAfter = 180;  // rounds a crate has to have stood there (the exe, 0x440940)
+
 constexpr int kCellUnits = 256;  // of the bulkhead's way in a cell
 
-// Cells are numbered over a grid wide enough for every segment a walker can be in; wide() says how far it goes.
-constexpr int kWide = kGridAlong, kDeep = kSegmentCellsAcross;
+constexpr int kDeep = kSegmentCellsAcross;
 
 int at(int x, int y) {
-    return y * kWide + x;
+    return grid_cell(x, y);
 }
 
 // The model looks towards +y; a quarter turn takes it to -x.
@@ -32,18 +34,19 @@ int heading_to(int dx, int dy, int before) {
 // Breadth first over the deck. A blocked cell can be reached, to take a crate, but not walked through, except to get
 // out of a room that was placed over a scuzzer.
 World::Ways World::ways(Deck deck, int x, int y) const {
-    Ways out{std::vector<int>(kWide * kDeep, -1), std::vector<int>(kWide * kDeep, -1)};
-    std::vector<char> inside(kWide * kDeep, 0);  // reached from the start through blocked cells only
+    Ways out{std::vector<int>(kGridCells, -1), std::vector<int>(kGridCells, -1)};
+    std::vector<char> inside(kGridCells, 0);  // reached from the start through blocked cells only
     std::vector<int> queue{at(x, y)};
     out.steps[queue[0]] = 0;
     inside[queue[0]] = blocked(deck, x, y);
     for (size_t next = 0; next < queue.size(); ++next) {
-        const int from = queue[next], fx = from % kWide, fy = from / kWide;
+        const int from = queue[next], fx = grid_x(from), fy = grid_y(from);
         if (next && !inside[from] && blocked(deck, fx, fy)) continue;
         constexpr int kSides[4][2] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
         for (const auto& side : kSides) {
             const int nx = fx + side[0], ny = fy + side[1];
-            if (nx < 0 || nx >= wide() || ny < 0 || ny >= kDeep || !passes(fx, nx, ny) || out.steps[at(nx, ny)] >= 0)
+            if (!span_.has(segment_of(nx)) || ny < 0 || ny >= kDeep || !passes(fx, nx, ny) ||
+                out.steps[at(nx, ny)] >= 0)
                 continue;
             out.steps[at(nx, ny)] = out.steps[from] + 1;
             out.previous[at(nx, ny)] = from;
@@ -63,9 +66,9 @@ bool World::blocked(Deck deck, int x, int y) const {
 // From one segment into the next only between the leaves of the bulkhead; they clear the cells from the middle outwards
 // while they open (the exe, 0x4F9110).
 bool World::passes(int x, int to_x, int y) const {
-    const int behind = std::max(x, to_x) / kSegmentCellsAlong;
-    if (behind == std::min(x, to_x) / kSegmentCellsAlong) return true;
-    const int clear = (behind == segments_ - 1 ? bulkhead_ : kBulkheadOpen) / kCellUnits;
+    const int behind = segment_of(std::max(x, to_x));
+    if (behind == segment_of(std::min(x, to_x))) return true;
+    const int clear = (behind == span_.moving ? span_.opened : kBulkheadOpen) / kCellUnits;
     return y >= kDeep / 2 - clear && y < kDeep / 2 + clear;
 }
 
@@ -93,7 +96,7 @@ bool World::low(const Scuzzer& s) const {
 std::vector<int> World::beside(const Room& room) const {
     std::vector<int> out;
     const auto add = [&](int x, int y) {
-        if (x >= 0 && x < wide() && y >= 0 && y < kDeep && !blocked(room.at.deck, x, y)) out.push_back(at(x, y));
+        if (span_.has(segment_of(x)) && y >= 0 && y < kDeep && !blocked(room.at.deck, x, y)) out.push_back(at(x, y));
     };
     for (int x = room.at.x; x < room.at.x + room.size.along; ++x)
         add(x, room.at.y - 1), add(x, room.at.y + room.size.across);
@@ -117,7 +120,7 @@ int World::approach(Walker& w, const std::vector<int>& goals) {
     if (goal < 0) return -1;
     while (from.previous[goal] != here) goal = from.previous[goal];
     w.from_x = w.x, w.from_y = w.y;
-    w.x = goal % kWide, w.y = goal / kWide;
+    w.x = grid_x(goal), w.y = grid_y(goal);
     w.heading = heading_to(w.x - w.from_x, w.y - w.from_y, w.heading);
     w.walked = 0;
     return 0;
@@ -135,6 +138,8 @@ std::vector<int> World::places(const Scuzzer& s) const {
             else  // something may have come to stand there: then it is put down from where the scuzzer is
                 out.push_back(free_cell(o.deck, o.to_x, o.to_y) ? at(o.to_x, o.to_y) : at(s.x, s.y));
         }
+    } else if (s.job == Scuzzer::Job::kStow) {
+        out.push_back(s.load ? gate(rooms_[static_cast<size_t>(s.target)]) : s.target);
     } else if (s.job != Scuzzer::Job::kIdle) {
         return beside(rooms_[static_cast<size_t>(s.target)]);
     }
@@ -161,23 +166,55 @@ bool World::wanted(const Scuzzer& s) const {
                                return p.deck == o.deck && p.x == o.x && p.y == o.y;
                            });
             return false;
+        case Scuzzer::Job::kStow:
+            return s.load || (hold_for(s.deck) >= 0 &&
+                              std::any_of(portables.begin(), portables.end(), [&](const PortablePlacement& p) {
+                                  return p.deck == s.deck && at(p.x, p.y) == s.target && stowable(p);
+                              }));
         default:
             return false;
     }
+}
+
+// Whether a scuzzer may take it to a cargo hold: nobody has just put it down, or wants it somewhere else.
+bool World::stowable(const PortablePlacement& p) const {
+    return storable(p.type) && round_ >= p.left_alone && round_ - p.landed >= kStowAfter &&
+           std::none_of(orders_.begin(), orders_.end(),
+                        [&](const Order& o) { return o.deck == p.deck && o.x == p.x && o.y == p.y; });
+}
+
+bool World::lay_down(Scuzzer& s, int cell) {
+    if (!free_cell(s.deck, grid_x(cell), grid_y(cell))) {
+        const Ways from = ways(s.deck, s.x, s.y);
+        cell = -1;
+        for (int c = 0; c < kGridCells; ++c)
+            if (from.steps[c] >= 0 && free_cell(s.deck, grid_x(c), grid_y(c)) &&
+                (cell < 0 || from.steps[c] < from.steps[cell]))
+                cell = c;
+        if (cell < 0) return false;
+    }
+    s.load->x = grid_x(cell), s.load->y = grid_y(cell);
+    portables.push_back(*s.load);
+    s.load.reset();
+    ++revision_;
+    return true;
 }
 
 void World::choose(Scuzzer& s) {
     const Ways from = ways(s.deck, s.x, s.y);
     const auto taken = [&](Scuzzer::Job job, int target) {
         return std::any_of(scuzzers_.begin(), scuzzers_.end(), [&](const Scuzzer& other) {
-            return &other != &s && other.job == job && other.target == target;
+            return &other != &s && other.job == job && other.target == target &&
+                   (job != Scuzzer::Job::kStow || !other.load);
         });
     };
     int best = -1, nearest = 0;
     Scuzzer::Job job = Scuzzer::Job::kIdle;
     // A candidate of the kind in hand: it wins if there is a way to it and it is the nearest so far.
     const auto offer = [&](Scuzzer::Job kind, int target) {
-        if (job != Scuzzer::Job::kIdle && job != kind) return;  // a kind that comes first has a taker
+        const auto tidies = [](Scuzzer::Job j) { return j == Scuzzer::Job::kClean || j == Scuzzer::Job::kStow; };
+        // A kind that comes first has a taker.
+        if (job != Scuzzer::Job::kIdle && job != kind && !(tidies(job) && tidies(kind))) return;
         Scuzzer probe = s;
         probe.job = kind, probe.target = target;
         for (const int cell : places(probe)) {
@@ -219,6 +256,10 @@ void World::choose(Scuzzer& s) {
             if (rooms_[i].at.deck == s.deck && rooms_[i].at.type == "recycler" && rooms_[i].working())
                 offer(Scuzzer::Job::kDump, i);
     for (const int cell : lying) offer(Scuzzer::Job::kClean, cell);
+    if (const int hold = hold_for(s.deck); hold >= 0 && from.steps[gate(rooms_[hold])] >= 0)
+        for (const PortablePlacement& p : portables)
+            if (p.deck == s.deck && stowable(p) && !taken(Scuzzer::Job::kStow, at(p.x, p.y)))
+                offer(Scuzzer::Job::kStow, at(p.x, p.y));
 
     if (job != s.job || best != s.target) s.busy = 0;
     s.job = job;
@@ -286,21 +327,23 @@ void World::work(Scuzzer& s) {
                 return;
             }
             // Onto the nearest free cell if the destination is taken by now.
-            const Ways from = ways(s.deck, s.x, s.y);
-            int cell = at(order->to_x, order->to_y);
-            if (!free_cell(s.deck, order->to_x, order->to_y)) {
-                cell = -1;
-                for (int c = 0; c < kWide * kDeep; ++c)
-                    if (from.steps[c] >= 0 && free_cell(s.deck, c % kWide, c / kWide) &&
-                        (cell < 0 || from.steps[c] < from.steps[cell]))
-                        cell = c;
-                if (cell < 0) return;
-            }
-            s.load->x = cell % kWide, s.load->y = cell / kWide;
-            portables.push_back(*s.load);
-            s.load.reset();
+            if (!lay_down(s, at(order->to_x, order->to_y))) return;
             orders_.erase(order);
-            ++revision_;
+            break;
+        }
+        case Scuzzer::Job::kStow: {
+            if (!s.load) {
+                const auto crate = std::find_if(portables.begin(), portables.end(), [&](const PortablePlacement& p) {
+                    return p.deck == s.deck && at(p.x, p.y) == s.target;
+                });
+                s.load = *crate;
+                portables.erase(crate);
+                s.target = hold_for(s.deck);
+                ++revision_;
+                return;
+            }
+            if (!store(static_cast<size_t>(s.target), *s.load)) return;  // run() finds it another place
+            s.load.reset();
             break;
         }
         default:
@@ -328,15 +371,34 @@ void World::run(Scuzzer& s) {
         choose(s);
     if (s.job == Scuzzer::Job::kIdle) return;
 
+    if (s.job == Scuzzer::Job::kStow && s.load) {
+        // The hold it was going to is full or without energy by now: to another one, else down with it.
+        const Room& hold = rooms_[static_cast<size_t>(s.target)];
+        if (!hold.working() || hold.at.cargo.size() >= kCargoSlots) {
+            const int other = hold_for(s.deck);
+            if (other < 0) {
+                s.load->landed = round_;
+                if (lay_down(s, at(s.x, s.y))) s.job = Scuzzer::Job::kIdle;
+                return;
+            }
+            s.target = other;
+        }
+    }
+
     const int there = approach(s, places(s));
     if (there > 0) {
         // Turned to what it works on.
         if (s.job == Scuzzer::Job::kCharge || s.job == Scuzzer::Job::kBuild || s.job == Scuzzer::Job::kRepair ||
-            s.job == Scuzzer::Job::kDump) {
+            s.job == Scuzzer::Job::kDump || (s.job == Scuzzer::Job::kStow && s.load)) {
             face(s, rooms_[static_cast<size_t>(s.target)]);
         }
         work(s);
     } else if (there < 0) {  // walled in for now
+        if (s.job == Scuzzer::Job::kStow && s.load) {
+            s.load->landed = round_;
+            if (lay_down(s, at(s.x, s.y))) s.job = Scuzzer::Job::kIdle;
+            return;
+        }
         if (!s.load) s.job = Scuzzer::Job::kIdle;
         // With a crate in its arms there is no other job: it goes down where the scuzzer is.
         for (Order& o : orders_)
@@ -350,7 +412,7 @@ void World::use(size_t room) {
 }
 
 void World::drop_litter(Deck deck, int x, int y) {
-    if (x < 0 || x >= wide() || y < 0 || y >= kDeep || room_at(deck, x, y)) return;
+    if (!span_.has(segment_of(x)) || y < 0 || y >= kDeep || room_at(deck, x, y)) return;
     litter_.push_back({++numbers_, deck, x, y});
     ++revision_;
 }
@@ -369,7 +431,7 @@ void World::forget_orders(const PortablePlacement& crate) {
                                  [&](const Order& o) {
                                      return o.deck == crate.deck && o.x == crate.x && o.y == crate.y &&
                                             std::none_of(scuzzers_.begin(), scuzzers_.end(), [&](const Scuzzer& s) {
-                                                return s.load && s.target == o.number;
+                                                return s.load && s.job == Scuzzer::Job::kCarry && s.target == o.number;
                                             });
                                  }),
                   orders_.end());

@@ -142,7 +142,7 @@ RE_TEST_DATA(sandbox_goals) {
         Game game(dir, rules(kRowWinTerritory, 0));  // 4 segment decks
         check(!won(game), "three decks of one segment");
         game.world.offer_segment(1);
-        check(game.world.open_segment() && won(game), "Win Territory");
+        check(game.world.open_segment(1) && won(game), "Win Territory");
     }
     {
         Game game(dir, rules(kRowWinResearch, 1));  // 2 discoveries
