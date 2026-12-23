@@ -2,7 +2,10 @@
 // STARTOPIA_SHOTS the moments leave a picture.
 #include <algorithm>
 #include <cstdlib>
+#include <memory>
+#include <optional>
 #include <string>
+#include <vector>
 
 #include <re/test.h>
 
