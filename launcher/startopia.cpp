@@ -279,7 +279,8 @@ Picture Launcher::title_picture() {
         out.height = kBottom - kTop;
         out.argb.assign(image.px.begin() + static_cast<std::ptrdiff_t>(image.w) * kTop,
                         image.px.begin() + static_cast<std::ptrdiff_t>(image.w) * kBottom);
-    } catch (const std::exception&) {  // no game: our own picture stays
+    } catch (const std::exception&) {
+        return {};  // no game: our own picture stays
     }
     return out;
 }
