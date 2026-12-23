@@ -176,14 +176,14 @@ constexpr int kClimbRounds = 6, kDiveRounds = 5;
 
 // A visitor or, once hired, a resident.
 struct Peep : Talker {
-    enum class Job { kIdle, kGo, kUse, kLeave, kAttack, kPlant };
+    enum class Job { kIdle, kGo, kUse, kLeave, kAttack, kPlant, kFlee };
     enum Spy { kNoSpy, kAssassin, kSaboteur };
     std::string race;  // as in the scripts: "salt_hog", "grey", "male_siren"
     bool resident = false;
     std::array<int, kNeeds> needs{};
     int money = 0;  // what a visitor can still pay with
     Job job = Job::kIdle;
-    int target = -1;  // the room it walks to or is in; kAttack: the number of its victim
+    int target = -1;  // the room it walks to or is in; kAttack: the number of its victim; kFlee: a cell
     int busy = 0;     // rounds in the room, below 0: until it is out of the recycler
     int since = -1;   // the round it took its place in the room's queue, -1: not there yet
     // The piece it uses, an index into the room's fittings: its bunk, its couch, its cell, the health charts it is
@@ -262,13 +262,21 @@ constexpr int kBurstRounds = 64;  // until the pieces have faded
 // How long somebody takes to die; its body can be beamed up after that. The longest of the takes has 0.9 seconds.
 constexpr int kDyingRounds = 6;
 
-// A bomb that has gone off.
+// A bomb that has gone off, or a meteor that has hit.
 struct Blast {
     Deck deck = Deck::kSub;
     int x = 0, y = 0;
     int round = 0;  // when
+    bool meteor = false;
 };
 constexpr int kBlastRounds = 12;
+
+// A starquake: when, and where if not everywhere.
+struct Quake {
+    int round = -1;  // -1: there was none
+    std::optional<int> segment;
+    std::optional<Deck> deck;
+};
 
 struct Energy {
     int stored = 0;              // the money of the station
@@ -442,6 +450,18 @@ public:
     const std::vector<Vermin>& vermin() const { return vermin_; }
     const std::vector<Burst>& bursts() const { return bursts_; }
     const std::vector<Blast>& blasts() const { return blasts_; }
+
+    // disasters.cpp. Segments as ours, not as the scripts count them.
+    // The script's meteor_shower: so many meteors hit that segment in the next rounds. Nothing happens to one that is
+    // not the player's.
+    void meteor_shower(Deck deck, int segment, int quantity);
+    // The script's quake, strength in 16: at once, in all segments and decks unless one is named.
+    void quake(int strength, std::optional<int> segment = std::nullopt, std::optional<Deck> deck = std::nullopt);
+    const Quake& last_quake() const { return quake_; }
+    // The script's evacuate: everybody leaves that deck of the segment and stays away for so long.
+    void evacuate(Deck deck, int segment, int seconds);
+    // Whether peeps flee from there: it is evacuated, or something was hit.
+    bool scared(Deck deck, int segment) const;
     // The mission's <race>_count, with residents and visitors, and its resident_count.
     int peep_count(const std::string& race) const;
     int resident_count() const;
@@ -556,6 +576,7 @@ private:
     enum class Kept { kOpen, kHold, kStill };  // on the floor, in a hold, in the pattern buffer or in somebody's arms
     void spoil();                              // a round of all crates
     bool spoil(PortablePlacement& crate, Kept how);  // true: it looks different now
+    void ruin(PortablePlacement& crate) const;       // now it is damaged goods
     int gate(const Room& hold) const;                // the cell a scuzzer hands a crate over from
     bool afford(int cost);
     void appear(Peep p, const std::vector<int>& needs);             // at the port
@@ -653,6 +674,24 @@ private:
     void tick_bombs();
     void blast(const PortablePlacement& bomb);
 
+    // disasters.cpp
+    struct Meteor {
+        int x = 0, y = 0, distance = 0;  // the cell it is aimed at, and how far away it is, 256 a cell
+    };
+    struct Shower {
+        Deck deck = Deck::kBio;
+        int segment = 0, left = 0;  // left: meteors that have not started yet
+        std::vector<Meteor> falling;
+    };
+    void tick_disasters();
+    void strike(Deck deck, int x, int y);
+    void hit(Room& room, double power);  // by a laser, a blast or a quake
+    void hit(Scuzzer& s, double power);
+    int& fright(Deck deck, int segment);
+    void frighten(Deck deck, int segment, int rounds);
+    bool flee(Peep& p);  // true: it is on its way out
+    Room* room_on(Deck deck, int x, int y);
+
     // scuzzers.cpp
     void run(Scuzzer& s);
     bool blocked(Deck deck, int x, int y) const;
@@ -681,6 +720,9 @@ private:
     int vermin_born_ = 0;  // counts down: their numbers are below 0 and leave those of the peeps alone
     std::vector<Burst> bursts_;
     std::vector<Blast> blasts_;
+    std::vector<Shower> showers_;
+    Quake quake_;
+    std::array<int, 48> fright_{};  // per deck and segment (our number & 15): rounds in which peeps flee from there
     struct Intake {
         std::string race;
         int every = 0, most = 0, wait = 0;  // wait: seconds until the next one
@@ -694,6 +736,7 @@ private:
     LevelRandom chance_{kOracleLevelSeed + 1};  // for chats and vermin: they leave the draws of dice_ alone
     LevelRandom watch_{kOracleLevelSeed + 2};   // for security, for the same reason
     LevelRandom decay_{kOracleLevelSeed + 3};   // for what spoils, likewise
+    LevelRandom fall_{kOracleLevelSeed + 4};    // for meteors and who flees, likewise
     int revision_ = 0;
     std::vector<int> served_;  // indices into rooms_, in the order they get energy
     // One cell per deck, along the ring and across: the index into rooms_, -1 if free.

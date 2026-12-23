@@ -109,6 +109,7 @@ private:
     void draw_pointer(std::vector<Layer>& out);
     // What the player did with the Hand, and the state of its cursor: tutorials wait for both.
     void tell_script();
+    void feel_quake();  // the picture trembles, if there was one in this round
     void archive(Archive& a);
 
     int drawn_ = 0;        // the world's revision the scene shows
@@ -119,6 +120,8 @@ private:
     long long ticks_ = 0;
     Camera before_;  // the camera one tick ago
     Camera shown_;   // the camera of the last picture
+    CameraShake shake_;
+    std::vector<std::string> sounds_;
     bool looking_ = false;
     Pointer anchor_ = {};
 

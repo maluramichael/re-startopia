@@ -624,6 +624,7 @@ void World::step() {
     for (const int i : served_) run(rooms_[static_cast<size_t>(i)]);
     tick_bombs();
     clear_bodies();
+    tick_disasters();
     for (Scuzzer& s : scuzzers_) run(s);
     for (size_t i = 0; i < rooms_.size(); ++i)
         if (rooms_[i].at.type == "sick_bay" && rooms_[i].built()) tend(i);
@@ -661,7 +662,8 @@ void World::run(Room& room) {
     }
 
     bool fed = false;
-    if (room.switched_on) {
+    // Worn out it fails, until it has been repaired.
+    if (room.switched_on && room.wear < kWearMost) {
         if (room.running_cost <= 0) {
             energy.supply -= room.running_cost;
             energy.available -= room.running_cost;

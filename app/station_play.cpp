@@ -1,6 +1,7 @@
 #include "station_play.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include <re/log.h>
 
@@ -120,12 +121,15 @@ void StationPlay::settle(double seconds) {
     shown_ = Camera::between(before_, camera,
                              static_cast<float>(std::max(
                                  0.0, std::min(1.0, seconds * Camera::kTicksPerSecond - static_cast<double>(ticks_)))));
+    shown_.position = shown_.position + shake_.offset();
     panel.update(script, seconds);
     panel.set_camera(shown_.position.x);
 }
 
 std::vector<std::string> StationPlay::take_sounds() {
     std::vector<std::string> out = panel.take_sounds();
+    out.insert(out.end(), sounds_.begin(), sounds_.end());
+    sounds_.clear();
     for (const std::vector<std::string>& more : {hand.take_sounds(), roster.take_sounds()})
         out.insert(out.end(), more.begin(), more.end());
     return out;
@@ -331,12 +335,24 @@ CameraInput StationPlay::read(Window& window) {
     return in;
 }
 
+// The exe, 0x412040: from the middle of the segment, or from below the camera when the whole station quakes.
+void StationPlay::feel_quake() {
+    const Quake& quake = world.last_quake();
+    if (exterior || quake.round != world.round() || quake.deck.value_or(Deck::kSub) != Deck::kSub) return;
+    const int segment = quake.segment.value_or(segment_of(static_cast<int>(std::floor(camera.position.x / kCellSize))));
+    constexpr int kMiddleAlong = kSegmentCellsAlong / 2, kMiddleAcross = kSegmentCellsAcross / 2;
+    const Vec3 middle{(static_cast<float>(segment * kSegmentCellsAlong + kMiddleAlong) + 0.5f) * kCellSize,
+                      (static_cast<float>(kMiddleAcross) + 0.5f) * kCellSize, 0};
+    shake_.start(middle, camera.position, quake.segment ? 0.75f : 1.0f);
+    if (shake_.strength() > 1) sounds_.push_back("data/sfx/hi/sfx/system/starquake.TFA");
+}
+
 void StationPlay::run(Window& window) {
     if (paused_) return;
     const double now = seconds();
     // As the original: it catches up with the clock, at most ten rounds per picture.
     const long long rounds = static_cast<long long>(now * World::kRoundsPerSecond);
-    for (int n = 0; n < 10 && world.round() < rounds; ++n) world.step(), script.step(world);
+    for (int n = 0; n < 10 && world.round() < rounds; ++n) world.step(), script.step(world), feel_quake();
     const std::optional<std::array<int, 5>> look = script.take_camera();
     if (look && !exterior) camera.glide_to(*look);  // a point of the sub deck
     // What the scuzzers did.
@@ -347,6 +363,7 @@ void StationPlay::run(Window& window) {
     for (; ticks_ < due; ++ticks_) {
         before_ = camera;
         camera.tick(read(window));
+        shake_.tick();
     }
 }
 

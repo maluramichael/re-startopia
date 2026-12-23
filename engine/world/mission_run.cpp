@@ -38,6 +38,9 @@ size_t after_at(const Words& w) {
     return w.size();
 }
 
+// How many meteors and how strong a quake if the script does not say (the exe's METEOR_SHOWER_QUANTITY and 0x4ED9C0).
+constexpr int kMeteors = 25, kQuakeStrength = 5;
+
 constexpr const char* kCommands[] = {
     "title",        "disallow",      "place_room", "placeroom",     "exterior_graphics",
     "clear",        "placeportable", "set",        "discover",      "place_peep",
@@ -146,7 +149,7 @@ void MissionRun::step(World& world) {
     for (const PortablePlacement& p : world.portables)
         if (p.fuse && p.landed == world.round()) warn("general_bomb01");
     for (const Blast& b : world.blasts())
-        if (b.round == world.round()) warn("general_explode01");
+        if (b.round == world.round() && !b.meteor) warn("general_explode01");
     for (size_t i = 0; i < messages_.size();) {
         const Message& m = messages_[i];
         if (m.sticky || m.expires < 0 || world.round() < m.expires) {
@@ -278,9 +281,8 @@ bool MissionRun::command(World& world, size_t block, const Words& w) {
         camera_ = std::array<int, 5>{arg(1), arg(2), arg(3), arg(4), arg(5)};
     } else if (name == "unlock") {
         for (size_t i = 1; i < w.size(); ++i) world.offer_segment(world.segment_numbered(arg(i)));
-    } else if (name == "meteor_shower" || name == "quake") {
-        // ponytail: counted only, nothing is damaged yet.
-        ++variables_[name];
+    } else if (name == "meteor_shower" || name == "quake" || name == "evacuate") {
+        disaster(world, name, w);
     } else if (name == "allow" || name == "disallow") {
         if (lower(w.at(1)) == "decks") world.lock(deck_named(lower(w.at(2))), name == "disallow");
     } else if (name == "status_message") {
@@ -326,6 +328,31 @@ bool MissionRun::command(World& world, size_t block, const Words& w) {
     }
     // title, place_room, exterior_graphics and clear: the start of the mission reads them (load_mission).
     return true;
+}
+
+// The exe, 0x4ED860, 0x4ED9C0 and 0x4EEB00: "meteor_shower 3 bio_deck 25", "quake 5 3 sub_deck" and "evacuate bio_deck
+// 3 60", where every number may be a calculation.
+void MissionRun::disaster(World& world, const std::string& name, const Words& w) {
+    size_t i = 0;
+    const auto next = [&](int otherwise) {
+        return ++i < w.size() ? eval(world, *parse_term(one_value(w, i))) : otherwise;
+    };
+    const auto next_deck = [&]() -> std::optional<Deck> {
+        return ++i < w.size() ? std::optional<Deck>(deck_named(lower(w[i]))) : std::nullopt;
+    };
+    if (name == "meteor_shower") {
+        const int segment = world.segment_numbered(next(0));
+        const Deck deck = next_deck().value_or(Deck::kBio);
+        world.meteor_shower(deck, segment, next(kMeteors));
+    } else if (name == "quake") {
+        const int strength = next(kQuakeStrength), segment = next(-1);
+        world.quake(strength, segment < 0 ? std::nullopt : std::optional<int>(world.segment_numbered(segment)),
+                    next_deck());
+    } else {
+        const Deck deck = next_deck().value_or(Deck::kBio);
+        const int segment = world.segment_numbered(next(0));
+        world.evacuate(deck, segment, next(0));
+    }
 }
 
 void MissionRun::set(World& world, const std::string& name, const Words& value) {

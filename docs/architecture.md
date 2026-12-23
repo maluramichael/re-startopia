@@ -214,7 +214,7 @@ Das Panel steht wie im Original mittig, 0,175 der Bildhöhe von oben, mit weiße
 Mission 98 with `world/sandbox`: the 17 rows of the original's settings page and what the script reads of them
 (`OPT_...`, [mechanik.md](mechanik.md)). The same options go to `load_mission` (includes, what a collector holds) and
 `MissionRun`. `load_builds`, `load_class` and `load_moods` of the autorun blocks are read by `World` over the mission's
-numbers. The time limit is checked by `MissionRun`. `meteor_shower` and `quake` are only counted,
+numbers. The time limit is checked by `MissionRun`. What meteors and quakes do is under [Events](#events),
 the enemy's `spy` is not set down. Where a script sets a crate on a crate, it goes to the nearest free cell.
 `sandbox_*` checks each rule, `front_end_sandbox` the screen.
 
@@ -512,6 +512,19 @@ Missing: visitors that arrive ill by themselves, corpses that lie about, litter 
 | `prison double lod.SSM` has the fence, the ramp of a door, the cell with its door open and the pictures of ten races for its roof | model, recordings |
 
 Drawn by eye after recordings: the bars of the fence, the ball over a convict (green, then red the nearer it is to leaving). Assumed: the laser and the explosion, that a convict cannot be hired, that `scutter_count` leaves the security scuzzers out. Missing: the Security Column, residents who panic or fight back.
+
+## Events
+
+`world/disasters`, with dice of its own (`World::fall_`). The scripts call it with `meteor_shower`, `quake` and `evacuate`; `disasters_*` checks each, and that the sandbox rule "Never" leaves the station whole.
+
+| Rule | Source |
+| --- | --- |
+| **Meteors:** three are in the air at a time, each flies 8 or 9 rounds along a slanted line and hits up to five cells beside its aim. Every cell of the 6 x 6 around it takes `BLAST_AMT_BOMB`, so a room takes it once for each of its cells there: three cells wreck most rooms. Peeps and scuzzers are hurt, crates become damaged goods, a bomb goes off a second later | exe `0x411250`, `0x4063E0`, `0x404D70` |
+| **Starquake:** of all cells with a room, `strength` in 16 give it `BLAST_AMT_QUAKE`. Nobody is hurt, no crate breaks. The picture shakes by the distance to the middle of the segment, for up to four seconds | exe `0x411F10`, `0x412040`, `0x5C08E0`, `0x5BF880` |
+| A blow wears a room by `ROOM_DETERIORATIONS_LASER_<number>` x power. At 65535 it takes no energy and fails, until a scuzzer has repaired it | exe `0x4716F0`, `0x46F4B0` |
+| **Evacuation:** a segment deck counts down the rounds in which it is dangerous, 6 for each second of `evacuate`, 20 after a blow at a room. Whoever is there and not busy in a room runs to the calmer neighbouring segment, for `MOOD_INC_FLEE`. Convicts stay | exe `0x4FCBA0`, `0x4F93BE`, `0x4A6880` |
+
+Assumed: 60 pictures a second for the shaking, which the original calms once a picture (a [recording](https://www.youtube.com/watch?v=yAYIpaBT7Yk) from a fast computer shows it for less than a second at 36:10), and that the sound of the quake is heard once. Missing: the bio deck itself, and with it craters, burnt trees and the meteors in the sky; fleeing to another deck; the takes of frightened peeps.
 
 ## Station geometry
 

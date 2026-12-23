@@ -80,11 +80,16 @@ bool World::spoil(PortablePlacement& crate, Kept how) {
     const int before = rot_look(crate);
     crate.rot = how == Kept::kHold ? std::max(0.0f, crate.rot - 2 * rate) : crate.rot + rate;
     if (crate.rot < 1) return rot_look(crate) != before;
+    ruin(crate);
+    return true;
+}
+
+// The exe, 0x409070.
+void World::ruin(PortablePlacement& crate) const {
     crate.value = recycle_value(crate) * tuned("DAMAGED_GOODS_RECYCLE_PERCENTAGE", 25) / 100;
     crate.type = "damaged_goods_crate";
     crate.content.clear();
     crate.rot = 0;
-    return true;
 }
 
 void World::spoil() {

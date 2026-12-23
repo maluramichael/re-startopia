@@ -25,6 +25,7 @@ add_library(startopia_engine STATIC
   world/beam.cpp
   world/contagion.cpp
   world/cv.cpp
+  world/disasters.cpp
   world/effects.cpp
   world/exterior.cpp
   world/floor.cpp
