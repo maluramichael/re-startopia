@@ -580,16 +580,6 @@ RigidRoom build_rigid(Builder& scene, const std::string& data, const RoomPlaceme
     return {at, pit};
 }
 
-// The picture on a room's blueprint goes by the number of its type (the exe, 0x5BD470: g_room_types, modulo four).
-int blueprint_picture(const std::string& type) {
-    constexpr std::pair<const char*, int> kNumbers[] = {
-        {"port", 1},     {"collector", 3}, {"collector_node", 4}, {"berth", 5},   {"sick_bay", 6}, {"dry_dock", 8},
-        {"recycler", 9}, {"workshop", 11}, {"charger", 12},       {"vendor", 13}, {"satcom", 14},  {"lavotron", 24}};
-    for (const auto& [name, number] : kNumbers)
-        if (type == name) return number % 4;
-    return 0;
-}
-
 // One colour, laid over the picture with so much of it.
 const Image& solid(std::map<std::string, Image>& textures, uint32_t colour, int alpha) {
     const auto [it, added] = textures.emplace("solid:" + std::to_string(colour) + " " + std::to_string(alpha), Image());
@@ -1391,7 +1381,7 @@ void StationScene::draw_ghost(Parts& parts, const Camera& camera, double seconds
 
     if (plan) {
         const Image& picture = load_texture(parts.textures, parts.data, parts.data + "blueprint/",
-                                            "blueprint0" + std::to_string(blueprint_picture(room.type) + 1) + ".tga");
+                                            "blueprint0" + std::to_string(room_number(room.type) % 4 + 1) + ".tga");
         // Once over a room of fixed size, turned with it; every six cells of the deck under one of free size.
         const auto uv = [&](float x, float y) -> std::array<float, 2> {
             if (free) return {x / kPictureCells, y / kPictureCells};
