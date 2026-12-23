@@ -81,7 +81,7 @@ void Raster::triangle(const RasterVertex (&v)[3], const Image& texture) {
                 t = sample(texture, u, w);
             }
             if (cutout && !blend && (t >> 24) < 128) continue;
-            if (!blend) stored = depth;
+            if (!blend || deep) stored = depth;
             // What is left of the picture underneath.
             const float under = blend ? 1 - (t >> 24) / 255.0f : 0;
             uint32_t out = 0xFF000000u;
@@ -102,7 +102,7 @@ void draw_scene(const std::vector<Triangle>& triangles, Image& target) {
     raster.cutout = true;
     raster.smooth = true;
     for (const Triangle& t : triangles) {
-        raster.blend = t.blend;
+        raster.blend = t.blend, raster.deep = t.deep;
         raster.triangle(t.v, *t.texture);
     }
 }

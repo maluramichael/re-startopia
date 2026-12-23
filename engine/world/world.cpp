@@ -198,6 +198,31 @@ bool World::can_place(const RoomPlacement& at) const {
                         [&](const PortablePlacement& p) { return p.deck == at.deck && inside(own, p.x, p.y, 0); });
 }
 
+std::vector<std::array<int, 2>> World::blocked_cells(const RoomPlacement& at) const {
+    const auto outlined = [&](int x, int y) {
+        for (int j = y - 1; j <= y + 1; ++j)
+            for (int i = x - 1; i <= x + 1; ++i) {
+                if (room_at(at.deck, i, j)) return true;
+                for (const Area& lift : kLifts) {
+                    const int lx = i % kSegmentCellsAlong;
+                    if (lx >= lift.x && lx < lift.x + lift.along && j >= lift.y && j < lift.y + lift.across)
+                        return true;
+                }
+            }
+        return false;
+    };
+    std::vector<std::array<int, 2>> out;
+    const Footprint f = room_footprint(at);
+    for (int y = at.y; y < at.y + f.across; ++y)
+        for (int x = at.x; x < at.x + f.along; ++x) {
+            const int within = x % kSegmentCellsAlong;
+            if (within < 1 || within >= kSegmentCellsAlong - 1 || y < 1 || y >= kSegmentCellsAcross - 1 ||
+                !free_cell(at.deck, x, y) || outlined(x, y))
+                out.push_back({x, y});
+        }
+    return out;
+}
+
 bool World::free_cell(Deck deck, int x, int y) const {
     if (x < 0 || x >= wide() || y < 0 || y >= kSegmentCellsAcross || room_at(deck, x, y)) return false;
     for (const Area& lift : kLifts) {

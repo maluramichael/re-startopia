@@ -26,6 +26,7 @@ struct Triangle {
     const Image* texture = nullptr;
     // Laid over the picture by the texel's alpha, its colour already weighted with it; writes no depth.
     bool blend = false;
+    bool deep = false;  // with blend: writes its depth all the same, and hides what comes later
 };
 
 // Black picture, then the triangles in order with depth buffer; on solid ones texels that are more than half
@@ -38,6 +39,7 @@ public:
     void triangle(const RasterVertex (&v)[3], const Image& texture);
     bool cutout = false;  // leave out texels that are more than half transparent
     bool blend = false;   // see Triangle::blend
+    bool deep = false;    // see Triangle::deep
     bool smooth = false;  // blend the four nearest texels instead of taking the nearest one
 
 private:

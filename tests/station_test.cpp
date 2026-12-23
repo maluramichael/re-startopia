@@ -665,6 +665,125 @@ RE_TEST_DATA(station_crate_window) {
     check(world.can_furnish("dispenser") && world.portables.empty(), "its plan does that, and the crate is gone");
 }
 
+// The blueprint of a room: the see-through model with its outline, the rim around it and the sheet under it, whose
+// cells in the way differ from the others.
+RE_TEST_DATA(station_blueprint_shows_the_room) {
+    const std::string dir = game_dir + "/app";
+    const MissionStart start = load_mission(dir, 1);
+    const World world(dir, 1, start);
+    const StationScene scene(dir, start);
+    const Camera camera;
+    const std::vector<Triangle> empty = scene.view(camera, 0, false);
+    const auto near_picture = [&](const Ghost& ghost, const char* name) {
+        const char* folder = std::getenv("STARTOPIA_SHOTS");
+        if (!folder) return;
+        Camera close;
+        close.position = {(ghost.x + ghost.along / 2.0f) * kCellSize, (ghost.y + ghost.across) * kCellSize + 1100,
+                          -1300};
+        close.pitch = 230;
+        Frame frame;
+        frame.triangles = scene.view(close, 0, false, {ghost});
+        Image out(kSceneWidth, kSceneHeight);
+        compose(frame, out);
+        check(write_bmp(std::string(folder) + "/" + name + ".bmp", out), "write the picture");
+    };
+    const auto drawn = [&](const Ghost& ghost, double seconds = 0) {
+        Frame frame;
+        frame.triangles = scene.view(camera, seconds, false, {ghost});
+        return frame;
+    };
+    const auto picture = [&](const Frame& frame, const char* name) {
+        Image out(kSceneWidth, kSceneHeight);
+        compose(frame, out);
+        const char* folder = std::getenv("STARTOPIA_SHOTS");
+        if (folder && name) check(write_bmp(std::string(folder) + "/" + name + ".bmp", out), "write the picture");
+        return out;
+    };
+    // What the pixel over a point of the floor has of red and blue.
+    const auto colour = [&](const Image& image, float x, float y) {
+        const std::optional<std::array<int, 2>> at = screen_of(camera, {x * kCellSize, y * kCellSize, 0});
+        check(at && (*at)[0] >= 0 && (*at)[0] < kSceneWidth && (*at)[1] >= 0 && (*at)[1] < kSceneHeight, "in sight");
+        const uint32_t p = image.at((*at)[0], (*at)[1]);
+        return std::array<int, 2>{static_cast<int>(p >> 16 & 255), static_cast<int>(p & 255)};
+    };
+    const auto count = [](const Frame& frame, bool deep) {
+        return std::count_if(frame.triangles.begin(), frame.triangles.end(),
+                             [&](const Triangle& t) { return t.blend && t.deep == deep; });
+    };
+
+    // A port beside the collector fits: model and outline are the same triangles, one of them hides what is behind.
+    const RoomPlacement port{"port", 8, 7, Deck::kSub, 0};
+    check(world.can_place(port) && world.blocked_cells(port).empty(), "a free place");
+    const Ghost good{8, 7, 4, 4, true, Ghost::kPlan, port, {}};
+    const Frame blue = drawn(good);
+    check(count(blue, true) > 50 && blue.triangles.size() > empty.size() + 100, "the model of the port");
+    Frame nothing;
+    nothing.triangles = empty;
+    const Image before = picture(nothing, nullptr), blue_picture = picture(blue, "plan_port_blue");
+    for (const auto& [x, y] : {std::array<float, 2>{7.5f, 9}, {12.5f, 9}, {10, 11.5f}}) {
+        const std::array<int, 2> was = colour(before, x, y), is = colour(blue_picture, x, y);
+        check(is[1] > was[1] + 20 && is[1] > is[0] + 20, "a blue rim one cell wide");
+        check(colour(blue_picture, x, 13.2f) == colour(before, x, 13.2f), "and no wider");
+    }
+
+    // Over the collector, partly: those cells swell, the others stay.
+    const RoomPlacement across{"port", 8, 11, Deck::kSub, 0};
+    const std::vector<std::array<int, 2>> blocked = world.blocked_cells(across);
+    check(!world.can_place(across) && !blocked.empty() && blocked.size() < 16, "some cells are in the way");
+    Ghost bad = good;
+    bad.fits = false;
+    bad.blocked = {{8, 10}, {9, 10}};
+    const Image red = picture(drawn(bad), "plan_port_red");
+    check(colour(red, 7.5f, 9)[0] > colour(red, 7.5f, 9)[1] + 40, "a red rim");
+    near_picture(good, "plan_port_near");
+    near_picture(bad, "plan_port_near_red");
+    // The sheet alone, at the height of the swell and at its lowest.
+    const auto sheet_light = [&](double rounds, bool in_the_way) {
+        Ghost one{8, 7, 1, 1, false, Ghost::kPlan, port, {}};
+        if (in_the_way) one.blocked = {{8, 7}};
+        // The only picture whose every corner is lit in the same pure red.
+        float light = 0;
+        for (const Triangle& t : drawn(one, rounds / World::kRoundsPerSecond).triangles) {
+            const bool red = std::all_of(std::begin(t.v), std::end(t.v), [&](const RasterVertex& v) {
+                return v.light[0] > 0 && v.light[0] == t.v[0].light[0] && v.light[1] == 0 && v.light[2] == 0;
+            });
+            if (!t.blend && red) light = t.v[0].light[0];
+        }
+        return light;
+    };
+    check(sheet_light(8, true) > sheet_light(8, false) + 0.3f, "a cell in the way is brighter");
+    check(sheet_light(24, true) == sheet_light(24, false), "and swells");
+
+    // A berth shows its walls, and once confirmed no rim; its chosen piece comes in blue or red.
+    RoomPlacement berth{"berth", 8, 5, Deck::kSub, 0};
+    berth.along = 5, berth.across = 5;
+    const Frame plan = drawn({8, 5, 5, 5, true, Ghost::kPlan, berth, {}});
+    const Frame confirmed = drawn({8, 5, 5, 5, true, Ghost::kConfirmed, berth, {}});
+    check(count(plan, true) > 40, "see-through walls");
+    const Image plan_picture = picture(plan, "plan_berth"),
+                confirmed_picture = picture(confirmed, "plan_berth_confirmed");
+    check(colour(plan_picture, 7.5f, 8) != colour(before, 7.5f, 8), "a rim while it is planned");
+    check(colour(confirmed_picture, 7.5f, 8) == colour(before, 7.5f, 8), "none once it is confirmed");
+    near_picture({8, 5, 5, 5, true, Ghost::kPlan, berth, {}}, "plan_berth_near");
+    near_picture({8, 5, 5, 5, true, Ghost::kConfirmed, berth, {}}, "plan_berth_near_confirmed");
+    berth.fittings = {{"bunk", 10, 5, 0}};
+    near_picture({10, 5, 1, 2, true, Ghost::kPiece, berth, {}}, "plan_bunk_near");
+    near_picture({10, 5, 1, 2, false, Ghost::kPiece, berth, {}}, "plan_bunk_near_red");
+    const Frame fits = drawn({10, 5, 1, 2, true, Ghost::kPiece, berth, {}});
+    const Frame not_there = drawn({10, 5, 1, 2, false, Ghost::kPiece, berth, {}});
+    check(count(fits, true) > 20 && count(fits, true) == count(not_there, true), "the model of the bunk");
+    check(colour(picture(fits, nullptr), 10.5f, 6.5f)[1] > colour(picture(not_there, nullptr), 10.5f, 6.5f)[1],
+          "in blue, not in red");
+
+    // The same for the brig, also with a cell at the pointer that reaches out of it.
+    RoomPlacement brig{"brig", 8, 5, Deck::kSub, 0};
+    brig.along = 6, brig.across = 6;
+    check(count(drawn({8, 5, 6, 6, true, Ghost::kPlan, brig, {}}), true) > 40, "a see-through fence");
+    near_picture({8, 5, 6, 6, true, Ghost::kPlan, brig, {}}, "plan_brig_near");
+    brig.fittings = {{"cell", 13, 10, 0}};
+    check(count(drawn({13, 10, 2, 3, false, Ghost::kPiece, brig, {}}), true) > 20, "the model of the cell");
+}
+
 // The player's first actions in mission 1, clicked through the station camera: beam a crate into the pattern buffer,
 // unpack it, place the room, and so on to the charger.
 RE_TEST_DATA(station_mission_1_crates_become_rooms) {
@@ -774,7 +893,7 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
         const auto plan_is = [&](int x, int y, int along, int across) {
             const auto& d = hand.draft();
             return d && d->x == x && d->y == y && d->along == along && d->across == across &&
-                   hand.rooms(world).size() == world.rooms().size() + 1;
+                   hand.rooms(world).size() == world.rooms().size();  // all of it is blueprint
         };
         // By a corner: the corner opposite stays.
         check(cell(5, 10) && hand.rooms(world).size() == world.rooms().size(), "the corner is taken up");
@@ -802,15 +921,19 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
         check(cell(3, 9) && cell(3, 10) && plan_is(1, 6, 5, 5), "five by five again");
         check(hand.pieces(world).empty() && hand.draft()->fittings.empty(), "no furniture yet");
         shot("berth_adjusting");
-        check(!click(Hand::button(Hand::kAccept)) && hand.draft(), "the plan is confirmed");
+        const std::optional<Ghost> laid = hand.ghost(camera, world);
+        check(laid && laid->look == Ghost::kPlan && laid->room && laid->blocked.empty(), "with walls and a rim");
+        check(click(Hand::button(Hand::kAccept)) && hand.draft(), "the plan is confirmed");
+        check(hand.rooms(world).back().stage == kStagePlan, "its furniture is drawn with the rooms");
+        redraw();
         // Nothing stands in it yet: the sheet stays, below the one of the chosen piece.
         point_at(1.5f, 6.5f, kBlueprintHeight);
         const auto sheets = [&](size_t count) {
             const std::vector<Ghost> all = hand.ghosts(camera, world);
             return all.size() == count && all[0].fits && all[0].x == 1 && all[0].y == 6 && all[0].along == 5 &&
-                   all[0].across == 5 && all[0].height < 20;
+                   all[0].across == 5 && all[0].look == Ghost::kConfirmed;
         };
-        check(sheets(2) && hand.ghosts(camera, world)[1].along < 5, "the sheet and the bunk to set down");
+        check(sheets(2) && hand.ghosts(camera, world)[1].look == Ghost::kPiece, "the sheet and the bunk to set down");
         check(scene.view(camera, 0, true, hand.ghosts(camera, world)).size() >
                   scene.view(camera, 0, true, {*hand.ghost(camera, world)}).size(),
               "both are drawn");
@@ -1066,12 +1189,14 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
     // The same for a room of the menu: only Accept orders and pays it.
     const size_t standing = world.rooms().size();
     world.energy.stored = 50000;
-    for (int y = 3; y < 28 && !hand.draft(); ++y)
+    Camera back;  // the free places are close to the first camera, below its picture
+    back.position.y += 4 * kCellSize;
+    for (int y = 3; y < 30 && !hand.draft(); ++y)
         for (int x = 2; x < 14 && !hand.draft(); ++x) {
-            const auto at = screen_of(camera, {(x + 0.5f) * kCellSize, (y + 0.5f) * kCellSize, -kBlueprintHeight});
+            const auto at = screen_of(back, {(x + 0.5f) * kCellSize, (y + 0.5f) * kCellSize, -kBlueprintHeight});
             if (!at || (*at)[0] < 0 || (*at)[0] >= 500 || (*at)[1] < 0 || (*at)[1] >= 440) continue;
             hand.point((*at)[0], (*at)[1]);
-            hand.press(camera, world);
+            hand.press(back, world);
         }
     check(hand.draft() && world.rooms().size() == standing && world.energy.stored == 50000, "set down, not paid");
     check(click(Hand::button(Hand::kAccept)) && world.rooms().size() == standing + 1 && world.energy.stored < 50000,

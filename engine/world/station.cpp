@@ -262,6 +262,8 @@ public:
     int stage = kStageBuilt;
     // A picture below the model's folder in place of all of its own.
     std::string skin;
+    // If set: for every triangle where the origin of its model lies.
+    std::vector<Vec3>* origins = nullptr;
 
     // take and rate: what the meshes with joints play. blinkers: also the blinking lights that hang on the meshes.
     void model(const std::string& folder, const std::string& file, const Transform& at,
@@ -305,6 +307,7 @@ public:
             const size_t first = out_.size();
             emit(mesh, pictures, at, nullptr, lamps_, out_, stage == 0);
             for (size_t i = first; stage == 0 && i < out_.size(); ++i) out_[i].blend = true;
+            if (origins) origins->resize(out_.size(), at.offset);
         }
     }
 
@@ -428,27 +431,41 @@ Transform cell_place(const Fitting& piece) {
     return at;
 }
 
+bool covers(const Area& area, int x, int y) {
+    return x >= area.x && x < area.x + area.along && y >= area.y && y < area.y + area.across;
+}
+
+// Which parts of a room of free size are put together: its blueprint shows them apart from each other.
+struct FreeParts {
+    bool shell = true;     // walls without the doors, and their corners
+    bool floor = true;     // where no piece brings its own
+    bool fittings = true;  // with the doors
+};
+
 // The brig is a fence around its cells: posts on each side, a ramp in place of them at a door, and one piece for both
 // sides of a corner. The doors of the cells and the bars of the fence move: view().
-void build_brig(Builder& scene, const std::string& data, const RoomPlacement& room) {
+void build_brig(Builder& scene, const std::string& data, const RoomPlacement& room, const FreeParts& parts) {
     const std::string folder = data + kPrisonFolder, file = kPrisonFile;
     const Footprint f = room_footprint(room);
     std::vector<bool> taken(static_cast<size_t>(f.along) * static_cast<size_t>(f.across));
     for (const Fitting& piece : room.fittings) {
         if (piece.type == "door") continue;
         if (piece.type != "cell") {
-            furnish(scene, data, piece.type, cell_middle(piece.x, piece.y, piece.quarter_turns));
+            if (parts.fittings) furnish(scene, data, piece.type, cell_middle(piece.x, piece.y, piece.quarter_turns));
             continue;
         }
+        // One at the pointer may reach out of the room.
         for (const auto& cell : fitting_cells(piece))
-            taken.at(static_cast<size_t>((cell[1] - room.y) * f.along + cell[0] - room.x)) = true;
+            if (covers({room.x, room.y, f.along, f.across}, cell[0], cell[1]))
+                taken.at(static_cast<size_t>((cell[1] - room.y) * f.along + cell[0] - room.x)) = true;
+        if (!parts.fittings) continue;
         scene.model(folder, file, cell_place(piece), {"prison", "prison/floor", "lock"});
         if (room.stage < kStageBuilt) scene.model(folder, file, cell_place(piece), {"cell door"});
     }
     for (int j = 0; j < f.across; ++j)
         for (int i = 0; i < f.along; ++i) {
             const int x = room.x + i, y = room.y + j;
-            if (!taken[static_cast<size_t>(j * f.along + i)])
+            if (parts.floor && !taken[static_cast<size_t>(j * f.along + i)])
                 scene.model(folder, file, cell_middle(x, y, 0), {"Scene Root/floor"});
             const bool edge[4] = {j == 0, i == f.along - 1, j == f.across - 1, i == 0};
             const auto door = [&](int side) {
@@ -462,7 +479,7 @@ void build_brig(Builder& scene, const std::string& data, const RoomPlacement& ro
                 return edge[side] && edge[before] && !door(side) && !door(before);
             };
             for (int side = 0; side < 4; ++side) {
-                if (!edge[side]) continue;
+                if (!edge[side] || !(door(side) ? parts.fittings : parts.shell)) continue;
                 if (corner(side))
                     scene.model(folder, file, cell_middle(x, y, side), {"corner"});
                 else if (!corner((side + 1) % 4))
@@ -474,7 +491,8 @@ void build_brig(Builder& scene, const std::string& data, const RoomPlacement& ro
 // A room of free size is put together cell by cell from the pieces of one model, each made for one cell and the side
 // towards -y. Its floor lies lower than the station's.
 // medidroids: gets the health charts whose droid flies.
-void build_free(Builder& scene, const std::string& data, const RoomPlacement& room, std::vector<Fitting>& medidroids) {
+void build_free(Builder& scene, const std::string& data, const RoomPlacement& room, std::vector<Fitting>& medidroids,
+                const FreeParts& parts) {
     const bool sick = room.type == "sick_bay";
     const std::string folder = data + (sick ? "sickbay/" : "bunk/"),
                       file = sick ? "sickbay double.SSM" : "bunk double.SSM";
@@ -485,11 +503,14 @@ void build_free(Builder& scene, const std::string& data, const RoomPlacement& ro
 
     // Cells whose floor a piece of furniture brings itself.
     std::vector<bool> taken(static_cast<size_t>(f.along) * static_cast<size_t>(f.across));
+    const Area area{room.x, room.y, f.along, f.across};
     for (const Fitting& piece : room.fittings) {
         if (piece.type == "door") continue;
         const bool extra = piece.type == "clock" || piece.type == "teevee" || piece.type == "lavalamp";
         for (const auto& cell : fitting_cells(piece))
-            if (!extra) taken.at(static_cast<size_t>((cell[1] - room.y) * f.along + cell[0] - room.x)) = true;
+            if (!extra && covers(area, cell[0], cell[1]))
+                taken[static_cast<size_t>((cell[1] - room.y) * f.along + cell[0] - room.x)] = true;
+        if (!parts.fittings) continue;
         const Transform where = at(piece.x, piece.y, piece.quarter_turns);
         if (piece.type == "bunk")
             scene.model(folder, file, where, {"bunk base", "bunk base/floor", "bunk pod", "bunk door", "bunk inner"});
@@ -509,7 +530,7 @@ void build_free(Builder& scene, const std::string& data, const RoomPlacement& ro
     for (int j = 0; j < f.across; ++j)
         for (int i = 0; i < f.along; ++i) {
             const int x = room.x + i, y = room.y + j;
-            if (!taken[static_cast<size_t>(j * f.along + i)])
+            if (parts.floor && !taken[static_cast<size_t>(j * f.along + i)])
                 scene.model(folder, file, at(x, y, 0), {"Scene Root/floor"});
             // The sides of the cell that are sides of the room: north, east, south, west.
             const bool edge[4] = {j == 0, i == f.along - 1, j == f.across - 1, i == 0};
@@ -521,17 +542,66 @@ void build_free(Builder& scene, const std::string& data, const RoomPlacement& ro
                 const std::vector<std::string> frame =
                     sick ? std::vector<std::string>{"frame left", "frame right", "door left", "door right"}
                          : std::vector<std::string>{"doorframe", "door left", "door right"};
-                scene.model(folder, file, at(x, y, side),
-                            door ? frame : std::vector<std::string>{"wall in", "wall out"});
+                if (door ? parts.fittings : parts.shell)
+                    scene.model(folder, file, at(x, y, side),
+                                door ? frame : std::vector<std::string>{"wall in", "wall out"});
                 // The corner piece is made for north west; it closes the gap where this side meets the one before it.
-                if (edge[(side + 3) % 4]) scene.model(folder, file, at(x, y, side), {"corner"});
+                if (parts.shell && edge[(side + 3) % 4]) scene.model(folder, file, at(x, y, side), {"corner"});
             }
         }
 }
 
-// The pieces of the blueprint model's flat sheet: inside, one line, a corner of two, a single cell.
-constexpr const char* kBlueprintPieces[] = {"blueprintbknd.tga", "blueprintedge.tga", "blueprintcornerin.tga",
-                                            "blueprintblock.tga"};
+// A room of fixed size. at: where its model lies, a pit under it shifts that. pit: it brings its own floor.
+struct RigidRoom {
+    Transform at;
+    bool pit;
+};
+RigidRoom build_rigid(Builder& scene, const std::string& data, const RoomPlacement& room) {
+    const RoomModel& model = room_model(room.type);
+    const std::string folder = data + model.folder;
+    Transform at;
+    at.turn = static_cast<float>(room.quarter_turns * 512);
+    at.offset = room_position(room);
+    // The floor is left out under a room that has a pit, and the pit says where the model's origin belongs.
+    Vec3 pit_centre{};
+    const bool pit = scene.pit(folder, model.file, pit_centre);
+    const Vec3 shift = at.rotate(pit_centre);
+    at.offset = {at.offset.x - shift.x, at.offset.y - shift.y, 0};
+    scene.model(folder, model.file, at, model.only);
+    if (room.type == "recycler") {
+        Transform machine = at;
+        machine.offset = at.apply({0, kCellSize, 0});
+        scene.model(folder, model.file, machine, {"recycler"});
+        // Once it is built its parts move: StationScene::view().
+        if (room.stage < kStageBuilt)
+            for (const RecyclerPart& part : recycler_parts(at, {}))
+                scene.model(folder, model.file, part.at, {part.mesh});
+    }
+    return {at, pit};
+}
+
+// The picture on a room's blueprint goes by the number of its type (the exe, 0x5BD470: g_room_types, modulo four).
+int blueprint_picture(const std::string& type) {
+    constexpr std::pair<const char*, int> kNumbers[] = {
+        {"port", 1},     {"collector", 3}, {"collector_node", 4}, {"berth", 5},   {"sick_bay", 6}, {"dry_dock", 8},
+        {"recycler", 9}, {"workshop", 11}, {"charger", 12},       {"vendor", 13}, {"satcom", 14},  {"lavotron", 24}};
+    for (const auto& [name, number] : kNumbers)
+        if (type == name) return number % 4;
+    return 0;
+}
+
+// One colour, laid over the picture with so much of it.
+const Image& solid(std::map<std::string, Image>& textures, uint32_t colour, int alpha) {
+    const auto [it, added] = textures.emplace("solid:" + std::to_string(colour) + " " + std::to_string(alpha), Image());
+    if (added) {
+        it->second = Image(1, 1);
+        uint32_t& p = it->second.px[0] = static_cast<uint32_t>(alpha) << 24;
+        for (int shift = 0; shift < 24; shift += 8)
+            p |= (colour >> shift & 255) * static_cast<uint32_t>(alpha) / 255 << shift;
+        it->second.translucent = true;
+    }
+    return it->second;
+}
 
 // The keys of interface.txt are the script's names without the underscores.
 std::string text_key(std::string type) {
@@ -606,7 +676,6 @@ struct StationScene::Parts {
     std::vector<FloorCell> floor;
     std::map<std::string, Image> textures;
     std::map<std::string, Model> models;
-    std::array<std::array<const Image*, 4>, 2> blueprint{};  // red and blue
     std::vector<Lamp> lamps;
     std::vector<WorldTriangle> triangles, opening;
     std::array<std::vector<WorldTriangle>, 2> leaves;  // of the bulkhead that is opening: they slide to -y and to +y
@@ -661,19 +730,6 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
     : parts_(std::make_unique<Parts>()) {
     parts_->data = game_dir + "/data/";
     parts_->floor = lay_floor(level_seed);
-    for (int i = 0; i < 4; ++i) {
-        const Image& blue =
-            load_texture(parts_->textures, parts_->data, parts_->data + "blueprint/", kBlueprintPieces[i]);
-        // The same sheet in red: red and blue change places.
-        Image& red = parts_->textures["red:" + std::string(kBlueprintPieces[i])] = blue;
-        const auto swap = [](Image& image) {
-            for (uint32_t& p : image.px) p = (p & 0xFF00FF00) | (p >> 16 & 0xFF) | (p & 0xFF) << 16;
-        };
-        swap(red);
-        for (Image& level : red.smaller) swap(level);
-        parts_->blueprint[0][i] = &red;
-        parts_->blueprint[1][i] = &blue;
-    }
     parts_->crate = load_ssm(read_file(parts_->data + "Cargo/crate.SSM"));
     const auto pictures = [&](const Model& model, const std::string& folder, std::vector<const Image*>& out) {
         for (const Mesh& mesh : model.meshes)
@@ -1185,48 +1241,37 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
         const Footprint f = room_footprint(room);
         outlined.push_back({room.x, room.y, f.along, f.across});
         // A room that is not finished keeps the station's floor.
-        scene.stage = room.stage;
+        scene.stage = std::max(room.stage, 0);
         const size_t first = parts->triangles.size(), moving = parts->moving.size();
         const bool built = room.stage >= kStageBuilt;
         if (room_scalable(room.type)) {
             for (int cy = room.y; built && cy < room.y + f.across; ++cy)
                 for (int cx = room.x; cx < room.x + f.along; ++cx) covered.at(cy * wide + cx) = true;
+            const bool plan = room.stage == kStagePlan;
+            const FreeParts shown{!plan, !plan, true};
             if (room.type == "brig") {
-                build_brig(scene, data, room);
+                build_brig(scene, data, room, shown);
                 for (const Fitting& piece : room.fittings)
                     if (built && piece.type == "cell") parts->doors.push_back(piece);
             } else {
-                build_free(scene, data, room, parts->charts);
+                build_free(scene, data, room, parts->charts, shown);
             }
+            // assumption: over the bright sheet the holograms glow with about half their strength, by eye.
+            for (size_t i = first; plan && i < parts->triangles.size(); ++i)
+                for (WorldCorner& c : parts->triangles[i].c)
+                    for (float& light : c.light) light *= 0.45f;
             tag({{text_key(room.type)}, room.x, room.y, f.along, f.across}, parts->triangles, first, moving);
             continue;
         }
-        const RoomModel& model = room_model(room.type);
-        const std::string folder = data + model.folder;
-        Transform at;
-        at.turn = static_cast<float>(room.quarter_turns * 512);
-        at.offset = room_position(room);
-        // The floor is left out under a room that has a pit, and the pit says where the model's origin belongs.
-        Vec3 pit_centre{};
-        const bool pit = scene.pit(folder, model.file, pit_centre);
-        const Vec3 shift = at.rotate(pit_centre);
-        at.offset = {at.offset.x - shift.x, at.offset.y - shift.y, 0};
+        const auto [at, pit] = build_rigid(scene, data, room);
         for (int cy = room.y; built && pit && cy < room.y + f.across && cy < kSegmentCellsAcross; ++cy)
             for (int cx = room.x; cx < room.x + f.along && cx < wide; ++cx) covered.at(cy * wide + cx) = true;
-        scene.model(folder, model.file, at, model.only);
-        if (room.type == "recycler") {
-            Transform machine = at;
-            machine.offset = at.apply({0, kCellSize, 0});
-            scene.model(folder, model.file, machine, {"recycler"});
-            if (built)
-                parts->recyclers.push_back({room.x, room.y, static_cast<int>(parts->things.size()), at});
-            else
-                for (const RecyclerPart& part : recycler_parts(at, {}))
-                    scene.model(folder, model.file, part.at, {part.mesh});
-        }
+        if (built && room.type == "recycler")
+            parts->recyclers.push_back({room.x, room.y, static_cast<int>(parts->things.size()), at});
         tag({{text_key(room.type)}, room.x, room.y, f.along, f.across}, parts->triangles, first, moving);
         // The merchant's ship lies in the dock while its captain trades.
-        if (ship && built && room.type == "dry_dock") scene.model(folder, "ships.SSM", at, {"carrier", "cargopod"});
+        if (ship && built && room.type == "dry_dock")
+            scene.model(data + "DryDock/", "ships.SSM", at, {"carrier", "cargopod"});
         if (built && room.type == "collector") collectors.push_back(at.offset);
         if (built && room.type == "collector_node") nodes.push_back(at.offset);
     }
@@ -1296,6 +1341,156 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
         if (!portable.content.empty()) crate.keys.push_back(text_key(portable.content));
         tag(std::move(crate), parts->opening, first, moving);
     }
+}
+
+// The exe: the sheet 0x5BD470, the models 0x5BD0B0 in two passes. First the model in a see-through grey, a little
+// smaller and nearer to the eye, then the same in blue or red where the first one does not hide it: that leaves its
+// outline.
+void StationScene::draw_ghost(Parts& parts, const Camera& camera, double seconds, const Ghost& ghost,
+                              std::vector<Triangle>& sheet, std::vector<Triangle>& over) {
+    constexpr float kNearer = 0.1f, kSmaller = 0.88f;  // EBE_OUTLINE_OFFSET, EBE_OUTLINE_SCALE
+    constexpr int kModelAlpha = 0x37, kRimAlpha = 128;
+    constexpr uint32_t kOutline[] = {0xFF0000, 0x0000FF};
+    // Measured in a video of the original: the code that draws the rim is not found.
+    constexpr uint32_t kRim[] = {0x8C1400, 0x1E1E91};
+    constexpr std::array<float, 3> kPieceLight[] = {{1, 0.2f, 0.15f}, {0.25f, 0.25f, 1}};
+    constexpr float kPictureCells = 6;  // ROOM_DRAGABLE_REPEAT
+
+    const Vec3 right = camera.right(), down = camera.down(), forward = camera.forward(), eye = camera.position;
+    const auto seen = [&](const Vec3& p) {
+        const Vec3 b = bend(p, eye.x), d{b.x, b.y - eye.y, b.z - eye.z};
+        return Vec3{dot(d, right), dot(d, down), dot(d, forward)};
+    };
+    const auto flat = [&](int x, int y, float z, const Image& picture, std::vector<Triangle>& out, const auto& light,
+                          const auto& uv) {
+        for (const WorldTriangle& t : tile(x, y, z, 0, picture)) {
+            ViewCorner c[3];
+            for (int i = 0; i < 3; ++i) {
+                const std::array<float, 2> at = uv(t.c[i].p.x / kCellSize, t.c[i].p.y / kCellSize);
+                c[i] = {seen(t.c[i].p), at[0], at[1], light};
+            }
+            clip_and_project(c, &picture, out, picture.translucent);
+        }
+    };
+    const std::array<float, 3> white{1, 1, 1};
+    const auto still = [](float, float) { return std::array<float, 2>{}; };
+    const auto on_deck = [&](int x, int y) { return x >= 0 && x < parts.wide && y >= 0 && y < kSegmentCellsAcross; };
+    const Area area{ghost.x, ghost.y, ghost.along, ghost.across};
+    const bool plan = ghost.look == Ghost::kPlan || ghost.look == Ghost::kConfirmed;
+
+    // The rim, or the cells of what has no sheet.
+    const int margin = ghost.look == Ghost::kPlan ? 1 : 0;
+    const Image& colour = solid(parts.textures, kRim[ghost.fits], kRimAlpha);
+    for (int y = area.y - margin; ghost.look != Ghost::kConfirmed && y < area.y + area.across + margin; ++y)
+        for (int x = area.x - margin; x < area.x + area.along + margin; ++x)
+            if (on_deck(x, y) && !(plan && covers(area, x, y)))
+                flat(x, y, plan ? -kBlueprintHeight / 2 : -kBlueprintHeight - 2, colour, over, white, still);
+    if (!ghost.room) return;
+    const RoomPlacement& room = *ghost.room;
+    const bool free = room_scalable(room.type);
+
+    if (plan) {
+        const Image& picture = load_texture(parts.textures, parts.data, parts.data + "blueprint/",
+                                            "blueprint0" + std::to_string(blueprint_picture(room.type) + 1) + ".tga");
+        // Once over a room of fixed size, turned with it; every six cells of the deck under one of free size.
+        const auto uv = [&](float x, float y) -> std::array<float, 2> {
+            if (free) return {x / kPictureCells, y / kPictureCells};
+            const float u = (x - area.x) / area.along, v = (y - area.y) / area.across;
+            switch (room.quarter_turns & 3) {
+                case 1:
+                    return {v, u};
+                case 2:
+                    return {-u, -v};
+                case 3:
+                    return {-v, -u};
+                default:
+                    return {u, v};
+            }
+        };
+        // Red is what is left of the picture; the cells in the way swell up and down, once in 32 rounds.
+        const double round = std::fmod(seconds * World::kRoundsPerSecond, 32.0);
+        const int swell = static_cast<int>((std::sin(round * 2 * kPi / 32) + 1) * 0x7F / 2);
+        for (int y = area.y; y < area.y + area.across; ++y)
+            for (int x = area.x; x < area.x + area.along; ++x) {
+                // A piece of furniture brings its own floor.
+                const bool taken = std::any_of(room.fittings.begin(), room.fittings.end(), [&](const Fitting& p) {
+                    const auto cells = fitting_cells(p);
+                    return p.type != "door" && p.type != "clock" && p.type != "teevee" && p.type != "lavalamp" &&
+                           std::find(cells.begin(), cells.end(), std::array<int, 2>{x, y}) != cells.end();
+                });
+                if (taken || !on_deck(x, y)) continue;
+                const bool blocked = std::find(ghost.blocked.begin(), ghost.blocked.end(), std::array<int, 2>{x, y}) !=
+                                     ghost.blocked.end();
+                const float red = static_cast<float>(0x40 | (blocked ? swell : 0)) / 0x80;
+                flat(x, y, -kBlueprintHeight, picture, sheet, ghost.fits ? white : std::array<float, 3>{red, 0, 0}, uv);
+            }
+    }
+
+    std::vector<WorldTriangle> model;
+    std::vector<Vec3> origins;
+    std::vector<Lamp> lamps;
+    std::vector<Moving> moving;
+    std::vector<BlinkingLight> blinking;
+    std::vector<Fitting> droids;
+    Builder builder(parts.data, parts.textures, parts.models, lamps, model, moving, blinking);
+    builder.origins = &origins;
+    const auto free_room = [&](const FreeParts& shown) {
+        if (room.type == "brig")
+            build_brig(builder, parts.data, room, shown);
+        else
+            build_free(builder, parts.data, room, droids, shown);
+    };
+    if (ghost.look == Ghost::kPiece) {
+        free_room({false, false, true});
+    } else if (free) {
+        free_room({true, ghost.look == Ghost::kConfirmed, false});
+    } else {
+        RoomPlacement whole = room;
+        whole.stage = 0;  // with the parts that move once it stands
+        build_rigid(builder, parts.data, whole);
+    }
+
+    // What reaches below the floor would stick out in front of the sheet once it is drawn nearer to the eye.
+    for (WorldTriangle& t : model)
+        for (WorldCorner& c : t.c) c.p.z = std::min(c.p.z, 0.0f);
+
+    const Image& grey = solid(parts.textures, 0xFFFFFF, kModelAlpha);
+    const Image& line = solid(parts.textures, kOutline[ghost.fits], 255);
+    const auto draw = [&](const auto& corner, const auto& picture, bool deep) {
+        for (size_t i = 0; i < model.size(); ++i) {
+            ViewCorner c[3];
+            for (int k = 0; k < 3; ++k) c[k] = corner(model[i], model[i].c[k], origins[i]);
+            const size_t first = over.size();
+            clip_and_project(c, picture(model[i]), over, true);
+            for (size_t k = first; k < over.size(); ++k) over[k].deep = deep;
+        }
+    };
+    // Brighter where it stands upright, as the original's lamps make it. assumption: by eye.
+    const auto shade = [](const WorldTriangle& t) {
+        const Vec3 a = t.c[1].p - t.c[0].p, b = t.c[2].p - t.c[0].p;
+        const Vec3 n{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+        const float length = std::sqrt(dot(n, n));
+        return length > 0 ? 1 - 0.45f * std::abs(n.z) / length : 1;
+    };
+    if (ghost.look == Ghost::kPiece) {
+        const std::array<float, 3> tint = kPieceLight[ghost.fits];
+        draw(
+            [&](const WorldTriangle& t, const WorldCorner& c, const Vec3&) {
+                const float s = shade(t);
+                return ViewCorner{seen(c.p), c.u, c.v, {tint[0] * s, tint[1] * s, tint[2] * s}};
+            },
+            [&](const WorldTriangle& t) { return &faded(parts.textures, *t.texture, 6); }, true);
+        return;
+    }
+    draw(
+        [&](const WorldTriangle& t, const WorldCorner& c, const Vec3& origin) {
+            const Vec3 o = seen(origin);
+            const float s = shade(t);
+            return ViewCorner{o * (1 - kNearer) + (seen(c.p) - o) * kSmaller, 0, 0, {s, s, s}};
+        },
+        [&](const WorldTriangle&) { return &grey; }, true);
+    draw([&](const WorldTriangle&, const WorldCorner& c, const Vec3&) { return ViewCorner{seen(c.p), 0, 0, white}; },
+         [&](const WorldTriangle&) { return &line; }, false);
 }
 
 const std::vector<Lamp>& StationScene::lamps() const {
@@ -1458,25 +1653,9 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
         for (size_t i = first; i < posed.size(); ++i) posed[i].thing = number;
     }
     for (const WorldTriangle& t : posed) add(t);
-    for (const Ghost& ghost : ghosts)
-        for (int j = 0; j < ghost.across; ++j)
-            for (int i = 0; i < ghost.along; ++i) {
-                const bool west = i == 0, east = i == ghost.along - 1, north = j == 0, south = j == ghost.across - 1;
-                // Pictures with their line on top, or on top and on the left; turned to the side they belong to.
-                const bool sideways = west || east, endways = north || south;
-                int piece = 0, turn = 0;
-                if (ghost.along == 1 && ghost.across == 1)
-                    piece = 3;
-                else if (sideways && endways)
-                    piece = 2, turn = (east ? 1 : 0) | (south ? 2 : 0);
-                else if (endways)
-                    piece = 1, turn = south ? 2 : 0;
-                else if (sideways)
-                    piece = 1, turn = east ? 6 : 4;
-                for (const WorldTriangle& t :
-                     tile(ghost.x + i, ghost.y + j, -ghost.height, turn, *parts_->blueprint[ghost.fits ? 1 : 0][piece]))
-                    add(t);
-            }
+    // The rims and models of the blueprints go over everything else that is see-through.
+    std::vector<Triangle> plans;
+    for (const Ghost& ghost : ghosts) draw_ghost(*parts_, camera, seconds, ghost, out, plans);
     if (aim) {
         // The crates are tagged whether drawn or not: without the opening they are not there.
         const auto at = [&](int i) -> const Thing& {
@@ -1515,6 +1694,7 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
     }
     // See-through surfaces write no depth: they go over everything solid.
     std::stable_partition(out.begin(), out.end(), [](const Triangle& t) { return !t.blend; });
+    out.insert(out.end(), plans.begin(), plans.end());
     // Lights last: added colour goes over what is already there.
     for (const BlinkingLight& light : parts_->blinking)
         if (light.rule.lit(seconds))
