@@ -127,7 +127,7 @@ RE_TEST_DATA(security_brig_holds_one_convict_a_cell) {
         most = std::max(most, prison.in_cells());
         const Peep* const p = world.peep(first);
         if (p && walking < 0 && p->job == Peep::Job::kGo)
-            walking = round, prison.picture("brig_led", p->x, p->y + 5.0f, 900);
+            walking = round, prison.picture("brig_led", static_cast<float>(p->x), static_cast<float>(p->y) + 5, 900);
         if (p && locked < 0 && world.locked_up(*p)) locked = round;
         if (most == 4 && freed < 0)
             freed = round, prison.picture("brig_full", 6.5f, 8.5f, 1500, 400),
