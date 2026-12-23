@@ -757,7 +757,9 @@ RE_TEST_DATA(station_blueprint_shows_the_room) {
     // Where a room fits no cell is in the way, also at a wall and in the segments before the first.
     int fitting = 0;
     World longer(dir, 1, start);
-    longer.energy.stored = 100000; longer.offer_segment(-1); longer.open_segment(-1);
+    longer.energy.stored = 100000;
+    longer.offer_segment(-1);
+    longer.open_segment(-1);
     check(longer.span().first == -1, "a segment before the first");
     for (const char* type : {"port", "cargo_bay"})
         for (int x = longer.span().first_cell(); x < longer.span().end_cell(); ++x)
