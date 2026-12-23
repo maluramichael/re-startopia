@@ -701,7 +701,7 @@ bool Hand::press(const Camera& camera, World& world) {
         return world.beam_scuzzer(static_cast<size_t>(droid));
     const std::optional<Vec3> at = pick(camera, x_, y_);
     const Room* room = at ? world.room_at(Deck::kSub, cell_of(at->x), cell_of(at->y)) : nullptr;
-    if (room && room_scalable(room->at.type)) {
+    if (at && room && room_scalable(room->at.type)) {
         const std::array<int, 2> here{cell_of(at->x), cell_of(at->y)};
         for (size_t i = 0; i < room->at.fittings.size(); ++i) {
             const auto cells = fitting_cells(room->at.fittings[i]);
