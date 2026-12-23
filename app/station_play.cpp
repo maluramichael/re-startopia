@@ -150,17 +150,19 @@ Frame StationPlay::view(double seconds, bool opening) {
 
 // The original's white line from the tutorial panel to what it speaks of: down, across, down.
 void StationPlay::draw_pointer(std::vector<Layer>& out) {
-    if (!script.tutorial()) return;
-    const Tutorial& t = *script.tutorial();
+    const std::optional<Tutorial>& tutorial = script.tutorial();
+    if (!tutorial) return;
+    const Tutorial& t = *tutorial;
     std::optional<std::array<int, 2>> to;  // window pixels
     const auto at_rect = [&](const Rect& r) {
         const re::ViewRect v = layout_.place(r);
         to = std::array<int, 2>{v.x + v.w / 2, v.y + v.h / 2};
     };
-    if (t.what == "opencratebutton" && hand.crate_icon(world)) {
-        at_rect(*hand.crate_icon(world));
-    } else if (t.what == "roompanelokbutton" && hand.accept_button(world)) {
-        at_rect(*hand.accept_button(world));
+    std::optional<Rect> button;
+    if (t.what == "opencratebutton") button = hand.crate_icon(world);
+    if (t.what == "roompanelokbutton") button = hand.accept_button(world);
+    if (button) {
+        at_rect(*button);
     } else if (t.what.compare(0, 13, "findportable ") == 0) {
         for (const PortablePlacement& p : world.portables) {
             const std::string name = p.type + " " + (p.content.empty() ? "" : p.content + " ");
