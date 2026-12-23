@@ -56,7 +56,7 @@ Station | Game rounds and world state | world_rooms_take_their_cells,world_missi
 Station | Energy and power supply | world_energy_runs_out,world_mission_1_energy
 Station | Segment upkeep and energy from content visitors | -
 Station | Scuzzers build, carry, repair and clean | world_scuzzers_build_what_is_placed,world_scuzzers_carry_crates,world_scuzzers_repair_wear,world_scuzzers_clean_litter,world_scuzzers_recharge,station_mission_1_crates_become_rooms
-Station | Crates and the pattern buffer | world_crates_go_through_the_buffer,station_mission_1_crates_become_rooms,station_crates_look_like_what_they_hold
+Station | Crates and the pattern buffer | world_crates_go_through_the_buffer,station_mission_1_crates_become_rooms,station_crates_look_like_what_they_hold,station_crate_window
 Station | Fixed rooms of mission 1 placed like the original | world_room_fits_like_the_original,station_mission_1_crates_become_rooms
 Station | Cargo hold and spoilage | -
 Station | Engineering deck facilities | -
@@ -77,7 +77,7 @@ Aliens | Promote residents | world_promotion,roster_lists_hires_and_promotes
 Aliens | Races with their own jobs and climate | -
 Aliens | Needs and mood | -
 Aliens | Pathfinding between decks | -
-Aliens | Patients, doctors and the diagnosis in the sick bay | mission_2_is_won,mission_2_is_lost_by_neglect
+Aliens | Patients, doctors and the diagnosis in the sick bay | mission_2_is_won,mission_2_is_lost_by_neglect,world_medidroid_flies,world_treatment_is_paid,station_the_medidroid_treats
 Aliens | Treatment furniture, contagion and what diseases look like | -
 Aliens | Crime, arrest and prison | -
 Aliens | Spies and bombs | -
