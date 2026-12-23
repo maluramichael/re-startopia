@@ -1,7 +1,9 @@
 // The management window behind the button with the alien: all residents or all visitors of the station with their
-// talents, price or rank and mood, to be sorted and filtered (docs/architecture.md, "Interface"). A click on a row
-// chooses that alien; its panel (world/hand.h) hires, fires and promotes it.
+// talents, price or rank and mood, to be sorted and filtered, its droids, and an overview of moods and income
+// (docs/architecture.md, "Interface"). A click on a row chooses that alien; its panel (world/hand.h) hires, fires and
+// promotes it.
 #pragma once
+#include <array>
 #include <map>
 #include <optional>
 #include <string>
@@ -28,14 +30,16 @@ public:
     void toggle() { open_ = !open_; }
     void close() { open_ = false; }
 
-    enum class Tab { kResidents, kVisitors };
+    enum class Tab { kResidents, kVisitors, kDroids, kOverview };
     // kCost is the rank among the residents.
     enum class Column { kName, kSkill, kDedication, kLoyalty, kCost, kMood };
     static constexpr int kRows = 9, kFilters = 9;
 
-    // The numbers of the peeps of the open tab that the filter lets through, in their order.
+    // Who of the open tab the filter lets through, in their order: the numbers of the peeps, or of the droids their
+    // places in World::scuzzers(). Nobody in the overview.
     std::vector<int> listed(const World& world);
     std::string name(const Peep& p);  // with its race in brackets
+    std::string name(const Scuzzer& s);
 
     // The left button at the pointer. false if that is not on the window.
     bool press(World& world);
@@ -44,10 +48,9 @@ public:
     // The key in interface.txt of what a click at the pointer does, empty if nothing.
     std::string hint(const World& world);
 
-    // The alien the player chose, or wants the camera to go to, since the last call.
+    // The alien the player chose, and who the camera is to go to, since the last call.
     std::optional<int> take_chosen();
-    std::optional<int> take_visit();
-    void choose(int number) { chosen_ = number; }
+    std::optional<Walker> take_visit();
     std::vector<std::string> take_sounds();
 
     void draw(const World& world, std::vector<Layer>& out);
@@ -61,11 +64,17 @@ public:
     Rect filter(int index) const;
     Rect portrait() const;
     Rect slider() const;
+    Rect popularity() const;   // the pie chart
+    Rect mood(int bar) const;  // of the overview, as World::moods
+    Rect graph() const;
 
 private:
     const Image& art(const std::string& file);
-    int first(size_t rows);  // the row at the top, inside the list
-    const Peep* shown(const World& world, int row);
+    int first(size_t rows);                  // the row at the top, inside the list
+    int shown(const World& world, int row);  // a number of listed(), -1: that row is empty
+    unsigned& filter_of_tab() { return filters_[static_cast<size_t>(tab_)]; }
+    unsigned kinds(const World& world) const;  // the icons of those that are there
+    void draw_overview(const World& world, Image& image);
 
     std::string dir_;
     Layout ui_;
@@ -76,12 +85,13 @@ private:
     bool open_ = false;
     Tab tab_ = Tab::kVisitors;
     Column sorted_ = Column::kName;
-    bool falling_ = false;             // the highest first
-    unsigned filter_ = ~0u;            // bit n: the races of icon n are shown
-    int filtered_ = -1, clicked_ = 0;  // the icon clicked last, and in which round
+    bool falling_ = false;                                 // the highest first
+    std::array<unsigned, 4> filters_{~0u, ~0u, ~0u, ~0u};  // by tab, bit n: the races of icon n are shown
+    int filtered_ = -1, clicked_ = 0;                      // the icon clicked last, and in which round
     int top_ = 0;
     int chosen_ = -1;
-    std::optional<int> choice_, visit_;
+    std::optional<int> choice_;
+    std::optional<Walker> visit_;
     std::vector<std::string> sounds_;
     std::map<int, std::string> names_;
     std::map<std::string, Image> art_;

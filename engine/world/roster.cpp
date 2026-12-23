@@ -1,6 +1,7 @@
 #include "world/roster.h"
 
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 #include <tuple>
 
@@ -14,7 +15,7 @@ namespace {
 // Places in the window are the original's (the exe, 0x541A90 and 0x543F90).
 constexpr int kWide = 356, kHigh = 376;
 constexpr int kFontCell = 12;
-constexpr uint32_t kText = 0xF0F0F0, kFaint = 0x70808A, kHeading = 0x31C79F;
+constexpr uint32_t kText = 0xF0F0F0, kHeading = 0x31C79F;
 constexpr int kRowTop = 0x82, kRowHigh = 0x15;
 constexpr int kTabX[] = {0x11, 0x50, 0x8F, 0xCE};
 constexpr int kFilterX[] = {0x0F, 0x34, 0x58, 0x7D, 0xA1, 0xC7, 0xEC, 0x111, 0x136};
@@ -42,10 +43,48 @@ constexpr Icon kIcons[] = {
 };
 static_assert(std::size(kIcons) == Roster::kFilters && std::size(kFilterX) == Roster::kFilters, "an icon each");
 
+// The droids have the first four places. ponytail: the second and third model are not in the game yet.
+constexpr const char* kDroids[] = {"feet", "wheels", "fly", "security"};
+unsigned bit_of(const Scuzzer& s) {
+    return 1u << (s.police ? 3 : 0);
+}
+
 unsigned bit_of(const std::string& race) {
     for (size_t i = 0; i < std::size(kIcons); ++i)
         if (race == kIcons[i].race || race == kIcons[i].other) return 1u << i;
     return 1u << std::size(kIcons);  // never filtered
+}
+
+const Peep* find(const World& world, int number) {
+    const auto found =
+        std::find_if(world.peeps().begin(), world.peeps().end(), [&](const Peep& p) { return p.number == number; });
+    return found == world.peeps().end() ? nullptr : &*found;
+}
+
+// A bar from green, all is well, to red (the exe, 0x604D60, with its BAR_SHIFT_BIAS and BAR_COLOUR_BIAS).
+uint32_t bar_colour(float share) {
+    const int shift = std::max(0, std::min(16, static_cast<int>((16 + 5) * (1 - 0.8f * share))));
+    return 0xFF000000u | (0xFFFFu << shift & 0xFFFF00u);
+}
+
+void fill(Image& image, const Rect& r, uint32_t colour) {
+    for (int y = r.y; y < r.y + r.h; ++y)
+        for (int x = r.x; x < r.x + r.w; ++x) image.at(x, y) = colour;
+}
+
+// The ten minutes as a line, on a logarithmic scale up to 100000 (the exe, 0x604F30 and 0x605170).
+void plot(Image& image, const Rect& r, const std::array<int, Balance::kMinutes>& values, uint32_t colour) {
+    const auto height = [&](size_t i) {
+        const double share = std::log(std::max(0, values[i]) + 1.0) / std::log(100000.0);
+        return static_cast<int>(std::lround(std::min(1.0, share) * (r.h - 1)));
+    };
+    const int step = r.w / (Balance::kMinutes - 1);
+    for (size_t i = 0; i + 1 < values.size(); ++i) {
+        const int from = height(i), rise = height(i + 1) - from, points = std::max(step, std::abs(rise));
+        for (int n = 0; n <= points; ++n)
+            image.at(r.x + static_cast<int>(i) * step + step * n / points, r.y + r.h - 1 - from - rise * n / points) =
+                colour;
+    }
 }
 
 }  // namespace
@@ -106,6 +145,36 @@ Rect Roster::slider() const {
     return {w.x + 0x144, w.y + 0x8D, 0xC, 0x9F};
 }
 
+Rect Roster::popularity() const {
+    const Rect w = window();
+    return {w.x + 0x11, w.y + 0x5A, 0x86, 0x86};
+}
+
+Rect Roster::mood(int bar) const {
+    const Rect w = window();
+    if (bar == 7) return {w.x + 0x105, w.y + 0x65, 0x40, 0xD};
+    return {w.x + 0xA7 + 0x18 * bar, w.y + 0xB4 - 0x33, 0xD, 0x33};
+}
+
+Rect Roster::graph() const {
+    const Rect w = window();
+    return {w.x + 0x17, w.y + 0x131 - 0x36, 0xB0, 0x36};
+}
+
+std::string Roster::name(const Scuzzer& s) {
+    return texts_.interface_text(s.police ? "PoliceScutter" : "Scutter");
+}
+
+unsigned Roster::kinds(const World& world) const {
+    unsigned out = 0;
+    if (tab_ == Tab::kDroids)
+        for (const Scuzzer& s : world.scuzzers()) out |= bit_of(s);
+    if (tab_ == Tab::kResidents || tab_ == Tab::kVisitors)
+        for (const Peep& p : world.peeps())
+            if (p.resident == (tab_ == Tab::kResidents)) out |= bit_of(p.race);
+    return out;
+}
+
 std::string Roster::name(const Peep& p) {
     std::string& name = names_[p.number];
     if (name.empty())
@@ -114,9 +183,21 @@ std::string Roster::name(const Peep& p) {
 }
 
 std::vector<int> Roster::listed(const World& world) {
+    if (tab_ == Tab::kOverview) return {};
+    if (tab_ == Tab::kDroids) {
+        const std::vector<Scuzzer>& droids = world.scuzzers();
+        std::vector<int> out;
+        for (size_t i = 0; i < droids.size(); ++i)
+            if (filter_of_tab() & bit_of(droids[i])) out.push_back(static_cast<int>(i));
+        std::stable_sort(out.begin(), out.end(), [&](int a, int b) {
+            if (falling_) std::swap(a, b);
+            return name(droids[static_cast<size_t>(a)]) < name(droids[static_cast<size_t>(b)]);
+        });
+        return out;
+    }
     std::vector<const Peep*> peeps;
     for (const Peep& p : world.peeps())
-        if (p.resident == (tab_ == Tab::kResidents) && (filter_ & bit_of(p.race))) peeps.push_back(&p);
+        if (p.resident == (tab_ == Tab::kResidents) && (filter_of_tab() & bit_of(p.race))) peeps.push_back(&p);
     const auto value = [&](const Peep& p) {
         switch (sorted_) {
             case Column::kSkill:
@@ -148,13 +229,10 @@ int Roster::first(size_t rows) {
     return top_;
 }
 
-const Peep* Roster::shown(const World& world, int row) {
+int Roster::shown(const World& world, int row) {
     const std::vector<int> all = listed(world);
     const size_t at = static_cast<size_t>(first(all.size())) + static_cast<size_t>(row);
-    if (at >= all.size()) return nullptr;
-    const auto found =
-        std::find_if(world.peeps().begin(), world.peeps().end(), [&](const Peep& p) { return p.number == all[at]; });
-    return found == world.peeps().end() ? nullptr : &*found;
+    return at < all.size() ? all[at] : -1;
 }
 
 void Roster::scroll(const World& world, int rows) {
@@ -166,17 +244,22 @@ bool Roster::press(World& world) {
     if (!over()) return false;
     const auto bleep = [&](const char* file) { sounds_.push_back(std::string("data/sfx/hi/sfx/panel/") + file); };
     if (portrait().contains(x_, y_)) {
-        if (world.peep(chosen_)) visit_ = chosen_;
+        if (tab_ == Tab::kDroids) {
+            if (chosen_ >= 0) visit_ = world.scuzzers().at(static_cast<size_t>(chosen_));
+        } else if (const Peep* p = world.peep(chosen_)) {
+            visit_ = *p;
+        }
         return true;
     }
-    // ponytail: the lists of droids and the overview do not exist yet, their tabs are dim.
-    for (const Tab t : {Tab::kResidents, Tab::kVisitors})
+    for (const Tab t : {Tab::kResidents, Tab::kVisitors, Tab::kDroids, Tab::kOverview})
         if (tab(t).contains(x_, y_)) {
             tab_ = t, top_ = 0;
+            chosen_ = -1, filtered_ = -1;
             bleep("general/confirm.TFA");
             return true;
         }
-    for (size_t i = 0; i < std::size(kHeadings); ++i) {
+    if (tab_ == Tab::kOverview) return true;
+    for (size_t i = 0; i < (tab_ == Tab::kDroids ? 1 : std::size(kHeadings)); ++i) {
         const Column column = static_cast<Column>(i);
         if (!heading(column).contains(x_, y_)) continue;
         // Names and moods begin with the first, numbers with the highest; a second click turns the order round.
@@ -185,9 +268,10 @@ bool Roster::press(World& world) {
         return true;
     }
     for (int i = 0; i < kFilters; ++i) {
-        if (!filter(i).contains(x_, y_)) continue;
+        if (!filter(i).contains(x_, y_) || !(kinds(world) & 1u << i)) continue;
+        unsigned& shows = filter_of_tab();
         const bool twice = filtered_ == i && world.round() - clicked_ <= kDoubleClick;
-        filter_ = twice ? 1u << i | ~0u << kFilters : filter_ ^ 1u << i;
+        shows = twice ? 1u << i | ~0u << kFilters : shows ^ 1u << i;
         filtered_ = twice ? -1 : i, clicked_ = world.round();
         chosen_ = -1, top_ = 0;
         return true;
@@ -198,10 +282,13 @@ bool Roster::press(World& world) {
         return true;
     }
     for (int i = 0; i < kRows; ++i) {
-        const Peep* p = row(i).contains(x_, y_) ? shown(world, i) : nullptr;
-        if (!p) continue;
+        const int who = row(i).contains(x_, y_) ? shown(world, i) : -1;
+        if (who < 0) continue;
+        chosen_ = who;
+        // ponytail: a droid has no panel of its own yet.
+        const Peep* p = tab_ == Tab::kDroids ? nullptr : world.peep(who);
+        if (!p) return true;
         const bool waits = p->resident && p->rank < expected_rank(*p);
-        chosen_ = p->number;
         if (waits && cost(i).contains(x_, y_)) {
             if (world.promote(chosen_)) bleep("peeppanel/promote1.TFA");
         } else {
@@ -217,11 +304,24 @@ std::string Roster::hint(const World& world) {
     if (portrait().contains(x_, y_)) return "ManagementPortrait";
     if (tab(Tab::kResidents).contains(x_, y_)) return "ManagementResidents";
     if (tab(Tab::kVisitors).contains(x_, y_)) return "ManagementVisitors";
+    if (tab(Tab::kDroids).contains(x_, y_)) return "ManagementDroids";
+    if (tab(Tab::kOverview).contains(x_, y_)) return "ManagementOverview";
+    if (tab_ == Tab::kOverview) {
+        if (popularity().contains(x_, y_)) return "ManagementPopularity";
+        if (graph().contains(x_, y_)) return "ManagementGraph";
+        for (int i = 0; i < 8; ++i)
+            if (mood(i).contains(x_, y_)) return i < 7 ? "ManagementMoods" : "ManagementOverallMood";
+        return "";
+    }
+    if (slider().contains(x_, y_)) return "ManagementSlider";
+    for (int i = 0; i < kFilters; ++i)
+        if (filter(i).contains(x_, y_) && kinds(world) & 1u << i) return "ManagementPeepToggle";
     for (int i = 0; i < kRows; ++i) {
-        const Peep* p = row(i).contains(x_, y_) ? shown(world, i) : nullptr;
-        if (p)
-            return cost(i).contains(x_, y_) && p->resident && p->rank < expected_rank(*p) ? "PeepPromote"
-                                                                                          : "ManagementPeepSelected";
+        const int who = row(i).contains(x_, y_) ? shown(world, i) : -1;
+        if (who < 0) continue;
+        const Peep* p = tab_ == Tab::kDroids ? nullptr : find(world, who);
+        return p && cost(i).contains(x_, y_) && p->resident && p->rank < expected_rank(*p) ? "PeepPromote"
+                                                                                           : "ManagementPeepSelected";
     }
     return "";
 }
@@ -232,8 +332,8 @@ std::optional<int> Roster::take_chosen() {
     return out;
 }
 
-std::optional<int> Roster::take_visit() {
-    const std::optional<int> out = visit_;
+std::optional<Walker> Roster::take_visit() {
+    const std::optional<Walker> out = visit_;
     visit_.reset();
     return out;
 }
@@ -242,6 +342,39 @@ std::vector<std::string> Roster::take_sounds() {
     std::vector<std::string> out;
     out.swap(sounds_);
     return out;
+}
+
+// The exe, 0x541A90 and 0x5F99C0.
+void Roster::draw_overview(const World& world, Image& image) {
+    const Rect w = window();
+    const auto inside = [&](Rect r) { return Rect{r.x - w.x, r.y - w.y, r.w, r.h}; };
+    // How the visitors share themselves among the administrators, in their colours, under the glass of the art.
+    // ponytail: the player is the only one as long as there are no opponents, its colour is that on the map.
+    constexpr int kMiddleX = 0x53, kMiddleY = 0x9C, kRadius = 0x43 - 2;
+    for (int y = -kRadius; y <= kRadius; ++y)
+        for (int x = -kRadius; x <= kRadius; ++x)
+            if (x * x + y * y <= kRadius * kRadius) image.at(kMiddleX + x, kMiddleY + y) = 0xFF00A000u;
+    const Rect glass = inside(popularity());
+    draw_sprite(image, art("32manage-8"), {0x71, 3, glass.w, glass.h}, glass.x, glass.y);
+
+    const std::array<float, 8> moods = world.moods();
+    for (int i = 0; i < 8; ++i) {
+        const float share = moods[static_cast<size_t>(i)];
+        Rect r = inside(mood(i));
+        int& length = i < 7 ? r.h : r.w;
+        const int whole = length;
+        length = std::max(1, std::min(whole, static_cast<int>(std::lround(static_cast<float>(whole) * share))));
+        if (i < 7) r.y += whole - length;
+        fill(image, r, bar_colour(share));
+    }
+    plot(image, inside(graph()), world.balance().spent, 0xFFFF0000u);
+    plot(image, inside(graph()), world.balance().earned, 0xFF00FF00u);
+    const auto title = [&](const char* key, int x, int wide, int y) {
+        const std::string text = texts_.interface_text(key);
+        font_.draw(image, text, x + (wide - font_.width(text)) / 2, y, kText);
+    };
+    title("HeadingPieChart", 0x85, 0x43, 0x5D);
+    title("HeadingGraph", 0x14, 0x5B, 0xE8);
 }
 
 void Roster::draw(const World& world, std::vector<Layer>& out) {
@@ -255,16 +388,23 @@ void Roster::draw(const World& world, std::vector<Layer>& out) {
     const std::vector<int> all = listed(world);
     const int top = first(all.size());
     std::vector<Line> lines;
-    unsigned races = 0;  // those of this tab
+    const bool droids = tab_ == Tab::kDroids, overview = tab_ == Tab::kOverview;
+    const unsigned races = kinds(world), filter = filter_of_tab();
+    const auto droid = [&](int place) -> const Scuzzer& { return world.scuzzers().at(static_cast<size_t>(place)); };
     std::string face;
-    for (const Peep& p : world.peeps()) {
-        if (p.resident == (tab_ == Tab::kResidents)) races |= bit_of(p.race);
-        if (p.number == chosen_) face = race_picture(p.race);
-    }
-    std::string key = std::to_string(static_cast<int>(tab_)) + face + " " + std::to_string(filter_ & races) + " " +
+    if (droids && chosen_ >= 0) face = droid(chosen_).police ? "fuzzer" : "scuzzer";
+    if (const Peep* p = droids ? nullptr : find(world, chosen_)) face = race_picture(p->race);
+    std::string key = std::to_string(static_cast<int>(tab_)) + face + " " + std::to_string(filter & races) + " " +
                       std::to_string(top) + "/" + std::to_string(all.size()) + " ";
     for (int i = 0; i < kRows; ++i) {
-        const Peep* p = shown(world, i);
+        const int who = shown(world, i);
+        if (who < 0) break;
+        if (droids) {
+            lines.push_back({name(droid(who)), "", {}, 0, 0, who == chosen_});
+            key += lines.back().name + (lines.back().chosen ? "*" : " ");
+            continue;
+        }
+        const Peep* p = find(world, who);
         if (!p) break;
         // What it is, and in every other round what it thinks it should be.
         const int rank = world.round() & 1 ? p->rank : expected_rank(*p);
@@ -276,13 +416,15 @@ void Roster::draw(const World& world, std::vector<Layer>& out) {
     }
     // Snow while nobody is chosen.
     if (face.empty()) face = "static0" + std::to_string(1 + (world.round() >> 1 & 1)), key += face;
+    if (overview) key += " " + std::to_string(world.round());
     if (key != key_) {
         key_ = key;
         Image& image = image_ = Image(kWide, kHigh);
-        draw_sprite(image, art("32manage-1"), {0, 0, 256, 256}, 0, 0);
-        draw_sprite(image, art("32manage-2"), {0, 0, kWide - 256, 256}, 256, 0);
-        draw_sprite(image, art("32manage-3"), {0, 0, 256, kHigh - 256}, 0, 256);
-        draw_sprite(image, art("32manage-4"), {0, 0, kWide - 256, kHigh - 256}, 256, 256);
+        for (int i = 0; i < 4; ++i) {
+            const int x = i % 2 * 256, y = i / 2 * 256;
+            draw_sprite(image, art("32manage-" + std::to_string((overview ? 5 : 1) + i)),
+                        {0, 0, std::min(256, kWide - x), std::min(256, kHigh - y)}, x, y);
+        }
         const auto middle = [&](const std::string& text, int x, int w, int y, uint32_t colour) {
             font_.draw(image, text, x + (w - font_.width(text)) / 2, y, colour);
         };
@@ -290,9 +432,10 @@ void Roster::draw(const World& world, std::vector<Layer>& out) {
         for (size_t i = 0; i < std::size(tabs); ++i) {
             if (i == static_cast<size_t>(tab_))
                 draw_sprite(image, art("32manage-3"), {1, 0x7D, 0x39, 0x1B}, kTabX[i], 0x36);
-            middle(texts_.interface_text(tabs[i]), kTabX[i], 0x39, 0x23, i < 2 ? kText : kFaint);
+            middle(texts_.interface_text(tabs[i]), kTabX[i], 0x39, 0x23, kText);
         }
-        for (size_t i = 0; i < std::size(kHeadings); ++i) {
+        if (overview) draw_overview(world, image);
+        for (size_t i = 0; i < (overview ? 0 : droids ? 1 : std::size(kHeadings)); ++i) {
             const Heading& h = kHeadings[i];
             middle(texts_.interface_text(h.rank && tab_ == Tab::kResidents ? h.rank : h.text), h.x, h.w, 0x5D,
                    i == static_cast<size_t>(sorted_) ? kText : kHeading);
@@ -300,10 +443,11 @@ void Roster::draw(const World& world, std::vector<Layer>& out) {
         const Image& portrait = art("portraits/32" + face + "_64");
         draw_sprite(image, portrait, {0, 0, 0x40, 0x40}, 0x111, 0x11);
         for (size_t i = 0; i < std::size(kIcons); ++i) {
-            const bool lit = filter_ & races & 1u << i;
-            draw_sprite(image,
-                        art(std::string("Pattern Buffer Icons/32") + (lit ? "portrait" : "filter") + kIcons[i].file),
-                        {0, 0, 32, 32}, kFilterX[i], 0x149);
+            if (!(races & 1u << i)) continue;
+            const bool lit = filter & 1u << i;
+            const std::string icon = droids ? std::string(lit ? "scuz_" : "downscuz_") + kDroids[i]
+                                            : std::string(lit ? "portrait" : "filter") + kIcons[i].file;
+            draw_sprite(image, art("Pattern Buffer Icons/32" + icon), {0, 0, 32, 32}, kFilterX[i], 0x149);
         }
         for (size_t i = 0; i < lines.size(); ++i) {
             const Line& l = lines[i];
@@ -317,6 +461,7 @@ void Roster::draw(const World& world, std::vector<Layer>& out) {
             Image name(kNameWide, kFontCell);
             font_.draw(name, l.name, 0, 0, l.chosen ? kHeading : kText);
             draw_sprite(image, name, {0, 0, name.w, name.h}, kHeadings[0].cell, y);
+            if (droids) continue;
             for (size_t n = 0; n < 3; ++n) stars(l.talent[n], kHeadings[n + 1]);
             stars(l.rank, kHeadings[4]);
             middle(l.cost, kHeadings[4].cell, 0x20, y, l.chosen ? kHeading : kText);

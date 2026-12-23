@@ -130,7 +130,7 @@ void World::swing(Room& room) {
         if (arm.count == 0) arm.count = kAimSteps;
         if (--arm.count > 0) continue;
         --arm.shots;
-        energy.stored += arm.pending;
+        energy.take(-arm.pending);
         arm.pending = 0;
         arm.fired = round_;
         arm.state = State::kCool, arm.count = kCoolSteps;

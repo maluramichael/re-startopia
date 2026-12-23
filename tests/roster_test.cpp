@@ -192,6 +192,96 @@ RE_TEST_DATA(roster_lists_hires_and_promotes) {
     check(!roster.is_open(), "the right button closes the window");
 }
 
+// The tabs of the droids and of the overview.
+RE_TEST_DATA(roster_droids_and_overview) {
+    Player play(game_dir, 1);
+    StationPlay& station = play.station;
+    World& world = station.world;
+    Roster& roster = station.roster;
+    using List = std::vector<int>;
+    for (const char* kind : {"", kPoliceScutter, ""}) {
+        world.buffer.push_back({"scutter_crate", kind});
+        bool out = false;
+        for (int x = 4; x < 12 && !out; ++x)
+            for (int y = 8; y < 20 && !out; ++y) out = world.unpack(world.buffer.size() - 1, x, y, Deck::kSub, 0);
+        check(out, "a droid");
+    }
+    check(world.scuzzers().size() == 3, "three droids");
+
+    play.left(station.panel.alien_button());
+    play.left(roster.tab(Roster::Tab::kDroids));
+    check(play.heard("general/confirm"), "the tab clicks");
+    check(roster.listed(world) == List({0, 2, 1}) || roster.listed(world) == List({1, 0, 2}), "by name");
+    const List by_name = roster.listed(world);
+    play.left(roster.heading(Roster::Column::kName));
+    check((roster.listed(world).front() == 1) != (by_name.front() == 1), "turned round");
+    play.left(roster.heading(Roster::Column::kName));
+    play.left(roster.portrait());
+    check(!station.camera.gliding(), "nobody is chosen yet");
+    play.shot("roster_droids");
+
+    play.left(roster.filter(1));
+    check(roster.listed(world).size() == 3, "there is no droid with wheels to hide");
+    play.left(roster.filter(3));
+    check(roster.listed(world) == List({0, 2}), "without the security scuzzer");
+    play.run(48);
+    play.left(roster.filter(3));
+
+    play.left(roster.row(2));
+    check(station.hand.peep() < 0 && roster.hint(world) == "ManagementPeepSelected", "a droid opens no alien panel");
+    play.shot("roster_droid_chosen");
+    station.camera.position.x = 1000;
+    play.left(roster.portrait());
+    check(station.camera.gliding(), "the portrait takes the camera to it");
+
+    // Nobody there: all is well, and nothing has come in or gone out.
+    play.left(roster.tab(Roster::Tab::kOverview));
+    check(roster.listed(world).empty(), "no list in the overview");
+    const Image empty = play.shot("roster_overview_empty");
+    const auto colour = [](const Image& image, const Rect& r, int from_bottom) {
+        return image.at(r.x + r.w / 2, r.y + r.h - 1 - from_bottom) & 0xFFFFFF;
+    };
+    const auto greenish = [](uint32_t c) { return (c >> 8 & 255) > 200 && (c >> 16 & 255) < 60; };
+    const auto reddish = [](uint32_t c) { return (c >> 16 & 255) > 200 && (c >> 8 & 255) < 60; };
+    for (int i = 0; i < 7; ++i) check(greenish(colour(empty, roster.mood(i), 45)), "a full green bar");
+
+    Guest guest;
+    guest.race = "salt_hog";
+    guest.needs.fill(kNeedMost);
+    guest.needs[kNourishment] = 0, guest.needs[kSoul] = kNeedMost / 2;
+    world.add_peep(guest);
+    const std::array<float, 8> moods = world.moods();
+    check(moods[0] == 1 && moods[1] == 0 && moods[6] == 0.5f && moods[7] == 0.5f,
+          "its needs in the order of the icons");
+    world.energy.stored = 100000;
+    world.energy.earned = world.energy.spent = 0;
+    world.energy.take(-5000);
+    world.energy.take(300);
+    check(world.energy.stored == 104700, "the store");
+    while (world.round() % 360 != 359) world.step();
+    const int spent = world.energy.spent;
+    check(world.balance().earned.back() == 0 && spent >= 300, "the minute is not over");
+    world.step();
+    check(world.balance().earned.back() >= 5000 && world.balance().spent.back() == spent && world.energy.earned < 5000,
+          "a minute in the books");
+    // The hog has been hungry for that minute, what the picture shows is set again.
+    for (const Peep& p : world.peeps()) {
+        world.peep(p.number)->needs.fill(kNeedMost);
+        world.peep(p.number)->needs[kNourishment] = 0;
+    }
+    const Image filled = play.shot("roster_overview");
+    check(reddish(colour(filled, roster.mood(1), 0)) && !reddish(colour(filled, roster.mood(1), 25)), "hungry");
+    check(greenish(colour(filled, roster.mood(0), 45)), "but healthy");
+    check(differing(empty, filled, roster.graph()) > 40, "the last minute is on the graph");
+    play.at(roster.graph());
+    check(roster.hint(world) == "ManagementGraph", "the name of the graph");
+    play.at(roster.mood(7));
+    check(roster.hint(world) == "ManagementOverallMood", "the name of the long bar");
+
+    play.left(roster.tab(Roster::Tab::kVisitors));
+    check(roster.listed(world).size() == world.peeps().size(), "back to the visitors, with their own filter");
+}
+
 RE_TEST_DATA(station_map_moves_the_camera) {
     Player play(game_dir, 1);
     StationPlay& station = play.station;

@@ -299,7 +299,7 @@ bool MissionRun::command(World& world, size_t block, const Words& w) {
     } else if (name == "trader") {
         trader(world, w);
     } else if (name == "addenergy") {
-        world.energy.stored = std::max(0, world.energy.stored + eval(world, *parse_term(w, 1)));
+        world.energy.take(-std::max(-world.energy.stored, eval(world, *parse_term(w, 1))));
     } else if ((name == "win" || name == "lose") && result_ == Result::kRunning) {
         result_ = name == "win" ? Result::kWon : Result::kLost;
         result_key_ = w.size() > 1 ? lower(w[1]) : "";  // the tutorials name no text
@@ -715,7 +715,7 @@ bool MissionRun::buy(World& world, size_t item) {
     } else if (!free_near(world, Deck::kSub, x, y)) {
         return false;
     }
-    world.energy.stored -= g.price;
+    world.energy.take(g.price);
     world.tag_price(-g.price, x + 0.5f, y + 0.5f);
     trade_->cash += g.price;
     --g.stock, ++g.bought;
@@ -736,7 +736,7 @@ bool MissionRun::sell(World& world, size_t item) {
     if (!trade_ || !pays || trade_->cash < pays) return false;
     Goods& g = trade_->goods[item];
     const auto paid = [&] {
-        world.energy.stored += pays;
+        world.energy.take(-pays);
         trade_->cash -= pays;
         ++g.stock;
         if (g.bought > 0) --g.bought;

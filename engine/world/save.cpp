@@ -155,6 +155,7 @@ static void archive(Archive& a, Trade& t) {
 
 // Not in it: data_, node_spend_, node_seconds_ and first_segment_ come from the game's files, cells_ from the rooms.
 void World::archive(Archive& a) {
+    a(energy.earned, energy.spent, balance_.earned, balance_.spent);
     a(energy.stored, energy.available, energy.demand, energy.supply, portables, buffer);
     a(locked_, techs_, cured_, deaths_, arrived_, departed_, rooms_, scuzzers_, peeps_, litter_, numbers_, dice_.state,
       vermin_, vermin_born_, bursts_, chance_.state, rehabs_, escapes_, blasts_, watch_.state, decay_.state);

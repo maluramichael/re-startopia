@@ -233,7 +233,17 @@ rank and mood. A click on a heading sorts, a click on the same one turns the ord
 race in or out, a double click leaves only that race. A click on a row opens the alien panel, where it is hired, fired
 and promoted; the rank of who expects a promotion blinks, and a click on it promotes. The portrait takes the camera to
 the chosen alien. Places, orders and the blinking are read from the exe (`0x541A90`, `0x543F90`, `0x53F480`), where the
-window stands on the screen is assumed. The tabs for droids and the overview are drawn but not built.
+window stands on the screen is assumed. Each tab keeps its own filter, and only the kinds that are there have an icon.
+
+The tab for droids lists the scuzzers by the name of their model; a click chooses one and the portrait takes the camera
+to it, a panel of its own is missing. The overview has its own art. Its bars are the means of the needs over everybody
+on the station (`World::moods`), in the order of the mood pictures; the long bar takes the lowest of mind, body and soul
+of each. The graph shows what came into the store and what left it in each of the last ten minutes (`World::balance`),
+on a logarithmic scale up to 100000, income green over outgoings red. Every payment therefore goes through
+`Energy::take`. The original draws the pie chart from how attractive each administrator's station is (`0x436B50`);
+without opponents it is one disc in the player's colour, and the three places for opponents stay empty. The formulas are
+read from the exe (`0x430ED0`, `0x4BDD00`, `0x4D9EA0`, `0x604D60`, `0x605170`). Assumption: the original may only write
+down the minutes while the overview is open, here they always count, as its tooltip promises.
 
 The map of the station comes out left of the energy display with the small button at its corner. `MissionPanel::draw_map`
 computes it per pixel: sixteen segments clockwise from the top, the sub deck as the outer ring, ellipse and colours from
