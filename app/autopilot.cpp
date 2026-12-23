@@ -425,20 +425,23 @@ bool Autopilot::finish_room(const StationPlay& play) {
     return true;
 }
 
+// On a free cell, a row in the middle of the near half.
+bool Autopilot::set_down_droid(const StationPlay& play) {
+    for (int x = 1; x < kSegmentCellsAlong - 1; ++x)
+        if (play.world.free_cell(Deck::kSub, x, 11)) {
+            if (click_cell(play, 0, x, 11)) last_click_round_ = play.world.round();
+            return true;
+        }
+    return false;
+}
+
 bool Autopilot::place_blueprint(const StationPlay& play) {
     const World& world = play.world;
     const Hand& hand = play.hand;
     const int slot = hand.selected();
     if (slot >= 0 && slot < static_cast<int>(world.buffer.size()) &&
-        world.buffer[static_cast<size_t>(slot)].type == "scutter_crate") {
-        // Its droid on a free cell, a row in the middle of the near half.
-        for (int x = 1; x < kSegmentCellsAlong - 1; ++x)
-            if (world.free_cell(Deck::kSub, x, 11)) {
-                if (click_cell(play, 0, x, 11)) last_click_round_ = world.round();
-                return true;
-            }
-        return false;
-    }
+        world.buffer[static_cast<size_t>(slot)].type == "scutter_crate")
+        return set_down_droid(play);
     if (!plan_) return false;
     if (room_scalable(plan_->type)) {
         if (!hand.corner()) {
@@ -473,6 +476,7 @@ bool Autopilot::handle_slot(const StationPlay& play, size_t slot) {
     const int w = play.layout().ui_width, h = play.layout().ui_height;
     if (crate.type == "junk") return bring(play, "recycler", false);
     if (crate.type == "medical_supply_crate") return bring(play, "sick_bay", true);
+    if (crate.type == kBeamedScuzzer) return set_down_droid(play);  // clicked on by mistake
     // A second click on the slot unpacks.
     click(play, Hand::slot(static_cast<int>(slot), w, h));
     last_click_round_ = world.round();
@@ -504,7 +508,9 @@ bool Autopilot::start_something(const StationPlay& play) {
     const bool recycler = recycler_works(world);
     // Crates on the floor into the pattern buffer, junk only once it can be used up.
     for (const PortablePlacement& p : world.portables) {
-        if (world.buffer.size() >= kBufferSlots || p.deck != Deck::kSub || (p.type == "junk" && !recycler)) continue;
+        if (world.buffer.size() >= kBufferSlots || p.deck != Deck::kSub || (p.type == "junk" && !recycler) ||
+            p.type == kDeadBody)
+            continue;
         // The goods stay on the floor, and bombs are for the security.
         if (((play.mission == 3 || play.mission == kPrison) && World::goods(p.type)) || p.type == "bomb") continue;
         if (click_cell(play, 58, p.x, p.y)) last_click_round_ = world.round();
@@ -521,7 +527,7 @@ bool Autopilot::start_something(const StationPlay& play) {
                              [](const Room& r) { return r.at.type == "sick_bay" && r.working() && !r.units; }))
                 continue;
         } else if (crate.type != "junk" && crate.type != "technology_crate" && crate.type != "scutter_crate" &&
-                   crate.type != "furniture_plan_crate") {
+                   crate.type != "furniture_plan_crate" && crate.type != kBeamedScuzzer) {
             continue;
         }
         click(play, Hand::slot(static_cast<int>(slot), w, h));

@@ -39,8 +39,8 @@ public:
     // click on an edge or a corner takes those sides along with the pointer, a click inside it the whole plan, and the
     // next click sets it down if it still fits; Accept goes on to the furniture. There the chosen piece is set down
     // with a click, a click on a piece takes it out, and Accept builds the room. A click on a standing room of free
-    // size opens it again. A click on the closed bulkhead at the end of the player's segments opens it once the script
-    // offers that.
+    // size opens it again, one on a piece of furniture in it beams that up, as one on a scuzzer or a body does. A click
+    // on the closed bulkhead at the end of the player's segments opens it once the script offers that.
     bool press(const Camera& camera, World& world);
     // Drops the blueprint, closes what is open and lets go of the slot; nothing is paid. With nothing of that: the
     // build menu opens (the original's right click on the floor).
@@ -129,9 +129,12 @@ private:
     std::optional<Fitting> piece(const Camera& camera) const;
     int piece_price(const World& world, const std::string& type) const;  // in the room that is planned
     bool furnish(const Camera& camera, World& world);
-    int crate_under(const Camera& camera, const World& world) const;  // index into the world's portables, -1: none
-    int peep_under(const Camera& camera, const World& world) const;   // its number, -1: none
-    int opened(const World& world) const;                             // the same, of the crate whose window is up
+    int crate_under(const Camera& camera, const World& world) const;    // index into the world's portables, -1: none
+    int peep_under(const Camera& camera, const World& world) const;     // its number, -1: none
+    int scuzzer_under(const Camera& camera, const World& world) const;  // index into the world's scuzzers, -1: none
+    // The piece of furniture from the pattern buffer as it would stand at the pointer.
+    std::optional<Fitting> beamed_piece(const Camera& camera, const World& world) const;
+    int opened(const World& world) const;                      // the same, of the crate whose window is up
     const PortablePlacement* crate(const World& world) const;  // the one in hand: from the buffer or on the floor
     bool unpack_opened(World& world);
     bool adjust(const Camera& camera, const World& world);

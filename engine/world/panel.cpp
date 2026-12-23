@@ -67,7 +67,10 @@ MapPoint map_point(float x, float y) {
 
 }  // namespace
 
-const char* cargo_icon(const std::string& type) {
+const char* cargo_icon(const std::string& type, const std::string& content) {
+    if (type == kBeamedScuzzer) return content == kPoliceScutter ? "32scuz_security" : "32scuz_feet";
+    if (type == kDeadBody) return "32dead_body";
+    if (type == kBeamedPiece) return "32furniture";
     if (type == "hard_plan_crate") return "32cargo_hardplan";
     if (type == "scutter_crate") return "32cargo_scuzzer";
     if (type == "technology_crate") return "32cargo_technology";

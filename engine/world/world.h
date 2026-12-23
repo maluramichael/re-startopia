@@ -44,6 +44,8 @@ std::vector<std::array<int, 2>> fitting_cells(const Fitting& piece);
 bool can_fit(const RoomPlacement& room, const Fitting& piece);
 // Whether it is a door or hangs on a wall: the clock and the image projector.
 bool on_wall(const std::string& type);
+// That piece, one that hangs on a wall turned to a wall its cell lies on if it can.
+Fitting against_wall(const RoomPlacement& room, Fitting piece);
 // A door and the piece the room works with at least.
 bool furnished(const RoomPlacement& room);
 
@@ -256,6 +258,8 @@ struct Burst {
     int round = 0;  // when
 };
 constexpr int kBurstRounds = 64;  // until the pieces have faded
+// How long somebody takes to die; its body can be beamed up after that. The longest of the takes has 0.9 seconds.
+constexpr int kDyingRounds = 6;
 
 // A bomb that has gone off.
 struct Blast {
@@ -313,11 +317,18 @@ public:
     // The cells of a plan nothing can be built on: taken, at a wall or an end of a segment, or on the outline of
     // another room.
     std::vector<std::array<int, 2>> blocked_cells(const RoomPlacement& at) const;
-    // The crate portables[portable] goes into the pattern buffer. false if that is full.
+    // The crate portables[portable] goes into the pattern buffer. false if that is full, or if it is somebody who is
+    // still dying.
     bool beam_in(size_t portable);
+    // Likewise a scuzzer, which gives up its job and leaves the crate it carries where it is, and a piece of furniture
+    // of a finished room of free size that nobody uses (beam.cpp). Nothing of that costs energy. Peeps cannot be beamed
+    // up, but their bodies are portables.
+    bool beam_scuzzer(size_t scuzzer);
+    bool beam_piece(size_t room, size_t piece);
     // The crate in buffer[slot] goes back onto the floor, whatever it is also into a recycler, medical supplies into a
-    // sick bay and what keeps there into a cargo hold with a free place. false if the cell is not free.
-    bool put_down(size_t slot, Deck deck, int x, int y);
+    // sick bay and what keeps there into a cargo hold with a free place. A scuzzer goes on working, a piece of
+    // furniture needs a room it belongs in and fits into with those quarter turns. false if there is no place for it.
+    bool put_down(size_t slot, Deck deck, int x, int y, int quarter_turns = 0);
     // The hard plan crate in buffer[slot] becomes its room, at no cost, for the scuzzers to build. A scuzzer crate
     // becomes a scuzzer on the free cell, a technology crate its technology. false if the crate is none of these or
     // there is no place for it.
@@ -407,8 +418,9 @@ public:
     bool can_furnish(const std::string& type) const;
     int segment_decks() const;  // the decks the player may use, of all segments
     bool locked(Deck deck) const { return std::find(locked_.begin(), locked_.end(), deck) != locked_.end(); }
-    // The mission's scutter_count and police_scutter_count. Assumption: the first is without the second.
-    int scutter_count() const { return static_cast<int>(scuzzers_.size()) - police_count(); }
+    // The mission's scutter_count and police_scutter_count. Assumption: the first is without the second, and those in
+    // the pattern buffer still belong to the station.
+    int scutter_count() const { return static_cast<int>(scuzzers_.size()) + cargo(kBeamedScuzzer) - police_count(); }
     int police_count() const;
     const std::vector<Scuzzer>& scuzzers() const { return scuzzers_; }
 
@@ -596,8 +608,11 @@ private:
     int vermin_disease();               // one they bring, 0: none in this mission
     void fade(Peep& p);                 // a round of what its skin shows
     void burst(const Peep& p);
-    void breed();         // a second of the rubbish
-    bool run(Vermin& v);  // false: it has gone
+    // beam.cpp
+    void lay_out(const Peep& p);  // its body stays where it has died
+    void clear_bodies();          // a round of them
+    void breed();                 // a second of the rubbish
+    bool run(Vermin& v);          // false: it has gone
 
     // security.cpp
     void police(Scuzzer& s);  // a round of a security scuzzer

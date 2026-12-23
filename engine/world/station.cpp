@@ -1035,6 +1035,20 @@ std::vector<Figure> figures(const World& world, float fraction) {
         }
         out.push_back(figure);
     }
+    for (const PortablePlacement& p : world.portables) {
+        if (p.type != kDeadBody || p.deck != Deck::kSub) continue;
+        Figure figure;
+        figure.model = model_of(p.content);
+        figure.key = name_key(p.content);
+        // The exe's take 0x55, whatever it has died of.
+        figure.take = figure.model == Figure::kGemSlug ? "die" : "diefromhunger";
+        figure.since = (static_cast<float>(world.round() - p.died) + fraction) / World::kRoundsPerSecond;
+        figure.position = {(p.x + 0.5f) * kCellSize, (p.y + 0.5f) * kCellSize, 0};
+        figure.heading = p.angle;
+        figure.disease = shows(p.skin) ? p.skin : 0;
+        figure.strength = 1;
+        out.push_back(figure);
+    }
     for (const Burst& b : world.bursts()) {
         Figure figure;
         figure.model = model_of(b.race);
@@ -1042,7 +1056,7 @@ std::vector<Figure> figures(const World& world, float fraction) {
         figure.take = "Stand";
         figure.position = {b.place[0] * kCellSize, b.place[1] * kCellSize, 0};
         figure.heading = b.heading;
-        figure.disease = b.disease, figure.strength = 1;
+        figure.disease = shows(b.disease) ? b.disease : 0, figure.strength = 1;
         figure.burst = static_cast<float>(world.round() - b.round) + fraction;
         out.push_back(figure);
     }
@@ -1342,6 +1356,7 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
         at.offset = portable_position(portable);
         const size_t first = parts->opening.size(), moving = parts->moving.size();
         if (portable.type != "bomb") parts->landings.push_back({at.offset, portable.landed});
+        if (portable.type == kDeadBody) continue;  // one of the figures
         if (portable.type == "junk") {
             crates.skin.clear();
             rubbish(crates, data, true, portable.x + portable.y * 7, at);

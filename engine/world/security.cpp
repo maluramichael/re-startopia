@@ -54,8 +54,9 @@ std::optional<RoomPlacement> brig_plan(const World& world, int cells_a_row) {
 }
 
 int World::police_count() const {
-    return static_cast<int>(
-        std::count_if(scuzzers_.begin(), scuzzers_.end(), [](const Scuzzer& s) { return s.police; }));
+    return cargo(kBeamedScuzzer, kPoliceScutter) +
+           static_cast<int>(
+               std::count_if(scuzzers_.begin(), scuzzers_.end(), [](const Scuzzer& s) { return s.police; }));
 }
 
 int World::convict_count() const {

@@ -97,6 +97,12 @@ bool on_wall(const std::string& type) {
     return type == "door" || type == "clock" || type == "teevee";
 }
 
+Fitting against_wall(const RoomPlacement& room, Fitting piece) {
+    for (int i = 0; on_wall(piece.type) && i < 4 && !can_fit(room, piece); ++i)
+        piece.quarter_turns = (piece.quarter_turns + 1) % 4;
+    return piece;
+}
+
 // A door and the piece the room works with.
 bool furnished(const RoomPlacement& room) {
     const std::vector<std::string> pieces = room_furniture(room.type);
@@ -243,6 +249,7 @@ bool World::free_cell(Deck deck, int x, int y) const {
 
 bool World::beam_in(size_t portable) {
     if (portable >= portables.size() || buffer.size() >= kBufferSlots) return false;
+    if (portables[portable].type == kDeadBody && round_ - portables[portable].died < kDyingRounds) return false;
     buffer.push_back(portables[portable]);
     forget_orders(buffer.back());
     if (buffer.back().fuse) buffer.back().fuse = std::max(1, buffer.back().fuse - round_);
@@ -250,7 +257,7 @@ bool World::beam_in(size_t portable) {
     return true;
 }
 
-bool World::put_down(size_t slot, Deck deck, int x, int y) {
+bool World::put_down(size_t slot, Deck deck, int x, int y, int quarter_turns) {
     if (slot >= buffer.size()) return false;
     // Whatever is dropped onto a recycler waits in it for the salt hogs, whether it has energy or not (the exe,
     // 0x4D6B90).
@@ -271,7 +278,38 @@ bool World::put_down(size_t slot, Deck deck, int x, int y) {
         buffer.erase(buffer.begin() + static_cast<std::ptrdiff_t>(slot));
         return true;
     }
+    if (buffer[slot].type == kBeamedPiece) {
+        if (!under || !under->built() || !room_scalable(under->at.type)) return false;
+        const Fitting piece = against_wall(under->at, {buffer[slot].content, x, y, quarter_turns});
+        if (!can_fit(under->at, piece)) return false;
+        Room& room = rooms_[static_cast<size_t>(under - rooms_.data())];
+        // The droids are counted by the pieces.
+        if (!room.medidroids.empty()) {
+            Medidroid droid;
+            droid.at = droid.before = droid.towards = medidroid_home(piece);
+            room.medidroids.push_back(droid);
+        }
+        room.at.fittings.push_back(piece);
+        buffer.erase(buffer.begin() + static_cast<std::ptrdiff_t>(slot));
+        ++revision_;
+        return true;
+    }
     if (!free_cell(deck, x, y)) return false;
+    if (buffer[slot].type == kBeamedScuzzer) {
+        const PortablePlacement& held = buffer[slot];
+        Scuzzer s;
+        s.deck = deck, s.x = s.from_x = x, s.y = s.from_y = y, s.walked = kRoundsPerCell;
+        s.heading = held.angle;
+        // Enough to get to a recharger (the exe, 0x4D6B90).
+        s.battery = std::max(held.battery, tuned("SCUZZER_BEAMING_GIVES_THEM_CHARGE", 50));
+        s.condition = held.condition;
+        s.junk = held.junk, s.junk_value = held.value;
+        s.police = held.content == kPoliceScutter;
+        scuzzers_.push_back(s);
+        buffer.erase(buffer.begin() + static_cast<std::ptrdiff_t>(slot));
+        ++revision_;
+        return true;
+    }
     PortablePlacement crate = buffer[slot];
     crate.deck = deck, crate.x = x, crate.y = y, crate.landed = round_;
     if (crate.fuse) crate.fuse += round_;
@@ -577,6 +615,7 @@ void World::step() {
     energy.demand = energy.supply = 0;
     for (const int i : served_) run(rooms_[static_cast<size_t>(i)]);
     tick_bombs();
+    clear_bodies();
     for (Scuzzer& s : scuzzers_) run(s);
     for (size_t i = 0; i < rooms_.size(); ++i)
         if (rooms_[i].at.type == "sick_bay" && rooms_[i].built()) tend(i);

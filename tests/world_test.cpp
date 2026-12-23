@@ -496,6 +496,160 @@ RE_TEST(world_the_recycler_takes_everything) {
     check(world.portables.empty(), "nothing lies about");
 }
 
+World reloaded(const World& world, const std::string& dir, const MissionStart& start) {
+    Bytes file;
+    Archive out(file);
+    World copy = world;
+    copy.archive(out);
+    World loaded(dir, 1, start);
+    Reader reader(file);
+    Archive in(reader);
+    loaded.archive(in);
+    return loaded;
+}
+
+// A scuzzer goes into the pattern buffer with what it has, and comes out of it with enough to reach a recharger.
+RE_TEST(world_scuzzers_are_beamed) {
+    MissionStart start = two_rooms(5000);
+    start.rooms.push_back({"recycler", 5, 4, Deck::kSub, 0});
+    start.portables = {{"ore_crate", "", 8, 22, Deck::kSub, 0}};
+    const std::string dir = made_up_game();
+    World world(dir, 1, start);
+    add_scuzzer(world, 8, 20);
+    // With a crate in its arms: that stays, and its order with it.
+    check(world.carry(0, Deck::kSub, 13, 22), "to be carried");
+    check(rounds_until(world, [&] { return world.scuzzers()[0].load && world.scuzzers()[0].x > 9; }) > 0, "on its way");
+    const int battery = world.scuzzers()[0].battery, condition = world.scuzzers()[0].condition;
+    check(!world.beam_scuzzer(1) && world.beam_scuzzer(0), "beamed up");
+    check(world.scuzzers().empty() && world.scutter_count() == 1 && world.energy.stored <= 5000, "in the buffer");
+    check(world.portables.size() == 1 && world.portables[0].x > 8, "it leaves the crate where it was");
+    const PortablePlacement held = world.buffer.at(0);
+    check(held.battery == battery && held.condition == condition, "it keeps its battery");
+    steps(world, 60);
+    world = reloaded(world, dir, start);
+    check(world.buffer.at(0).battery == battery, "no less for lying there, and saved");
+
+    check(!world.put_down(0, Deck::kSub, 3, 14) && !world.put_down(0, Deck::kSub, 30, 14), "not onto a room");
+    check(world.put_down(0, Deck::kSub, 10, 24) && world.buffer.empty(), "put down");
+    const Scuzzer& s = world.scuzzers().at(0);
+    check(s.x == 10 && s.y == 24 && s.battery == battery && !s.load && !s.police, "as it was");
+    check(rounds_until(world, [&] { return !s.load && world.portables.size() == 1 && world.portables[0].x == 13; }) > 0,
+          "it brings the crate to where it was to go");
+
+    // An empty one gets a little (the exe, 0x4D6B90).
+    check(world.beam_scuzzer(0), "again");
+    world.buffer[0].battery = 0, world.buffer[0].value = 300;
+    check(world.put_down(0, Deck::kSub, 10, 24) && world.scuzzers()[0].battery == 50, "50 of 10000");
+    check(world.scuzzers()[0].junk_value == 300, "what it has gathered");
+
+    check(world.beam_scuzzer(0) && world.put_down(0, Deck::kSub, 6, 6), "onto the recycler");
+    check(world.scuzzers().empty() && world.buffer.empty() && world.scutter_count() == 0, "it is gone");
+    check(world.rooms()[2].units == 20 && world.rooms()[2].value == 250, "20 units, its RecycleValue");
+
+    add_scuzzer(world, 8, 20);
+    world.buffer.assign(kBufferSlots, {"junk", "", 0, 0, Deck::kSub, 0});
+    check(!world.beam_scuzzer(0) && world.scuzzers().size() == 1, "no free slot");
+}
+
+// The living stay where they are, the dead lie about until they burst or somebody takes them away.
+RE_TEST_DATA(world_bodies_are_beamed) {
+    const std::string dir = game_dir + "/app";
+    MissionStart start = load_mission(dir, 1);
+    start.portables.clear();
+    start.rooms.push_back({"recycler", 5, 4, Deck::kSub, 0});
+    World world(dir, 1, start);
+    const size_t recycler = world.rooms().size() - 1;
+    int units = 0, value = 0;
+    for (const char* race : kRaces) {
+        world.add_peep({race, true});
+        const int number = world.peeps()[0].number;
+        steps(world, 1);
+        check(world.portables.empty() && !world.beam_in(0), "nothing to beam up of the living");
+        world.peep(number)->needs[kBody] = 0;
+        while (world.peep(number)) steps(world, 1);
+        check(world.portables.size() == 1 && world.portables[0].type == kDeadBody && world.portables[0].content == race,
+              std::string("a body: ") + race);
+        check(!world.beam_in(0), "not before it has fallen");
+        steps(world, kDyingRounds);
+        check(world.beam_in(0) && world.portables.empty(), "beamed up");
+        world = reloaded(world, dir, start);
+        // Down and up again.
+        check(world.put_down(0, Deck::kSub, 3, 24) && world.portables.at(0).x == 3 && world.beam_in(0), "put down");
+        check(world.put_down(0, Deck::kSub, 6, 6) && world.buffer.empty(), "onto the recycler");
+        const Room& room = world.rooms()[recycler];
+        const int worth = world.recycle_value(kDeadBody, race);
+        check(room.units == units + 20 && room.value == value + worth && worth >= 100, race + std::to_string(worth));
+        units = room.units, value = room.value;
+    }
+    check(world.recycle_value(kDeadBody, "salt_hog") == 100 && world.recycle_value(kDeadBody, "gor") == 200 &&
+              world.recycle_value(kDeadBody, "turakken") == 150 && world.recycle_value(kDeadBody, "gem_slug") == 1000,
+          "their RecycleValue");
+    check(world.recycle_value(kBeamedScuzzer, "1") == 250 && world.recycle_value(kBeamedScuzzer, kPoliceScutter) == 500,
+          "of the scuzzers");
+
+    // Left alone it bursts within 2048 rounds, and blocks nobody's way.
+    world.add_peep({"salt_hog", true});
+    const int number = world.peeps()[0].number;
+    world.peep(number)->needs[kBody] = 0;
+    while (world.peep(number)) steps(world, 1);
+    const int lay = rounds_until(world, [&] { return world.portables.empty(); }, 2100);
+    check(lay >= kDyingRounds && lay <= 2048 + kDyingRounds && world.bursts().size() == 1, std::to_string(lay));
+}
+
+// A piece comes out of a room as long as nobody uses it, and goes into any room where it belongs and fits.
+RE_TEST_DATA(world_furniture_is_beamed) {
+    const std::string dir = game_dir + "/app";
+    MissionStart start = load_mission(dir, 1);
+    start.portables.clear();
+    start.rooms.push_back({"recycler", 5, 24, Deck::kSub, 0});
+    World world(dir, 1, start);
+    const size_t recycler = world.rooms().size() - 1, bay = recycler + 1;
+    const RoomPlacement plan{
+        "sick_bay", 4, 3, Deck::kSub,
+        0,          5, 5, {{"door", 6, 7, 2}, {"clock", 4, 5, 3}, {"lavalamp", 8, 7, 0}, {"health_charts", 6, 4, 0}}};
+    world.add_room(plan, room_footprint(plan));
+    const std::vector<Fitting>& pieces = world.rooms()[bay].at.fittings;
+    const int energy = world.energy.stored;
+    check(!world.beam_piece(bay, 0) && !world.beam_piece(recycler, 0) && !world.beam_piece(bay, 4), "no doors");
+
+    // While the sick are treated at the charts these stay; what stood before them goes.
+    world.add_peep({"grey", true, {3, 0, 0}});
+    Guest guest{"zedem_monk", false};
+    guest.needs[kBody] = 6000, guest.disease = 3;
+    world.add_peep(guest);
+    using State = Medidroid::State;
+    const auto treats = [&] {
+        const std::vector<Medidroid>& droids = world.rooms()[bay].medidroids;
+        return !droids.empty() && droids.back().state == State::kTreats;
+    };
+    check(rounds_until(world, treats, 3000) > 0 && !world.beam_piece(bay, 3), "in use");
+    check(world.beam_piece(bay, 1) && pieces.size() == 3 && pieces[1].type == "lavalamp", "the clock");
+    check(treats(), "the treatment goes on");
+    check(rounds_until(world, [&] { return world.cured() == 1; }, 3000) > 0, "to its end");
+    check(world.buffer.at(0).content == "clock" && world.energy.stored >= energy - 50, "beaming is free");
+    world = reloaded(world, dir, start);
+
+    const std::vector<Fitting>& after = world.rooms()[bay].at.fittings;
+    check(!world.put_down(0, Deck::kSub, 6, 5) && !world.put_down(0, Deck::kSub, 12, 20), "it hangs on walls only");
+    check(world.put_down(0, Deck::kSub, 8, 5) && after.back().type == "clock" && after.back().quarter_turns == 1,
+          "on the wall across, and turned to it");
+    check(world.rooms()[bay].medidroids.size() == after.size(), "the droids keep their places");
+    check(world.beam_piece(bay, 1) && !world.put_down(0, Deck::kSub, 6, 4), "the lamp does not fit onto the charts");
+    check(world.put_down(0, Deck::kSub, 4, 7, 2) && after.back().quarter_turns == 2, "as the player turns it");
+
+    for (const char* type : {"clock", "lavalamp"}) {
+        const auto at = std::find_if(after.begin(), after.end(), [&](const Fitting& f) { return f.type == type; });
+        const int units = world.rooms()[recycler].units, value = world.rooms()[recycler].value;
+        check(world.beam_piece(bay, static_cast<size_t>(at - after.begin())), type);
+        check(world.put_down(0, Deck::kSub, 6, 25) && world.buffer.empty(), "onto the recycler");
+        const int worth = world.rooms()[recycler].value - value;
+        check(world.rooms()[recycler].units == units + 20 && worth == (type == std::string("clock") ? 50 : 75),
+              std::string(type) + " " + std::to_string(worth));
+    }
+    check(world.recycle_value(kBeamedPiece, "bunk") == 125 && world.recycle_value(kBeamedPiece, "x_ray_machine") == 750,
+          "their RecycleValue");
+}
+
 // The energy waits until the arm has turned to the collector (the exe, 0x46A8E0).
 RE_TEST(world_the_recyclers_arm_brings_the_energy) {
     MissionStart start = two_rooms(5000);

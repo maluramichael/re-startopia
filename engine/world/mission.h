@@ -66,8 +66,13 @@ struct PortablePlacement {
     int fuse = 0;
     float rot = 0;  // how far it has spoiled, at 1 it is damaged goods
     int rots = 0;   // the round of the next step of that, 0: not drawn yet
-    int value = 0;  // damaged goods only: what they still bring in the recycler
+    int value = 0;  // damaged goods: what they still bring in the recycler. A scuzzer: Scuzzer::junk_value
+    // Not a crate but what the player beamed up as it was: kBeamedScuzzer, content as in its crate; kDeadBody, somebody
+    // who has died, content: the race; kBeamedPiece, a piece of furniture out of a room, content: Fitting::type.
+    int battery = 0, condition = 0, junk = 0;  // a scuzzer's
+    int number = 0, died = 0, skin = 0;        // a body's: the number of the peep, the round of its death, Peep::skin
 };
+constexpr const char *kBeamedScuzzer = "scuzzer", *kDeadBody = "body", *kBeamedPiece = "furniture";
 
 // How much of its rot is to be seen on a crate: from the half on, 0 to 8.
 inline int rot_look(const PortablePlacement& crate) {

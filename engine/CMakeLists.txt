@@ -22,6 +22,7 @@ add_library(startopia_engine STATIC
   world/camera.cpp
   world/cargo.cpp
   world/class_data.cpp
+  world/beam.cpp
   world/contagion.cpp
   world/cv.cpp
   world/effects.cpp

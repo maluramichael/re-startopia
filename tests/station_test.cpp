@@ -1334,3 +1334,102 @@ RE_TEST_DATA(station_sick_bay_with_all_its_furniture) {
         world.step();
     }
 }
+
+// With the pointer: a body, a scuzzer and a bunk up into the pattern buffer, down again and onto the recycler.
+RE_TEST_DATA(station_beams_bodies_scuzzers_and_furniture) {
+    const std::string dir = game_dir + "/app";
+    MissionStart start = load_mission(dir, 1);
+    start.portables.clear();
+    World world(dir, 1, start);
+    StationScene scene(dir, start);
+    Hand hand(dir);
+    const RoomPlacement berth{"berth", 1, 5, Deck::kSub,
+                              0,       5, 5, {{"door", 3, 9, 2}, {"bunk", 1, 5, 0}, {"bunk", 2, 5, 0}}};
+    world.add_room(berth, room_footprint(berth));
+    const size_t number = world.rooms().size() - 1;
+    const RoomPlacement recycler{"recycler", 8, 2, Deck::kSub, 0};
+    world.add_room(recycler, room_footprint(recycler));
+
+    Camera camera;
+    camera.position = {6.5f * kCellSize, 13.5f * kCellSize, -1500};
+    camera.pitch = 380;
+    const auto point = [&](float x, float y, float height = 0) {
+        const auto at = screen_of(camera, {x * kCellSize, y * kCellSize, -height});
+        check(at.has_value(), "in the picture");
+        hand.point((*at)[0], (*at)[1]);
+    };
+    const auto click = [&](float x, float y, float height = 0) {
+        point(x, y, height);
+        return hand.press(camera, world);
+    };
+    const auto slot = [&](int index) {
+        const Rect r = Hand::slot(index);
+        hand.point(r.x + r.w / 2, r.y + r.h / 2);
+        hand.press(camera, world);
+        check(hand.selected() == index, "chosen");
+    };
+    const auto shot = [&](const char* name) {
+        scene.place(hand.rooms(world), world.portables, world.litter());
+        Frame frame;
+        frame.triangles = scene.view(camera, 1, true, hand.ghosts(camera, world), figures(world, 0));
+        hand.draw(world, frame.layers);
+        if (const char* folder = std::getenv("STARTOPIA_SHOTS")) {
+            Image picture(kSceneWidth, kSceneHeight);
+            compose(frame, picture);
+            check(write_bmp(std::string(folder) + "/" + name + ".bmp", picture), std::string("write ") + name);
+        }
+        return frame.triangles.size();
+    };
+
+    // One of each race dies; every model has the take for it.
+    int cell = 1;
+    for (const char* race : kRaces) {
+        world.add_peep({race, true});
+        Peep& p = *world.peep(world.peeps().back().number);
+        p.x = p.from_x = cell, p.y = p.from_y = 11, p.walked = World::kRoundsPerCell;
+        p.job = Peep::Job::kIdle, p.needs[kBody] = 0;
+        ++cell;
+    }
+    point(1.5f, 11.5f, 40);
+    shot("beam_alive");
+    check(!hand.press(camera, world) && hand.peep() == world.peeps()[0].number && world.buffer.empty(),
+          "a click on the living opens their panel");
+    hand.cancel(world);
+    while (!world.peeps().empty()) world.step();
+    for (int round = 0; round < kDyingRounds; ++round) world.step();
+    check(world.portables.size() == 10 && figures(world, 0).size() == 10, "ten bodies");
+    shot("beam_bodies");
+    check(click(1.5f, 11.5f) && world.buffer.size() == 1 && world.buffer[0].content == "salt_hog", "a body");
+    slot(0);
+    check(click(4.5f, 20.5f) && world.buffer.empty() && world.portables.back().x == 4, "put down");
+    check(click(4.5f, 20.5f) && world.buffer.size() == 1, "up again");
+    slot(0);
+    check(click(10, 5) && world.buffer.empty() && world.rooms().back().units == 20, "onto the recycler");
+
+    // A scuzzer, from its crate.
+    world.buffer.push_back({"scutter_crate", "1", 0, 0, Deck::kSub, 0});
+    check(world.unpack(0, 13, 14, Deck::kSub, 0), "a scuzzer");
+    check(click(13.5f, 14.5f) && world.scuzzers().empty() && world.buffer[0].type == kBeamedScuzzer, "beamed up");
+    slot(0);
+    shot("beam_scuzzer");
+    check(click(12.5f, 17.5f) && world.scuzzers().size() == 1 && world.scuzzers()[0].y == 17, "put down");
+
+    // A bunk out of the berth; beside it the room opens as before.
+    camera.position.y = 11 * kCellSize;
+    shot("beam_berth");
+    check(click(1.5f, 5.5f) && world.rooms()[number].at.fittings.size() == 2 && world.buffer.size() == 1, "a bunk");
+    check(!hand.draft(), "without opening the room");
+    slot(0);
+    point(4.5f, 5.5f);
+    std::optional<Ghost> held = hand.ghost(camera, world);
+    check(held && held->fits && held->x == 4 && held->across == 2, "blue where it fits");
+    shot("beam_bunk");
+    hand.rotate();
+    held = hand.ghost(camera, world);
+    check(held && held->along == 2, "turned");
+    point(2.5f, 5.5f);
+    check(!hand.ghost(camera, world)->fits && !hand.press(camera, world) && world.buffer.size() == 1, "taken: red");
+    for (int i = 0; i < 3; ++i) hand.rotate();
+    check(click(4.5f, 5.5f) && world.buffer.empty() && world.rooms()[number].at.fittings.back().x == 4, "put down");
+    check(!click(3.5f, 8.5f) && hand.draft(), "the floor of the room opens it");
+}

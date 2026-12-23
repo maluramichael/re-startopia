@@ -51,6 +51,7 @@ private:
     void trade_row(const StationPlay& play, size_t row, bool sell);
     bool finish_room(const StationPlay& play);  // the open floor plan
     bool place_blueprint(const StationPlay& play);
+    bool set_down_droid(const StationPlay& play);  // the one from the chosen slot
     bool handle_slot(const StationPlay& play, size_t slot);
     bool start_something(const StationPlay& play);
     // The first room of a kind that works and takes the crate of that slot.

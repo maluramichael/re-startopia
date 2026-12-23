@@ -770,8 +770,10 @@ bool World::run(Peep& p) {
     if (round_ % kRoundsPerSecond == 0) feel(p);
     if (p.needs[kBody] < data_.mood("CUTOFF_DIE", p.race)[0]) {
         tally(deaths_, p);
-        // ponytail: whoever dies of something else lies there for a while in the original, and bursts then.
-        if (p.disease == kExplodyHead) burst(p);
+        if (p.disease == kExplodyHead)
+            burst(p);
+        else
+            lay_out(p);
         return false;
     }
 

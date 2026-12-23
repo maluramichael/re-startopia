@@ -115,7 +115,7 @@ Sofern nicht anders markiert (einfach). Maße in Feldern.
 - Kistenarten: Hardplan (Gebäude, Aufstellen kostenlos), Gerät, Technologie (schaltet frei), Scuzzer, Material. (einfach)
 - Acht Materialien: Nahrung, Medizin, Hardware, Industrie, Erze, Luxus, Alien-Artefakte, Schwarzmarktware. (einfach)
 - Materialkisten verderben außerhalb eines Frachtraums zu Schrott. (doppelt)
-- Pattern Buffer: Klick lagert ein, Klick auf freie Fläche setzt das Neueste ab, Ziehen wählt gezielt. (doppelt) 10 Plätze, keine Lebewesen. (einfach) Bomben ticken darin nicht weiter; dazu gibt es auch den gegenteiligen Bericht. (einfach)
+- Pattern Buffer: Klick lagert ein, Klick auf freie Fläche setzt das Neueste ab, Ziehen wählt gezielt. (doppelt) 10 Plätze, keine Lebewesen, aber Tote, Scuzzer und Möbel. (Exe) Bomben ticken darin nicht weiter; dazu gibt es auch den gegenteiligen Bericht. (einfach)
 - Scuzzer (Droiden) bauen, tragen, reparieren, putzen; MkI, MkII, MkIII mit steigender Leistung, Prioritäten und Lade-/Reparaturschwellen einstellbar. (einfach)
 - Security Scuzzer: einziger bewaffneter Droide, verhaftet, entschärft, kämpft, hackt Schotten. (doppelt)
 - Wert MkI 1000, MkII 2000, MkIII 3000, Security 3000 E; Herstellung 750, 1500, 2250, 2250 E. (einfach)

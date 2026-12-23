@@ -313,6 +313,24 @@ Die Koje wird Feld für Feld aus den Teilen des Modells gesetzt: `floor` je Feld
 
 Jede Kiste ist dasselbe Modell mit dem Bild ihres Inhalts aus `data/Cargo/cargo types` (Exe `0x635A70`). Die rechte Maustaste auf einer Kiste öffnet ihr Fenster, der Klick auf das Bild darin packt sie aus.
 
+### Beaming
+
+`world/beam.cpp`. Not only crates go into the pattern buffer: a click beams up scuzzers, furniture and the dead as well, a click on the floor puts them down again. There they are a `PortablePlacement` of the types `kBeamedScuzzer`, `kBeamedPiece` and `kDeadBody`; a body on the floor is one, too.
+
+| Rule | Source |
+| --- | --- |
+| Every object says itself whether it can be beamed up. Living peeps never can, a body can once its death has been played | exe, virtual slot `0x70`: `0x4328F0`, `0x426320`; the guide on the disc: only what is not sentient |
+| Beaming costs no energy, up or down | exe `0x4D65E0`, `0x4D6B90` |
+| A scuzzer always can. It gives up its job, the crate it carries stays behind and somebody else brings it to where it was to go | exe `0x442940`, `0x4424A0`; that the order goes on is assumed |
+| Put down it has at least `SCUZZER_BEAMING_GIVES_THEM_CHARGE` (50 of 10000) in its battery | exe `0x4D6B90` |
+| Furniture can while nobody uses it, doors cannot. It goes into any room of free size it belongs in and fits into; what hangs on a wall turns to it | exe `0x414CC0`, `0x473140` |
+| The last bunk or the last health charts can go as well: the room then has no place until there is a new one | assumed |
+| Who dies falls (take `0x55`, `diefromhunger`) and lies there until one round in 2048, by its number, the body bursts | exe `0x426320`, `0x40E660` |
+| Bodies are in nobody's way, but no room is built over them. Who dies inside a room lies in front of it | assumed |
+| `scutter_count` includes the scuzzers in the pattern buffer | assumed |
+
+Not built: furniture that stands free in the corridors (the engine only has it in rooms), the message and the voice when something cannot be beamed up, the beams themselves and their sounds.
+
 **Spätere Bauplankisten:** Mission 1 legt die Pläne für Lavotron, Dine-o-Mat und Recharger erst nach Zielen ab. Ohne Skript-VM sammelt `load_mission` den ersten solchen Befehl je Raumart, und nach jedem fertig gebauten Raum fällt die nächste bekannte Kiste in die Station, nach der Koje erst ab fünf Schlafplätzen (`berth_count > 0`, `bunk_count > 4` im Skript).
 
 **Zeigen:** `pick` schneidet den Sehstrahl durch den Bildpunkt mit dem Zylinder des Bodens (oder einer Höhe darüber) und liefert Gitterkoordinaten. Wie die Blaupause aussieht, steht im nächsten Absatz. Die Leiste mit den zehn Plätzen erscheint, sobald etwas im Speicher ist, und ist eine eigene, einfache Fläche, noch nicht die Oberfläche des Spiels.
@@ -418,8 +436,8 @@ Offen: Greys kommen in Mission 1 erst in der zweiten Etappe (`set grey_every 20`
 
 | Regel | Beleg |
 | --- | --- |
-| Stück je Art: Müll 1, Ware und Unbekanntes 10, verdorbene Ware 5; Pläne, Technologie und Scuzzer Wert / 200, das kann 0 sein | Exe `0x46B480` |
-| Wert: `RecycleValue` von Raum, Möbel oder Scuzzer, Technologie wie ihr Raum, Ware Listenpreis x `CARGO_BUILD_GENERIC_PERCENT` | Exe `0x408E70` bis `0x408ED0`, `0x409140`; die Tabelle `0x7EADB0` füllt `0x46A099` |
+| Stück je Art: Tote, Scuzzer und Möbel 20, Müll 1, Ware und Unbekanntes 10, verdorbene Ware 5; Pläne, Technologie und Scuzzerkisten Wert / 200, das kann 0 sein | Exe `0x46B480` |
+| Wert: `RecycleValue` von Raum, Möbel, Scuzzer oder Art des Toten, Technologie wie ihr Raum, Ware Listenpreis x `CARGO_BUILD_GENERIC_PERCENT` | Exe `0x408E70` bis `0x408ED0`, `0x409140`; die Tabelle `0x7EADB0` füllt `0x46A099` |
 | Je Durchgang eines Salt Hogs geht die Klappe seiner Seite einmal auf und zu: 64 Schritte, je Runde einer, beim ersten Mal auf mit zweien. Ist sie zu, gilt das als ein Schuss | Exe `0x46B450`, `0x46A8E0` |
 | Der Arm dreht sich zum Sammler, zielt 12 Runden und schießt; dabei kommt alles an, was wartet. Dann 40 Schritte Pause, und ohne weiteren Schuss zurück in die Ruhelage | Exe `0x46A8E0` |
 | Welchen von mehreren Sammlern er nimmt: hier den ersten, der läuft | vermutet |
@@ -429,7 +447,7 @@ Offen: Greys kommen in Mission 1 erst in der zweiten Etappe (`set grey_every 20`
 
 Kriminelle: Ankommende sind es zu `PEEP_CRIMINAL_PROBABILITY` Prozent, `place_peep ... criminal` immer, die Stufe wird gewürfelt (1 bis 127, Exe `0x435650`). Vor jeder Arbeit ist es mit Stufe / (`CRIMINAL_DOES_A_CRIME_EVERY_X_SECONDS` x 5) ein Verbrechen (`0x428010`). Der Salt Hog, auch ein Besucher, behält dann die Hälfte (`0x43C8D0`): sie wird ihm aus dem Energiespeicher ausgezahlt, und nur die andere Hälfte geht an den Arm. Der Station bleibt davon also nichts, wie im Original.
 
-Nicht gebaut: Peeps und Möbel auf den Recycler werfen (je 20 Stück, `RecycleValue`), weil sie sich noch nicht beamen lassen; der Diebstahl in der Fabrik und die Verbrechen der anderen Arten; die Geräusche des Arms.
+Nicht gebaut: der Diebstahl in der Fabrik und die Verbrechen der anderen Arten; die Geräusche des Arms.
 
 ## Sick bay and diseases
 

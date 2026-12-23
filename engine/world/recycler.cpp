@@ -53,18 +53,27 @@ int World::recycle_value(const std::string& type, const std::string& content) co
     }
     if (type == "scutter_crate")
         return of(content == "3" ? "peep hover_scutter" : content == "2" ? "peep wheel_scutter" : "peep scutter");
+    if (type == kBeamedScuzzer) return of(content == kPoliceScutter ? "peep police_scutter" : "peep scutter");
+    if (type == kDeadBody) return of("peep " + content);
+    if (type == kBeamedPiece) return of("furn " + content);
     if (type == "damaged_goods_crate") return 0;  // the crate knows what it is still worth
     const int price = list_price(type, content);
     return price ? price * data_.number("CARGO_BUILD_GENERIC_PERCENT") / 100 : 0;
 }
 
-// The exe, 0x46B480. ponytail: peeps and furniture (20 units each, their RecycleValue) cannot be beamed up yet.
+// The exe, 0x46B480.
 void World::feed(Room& room, const PortablePlacement& crate) {
-    const int value = recycle_value(crate);
+    // What a scuzzer carries with it is Scuzzer::junk_value, not its own worth.
+    const int value = crate.type == kBeamedScuzzer ? recycle_value(crate.type, crate.content) : recycle_value(crate);
+    const bool whole = crate.type == kBeamedScuzzer || crate.type == kDeadBody || crate.type == kBeamedPiece;
     const bool by_value = crate.type == "scutter_crate" || crate.type == "technology_crate" ||
                           crate.type == "hard_plan_crate" || crate.type == "furniture_crate" ||
                           crate.type == "furniture_plan_crate";
-    room.units += crate.type == "junk" ? 1 : crate.type == "damaged_goods_crate" ? 5 : by_value ? value / 200 : 10;
+    room.units += whole                                 ? 20
+                  : crate.type == "junk"                ? 1
+                  : crate.type == "damaged_goods_crate" ? 5
+                  : by_value                            ? value / 200
+                                                        : 10;
     room.value += value;
 }
 

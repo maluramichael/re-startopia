@@ -15,8 +15,8 @@
 
 namespace startopia {
 
-// The picture of a crate type in data/Interface/Pattern Buffer Icons.
-const char* cargo_icon(const std::string& type);
+// The picture of a crate type in data/Interface/Pattern Buffer Icons, and of what else can be in the pattern buffer.
+const char* cargo_icon(const std::string& type, const std::string& content = "");
 
 // Of a race: the name of its portraits in data/Interface/portraits, and the key of its name in interface.txt.
 std::string race_picture(const std::string& race);

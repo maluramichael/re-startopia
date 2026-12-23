@@ -63,7 +63,8 @@ static void archive(Archive& a, Fitting& f) {
 }
 
 static void archive(Archive& a, PortablePlacement& p) {
-    a(p.type, p.content, p.x, p.y, p.deck, p.angle, p.landed, p.left_alone, p.breeds, p.fuse, p.rot, p.rots, p.value);
+    a(p.type, p.content, p.x, p.y, p.deck, p.angle, p.landed, p.left_alone, p.breeds, p.fuse, p.rot, p.rots, p.value,
+      p.battery, p.condition, p.junk, p.number, p.died, p.skin);
 }
 
 static void archive(Archive& a, StoredCrate& s) {

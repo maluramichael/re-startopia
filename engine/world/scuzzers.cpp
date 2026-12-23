@@ -60,7 +60,7 @@ World::Ways World::ways(Deck deck, int x, int y) const {
 
 bool World::blocked(Deck deck, int x, int y) const {
     return room_at(deck, x, y) || std::any_of(portables.begin(), portables.end(), [&](const PortablePlacement& p) {
-               return p.deck == deck && p.x == x && p.y == y;
+               return p.type != kDeadBody && p.deck == deck && p.x == x && p.y == y;
            });
 }
 
@@ -364,7 +364,7 @@ void World::run(Scuzzer& s) {
         ++s.walked;
         if (s.walked < kRoundsPerCell) return;
     }
-    // ponytail: an empty scuzzer stays where it is; the original lets the player beam it to the recharger.
+    // An empty scuzzer stays where it is, until the player beams it up and sets it down beside a recharger.
     if (!s.battery) return;
     if (s.police) return police(s);
 
