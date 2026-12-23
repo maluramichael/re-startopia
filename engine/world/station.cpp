@@ -818,16 +818,16 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
 
 namespace {
 Figure::Model model_of(const std::string& race) {
-    constexpr std::pair<const char*, Figure::Model> kRaces[] = {{"grey", Figure::kGrey},
-                                                                {"targ", Figure::kTarg},
-                                                                {"zedem_monk", Figure::kZedem},
-                                                                {"siren", Figure::kSiren},
-                                                                {"male_siren", Figure::kMaleSiren},
-                                                                {"gor", Figure::kGor},
-                                                                {"karmarama", Figure::kKarmarama},
-                                                                {"turakken", Figure::kTurakken},
-                                                                {"gem_slug", Figure::kGemSlug}};
-    for (const auto& [name, model] : kRaces)
+    constexpr std::pair<const char*, Figure::Model> kModels[] = {{"grey", Figure::kGrey},
+                                                                 {"targ", Figure::kTarg},
+                                                                 {"zedem_monk", Figure::kZedem},
+                                                                 {"siren", Figure::kSiren},
+                                                                 {"male_siren", Figure::kMaleSiren},
+                                                                 {"gor", Figure::kGor},
+                                                                 {"karmarama", Figure::kKarmarama},
+                                                                 {"turakken", Figure::kTurakken},
+                                                                 {"gem_slug", Figure::kGemSlug}};
+    for (const auto& [name, model] : kModels)
         if (race == name) return model;
     return Figure::kSaltHog;
 }
