@@ -940,7 +940,7 @@ RE_TEST_DATA(world_patients_explode) {
         int strength = 0;
         while (world.peep(number)) strength = world.peep(number)->strength, steps(world, 1);
         check(world.deaths() == 1 && strength > 100, "it dies, and the skin shows it");
-        check(world.bursts().size() == (disease == kExplodyHead), "bursts: " + std::to_string(disease));
+        check(world.bursts().size() == (disease == kExplodyHead ? 1u : 0u), "bursts: " + std::to_string(disease));
         if (disease != kExplodyHead) continue;
         check(world.bursts()[0].race == "salt_hog" && world.bursts()[0].disease == disease, "its pieces");
         steps(world, kBurstRounds - 1);
