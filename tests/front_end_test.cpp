@@ -9,6 +9,7 @@
 
 #include "gfx/bmp.h"
 #include "menu/front_end.h"
+#include "world/sandbox.h"
 
 using namespace startopia;
 using re::test::check;
@@ -284,4 +285,52 @@ RE_TEST_DATA(front_end_pause_menu) {
     front.click(326, 249);
     front.move(620, 460);
     checkpoints(front, "quitmission", {{201, 260, 0x08887C, 4}, {334, 260, 0x08887C, 4}});
+}
+
+RE_TEST_DATA(front_end_sandbox) {
+    FrontEnd front(game_dir + "/app", "English", "");
+    front.click(262, 144);
+    front.type('a');
+    front.type('\r');
+    front.click(300, 172);
+    front.click(367, 382);
+    front.click(325, 179);
+    check(front.screen() == Screen::kSandbox, "Sandbox leads to its rules");
+    front.move(620, 460);
+    // The first box and its ground, a slider's bar and mark, the arrow of a list.
+    checkpoints(front, "sandbox",
+                {{335, 48, 0x08897C, 4},
+                 {440, 48, 0x08897C, 4},
+                 {337, 48, 0x071B18, 4},
+                 {449, 69, 0x08897C, 4},
+                 {554, 69, 0x08897C, 4},
+                 {502, 60, 0x08897C, 4},
+                 {502, 78, 0x08897C, 4},
+                 {430, 174, 0x08897C, 4}});
+    const auto row_y = [](int row) { return 48 + 21 * row; };
+    front.click(388, row_y(kRowWinEnergy));
+    front.click(545, row_y(kRowWinEnergy));
+    check(front.rules().on[kRowWinEnergy] && front.rules().value(kRowWinEnergy) == 950000,
+          "switched on and set, as in the original");
+    front.click(455, row_y(kRowWinEnergy));
+    check(front.rules().value(kRowWinEnergy) == 250000, "further left");
+    front.click(388, row_y(kRowEnergy));
+    front.move(620, 460);
+    checkpoints(front, "sandbox-list", {{337, 230, 0x023D35, 4}, {335, 230, 0x08897C, 4}});
+    front.click(388, row_y(kRowEnergy) + 16 + 14 * 2);  // the third entry of the list below the box
+    check(front.rules().choice[kRowEnergy] == 2, "picked from the list");
+    front.click(388, row_y(kRowEnergy));
+    front.click(620, 460);
+    front.click(388, row_y(kRowSpies));
+    check(front.rules().choice[kRowEnergy] == 2 && front.screen() == Screen::kSandbox, "a click beside closes it");
+    front.click(620, 460);
+    front.click(388, row_y(kRowWar));
+    front.click(388, row_y(kRowAis));
+    front.click(388, row_y(kRowAis) + 30);
+    check(front.rules().on[kRowWar] && front.rules().choice[kRowAis] == 0, "no computer players yet");
+    front.click(288, 427);
+    check(front.screen() == Screen::kMain, "back to the main menu");
+    front.click(325, 179);
+    front.click(371, 427);
+    check(front.started_mission() == kSandboxMission && front.rules().choice[kRowEnergy] == 2, "the game starts");
 }

@@ -103,7 +103,7 @@ Missions | Mission 9: The Polvakian Aristocracy | -
 Missions | Mission 10: The Siren Agency | -
 
 Modes | Five tutorials | -
-Modes | Sandbox with adjustable rules and difficulty | -
+Modes | Sandbox with adjustable rules and difficulty | front_end_sandbox,sandbox_energy_and_difficulty,sandbox_research_speed,sandbox_events,sandbox_goals,sandbox_rules_are_saved
 Modes | Multiplayer over the network | -
 
 Game | Save and load | mission_1_goes_on_from_saved_games,mission_2_goes_on_from_saved_games,saved_game_from_the_pause_menu,saved_games_and_progress_of_a_profile

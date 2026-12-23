@@ -10,9 +10,8 @@ namespace startopia {
 namespace {
 
 // Numbers of the exe (docs/architecture.md, "Energy").
-constexpr int kCollectorHolds = 100000;  // per working collector; a sandbox has 200000 or 50000 by difficulty
-constexpr int kDrainPerRound = 40;       // COLLECTOR_DRAIN 240 a second, taken from what is stored beyond that
-constexpr int kPowerRate = 8;            // ROOM_POWER_RATE
+constexpr int kDrainPerRound = 40;  // COLLECTOR_DRAIN 240 a second, taken from what is stored beyond that
+constexpr int kPowerRate = 8;       // ROOM_POWER_RATE
 constexpr int kCollectorStrength = 16, kNodeStrength = 4;  // ENERGY_COLLECTOR(_NODE)_STRENGTH
 constexpr std::pair<const char*, int> kGoods[] = {{"industrial_crate", 1},        {"medical_supply_crate", 2},
                                                   {"food_supply_crate", 3},       {"hardware_crate", 4},
@@ -106,12 +105,13 @@ std::vector<std::string> room_furniture(const std::string& room) {
 }
 
 World::World(const std::string& game_dir, int mission, const MissionStart& start)
-    : portables(start.portables), data_(load_class_data(game_dir, mission)), locked_(start.locked_decks) {
+    : portables(start.portables), data_(load_class_data(game_dir, mission, start.loads)), locked_(start.locked_decks) {
     for (auto& deck : cells_) deck.assign(static_cast<size_t>(kRingCells) * kSegmentCellsAcross, -1);
     node_spend_ = data_.number("COLLECTOR_NODE_SPEND");
     node_seconds_ = data_.number("COLLECTOR_NODE_STORE");
     first_segment_ = data_.number("PLAYER_1_SEGMENT");
     energy.stored = start.energy;
+    collector_holds_ = start.collector_holds;
     for (const RoomPlacement& room : start.rooms) add_room(room, room_footprint(room));
 }
 
@@ -451,9 +451,9 @@ bool World::order(const RoomPlacement& at) {
 }
 
 bool World::open_segment() {
-    if (offered_ != segments_ || segments_ >= kGridAlong / kSegmentCellsAlong) return false;
+    if (offered_segment() != segments_ || segments_ >= kGridAlong / kSegmentCellsAlong) return false;
+    offered_ &= ~(1 << segments_);
     ++segments_;
-    offered_ = -1;
     bulkhead_ = 0;
     ++revision_;
     return true;
@@ -477,7 +477,7 @@ void World::step() {
     }
     const auto collectors = std::count_if(rooms_.begin(), rooms_.end(),
                                           [](const Room& r) { return r.at.type == "collector" && r.working(); });
-    const int beyond = energy.stored - kCollectorHolds * static_cast<int>(collectors);
+    const int beyond = energy.stored - collector_holds_ * static_cast<int>(collectors);
     if (beyond > 0) energy.stored -= std::min(beyond, kDrainPerRound);
     // What is stored can be drawn on as well; the running costs never take from the store.
     energy.available = energy.stored;

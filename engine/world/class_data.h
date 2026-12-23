@@ -4,6 +4,7 @@
 #pragma once
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace startopia {
@@ -31,7 +32,9 @@ struct ClassData {
     double real(const std::string& tuning_name) const;
 };
 
-// Throws if a file of missions/00 is missing or a value is not a number.
-ClassData load_class_data(const std::string& game_dir, int mission);
+// Throws if a file of missions/00 is missing or a value is not a number. loads: the script's "load_builds 90",
+// "load_class 90" and "load_moods 91", read over the rest.
+ClassData load_class_data(const std::string& game_dir, int mission,
+                          const std::vector<std::pair<std::string, int>>& loads = {});
 
 }  // namespace startopia

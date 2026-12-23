@@ -26,6 +26,7 @@ add_library(startopia_engine STATIC
   world/projection.cpp
   world/mission.cpp
   world/mission_run.cpp
+  world/sandbox.cpp
   world/panel.cpp
   world/peeps.cpp
   world/save.cpp

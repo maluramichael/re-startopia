@@ -56,7 +56,7 @@ public:
     static constexpr int kYes = 2, kNo = 1, kTimedOut = -1;
 
     // Reads and checks the whole script; throws on a condition or command it does not know.
-    MissionRun(const std::string& game_dir, int mission);
+    MissionRun(const std::string& game_dir, int mission, const ScriptOptions& options = {});
 
     void step(World& world);  // after every World::step()
 
@@ -82,7 +82,12 @@ public:
     // Where the script wants the camera, once: the five numbers of cam_pos.
     std::optional<std::array<int, 5>> take_camera();
     Result result() const { return result_; }
-    const std::string& result_key() const { return result_key_; }  // the text of the win or lose screen
+    const std::string& result_key() const { return result_key_; }  // the text of the win or lose screen, may be empty
+    bool sandbox() const { return !options_.empty(); }
+    int option(const std::string& name) const;  // "opt_winenergy"; 0 if the mission has none
+    // What a sandbox game counts (the exe, 0x4F4260): energy, people and what was discovered and bought.
+    int score(const World& world) const;
+    int final_score() const { return final_score_; }  // when the time ran out
     int variable(const std::string& name) const;
     void archive(Archive& a);  // as World::archive
 
@@ -106,6 +111,9 @@ private:
     void place_peep(World& world, const Words& w);
 
     std::string folder_;  // of the mission, for the trader's lists
+    std::string shared_;  // missions/00, where a sandbox's lists are
+    ScriptOptions options_;
+    int final_score_ = 0;
     std::vector<Block> blocks_;
     std::map<std::string, int> variables_;
     std::map<std::string, std::array<int, 2>> arrivals_;  // race: every, most

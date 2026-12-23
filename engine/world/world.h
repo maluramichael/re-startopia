@@ -199,6 +199,7 @@ public:
     // Technology the player knows: "@berths", "@vendor". discover, or a technology crate unpacked.
     bool knows(const std::string& tech) const { return techs_.count(tech) > 0; }
     void discover(const std::string& tech) { techs_.insert(tech); }
+    int discoveries() const { return static_cast<int>(techs_.size()); }
     // Whether the build menu offers the room: its technology is known.
     bool can_order(const std::string& type) const;
     // A room from the build menu, without a crate: for CostToBuild and what is in it, for the scuzzers to build.
@@ -215,6 +216,7 @@ public:
     // The script's "disallow decks" and "allow decks".
     void lock(Deck deck, bool locked);
     int segment_decks() const;  // the decks the player may use, of all segments
+    bool locked(Deck deck) const { return std::find(locked_.begin(), locked_.end(), deck) != locked_.end(); }
     // The mission's scutter_count.
     int scutter_count() const { return static_cast<int>(scuzzers_.size()); }
     const std::vector<Scuzzer>& scuzzers() const { return scuzzers_; }
@@ -277,10 +279,10 @@ public:
     // The script's "unlock n": segment n can be opened from its neighbour. open() is the player's click on the
     // bulkhead. false if it is not offered.
     void offer_segment(int n) {
-        // ponytail: only the next one along the ring can be opened; the mission also offers the one before.
-        if (n >= segments_) offered_ = n;
+        if (n >= segments_ && n < 16) offered_ |= 1 << n;
     }
-    int offered_segment() const { return offered_; }
+    // The next one along the ring if it may be opened, else -1. ponytail: missions also offer the one before segment 0.
+    int offered_segment() const { return offered_ >> segments_ & 1 ? segments_ : -1; }
     bool open_segment();
     // How far the bulkhead to the newest segment has opened, up to kBulkheadOpen.
     int bulkhead() const { return bulkhead_; }
@@ -386,8 +388,8 @@ private:
     // One cell per deck, along the ring and across: the index into rooms_, -1 if free.
     std::array<std::vector<int>, 3> cells_;
     int round_ = 0;
-    int segments_ = 1, offered_ = -1, bulkhead_ = kBulkheadOpen;
-    int node_spend_ = 0, node_seconds_ = 0, first_segment_ = 0;
+    int segments_ = 1, offered_ = 0, bulkhead_ = kBulkheadOpen;  // offered_: a bit a segment
+    int node_spend_ = 0, node_seconds_ = 0, first_segment_ = 0, collector_holds_ = 0;
 };
 
 }  // namespace startopia

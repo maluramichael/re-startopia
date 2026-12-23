@@ -6,7 +6,10 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
+
+#include "world/sandbox.h"
 
 namespace startopia {
 
@@ -65,6 +68,9 @@ struct MissionStart {
     int energy = 0;                             // "set energy"
     std::map<std::string, int> most_peeps;      // "set <race>_max" at the start
     std::optional<std::array<int, 5>> cam_pos;  // the numbers as written; their meaning comes with the camera
+    // "load_builds 90", "load_class 90", "load_moods 91": files of another folder over the mission's own numbers.
+    std::vector<std::pair<std::string, int>> loads;
+    int collector_holds = 100000;  // energy per working collector
     // Exterior model folders below the game folder; these are the original's own defaults.
     std::string torus = "data/exteriors/torus1", hub = "data/exteriors/hub1", space = "data/exteriors/space/1";
 };
@@ -92,6 +98,6 @@ constexpr Area kLifts[] = {{0, 0, 3, 2}, {13, 30, 3, 2}};
 // "placeportable type x y deck [angle [content]]", as the words of a script line.
 PortablePlacement placed_portable(const std::vector<std::string>& words);
 // Throws if a file is missing or one of the commands above is malformed.
-MissionStart load_mission(const std::string& game_dir, int number);
+MissionStart load_mission(const std::string& game_dir, int number, const ScriptOptions& options = {});
 
 }  // namespace startopia

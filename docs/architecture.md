@@ -108,12 +108,12 @@ A font is a TGA sheet with glyphs in rows of fixed height, starting at `!`; a gl
 
 ## Front end
 
-`menu/front_end` holds the screens (profiles, new and delete profile, main menu, quit question, missions, pause menu) and reacts to mouse and keys; it returns which button sound to play and, once a mission is started, its number. It knows nothing about windows, so tests click through it directly (mouse in design pixels, see [Windows and scaling](#windows-and-scaling)). Options leads to three buttons of our own for window, size and interface scale. Texts come from `text/<language>/FrontEnd.txt` and `Patch1.txt`. Profiles are one line each in `%APPDATA%\re-startopia\profiles.txt`: the name, a tab and how many missions of the campaign are won. A win opens the next mission of the profile, in the order of the campaign (folders 1, 2, 3, 11, 12, 5 to 9); the list shows only what the engine can play.
+`menu/front_end` holds the screens (profiles, new and delete profile, main menu, quit question, missions, pause menu) and reacts to mouse and keys; it returns which button sound to play and, once a mission is started, its number. It knows nothing about windows, so tests click through it directly (mouse in design pixels, see [Windows and scaling](#windows-and-scaling)). Options leads to three buttons of our own for window, size and interface scale. Sandbox leads to the rules of a sandbox game: a box, a bar or a list per row, at the pixels of the original. War and computer players are greyed out, there are none yet. Texts come from `text/<language>/FrontEnd.txt`, `Patch1.txt` and `option.txt`. Profiles are one line each in `%APPDATA%\re-startopia\profiles.txt`: the name, a tab and how many missions of the campaign are won. A win opens the next mission of the profile, in the order of the campaign (folders 1, 2, 3, 11, 12, 5 to 9); the list shows only what the engine can play.
 
 `menu/backdrop` draws what lies behind the widgets, as the original does: the flat picture `data/Screens/backdrop texture.tga.ddt` stretched over 640x480 (there is no 3D sky in the menus) and in front of it the whole avatar model `data/Avatar/avatar.SSM` through the rasteriser of `gfx/raster`. What looks like a station beside the screen is the avatar's own body.
 
 - Camera: at the origin of the model, looking along -y with z pointing down, focal length 340 pixels (the original passes 217600 / screen width). A pixel is sampled at its whole coordinates.
-- Each menu is one take of the avatar, held in its first frame: `rightarm1out` (profile, main menu, questions), `leftarm1out` (missions), `rightarm2out` (name box, the questions of the pause menu). The screen the arm holds lands on the widgets without any fitting.
+- Each menu is one take of the avatar, held in its first frame: `rightarm1out` (profile, main menu, questions), `leftarm1out` (missions), `rightarm2out` (name box, the questions of the pause menu), `fullscreenpanel` (sandbox rules). The screen the arm holds lands on the widgets without any fitting.
 - Light: the three lamps of the file (position in the space of the joints, so y and z reversed; values 5 to 7 are the colour), diffuse per vertex. How strong each lamp is and the ambient light are fitted to the original's pictures; its own formula is not known. The lower inner bevel of the frame is brighter in the original.
 - The glass (`screen.tga`) gets a dark gradient fixed to the lines of the picture.
 
@@ -155,7 +155,17 @@ The defaults of the exterior folders are `torus1`, `hub1` and `space\1`; mission
 it walks all blocks in file order (a turn is four of the original's per round) and executes those whose conditions
 hold. `set x .. after say ..` hangs a command on a message: it runs when the player removes the message. Traders,
 incoming calls and objectives are messages too. An unknown condition or command throws when the mission is loaded.
+An include is text put in its place, also inside a block; `{file|OPT_X=n}` takes it only when the option is n.
 What mission 1 needs step by step: [mission1.md](mission1.md).
+
+### Sandbox
+
+Mission 98 with `world/sandbox`: the 17 rows of the original's settings page and what the script reads of them
+(`OPT_...`, [mechanik.md](mechanik.md)). The same options go to `load_mission` (includes, what a collector holds) and
+`MissionRun`. `load_builds`, `load_class` and `load_moods` of the autorun blocks are read by `World` over the mission's
+numbers. The time limit is checked by `MissionRun`. `meteor_shower`, `quake`, `saboteur` and `assasin` are only counted,
+the enemy's `spy` is not set down. Where a script sets a crate on a crate, it goes to the nearest free cell.
+`sandbox_*` checks each rule, `front_end_sandbox` the screen.
 
 ## Interface
 
@@ -184,7 +194,7 @@ Read from the exe (`0x4A2180`, `0x46F4B0`, `0x4A1410`, `0x455A80`, `0x4B0F10`, `
 - **Running costs are a budget, not a consumption.** A round starts with what is stored as available. Each room costs cells x `RunningCostPerMapSquare`; below zero it adds to what is available (collector 6x8 x -100 = 4800, node 2x2 x -5000 = 20000). Nothing of this changes the store.
 - **Shortage:** rooms are served in the order of their priority. The first one whose cost is more than what is left gets nothing and leaves nothing for those behind it. A room's power level (0 to 255) moves by 8 a round, it works above 127: it fails after 16 rounds without energy.
 - **Priority:** the sum over the collectors (16) and nodes (4) of the same deck of strength x 65536 / whole cells between the middles, x around the ring. The furthest rooms fail first.
-- **Collector:** each working one holds 100000 (a sandbox 200000 or 50000 by difficulty, not built). What is stored beyond that drains by at most 40 a round.
+- **Collector:** each working one holds 100000 (a sandbox 200000, 100000 or 50000 by its energy rule). What is stored beyond that drains by at most 40 a round.
 - **Node** (the power booster): takes `COLLECTOR_NODE_SPEND` (25) from the store every `COLLECTOR_NODE_STORE` (30) of its seconds, the first time at once. Its second is seven rounds (next = round + 6, due when the round is later), so every 210 rounds. If the store does not have it, the node switches off.
 - `COLLECTOR_CAN_STORE_THIS_MUCH` in the tuning file is not read by the exe, the 100000 are in the code.
 
@@ -450,7 +460,7 @@ In den Menüs vor der Mission schließt Esc weiter das Fenster. Das Fenster meld
 
 Eigenes Format, nicht das des Originals. Eine Datei je Profil und Mission neben der Profildatei: `save-<Profil>-mission01.sav`, im Namen des Profils sind Sonderzeichen als `%xx` geschrieben (`FrontEnd::save_file`). „Play Saved Game“ im Hauptmenü listet die des Profils. Ohne Menüs (`-station`) heißt die Datei `mission01.sav`. Wer ein Profil löscht, löscht seine Spielstände mit. Plätze mit Namen fehlen noch.
 
-- **Aufbau:** `RESTSAVE`, Version (`kSaveVersion`), Mission, Startwert des Bodens, Zustand, Prüfsumme (FNV-1a über alles davor). Eine beschädigte Datei oder eine andere Version wird abgelehnt, die laufende Mission läuft dann weiter.
+- **Aufbau:** `RESTSAVE`, Version (`kSaveVersion`), Mission, Startwert des Bodens, Regeln der Sandbox, Zustand, Prüfsumme (FNV-1a über alles davor). Eine beschädigte Datei oder eine andere Version wird abgelehnt, die laufende Mission läuft dann weiter.
 - **Zustand:** Welt, Missionsskript (Variablen, abgeschaltete Blöcke, offene Meldungen, Händler), Stand des Meldungsfensters, Kamera, Missionsuhr. Was aus den Spieldaten kommt, steht nicht darin. Was die Hand hält (Blaupause, offener Grundriss), geht verloren, bezahlt ist davon nichts.
 - **Eine Feldliste für beide Richtungen:** `core/archive.h` liest oder schreibt je nach Aufbau, `world/save.cpp` zählt die Felder auf. Ein neues Feld in `World`, `Room`, `Peep`, `MissionRun` und den anderen kommt dort dazu, dabei `kSaveVersion` erhöhen.
 - **Probe:** `mission_1_goes_on_from_saved_games` (ebenso `mission_2_...`, zehn Minuten lang) lädt die Mission jede Sekunde neu und muss in derselben Runde mit demselben Zustand gewinnen wie ein Lauf ohne Unterbrechung. Felder, die in Mission 1 nichts bewirken (etwa der Verschleiß), fallen dabei nicht auf.

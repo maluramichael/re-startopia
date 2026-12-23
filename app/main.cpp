@@ -266,7 +266,14 @@ int run(const Options& o) {
     };
     // Puts a mission in place of what runs. Throws if it cannot be played, and leaves that as it is.
     const auto begin = [&](int mission) {
-        station = std::make_unique<StationPlay>(dir, mission, o.outside && mission == o.station, o.language);
+        // A sandbox is played by the rules of the menu; Restart keeps those of the game.
+        SandboxSettings rules;
+        if (station && station->mission == mission)
+            rules = station->sandbox;
+        else if (front)
+            rules = front->rules();
+        station = std::make_unique<StationPlay>(dir, mission, o.outside && mission == o.station, o.language,
+                                                std::nullopt, rules);
         running = mission;
         renderer->forget_textures();
     };
@@ -382,7 +389,7 @@ int run(const Options& o) {
                     leave(false);
                 break;
             case StationPlay::Choice::kQuitMission:
-                leave(false);
+                leave(running == kSandboxMission);
                 break;
             default:
                 break;

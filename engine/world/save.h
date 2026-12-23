@@ -4,15 +4,17 @@
 #include <cstdint>
 
 #include "core/archive.h"
+#include "world/sandbox.h"
 
 namespace startopia {
 
 // Goes up whenever a field is added, dropped or changes its meaning: an older file is then refused, not misread.
-constexpr int kSaveVersion = 5;
+constexpr int kSaveVersion = 6;
 
 struct SaveHeader {
     int mission = 0;
     uint32_t level_seed = 0;  // what the floor was laid with
+    SandboxSettings sandbox;  // the rules of a sandbox game; the defaults in a mission
 };
 
 // The finished file: magic, version, header, state and a checksum over all of it.

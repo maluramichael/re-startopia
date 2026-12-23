@@ -99,6 +99,7 @@ private:
     std::vector<std::string> wrap(const std::string& text, int width) const;
     void draw_hud(const World& world, std::vector<Layer>& out);
     void draw_counters(const World& world, const MissionRun& script, std::vector<Layer>& out);
+    void draw_goals(const World& world, const MissionRun& script, std::vector<Layer>& out);
     void draw_column(const MissionRun& script, std::vector<Layer>& out);
     void draw_message(const MissionRun& script, std::vector<Layer>& out);
     void draw_trade(const World& world, const MissionRun& script, std::vector<Layer>& out);

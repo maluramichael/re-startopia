@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+#include "world/sandbox.h"
+
 namespace startopia {
 
 using Words = std::vector<std::string>;
@@ -18,9 +20,12 @@ struct ScriptBlock {
     std::vector<Words> commands;
 };
 
-// Blocks of a file below the game folder, includes in their place. Throws if a file is missing or a block is unclosed.
-std::vector<ScriptBlock> load_script(const std::string& game_dir, const std::string& file);
-std::vector<ScriptBlock> load_mission_script(const std::string& game_dir, int mission);
+// Blocks of a file below the game folder, includes in their place; "{file|OPT_X=n}" only if the option is n (one that
+// is not named is 0). Throws if a file is missing or a block is unclosed.
+std::vector<ScriptBlock> load_script(const std::string& game_dir, const std::string& file,
+                                     const ScriptOptions& options = {});
+std::vector<ScriptBlock> load_mission_script(const std::string& game_dir, int mission,
+                                             const ScriptOptions& options = {});
 
 // An expression of a condition or of "set x (...)", parsed once.
 struct Term {
