@@ -30,6 +30,7 @@ add_library(startopia_engine STATIC
   world/mission_run.cpp
   world/panel.cpp
   world/peeps.cpp
+  world/roster.cpp
   world/save.cpp
   world/script.cpp
   world/recycler.cpp

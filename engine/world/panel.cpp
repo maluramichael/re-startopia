@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <fstream>
 
@@ -11,6 +12,7 @@
 #include "formats/text.h"
 #include "formats/tga.h"
 #include "platform/files.h"
+#include "world/station.h"
 
 namespace startopia {
 namespace {
@@ -44,6 +46,25 @@ std::pair<std::string, std::string> split(const std::string& key) {
     return {key.substr(0, at), key.substr(at + 1)};
 }
 
+// The map of the station: a ring for each deck, the sub deck outermost, sixteen segments clockwise with the first at
+// the top. Its middle, its half axes and how much of them the hole in the middle takes are the original's
+// (OSD_MAP_CENTRE_X and the others, the exe, 0x5F3337 to 0x5F3477).
+constexpr float kMapX = 59.3f, kMapY = 51.2f, kMapWide = 47.2f, kMapHigh = 46.7f, kMapInner = 0.33264f;
+constexpr int kMapPanel = 107, kMapPanelHigh = 103, kMapSegments = 16;
+constexpr float kSector = 0.39269908f;
+
+struct MapPoint {
+    float segment;  // 0 to 16
+    float deck;     // 0 at the outer edge, 1 at the hole
+};
+
+MapPoint map_point(float x, float y) {
+    const float across = (x - kMapX) / kMapWide, up = (kMapY - y) / kMapHigh;
+    const float segment = std::atan2(across, up) / kSector + 0.5f;
+    return {segment < 0 ? segment + kMapSegments : segment,
+            (1 - std::sqrt(across * across + up * up)) / (1 - kMapInner)};
+}
+
 }  // namespace
 
 const char* cargo_icon(const std::string& type) {
@@ -58,6 +79,29 @@ const char* cargo_icon(const std::string& type) {
     if (type == "ore_crate") return "32cargo_ore";
     if (type == "black_market_goods_crate") return "32cargo_black_market_goods";
     return "32cargo_litter";
+}
+
+std::string race_picture(const std::string& race) {
+    return race == "salt_hog"     ? "salthog"
+           : race == "zedem_monk" ? "zedem"
+           : race == "siren"      ? "sirenf"
+           : race == "male_siren" ? "sirenm"
+           : race == "turakken"   ? "turraken"
+           : race == "gem_slug"   ? "gemslug"
+                                  : race;
+}
+
+std::string race_text(const std::string& race) {
+    return race == "salt_hog"     ? "Salthog"
+           : race == "zedem_monk" ? "zedem"
+           : race == "male_siren" ? "malesiren"
+           : race == "turakken"   ? "scientist"
+           : race == "gem_slug"   ? "gemslug"
+                                  : race;
+}
+
+Rect alien_window(int ui_width) {
+    return {std::min(ui_width * 55 / 100, ui_width - 300), 8, 256, 454};
 }
 
 Texts::Texts(std::string game_dir, const std::string& language) : dir_(std::move(game_dir)), language_(language) {}
@@ -244,11 +288,25 @@ bool MissionPanel::press(World& world, MissionRun& script, int x, int y) {
         return true;
     }
     if (camera_button().contains(x, y)) controls_ = !controls_;
-    // ponytail: the other two decks and the list of all aliens do not exist yet; their buttons do nothing.
+    if (alien_button().contains(x, y)) {
+        aliens_ = true;
+        sounds_.push_back("data/sfx/hi/sfx/panel/osd/peepmanagement.TFA");
+    }
+    if (map_button().contains(x, y)) {
+        map_ = !map_;
+        sounds_.push_back("data/sfx/hi/sfx/panel/osd/toggleradar.TFA");
+        return true;
+    }
+    // ponytail: the other two decks do not exist yet; their buttons do nothing.
     if (deck_button(1).contains(x, y)) sounds_.push_back("data/sfx/hi/sfx/panel/osd/changedeck1.TFA");
     if (controls_ && camera_ball().contains(x, y)) held_ = Hold::kBall;
     if (controls_ && camera_slider().contains(x, y)) held_ = Hold::kSlider;
-    return Rect{0, 0, 86, 109 + hud_shift()}.contains(x, y);
+    if (Rect{hud_x(), 0, 86, 109 + hud_shift()}.contains(x, y)) return true;
+    if (!map_ || !Rect{0, 0, kMapPanel, kMapPanelHigh}.contains(x, y)) return false;
+    const MapPoint at = map_point(static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f);
+    const int own = static_cast<int>(at.segment) - world.first_segment();
+    if (at.deck >= 0 && at.deck < 1.0f / 3 && own >= 0 && own < world.segments()) segment_ = own;
+    return true;
 }
 
 int MissionPanel::slide() const {
@@ -258,23 +316,52 @@ int MissionPanel::slide() const {
 }
 
 Rect MissionPanel::deck_button(int deck) const {
-    return {17 + 19 * (deck - 1), 36 + hud_shift(), 17, 18};
+    return {hud_x() + 17 + 19 * (deck - 1), 36 + hud_shift(), 17, 18};
 }
 
 Rect MissionPanel::camera_button() const {
-    return {17, 58 + hud_shift(), 25, 19};
+    return {hud_x() + 17, 58 + hud_shift(), 25, 19};
 }
 
 Rect MissionPanel::alien_button() const {
-    return {46, 58 + hud_shift(), 25, 19};
+    return {hud_x() + 46, 58 + hud_shift(), 25, 19};
 }
 
 Rect MissionPanel::camera_ball() const {
-    return {20, 35, 34, 34};
+    return {hud_x() + 20, 35, 34, 34};
 }
 
 Rect MissionPanel::camera_slider() const {
-    return {59, 37, 10, 31};
+    return {hud_x() + 59, 37, 10, 31};
+}
+
+Rect MissionPanel::map_button() const {
+    return {2, 83, 9, 9};
+}
+
+std::array<int, 2> MissionPanel::on_map(int segment) const {
+    const float angle = static_cast<float>(segment) * kSector, middle = 1 - (1 - kMapInner) / 6;
+    return {static_cast<int>(std::lround(kMapX + kMapWide * middle * std::sin(angle))),
+            static_cast<int>(std::lround(kMapY - kMapHigh * middle * std::cos(angle)))};
+}
+
+std::optional<int> MissionPanel::take_segment() {
+    const std::optional<int> out = segment_;
+    segment_.reset();
+    return out;
+}
+
+bool MissionPanel::take_alien_button() {
+    const bool out = aliens_;
+    aliens_ = false;
+    return out;
+}
+
+std::string MissionPanel::hint() const {
+    if (end_shown_) return "";
+    if (map_button().contains(x_, y_)) return "OSDtoggleradar";
+    if (alien_button().contains(x_, y_)) return "OSDpeepmanagement";
+    return "";
 }
 
 bool MissionPanel::cancel(MissionRun& script, int x, int y) {
@@ -331,6 +418,7 @@ void MissionPanel::draw(const World& world, const MissionRun& script, std::vecto
         draw_end(script, out);
         return;
     }
+    if (map_) draw_map(world, out);
     draw_hud(world, out);
     draw_counters(world, script, out);
     draw_column(script, out);
@@ -370,11 +458,15 @@ void MissionPanel::draw_hud(const World& world, std::vector<Layer>& out) {
     lit += hovered(alien_button()) ? '1' : '0';
     const Rect slider = camera_slider();
     const int knob = held_ == Hold::kSlider ? std::clamp(y_ - slider.y - 3, 0, slider.h - 6) : slider.h / 2 - 3;
-    const std::string key =
-        digits + std::to_string(bar) + " " + lit + std::to_string(shift) + " " + std::to_string(knob);
-    add(out, {0, 0, 89, 109 + shift}, element("hud", key, 89, 109 + shift, [&](Image& image) {
-            draw_sprite(image, osd, {6, 3, 12, 103}, 0, 0);   // the rail at the left edge
-            draw_sprite(image, osd, {122, 2, 85, 77}, 0, 0);  // the energy display
+    const bool map_lit = !map_ && hovered(map_button());
+    const std::string key = digits + std::to_string(bar) +
+                            (map_      ? "m"
+                             : map_lit ? "l"
+                                       : "") +
+                            " " + lit + std::to_string(shift) + " " + std::to_string(knob);
+    add(out, {hud_x(), 0, 89, 109 + shift}, element("hud", key, 89, 109 + shift, [&](Image& image) {
+            if (!map_) draw_sprite(image, osd, {6, 3, 12, 103}, 0, 0);  // the edge of the map behind
+            draw_sprite(image, osd, {122, 2, 85, 77}, 0, 0);            // the energy display
             // The deck and view buttons. The controls above them bring two rows more, which lie over the display.
             const int top = shift ? 2 : 0;
             draw_sprite(image, osd, {10, 152 - shift - top, 86, 75 + shift + top}, 0, 34 - top);
@@ -382,9 +474,10 @@ void MissionPanel::draw_hud(const World& world, std::vector<Layer>& out) {
             for (int deck = 1; deck <= 3; ++deck)
                 if (lit[static_cast<size_t>(deck - 1)] == '1')
                     draw_sprite(image, osd, {100, 213 - 22 * deck, 17, 18}, 17 + 19 * (deck - 1), 36 + shift);
+            if (map_lit) draw_sprite(image, osd, {144, 155, 7, 7}, 3, 84);
             if (lit[3] == '1') draw_sprite(image, osd, {131, 120, 21, 16}, 19, 59 + shift);
             if (lit[4] == '1') draw_sprite(image, osd, {100, 120, 21, 16}, 48, 59 + shift);
-            if (controls_) draw_sprite(image, osd, {141, 146, 12, 6}, slider.x - 1, slider.y + knob);
+            if (controls_) draw_sprite(image, osd, {141, 146, 12, 6}, slider.x - hud_x() - 1, slider.y + knob);
             // The digits are grey in the art: only their green is taken.
             for (int i = 0; i < 7; ++i)
                 for (int y = 0; y < 8; ++y)
@@ -408,6 +501,62 @@ void MissionPanel::draw_hud(const World& world, std::vector<Layer>& out) {
                 for (int x = 0; x < 65; ++x) add_glow(9 + x, 11 + y, glow.at(15 + 2 * x / 65, y));
                 for (int x = 0; x < 15; ++x) add_glow(74 + x, 11 + y, glow.at(17 + x, y));
             }
+        }));
+}
+
+// The exe, 0x5F4230: a square of light for each segment the player holds, and a white dot for the camera.
+// ponytail: it comes out at once, the original slides it.
+void MissionPanel::draw_map(const World& world, std::vector<Layer>& out) {
+    const float camera = static_cast<float>(world.first_segment()) + camera_x_ / (kSegmentCellsAlong * kCellSize);
+    const bool lit = map_button().contains(x_, y_);
+    const std::string key = std::to_string(world.first_segment()) + " " + std::to_string(world.segments()) + " " +
+                            std::to_string(std::lround(camera * 16)) + (lit ? " lit" : "");
+    add(out, {0, 0, kMapPanel, kMapPanelHigh}, element("map", key, kMapPanel, kMapPanelHigh, [&](Image& image) {
+            const Image& osd = art("Interface/32osdnew5.tga.ddt");
+            draw_sprite(image, osd, {6, 3, kMapPanel, kMapPanelHigh}, 0, 0);
+            if (lit) draw_sprite(image, osd, {144, 155, 7, 7}, 3, 84);
+            // Assumption: the player has the ring for an emblem, the fourth player's, so the fourth colour. A segment
+            // nobody holds is grey. Alpha, red, green, blue.
+            constexpr std::array<int, 4> kOwn{160, 0, 160, 0}, kNobody{200, 70, 70, 70}, kWhereAmI{255, 255, 255, 255};
+            const Image &box = art("Interface/map/box.tga.ddt"), &dot = art("Interface/map/whereami.tga.ddt");
+            // A texture stretched over a part of the ring, u and v 0 to 1 inside it.
+            const auto lay = [](uint32_t under, const Image& picture, float u, float v,
+                                const std::array<int, 4>& tint) {
+                if (u < 0 || u >= 1 || v < 0 || v >= 1) return under;
+                const uint32_t texel = picture.at(static_cast<int>(u * static_cast<float>(picture.w)),
+                                                  static_cast<int>(v * static_cast<float>(picture.h)));
+                uint32_t colour = texel & 0xFF000000u;
+                for (int i = 1; i < 4; ++i)
+                    colour |= (texel >> (24 - 8 * i) & 255) * static_cast<uint32_t>(tint[static_cast<size_t>(i)]) / 255
+                              << (24 - 8 * i);
+                return over(under, colour, static_cast<uint32_t>(tint[0]));
+            };
+            constexpr int kFine = 3;  // points a pixel is taken from, across and down
+            for (int y = 0; y < image.h; ++y)
+                for (int x = 0; x < image.w; ++x) {
+                    const uint32_t bare = image.at(x, y);
+                    std::array<uint32_t, 4> sum{};
+                    for (int n = 0; n < kFine * kFine; ++n) {
+                        const int across = n % kFine, down = n / kFine;
+                        const MapPoint at =
+                            map_point(static_cast<float>(x) + (static_cast<float>(across) + 0.5f) / kFine,
+                                      static_cast<float>(y) + (static_cast<float>(down) + 0.5f) / kFine);
+                        uint32_t point = bare;
+                        if (at.deck >= 0 && at.deck < 1) {
+                            const float segment = std::floor(at.segment);
+                            const int own = static_cast<int>(segment) - world.first_segment();
+                            // ponytail: only the sub deck is there, the other two rings stay empty.
+                            point = lay(point, box, (at.segment - segment - 0.05f) / 0.9f, (at.deck - 0.0315f) / 0.3f,
+                                        own >= 0 && own < world.segments() ? kOwn : kNobody);
+                            const float past =
+                                std::fmod(at.segment - camera + 0.5f + kMapSegments, float{kMapSegments});
+                            point = lay(point, dot, past, at.deck * 3, kWhereAmI);
+                        }
+                        for (size_t i = 0; i < 4; ++i) sum[i] += point >> (8 * i) & 255;
+                    }
+                    uint32_t& pixel = image.at(x, y) = 0;
+                    for (size_t i = 0; i < 4; ++i) pixel |= sum[i] / (kFine * kFine) << (8 * i);
+                }
         }));
 }
 

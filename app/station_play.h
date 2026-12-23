@@ -15,6 +15,7 @@
 #include "world/hand.h"
 #include "world/mission_run.h"
 #include "world/panel.h"
+#include "world/roster.h"
 #include "world/station.h"
 #include "world/world.h"
 
@@ -45,11 +46,13 @@ struct StationPlay {
         layout_ = layout;
         hand.set_layout(layout);
         panel.set_layout(layout);
+        roster.set_layout(layout);
     }
     // The mouse in window pixels, and what is done with it. The station from outside takes nothing.
     void point(int x, int y) {
         mouse_x_ = x, mouse_y_ = y, pointed_ = true;
         panel.point(layout_.ui_x(x), layout_.ui_y(y));
+        roster.point(layout_.ui_x(x), layout_.ui_y(y));
         hand.point(layout_.scene_x(x), layout_.scene_y(y), layout_.ui_x(x), layout_.ui_y(y));
     }
     void press();
@@ -57,7 +60,7 @@ struct StationPlay {
     void cancel();
     void key(char c);
     // Sound files below the game folder that are due: speech, chimes.
-    std::vector<std::string> take_sounds() { return panel.take_sounds(); }
+    std::vector<std::string> take_sounds();
 
     // Pauses, and goes on again. The mission's clock stands still meanwhile and the station takes no input: the pause
     // menu (menu/front_end) lies over it.
@@ -84,6 +87,7 @@ struct StationPlay {
     StationScene scene;
     Hand hand;
     MissionPanel panel;
+    Roster roster;
     std::unique_ptr<Exterior> exterior;
     Camera camera;
     int wheel = 0;  // notches turned since the last tick
@@ -98,6 +102,7 @@ private:
     // Whether the pointer is on a picture of the interface.
     bool over_interface(const std::vector<Layer>& layers) const;
     void redraw();
+    void visit(const Peep& p);
     bool merchant_docked() const;  // a ship lies at the star dock
     void draw_pointer(std::vector<Layer>& out);
     // What the player did with the Hand, and the state of its cursor: tutorials wait for both.

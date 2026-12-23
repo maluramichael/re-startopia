@@ -58,6 +58,13 @@ void Camera::glide_to(const std::array<int, 5>& cam_pos) {
     target_ = Target{{cam_pos[0] * 25.6f, cam_pos[2] * 25.6f, -max_height * cam_pos[1] / 100}, cam_pos[3], cam_pos[4]};
 }
 
+void Camera::glide_over(float x, float y) {
+    Camera there = *this;
+    there.position.x = x, there.position.y = y;
+    there.keep_inside();
+    target_ = Target{there.position, yaw, pitch};
+}
+
 bool Camera::glide(const Target& to) {
     const Vec3 d{to.position.x - position.x, to.position.y - position.y, to.position.z - position.z};
     const float distance = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);

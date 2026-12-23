@@ -1,0 +1,255 @@
+// The management window, the map of the station and the promotion, used with the mouse as a player does. With
+// STARTOPIA_SHOTS each state leaves a picture.
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <string>
+
+#include <re/test.h>
+
+#include "gfx/bmp.h"
+#include "gfx/raster.h"
+#include "station_play.h"
+
+using namespace startopia;
+using re::test::check;
+
+namespace {
+
+struct Player {
+    StationPlay station;
+    Window window{"test", 640, 480, true};
+    int tick = 0;
+
+    Player(const std::string& game_dir, int mission) : station(game_dir + "/app", mission) {
+        station.set_layout(make_layout(640, 480, 0, true, false));
+        station.clock = 0;
+        station.keys = CameraInput();
+        run(48);
+        station.take_sounds();
+    }
+    void run(int ticks) {
+        for (const int end = tick + ticks; tick < end; ++tick) {
+            station.clock = (tick + 0.5) / 24;
+            station.run(window);
+        }
+        station.settle(*station.clock);
+    }
+    void at(const Rect& r) { station.point(r.x + r.w / 2, r.y + r.h / 2); }
+    void left(const Rect& r) {
+        at(r);
+        press();
+    }
+    void press() {
+        // VAL's words are not to stand in the way.
+        while (station.script.shown()) station.script.tick(station.world);
+        station.press();
+        station.release();
+    }
+    bool heard(const std::string& name) {
+        const std::vector<std::string> all = station.take_sounds();
+        return std::any_of(all.begin(), all.end(), [&](const std::string& s) { return s.find(name) != s.npos; });
+    }
+    Image shot(const std::string& name) {
+        while (station.script.shown()) station.script.tick(station.world);
+        Image out(kSceneWidth, kSceneHeight);
+        compose(station.view(*station.clock, true), out);
+        if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
+            check(write_bmp(std::string(folder) + "/" + name + ".bmp", out), "write");
+        return out;
+    }
+};
+
+int differing(const Image& a, const Image& b, const Rect& r) {
+    int n = 0;
+    for (int y = r.y; y < r.y + r.h; ++y)
+        for (int x = r.x; x < r.x + r.w; ++x) n += a.at(x, y) != b.at(x, y);
+    return n;
+}
+
+}  // namespace
+
+RE_TEST_DATA(roster_lists_hires_and_promotes) {
+    Player play(game_dir, 1);
+    StationPlay& station = play.station;
+    World& world = station.world;
+    Roster& roster = station.roster;
+    const auto add = [&](const char* race, std::array<int, 3> talent, bool resident) {
+        Guest guest;
+        guest.race = race, guest.talent = talent, guest.resident = resident;
+        world.add_peep(guest);
+        return world.peeps().back().number;
+    };
+    const int before = static_cast<int>(world.peeps().size());
+    const int clever = add("grey", {5, 1, 0}, false), loyal = add("salt_hog", {0, 1, 5}, false),
+              poor = add("salt_hog", {0, 0, 0}, false), worker = add("targ", {2, 2, 2}, true);
+    check(before == 0, "nobody else is there yet");
+
+    play.left(station.panel.alien_button());
+    check(roster.is_open() && play.heard("osd/peepmanagement"), "the button opens the window");
+    using List = std::vector<int>;
+    List names = roster.listed(world);
+    check(names.size() == 3 && std::count(names.begin(), names.end(), worker) == 0, "the visitors");
+    const auto name = [&](int number) { return roster.name(*world.peep(number)); };
+    check(std::is_sorted(names.begin(), names.end(), [&](int a, int b) { return name(a) < name(b); }), "by name");
+    // The name is that of the application.
+    const Applications applications(game_dir + "/app", "English");
+    check(name(clever) == applications.of("grey", clever).name + " (Grey)", "as in the application: " + name(clever));
+    play.shot("roster_visitors");
+
+    play.left(roster.heading(Roster::Column::kSkill));
+    check(roster.listed(world).front() == clever, "the most skilled first");
+    play.left(roster.heading(Roster::Column::kSkill));
+    check(roster.listed(world).back() == clever, "turned round");
+    play.left(roster.heading(Roster::Column::kLoyalty));
+    check(roster.listed(world) == List({loyal, poor, clever}) || roster.listed(world) == List({loyal, clever, poor}),
+          "the most loyal first");
+    play.left(roster.heading(Roster::Column::kCost));
+    check(roster.listed(world).back() == poor, "the cheapest last");
+    play.left(roster.heading(Roster::Column::kName));
+    check(roster.listed(world) == names, "by name again");
+
+    play.left(roster.filter(1));
+    check(roster.listed(world).size() == 2, "without the greys");
+    play.run(48);
+    play.left(roster.filter(1));
+    check(roster.listed(world).size() == 3, "with them");
+    play.left(roster.filter(1));
+    check(roster.listed(world) == List({clever}), "a double click leaves only them");
+    play.run(48);
+    play.left(roster.filter(0));
+    play.left(roster.filter(3));
+
+    // Chosen, hired and fired in its panel, which stands beside the list.
+    world.energy.stored = 100000;
+    play.left(roster.heading(Roster::Column::kCost));
+    const auto row_of = [&](int number) {
+        const List all = roster.listed(world);
+        const auto found = std::find(all.begin(), all.end(), number);
+        check(found != all.end() && found - all.begin() < Roster::kRows, "in the window");
+        return static_cast<int>(found - all.begin());
+    };
+    Rect cell = roster.row(row_of(loyal));
+    cell.w = 60;
+    play.left(cell);
+    check(station.hand.peep() == loyal, "a click on the row opens its panel");
+    play.shot("roster_chosen");
+    play.left(Hand::button(Hand::kPromote));
+    check(world.peep(loyal)->rank == 0, "a visitor is not promoted");
+    play.left(Hand::button(Hand::kHire));
+    check(world.peep(loyal)->resident && play.heard("peeppanel/hire"), "hired");
+    check(roster.listed(world).size() == 2, "it leaves the list of visitors");
+
+    // It thinks it is worth two ranks: the squares blink in its panel, the star promotes it.
+    const Rect squares{alien_window(640).x + 200, 8 + 70, 8, 42};
+    const auto blinks = [&] {
+        const Image one = play.shot("alien_wants_promotion_1");
+        play.run(4);
+        return differing(one, play.shot("alien_wants_promotion_2"), squares) > 0;
+    };
+    check(blinks(), "it asks for a promotion");
+    int stored = world.energy.stored;
+    const int price = world.promote_price(*world.peep(loyal));
+    play.left(Hand::button(Hand::kPromote));
+    check(world.peep(loyal)->rank == 1 && world.energy.stored == stored - price, "promoted and paid");
+    check(play.heard("peeppanel/promote1"), "with its sound");
+    play.left(Hand::button(Hand::kPromote));
+    check(world.peep(loyal)->rank == 2 && !blinks(), "content with the second rank");
+    play.shot("alien_promoted");
+
+    station.cancel();
+    check(station.hand.peep() < 0 && roster.is_open(), "the right button closes the panel first");
+    play.left(roster.tab(Roster::Tab::kResidents));
+    check(roster.listed(world).size() == 2, "both residents");
+    play.shot("roster_residents");
+    // The rank of who waits for a promotion is a button.
+    play.left(roster.cost(row_of(worker)));
+    check(world.peep(worker)->rank == 1 && station.hand.peep() < 0, "promoted in the list");
+    cell = roster.row(row_of(worker)), cell.w = 60;
+    play.left(cell);
+    play.left(Hand::button(Hand::kFire));
+    check(!world.peep(worker)->resident && play.heard("peeppanel/fire"), "fired");
+    play.at(roster.portrait());
+    station.cancel();
+
+    for (int i = 0; i < 12; ++i) add("salt_hog", {1, 1, 1}, true);
+    const List all = roster.listed(world);
+    check(all.size() == 13, "more than the window holds");
+    play.at(roster.row(3));
+    station.wheel = -20;
+    play.run(1);
+    play.shot("roster_scrolled");
+    play.at(roster.row(Roster::kRows - 1));
+    play.press();
+    check(station.hand.peep() == all.back(), "the wheel goes to the end of the list");
+    station.camera.position.x = 1000;
+    play.at(roster.portrait());
+    play.press();
+    check(station.camera.gliding(), "the portrait takes the camera there");
+    station.cancel();
+    play.at(roster.portrait());
+    station.cancel();
+    check(!roster.is_open(), "the right button closes the window");
+}
+
+RE_TEST_DATA(station_map_moves_the_camera) {
+    Player play(game_dir, 1);
+    StationPlay& station = play.station;
+    World& world = station.world;
+    const int first = world.first_segment();
+    const Rect energy = station.panel.deck_button(1), corner{0, 0, 107, 103};
+    const Image closed = play.shot("map_closed");
+    play.left(station.panel.map_button());
+    check(play.heard("osd/toggleradar") && station.panel.deck_button(1).x == energy.x + 95, "the map comes out");
+    station.point(320, 300);
+    const Image open = play.shot("map_open");
+    check(differing(closed, open, corner) > 5000, "a picture of it");
+
+    // The player's segment is green, the one across the ring is not.
+    const auto green = [&](const Image& image, int segment) {
+        const std::array<int, 2> p = station.panel.on_map(segment);
+        int n = 0;
+        for (int y = p[1] - 4; y <= p[1] + 4; ++y)
+            for (int x = p[0] - 4; x <= p[0] + 4; ++x) {
+                const uint32_t c = image.at(x, y);
+                n += (c >> 8 & 255) > (c >> 16 & 255) + 40 && (c >> 8 & 255) > (c & 255) + 40;
+            }
+        return n;
+    };
+    check(green(open, first) > 20 && green(open, first + 8) == 0, "whose segments they are");
+    const auto click = [&](int segment) {
+        const std::array<int, 2> p = station.panel.on_map(segment);
+        station.point(p[0], p[1]);
+        play.press();
+    };
+    click(first + 1);
+    check(!station.camera.gliding(), "nothing to go to in a segment of nobody's");
+
+    world.offer_segment(first + 1);
+    check(world.open_segment(), "the second segment");
+    play.run(24 * 60);
+    const float before = station.camera.position.x;
+    click(first + 1);
+    check(station.camera.gliding(), "a click moves there");
+    play.run(24 * 20);
+    const float middle = 1.5f * kSegmentCellsAlong * kCellSize;
+    check(std::abs(station.camera.position.x - middle) < 1 && before < middle, "over the middle of it");
+    station.point(320, 300);
+    const Image moved = play.shot("map_second_segment");
+    check(green(moved, first + 1) > 20, "the new segment is on it");
+    // The dot has gone from the first segment to the second.
+    const auto white = [&](const Image& image, int segment) {
+        const std::array<int, 2> p = station.panel.on_map(segment);
+        int n = 0;
+        for (int y = p[1] - 5; y <= p[1] + 5; ++y)
+            for (int x = p[0] - 5; x <= p[0] + 5; ++x) {
+                const uint32_t c = image.at(x, y);
+                n += std::min({c >> 16 & 255, c >> 8 & 255, c & 255}) > 180;
+            }
+        return n;
+    };
+    check(white(open, first) > 3 && white(moved, first) == 0 && white(moved, first + 1) > 3, "the dot is the camera");
+
+    play.left(station.panel.map_button());
+    check(station.panel.deck_button(1).x == energy.x, "and goes in again");
+}

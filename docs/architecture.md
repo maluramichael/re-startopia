@@ -202,6 +202,19 @@ Das Panel steht wie im Original mittig, 0,175 der Bildhöhe von oben, mit weiße
 draw the original's art at one design pixel per art pixel, scaled by the interface factor of `gfx/layout`, and take
 clicks in the same coordinates. The panel gets a click first, then the hand.
 
+`world/roster` is the management window behind the button with the alien: residents or visitors with talents, price or
+rank and mood. A click on a heading sorts, a click on the same one turns the order round; an icon at the bottom lets a
+race in or out, a double click leaves only that race. A click on a row opens the alien panel, where it is hired, fired
+and promoted; the rank of who expects a promotion blinks, and a click on it promotes. The portrait takes the camera to
+the chosen alien. Places, orders and the blinking are read from the exe (`0x541A90`, `0x543F90`, `0x53F480`), where the
+window stands on the screen is assumed. The tabs for droids and the overview are drawn but not built.
+
+The map of the station comes out left of the energy display with the small button at its corner. `MissionPanel::draw_map`
+computes it per pixel: sixteen segments clockwise from the top, the sub deck as the outer ring, ellipse and colours from
+the exe (`0x5F4230`, `0x5F4AD0`, `OSD_MAP_*`). The white dot is the camera. A click on a segment of the player's glides
+there with the same height and view; that the camera goes to the middle of it is assumed, and so is the green as the
+player's colour. The rings of the two other decks come with those decks.
+
 The HUD at the top left, the corner at the bottom left and the label under the pointer are the original's quads, texel
 for texel, read from its draw calls at 640x480 (`tools/oracle`). The label names what the pointer rests on, after half a
 second (`TOOLTIP_DELAY`). `StationScene::view` takes an `Aim`: it finds the thing drawn nearest under the pointer, else
@@ -321,7 +334,7 @@ Nicht gebaut: Scuzzer MkII und MkIII, Security Scuzzer, die Oberfläche zum Befe
 | Ankunft: `<art>_every` Sekunden im Schnitt, bis `<art>_max` | Exe um `0x4F4DA4` und `0x4210D0`; das Original würfelt, hier genau alle `every` Sekunden |
 | Salt Hogs kommen, sobald der Plan des Lavotron da ist (`set salt_hog_every 10` im selben Block) | `mish01.txt`; das Skript selbst läuft noch nicht |
 | Preis zum Einstellen: `PEEP_COST_HIRE_SCALER` x (skill + dedication + loyalty)² + 50 | Exe `0x432A60` |
-| Skill, Dedication, Loyalty je 0 bis 5, gewürfelt bei der Ankunft: `rand % 22` mit Grenzen 6, 11, 15, 18, 20, niedrige Werte häufiger; das Skript (`place_peep ... skill N`) geht vor | Exe `0x435650`; der Startwert des Würfels ist hier fest, Beförderung (`0x4272A0`) ist nicht gebaut |
+| Skill, Dedication, Loyalty je 0 bis 5, gewürfelt bei der Ankunft: `rand % 22` mit Grenzen 6, 11, 15, 18, 20, niedrige Werte häufiger; das Skript (`place_peep ... skill N`) geht vor | Exe `0x435650`; der Startwert des Würfels ist hier fest, bei der Beförderung siehe unten |
 | Im Lavotron und im Berth unsichtbar, am Dine-o-Mat Knopf, Warten, Nehmen | Exe `0x462B10`, `0x452760`, `0x47DF30` |
 | Vorderseite von Dine-o-Mat und Lavotron | Tür des Lavotron-Modells; Blickrichtung am Automaten aus Exe `0x47DF30`, `0x42AA10` |
 | Ein eingestellter Salt Hog ohne dringendes Bedürfnis arbeitet am Recycler, solange dort Müll wartet und ein Sammler läuft: bis zu vier zugleich, jeder an seiner Seite der Maschine. Je Durchgang nimmt er skill + 1 Stück, ihr Wert wartet auf den Schuss des Arms, siehe [Recycler](#recycler); dabei gilt `MOOD_INC_WORK` | Exe `0x43C8D0`, `0x46A540`, `0x46A820`, `0x46A8E0` |
@@ -329,7 +342,10 @@ Nicht gebaut: Scuzzer MkII und MkIII, Security Scuzzer, die Oberfläche zum Befe
 | Krank verliert ein Peep je Sekunde die Werte seiner Krankheit, siehe [Sick bay and diseases](#sick-bay-and-diseases) | Stimmungsdatei |
 | Eine Behandlung dauert 9 + 10 x (6 - skill) Bilder zu 1/30 s und danach 50 Runden, kostet 50 E und bringt `MOOD_INC_CURING`; gesund ab `CUTOFF_ILLNESS` | Exe `0x477850`, `0x47A260` |
 | Lebenslauf (`world/cv`): Zufall mit der Nummer des Peeps als Startwert; 1 von 50 hat einen eigenen Namen, sonst Name aus drei Teilen, ein bis drei Hobbys nach Gewicht, Planet, Vorstrafe | Exe `0x53ED30`, `0x53EE60`; `hobbies.nam` |
-| Kosten der Beförderung: `PEEP_COST_HIRE_SCALER` x (3 x (Stufe + 1))² + 50, geteilt durch 10 | Exe `0x432A90`, nur angezeigt |
+| Kosten der Beförderung: `PEEP_COST_HIRE_SCALER` x (3 x (Stufe + 1))² + 50, geteilt durch 10 | Exe `0x432A90` |
+| Beförderung: Rang 0 bis 5, Beginn bei 0, nur für Bewohner; bringt `MOOD_HIRED` | Exe `0x431810` |
+| Erwarteter Rang: ein Drittel von skill + dedication + loyalty, nie unter dem eigenen; je fehlendem Rang gilt `MOOD_INC_UNDERRANKED` | Exe `0x4329A0`, `0x4272A0`; der Takt von einer Sekunde ist vermutet |
+| Bewohner lernen: alle 10 bis 20 Minuten steigt eines der drei Talente um 1, bis 5; der erste Zeitpunkt wird bei der Ankunft gewürfelt | Exe `0x4272A0`, `0x435650` |
 | Schlange in gerader Linie, ein Feld je Peep | vermutet; wie das Original die Wartenden stellt, ist nicht gelesen |
 | Besucher zahlen `ROOM_ENERGY_USE_COST_<Raumnummer>` in den Energiespeicher, Bewohner nichts | `build changers`, `docs/mechanik.md`; der Geldfluss in der Exe ist nicht gelesen |
 | Geld bei Ankunft: Mitte zwischen `POOREST` und `RICHEST` | Stimmungsdatei; die Verteilung ist vermutet |

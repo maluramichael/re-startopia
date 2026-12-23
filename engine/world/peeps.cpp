@@ -93,6 +93,10 @@ void change(Peep& p, const std::vector<int>& by) {
 
 }  // namespace
 
+int expected_rank(const Peep& p) {
+    return std::max(p.rank, (p.talent[0] + p.talent[1] + p.talent[2]) / 3);
+}
+
 bool hidden(const World& world, const Peep& p) {
     return p.job == Peep::Job::kUse && enters(world.rooms()[static_cast<size_t>(p.target)]) &&
            p.busy >= world.walk_in(p);
@@ -154,9 +158,21 @@ int World::hire_price(const Peep& p) const {
     return data_.number("PEEP_COST_HIRE_SCALER") * sum * sum + 50;
 }
 
-int World::promote_price() const {
-    // The exe, 0x432A90, with its PEEP_COST_PROMOTE_SCALER of 10.
-    return (data_.number("PEEP_COST_HIRE_SCALER") * 9 + 50) / 10;
+// The exe, 0x480990. Assumption: its cutoffs are those below which a need spoils the mood.
+int World::mood(const Peep& p) const {
+    constexpr Need kPictures[] = {kBody, kNourishment, kToilet, kLove, kFun, kSleep, kSoul};
+    const auto worst = std::min_element(std::begin(kPictures), std::end(kPictures),
+                                        [&](Need a, Need b) { return p.needs[a] < p.needs[b]; });
+    for (const Bad& bad : kBad)
+        if (bad.need == *worst && p.needs[*worst] < data_.mood(bad.cutoff, p.race)[0])
+            return static_cast<int>(worst - std::begin(kPictures)) + 1;
+    return 10;
+}
+
+int World::promote_price(const Peep& p) const {
+    // The exe, 0x432A90, with its PEEP_COST_PROMOTE_SCALER of 10: a tenth of what somebody of the next rank costs.
+    const int sum = 3 * (p.rank + 1);
+    return (data_.number("PEEP_COST_HIRE_SCALER") * sum * sum + 50) / 10;
 }
 
 bool World::hire(int number) {
@@ -174,6 +190,30 @@ bool World::fire(int number) {
     p->resident = false;
     change(*p, data_.mood("MOOD_FIRED", p->race));
     return true;
+}
+
+// The exe, 0x431810: as glad as when it was hired.
+bool World::promote(int number) {
+    Peep* p = peep(number);
+    if (!p || !p->resident || p->rank >= kRankMost || !afford(promote_price(*p))) return false;
+    ++p->rank;
+    change(*p, data_.mood("MOOD_HIRED", p->race));
+    return true;
+}
+
+// The exe, 0x4272A0: every 10 to 20 minutes a resident gets better at something, and it minds a rank below its worth.
+void World::learn(Peep& p) {
+    if (p.learns < round_) {
+        p.learns = next_lesson();
+        int& talent = p.talent[static_cast<size_t>(dice_.next() % 3)];
+        talent = std::min(kRankMost, talent + 1);
+    }
+    for (int n = p.rank; n < expected_rank(p); ++n) change(p, data_.mood("MOOD_INC_UNDERRANKED", p.race));
+}
+
+int World::next_lesson() {
+    constexpr int kMinute = 60 * kRoundsPerSecond;
+    return round_ + 10 * kMinute + dice_.next() % (10 * kMinute);
 }
 
 // Free cells beside the working ports of a deck.
@@ -292,6 +332,7 @@ void World::appear(Peep p, const std::vector<int>& needs) {
     p.x = p.from_x = cell % kGridAlong;
     p.y = p.from_y = cell / kGridAlong;
     p.money = (data_.mood("POOREST", p.race)[0] + data_.mood("RICHEST", p.race)[0]) / 2;
+    p.learns = next_lesson();
     peeps_.push_back(p);
     tally(arrived_, p);
 }
@@ -310,6 +351,7 @@ void World::add_peep(const Guest& guest) {
 // Once a second.
 void World::feel(Peep& p) {
     change(p, data_.mood("MOOD_INC_DEFAULT", p.race));
+    if (p.resident) learn(p);
     if (p.job == Peep::Job::kUse) {
         const std::string& room = rooms_[static_cast<size_t>(p.target)].at.type;
         const Service* used = service(room);

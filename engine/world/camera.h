@@ -41,6 +41,8 @@ public:
     void tick(const CameraInput& in);
     // The script command cam_pos: glides there, five numbers as written.
     void glide_to(const std::array<int, 5>& cam_pos);
+    // Glides to that place of the grid as high as it is and looking the same way; it stays inside the limits.
+    void glide_over(float x, float y);
     bool gliding() const { return target_.has_value(); }
     // The camera a share t (0 to 1) of the way from a to b: pictures between two ticks move smoothly.
     static Camera between(const Camera& a, const Camera& b, float t);

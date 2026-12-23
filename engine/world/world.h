@@ -128,7 +128,12 @@ struct Peep : Walker {
     bool cured = false;                     // it has been counted as cured, which happens once
     int crime = 0;                          // how much of a criminal it is, 0 to 127; 0: none
     bool thieving = false;                  // what it does now it does as a crime
+    int rank = 0;                           // what a resident has been promoted to, 0 to kRankMost
+    int learns = 0;                         // the round after which a resident gets better at something
 };
+constexpr int kRankMost = 5;
+// The rank a peep holds itself worth: the mean of its talents, never less than what it has.
+int expected_rank(const Peep& p);
 
 // Somebody the script's place_peep brings.
 struct Guest {
@@ -258,10 +263,16 @@ public:
     // Where a peep that has gone into its room ends up, in cells, and the rounds it takes to walk there.
     std::array<float, 2> inside(const Peep& p) const;
     int walk_in(const Peep& p) const;
+    // What it lacks most, as the numbers of the mood pictures: 1 health, 2 food, 3 the lavotron, 4 love, 5 fun, 6
+    // sleep, 7 faith; 10 if nothing is bad.
+    int mood(const Peep& p) const;
+    // What the next rank of the peep costs.
+    int promote_price(const Peep& p) const;
     // The visitor with that number becomes a resident for hire_price(). false if it is none or the energy is not there.
-    // What the alien panel says a step up would cost. ponytail: nobody can be promoted yet, so it is that of level 1.
-    int promote_price() const;
     bool hire(int number);
+    // The resident gets the next rank for promote_price(). false if it is none, has the highest, or the energy is not
+    // there.
+    bool promote(int number);
     // The resident becomes a visitor again. false if it is none.
     bool fire(int number);
     // Whether it needs a sick bay: a disease, or a body below CUTOFF_ILLNESS (it is hurt).
@@ -354,6 +365,8 @@ private:
     bool run(Peep& p);  // false: it has left the station
     std::vector<int> queue(const Room& room, size_t length) const;
     void feel(Peep& p);
+    void learn(Peep& p);
+    int next_lesson();
     void choose(Peep& p);
     // The room for its lowest need that has one, and the number of its service; -1: no need or no room.
     std::array<int, 2> wish(const Peep& p) const;

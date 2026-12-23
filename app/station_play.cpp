@@ -31,7 +31,8 @@ StationPlay::StationPlay(const std::string& game_dir, int number, bool outside, 
       script(game_dir, number),
       scene(game_dir, start, level_seed),
       hand(game_dir, language),
-      panel(game_dir, language) {
+      panel(game_dir, language),
+      roster(game_dir, language, hand.applications()) {
     if (outside) {
         exterior = std::make_unique<Exterior>(game_dir, start);
         camera.go_outside();
@@ -113,13 +114,24 @@ void StationPlay::settle(double seconds) {
                              static_cast<float>(std::max(
                                  0.0, std::min(1.0, seconds * Camera::kTicksPerSecond - static_cast<double>(ticks_)))));
     panel.update(script, seconds);
+    panel.set_camera(shown_.position.x);
+}
+
+std::vector<std::string> StationPlay::take_sounds() {
+    std::vector<std::string> out = panel.take_sounds();
+    for (const std::vector<std::string>& more : {hand.take_sounds(), roster.take_sounds()})
+        out.insert(out.end(), more.begin(), more.end());
+    return out;
 }
 
 Frame StationPlay::view(double seconds, bool opening) {
     settle(seconds);
     Frame out;
     out.scale = layout_.scale, out.x = layout_.x, out.y = layout_.y;
-    if (!exterior && !panel.end_shown()) hand.draw(world, out.layers);
+    if (!exterior && !panel.end_shown()) {
+        roster.draw(world, out.layers);
+        hand.draw(world, out.layers);
+    }
     panel.draw(world, script, out.layers);
     if (!exterior && !panel.end_shown()) draw_pointer(out.layers);
     if (exterior) {
@@ -137,7 +149,10 @@ Frame StationPlay::view(double seconds, bool opening) {
                       true, std::nullopt};
         out.triangles = scene.view(shown_, seconds, opening, ghosts, figures(world, share), world.price_tags(),
                                    aim ? &*aim : nullptr);
-        const std::vector<std::string> name = aim && aim->thing ? aim->thing->keys : std::vector<std::string>();
+        std::vector<std::string> name = aim && aim->thing ? aim->thing->keys : std::vector<std::string>();
+        if (pointed_ && !paused_ && !panel.end_shown())
+            for (const std::string& key : {panel.hint(), hand.hint(world), roster.hint(world)})
+                if (name.empty() && !key.empty()) name = {key};
         if (name != hovered_) hovered_ = name, hovered_since_ = seconds;
         if (!name.empty() && seconds - hovered_since_ >= kTooltipSeconds)
             panel.draw_label(name, layout_.ui_x(mouse_x_), layout_.ui_y(mouse_y_), out.layers);
@@ -193,20 +208,44 @@ void StationPlay::press() {
         if (end == MissionPanel::End::kNextLevel) choice_ = Choice::kNextMission;
         if (end == MissionPanel::End::kReplay) choice_ = Choice::kRestart;
         if (end == MissionPanel::End::kQuit) choice_ = Choice::kQuitMission;
+        if (panel.take_alien_button() && !exterior) roster.toggle();
+        // Assumption: over the middle of the segment, as far from its walls as the camera is.
+        if (const std::optional<int> segment = panel.take_segment(); segment && !exterior)
+            camera.glide_over((static_cast<float>(*segment) + 0.5f) * kSegmentCellsAlong * kCellSize,
+                              camera.position.y);
         redraw();
         return;
     }
     if (exterior) return;
+    // The alien panel lies over the list.
+    const bool on_alien = hand.peep() >= 0 && alien_window(layout_.ui_width).contains(x, y);
+    if (!on_alien && roster.press(world)) {
+        if (const std::optional<int> number = roster.take_chosen()) hand.show_peep(world, *number);
+        if (const std::optional<int> number = roster.take_visit()) visit(*world.peep(*number));
+        return;
+    }
     if (hand.press(shown_, world)) redraw();
     tell_script();
 }
 
 void StationPlay::cancel() {
     if (paused_ || panel.cancel(script, layout_.ui_x(mouse_x_), layout_.ui_y(mouse_y_))) return;
+    if (hand.peep() < 0 && roster.over()) {
+        roster.close();
+        return;
+    }
     const bool planned = hand.draft().has_value();
     hand.menu_press(shown_, world);
     tell_script();
     if (planned) redraw();
+}
+
+// The camera keeps its height and looks at the peep.
+void StationPlay::visit(const Peep& p) {
+    const Vec3 ahead = camera.forward();
+    const float far = -camera.position.z / std::max(0.2f, ahead.z);
+    camera.glide_over((static_cast<float>(p.x) + 0.5f) * kCellSize - ahead.x * far,
+                      (static_cast<float>(p.y) + 0.5f) * kCellSize - ahead.y * far);
 }
 
 bool StationPlay::merchant_docked() const {
@@ -234,6 +273,7 @@ void StationPlay::key(char c) {
 }
 
 CameraInput StationPlay::read(Window& window) {
+    if (roster.over() && wheel) roster.scroll(world, -wheel), wheel = 0;
     const int slide = panel.held() == MissionPanel::Hold::kSlider ? panel.slide() : 0;
     CameraInput in;
     if (keys) {

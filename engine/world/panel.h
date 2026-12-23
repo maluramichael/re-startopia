@@ -2,7 +2,9 @@
 // window of VAL and the others, the trader's window and the win and lose screens, drawn from the original's art
 // (data/Interface). Crates, the build window and the alien panel are the Hand's (world/hand.h).
 #pragma once
+#include <array>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -15,6 +17,12 @@ namespace startopia {
 
 // The picture of a crate type in data/Interface/Pattern Buffer Icons.
 const char* cargo_icon(const std::string& type);
+
+// Of a race: the name of its portraits in data/Interface/portraits, and the key of its name in interface.txt.
+std::string race_picture(const std::string& race);
+std::string race_text(const std::string& race);
+// Where the alien panel stands (world/hand.h): its upper parts and the box with the application below them.
+Rect alien_window(int ui_width);
 
 // The texts of text/<language>/, one file per key prefix: "lev01_task01" is "task01" of lev01.txt, "general_lose01"
 // "lose01" of GeneralMessages.txt.
@@ -71,6 +79,17 @@ public:
     Rect deck_button(int deck) const;  // 1 to 3
     Rect camera_button() const;        // shows and hides the ball and the slider
     Rect alien_button() const;
+    Rect map_button() const;  // shows and hides the map of the station
+    // The left button on the map: a segment of the player's, counted from the first one, since the last call.
+    std::optional<int> take_segment();
+    // Where the middle of a segment of the sub deck is on the open map, counted as in the scripts.
+    std::array<int, 2> on_map(int segment) const;
+    // Whether the button with the alien was pressed since the last call.
+    bool take_alien_button();
+    // Where the camera is along the ring, in grid units: the white dot on the map.
+    void set_camera(float x) { camera_x_ = x; }
+    // The key in interface.txt of the button at the pointer, empty if there is none.
+    std::string hint() const;
     Rect camera_ball() const;
     Rect camera_slider() const;
     Rect tutorial_window() const;
@@ -99,6 +118,7 @@ private:
     Image& art(const std::string& file);
     std::vector<std::string> wrap(const std::string& text, int width) const;
     void draw_hud(const World& world, std::vector<Layer>& out);
+    void draw_map(const World& world, std::vector<Layer>& out);
     void draw_counters(const World& world, const MissionRun& script, std::vector<Layer>& out);
     void draw_column(const MissionRun& script, std::vector<Layer>& out);
     void draw_tutorial(const MissionRun& script, std::vector<Layer>& out);
@@ -119,6 +139,12 @@ private:
     bool controls_ = false;  // the camera's are out
     Hold held_ = Hold::kNone;
     int hud_shift() const { return controls_ ? 40 : 0; }
+    // The map comes out at the left edge and pushes the energy display and its buttons aside.
+    bool map_ = false;
+    int hud_x() const { return map_ ? 95 : 0; }
+    float camera_x_ = 0;
+    std::optional<int> segment_;
+    bool aliens_ = false;
 
     int listed_ = 0;    // the highest message number heard of
     int spoken_ = 0;    // the message whose words are on screen

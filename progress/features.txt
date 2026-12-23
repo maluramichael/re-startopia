@@ -37,6 +37,8 @@ Interface | Resize and move a drawn floor plan | station_mission_1_crates_become
 Interface | Room editing and furniture placement | world_berth_with_five_bunks,station_mission_1_crates_become_rooms
 Interface | Alien information window | world_applications,station_mission_1_crates_become_rooms
 Interface | Messages and VAL the advisor | mission_1_is_won
+Interface | Alien management window | roster_lists_hires_and_promotes
+Interface | Station map | station_map_moves_the_camera
 Interface | Station overview and statistics | -
 Interface | Options and key bindings | -
 Interface | Manual and credits | options_language_manual_credits,credits_run_to_the_end,app_rolls_the_credits
@@ -71,7 +73,7 @@ Aliens | Residents and visitors use lavotron, dine-o-mat and berth | world_peeps
 Aliens | Aliens queue in a line and act out the dine-o-mat, the lavotron and the berth | world_peeps_queue_in_a_line,station_mission_1_crates_become_rooms
 Aliens | Skill, dedication and loyalty drawn per alien, setting the hire price | world_hire_and_fire
 Aliens | Hire and fire residents | world_hire_and_fire,station_mission_1_crates_become_rooms
-Aliens | Promote residents | -
+Aliens | Promote residents | world_promotion,roster_lists_hires_and_promotes
 Aliens | Races with their own jobs and climate | -
 Aliens | Needs and mood | -
 Aliens | Pathfinding between decks | -

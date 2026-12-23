@@ -71,6 +71,7 @@ std::string made_up_game() {
            "MOOD_INC_USE_VENDING_MACHINE: a meal\r\n0 0 0 0 5000 0 0 -1000 0 (Salt hog)\r\n"
            "MOOD_INC_WORK: at work\r\n0 0 0 0 0 0 1 0 0 (Salt hog)\r\n"
            "MOOD_HIRED:\r\n500 0 0 0 0 0 0 0 0 (Salt hog)\r\n"
+           "MOOD_INC_UNDERRANKED:\r\n0 0 0 0 0 0 -3 0 0 (Salt hog)\r\n"
            "MOOD_FIRED:\r\n-7000 0 0 0 0 0 0 0 0 (Salt hog)\r\n"
            "MOOD_UNABLE_TO_LEAVE:\r\n0 0 -10 0 0 0 0 0 0 (Salt hog)\r\n"
            "MOOD_GONE_FOR_A_PISS:\r\n-2000 0 0 0 0 0 0 5000 0 (Salt hog)\r\n"
@@ -817,6 +818,54 @@ RE_TEST(world_hire_and_fire) {
     world.peep(number)->needs[kNourishment] = 100;
     check(rounds_until(world, [&] { return !world.peep(number); }) >= 0 && world.departed() == 1, "gone");
     check(!world.hire(number), "nobody to hire");
+}
+
+// Residents get better with time, feel worth more than their rank then, and a promotion settles that.
+RE_TEST(world_promotion) {
+    World world(made_up_game(), 1, two_rooms(100000));
+    Guest guest;
+    guest.race = "salt_hog", guest.talent = {2, 1, 2};
+    world.add_peep(guest);
+    const int number = world.peeps()[0].number;
+    const auto peep = [&]() -> Peep& { return *world.peep(number); };
+    check(!world.promote(number), "a visitor has no rank");
+    check(world.promote_price(peep()) == (25 * 9 + 50) / 10, "a tenth of what a peep of rank 1 costs");
+    check(expected_rank(peep()) == 1, "worth the mean of its talents");
+    check(world.hire(number), "hired");
+
+    const auto fun_lost = [&] {
+        // Nothing in the station gives or takes fun, so only its rank does.
+        const int before = peep().needs[kFun];
+        steps(world, 6 * World::kRoundsPerSecond);
+        return before - peep().needs[kFun];
+    };
+    check(fun_lost() == 6 * 3, "it minds one rank too few every second");
+    int stored = world.energy.stored = 26, mind = peep().needs[kMind] = 5000;
+    check(!world.promote(number) && peep().rank == 0, "too dear");
+    stored = world.energy.stored = 1000;
+    check(world.promote(number) && peep().rank == 1, "promoted");
+    check(world.energy.stored == stored - 27 && peep().needs[kMind] == mind + 500, "paid, and as glad as when hired");
+    check(world.promote_price(peep()) == (25 * 36 + 50) / 10, "the next one is dearer");
+    check(fun_lost() == 0, "content");
+
+    // After twenty minutes at the latest it has learnt something.
+    peep().needs.fill(kNeedMost);
+    const int minute = 60 * World::kRoundsPerSecond, from = world.round();
+    const auto sum = [&] { return peep().talent[0] + peep().talent[1] + peep().talent[2]; };
+    check(rounds_until(
+              world,
+              [&] {
+                  peep().needs.fill(kNeedMost);
+                  return sum() == 6;
+              },
+              21 * minute) >= 0,
+          "learnt");
+    check(world.round() - from >= 9 * minute, "not before ten");
+    check(expected_rank(peep()) == 2, "worth more now");
+
+    world.energy.stored = 100000;
+    while (peep().rank < kRankMost) check(world.promote(number), "up to the highest");
+    check(!world.promote(number) && expected_rank(peep()) == kRankMost, "and no further");
 }
 
 // One toilet and three who need it: one is in, the others stand in a line and come in the order of arrival.

@@ -48,6 +48,15 @@ public:
     // The right button at the pointer: on a crate on the floor its window comes up, with the icon that unpacks it, on a
     // peep the alien panel. A second one closes that. Anywhere else: cancel().
     void menu_press(const Camera& camera, const World& world);
+    void show_peep(const World& world, int number);  // the alien panel for that peep
+    // The key in interface.txt of the alien panel's button at the pointer, empty if there is none.
+    std::string hint(const World& world) const;
+    std::vector<std::string> take_sounds() {
+        std::vector<std::string> out;
+        out.swap(sounds_);
+        return out;
+    }
+    const Applications& applications() const { return applications_; }
     void rotate() {
         if (!rigid_laid()) turns_ = (turns_ + 1) % 4;
     }
@@ -91,9 +100,9 @@ public:
     // is still open.
     std::vector<std::string> pieces() const;
 
-    // kHire hires the chosen visitor, kFire fires the chosen resident. kAccept and kDecline are those of the build
-    // window.
-    enum Button { kUnpack, kRotate, kCancel, kAccept, kHire, kFire, kDecline };
+    // kHire hires the chosen visitor, kFire fires the chosen resident, kPromote gives it the next rank. kAccept and
+    // kDecline are those of the build window.
+    enum Button { kUnpack, kRotate, kCancel, kAccept, kHire, kFire, kDecline, kPromote };
     // Where the Accept button of the build window is, while it is shown.
     std::optional<Rect> accept_button(const World& world) const {
         if (!shown(world, kAccept)) return std::nullopt;
@@ -153,7 +162,7 @@ private:
     int editing_ = -1;  // index of that room, -1: draft_ is a new one
     int factory_ = -1;
     std::string tool_;  // the piece to set down; none while the plan itself is still open
-    std::vector<std::string> actions_;
+    std::vector<std::string> actions_, sounds_;
     std::string dir_;
     Texts texts_;
     Font font_;

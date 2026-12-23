@@ -22,7 +22,7 @@ constexpr float kCrateMiddle = 58;
 constexpr std::pair<Hand::Button, const char*> kCorner[] = {
     {Hand::kUnpack, "Unpack"}, {Hand::kRotate, "Rotate"}, {Hand::kCancel, "Cancel"}};
 constexpr Hand::Button kButtons[] = {Hand::kUnpack,  Hand::kRotate, Hand::kCancel, Hand::kAccept,
-                                     Hand::kDecline, Hand::kHire,   Hand::kFire};
+                                     Hand::kDecline, Hand::kHire,   Hand::kFire,   Hand::kPromote};
 // The build window: rows of 12 over the panel with Accept, Decline and the room's name.
 constexpr int kWindowWide = 162, kRowHigh = 12, kPanelHigh = 95;
 // Colours premultiplied by alpha, for the see-through slots and lists.
@@ -37,10 +37,6 @@ Rect panel_at(int ui_width, int ui_height) {
 constexpr int kAlienHigh = 250, kCvAt = 214;
 // As fast as the messages: 40 characters a second would be 7.
 constexpr size_t kCharsPerRound = 7;
-
-Rect alien_at(int ui_width) {
-    return {std::min(ui_width * 55 / 100, ui_width - 300), 8, 256, kCvAt + 240};
-}
 
 // The text keys of a room or piece are its script name without the underscores.
 std::string text_key(std::string type) {
@@ -110,9 +106,11 @@ Rect Hand::button(Button which, int ui_width, int ui_height) {
         case kDecline:
             return {panel.x + 84, panel.y + 6, 55, 19};
         case kHire:
-            return {alien_at(ui_width).x + 144, alien_at(ui_width).y + 36, 46, 43};
+            return {alien_window(ui_width).x + 144, alien_window(ui_width).y + 36, 46, 43};
         case kFire:
-            return {alien_at(ui_width).x + 144, alien_at(ui_width).y + 80, 46, 43};
+            return {alien_window(ui_width).x + 144, alien_window(ui_width).y + 80, 46, 43};
+        case kPromote:
+            return {alien_window(ui_width).x + 216, alien_window(ui_width).y + 71, 36, 41};
         default:
             return {40 + static_cast<int>(which) * 74, ui_height - 24, 72, 18};
     }
@@ -167,6 +165,10 @@ bool Hand::shown(const World& world, Button which) const {
         const Peep* p = numbered(world, peep_);
         return p && p->resident == (which == kFire);
     }
+    if (which == kPromote) {
+        const Peep* p = numbered(world, peep_);
+        return p && p->resident && p->rank < kRankMost;
+    }
     // While the plan is taken up there is no window, the next click sets it down.
     if (which == kDecline) return (draft_ && !grab_) || menu_ || factory_ >= 0;
     return draft_ && !grab_;
@@ -177,6 +179,18 @@ int Hand::cursor(const World& world) const {
     if (draft_) return tool_.empty() ? 0x56 : 0;
     if (corner_) return 0x57;
     return unpacking_ && !drawing_plan(world) && !crate_selected(world, "scutter_crate") ? 0x55 : 0;
+}
+
+void Hand::show_peep(const World& world, int number) {
+    cancel(world);
+    menu_ = false;
+    peep_ = number;
+}
+
+std::string Hand::hint(const World& world) const {
+    for (const auto& [which, key] : {std::pair(kHire, "PeepHire"), {kFire, "PeepFire"}, {kPromote, "PeepPromote"}})
+        if (shown(world, which) && button(which, ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) return key;
+    return "";
 }
 
 void Hand::cancel(const World& world) {
@@ -428,11 +442,16 @@ bool Hand::press(const Camera& camera, World& world) {
             unpack(world);
             return world.revision() != revision || world.buffer.size() != crates;
         }
-        if (which == kHire || which == kFire) {
-            if (which == kFire)
-                world.fire(peep_);
-            else
-                world.hire(peep_);
+        if (which == kHire || which == kFire || which == kPromote) {
+            const bool done = which == kFire   ? world.fire(peep_)
+                              : which == kHire ? world.hire(peep_)
+                                               : world.promote(peep_);
+            if (done)
+                sounds_.push_back(std::string("data/sfx/hi/sfx/panel/peeppanel/") +
+                                  (which == kFire   ? "fire"
+                                   : which == kHire ? "hire"
+                                                    : "promote1") +
+                                  ".TFA");
             return false;
         }
         if (which == kRotate) {
@@ -501,7 +520,7 @@ bool Hand::press(const Camera& camera, World& world) {
         }
         if (panel_at(ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) return false;
     }
-    if (numbered(world, peep_) && alien_at(ui_.ui_width).contains(ui_x_, ui_y_)) return false;
+    if (numbered(world, peep_) && alien_window(ui_.ui_width).contains(ui_x_, ui_y_)) return false;
     if (const std::optional<Rect> window = crate_window(world)) {
         const std::optional<Rect> icon = crate_icon(world);
         if (icon && icon->contains(ui_x_, ui_y_)) {
@@ -692,21 +711,18 @@ void Hand::draw_alien(const World& world, std::vector<Layer>& out) {
         cv_peep_ = -1;
         return;
     }
-    const Rect at = alien_at(ui_.ui_width);
-    const std::string race = p->race == "salt_hog"     ? "salthog"
-                             : p->race == "zedem_monk" ? "zedem"
-                             : p->race == "siren"      ? "sirenf"
-                             : p->race == "male_siren" ? "sirenm"
-                             : p->race == "turakken"   ? "turraken"
-                             : p->race == "gem_slug"   ? "gemslug"
-                                                       : p->race;
+    const Rect at = alien_window(ui_.ui_width);
+    const std::string race = race_picture(p->race);
     // The needs under the mood icons, in eighths so that the picture is not drawn anew every second.
     constexpr Need kShown[] = {kBody, kNourishment, kToilet, kLove, kFun, kSleep, kSoul};
     constexpr int kIconMiddle[] = {22, 58, 92, 128, 162, 197, 232};
-    const int cash = std::max(0, p->money), hire = std::max(0, world.hire_price(*p)), promote = world.promote_price();
+    const int cash = std::max(0, p->money), hire = std::max(0, world.hire_price(*p)), promote = world.promote_price(*p);
     std::string needs = std::to_string(cash) + " " + std::to_string(hire) + " ";
     for (const Need need : kShown) needs += std::to_string(p->needs[need] * 8 / kNeedMost) + " ";
     for (const int talent : p->talent) needs += std::to_string(talent);
+    // Its rank in lit squares; those up to the rank it thinks it should have blink.
+    const int squares = p->resident && world.round() & 1 ? expected_rank(*p) : p->rank;
+    needs += " " + std::to_string(promote) + " " + std::to_string(squares);
     const std::string key = "alien " + race + (p->resident ? " resident " : " visitor ") + needs;
     Image& image = pictures_[key];
     if (image.px.empty()) {
@@ -718,10 +734,7 @@ void Hand::draw_alien(const World& world, std::vector<Layer>& out) {
         const auto middle = [&](const std::string& text, int x, int y) {
             font_.draw(image, text, x - font_.width(text) / 2, y, kWhite);
         };
-        middle(texts_.interface_text(race == "salthog"                      ? "Salthog"
-                                     : race == "sirenf" || race == "sirenm" ? "siren"
-                                                                            : race),
-               197, 10);
+        middle(texts_.interface_text(race_text(p->race)), 197, 10);
         middle(std::to_string(cash), 226, 30);
         middle(std::to_string(hire), 226, 54);
         middle(std::to_string(promote), 226, 117);
@@ -733,6 +746,16 @@ void Hand::draw_alien(const World& world, std::vector<Layer>& out) {
                     upper.y - at.y);
         draw_sprite(image, art("32panelbuttons"), {p->resident ? kCrossed : kDark, 179, lower.w, lower.h},
                     lower.x - at.x, lower.y - at.y);
+        for (int n = 0; n < squares; ++n) draw_sprite(image, art("32pip"), {0, 0, 4, 4}, 202, 105 - 8 * n);
+        // The star is in the art; it is dark for who cannot be promoted.
+        if (!p->resident) {
+            const Rect star = button(kPromote, ui_.ui_width, ui_.ui_height);
+            for (int y = 0; y < star.h; ++y)
+                for (int x = 0; x < star.w; ++x) {
+                    uint32_t& pixel = image.at(star.x - at.x + x, star.y - at.y + y);
+                    pixel = over(pixel, 0xFF000000u, 150);
+                }
+        }
         for (int i = 0; i < 7; ++i) {
             const int eighths = p->needs[kShown[i]] * 8 / kNeedMost;
             for (int x = 0; x < eighths * 3; ++x)
@@ -744,10 +767,7 @@ void Hand::draw_alien(const World& world, std::vector<Layer>& out) {
         for (int i = 0; i < 3; ++i) {
             middle(texts_.interface_text(talents[i]), 45 + 82 * i, 191);
             for (int n = 0; n < std::min(p->talent[static_cast<size_t>(i)], 5); ++n)
-                for (int d = -1; d <= 1; ++d) {
-                    const int x = 28 + 82 * i + 9 * n, y = 178 + 7;
-                    image.at(x + d, y) = image.at(x, y + d) = 0xFFF0F0F0u;
-                }
+                draw_sprite(image, art("32pip"), {0, 0, 4, 4}, 26 + 82 * i + 9 * n, 184);
         }
     }
     out.push_back({&image, ui_.place({at.x, at.y, at.w, kAlienHigh})});

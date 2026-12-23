@@ -97,7 +97,7 @@ static void archive(Archive& a, Scuzzer& s) {
 static void archive(Archive& a, Peep& p) {
     archive(a, static_cast<Walker&>(p));
     a(p.number, p.race, p.resident, p.needs, p.money, p.job, p.target, p.busy, p.since, p.place, p.talent, p.disease,
-      p.transport, p.patient, p.cured, p.crime, p.thieving);
+      p.transport, p.patient, p.cured, p.crime, p.thieving, p.rank, p.learns);
 }
 
 static void archive(Archive& a, Litter& l) {
