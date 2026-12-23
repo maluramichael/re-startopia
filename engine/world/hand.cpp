@@ -464,7 +464,7 @@ std::vector<Ghost> Hand::ghosts(const Camera& camera, const World& world) const 
     std::vector<Ghost> out;
     // A standing room that is opened again has its floor and needs no sheet.
     if (draft_ && !tool_.empty() && editing_ < 0)
-        out.push_back({draft_->x, draft_->y, draft_->along, draft_->across, true, Ghost::kConfirmed, *draft_});
+        out.push_back({draft_->x, draft_->y, draft_->along, draft_->across, true, Ghost::kConfirmed, draft_});
     if (const std::optional<Ghost> held = ghost(camera, world)) out.push_back(*held);
     return out;
 }
