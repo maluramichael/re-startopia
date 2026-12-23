@@ -199,6 +199,7 @@ std::vector<int> Roster::listed(const World& world) {
             return name(*a) < name(*b);
         });
         std::vector<int> out;
+        out.reserve(droids.size());
         for (const Scuzzer* s : droids) out.push_back(s->number);
         return out;
     }
