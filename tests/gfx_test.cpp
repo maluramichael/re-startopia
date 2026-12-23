@@ -46,7 +46,8 @@ size_t differences(const Image& a, const Image& b, uint32_t mask) {
 #endif
 
 // Runs the program with these arguments and says whether it exited with 0. The limit is generous on purpose:
-// check.ps1 runs at BelowNormal priority, and on a loaded machine starting an exe has taken over 80 s.
+// check.ps1 runs at BelowNormal priority, and on a loaded machine starting an exe has taken over 80 s. Under
+// AddressSanitizer a mission takes several times as long; that limit stays under the 30 min of the test frame.
 bool run_app(const std::string& arguments) {
     std::string command = std::string("\"") + STARTOPIA_APP + "\" " + arguments;
 #ifdef _WIN32
@@ -55,7 +56,12 @@ bool run_app(const std::string& arguments) {
     const auto start = std::chrono::steady_clock::now();
     if (!CreateProcessA(nullptr, &command[0], nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &process))
         return false;
-    const bool finished = WaitForSingleObject(process.hProcess, 5 * 60 * 1000) == WAIT_OBJECT_0;
+#ifdef __SANITIZE_ADDRESS__
+    constexpr DWORD minutes = 25;
+#else
+    constexpr DWORD minutes = 5;
+#endif
+    const bool finished = WaitForSingleObject(process.hProcess, minutes * 60 * 1000) == WAIT_OBJECT_0;
     if (!finished) {
         TerminateProcess(process.hProcess, 1);
         WaitForSingleObject(process.hProcess, 5000);  // terminating is asynchronous
@@ -169,6 +175,9 @@ RE_TEST_DATA(app_rolls_the_credits) {
     check(run_app("-game \"" + app + "\" -credits " + std::to_string(late) + " -background"), "they end by themselves");
 }
 
+// The cases that play a whole mission are left out of the leak check: it measures its own process, not the game it
+// starts, and the debug build takes a quarter of an hour for one mission.
+#ifndef _DEBUG
 // The autopilot plays from the first menu to the win screen of mission 1. It only sees the game as const, so all it
 // can do is what a player does: pointer, buttons, typed characters and camera keys.
 RE_TEST_DATA(autopilot_wins_mission_1) {
@@ -220,6 +229,8 @@ RE_TEST_DATA(app_records_the_autopilot) {
     check(read_file(video).size() > 100000, "a video");
 #endif
 }
+
+#endif
 
 // Esc in a mission opens the pause menu (-pause starts with it open): the picture shows it over the station.
 RE_TEST_DATA(app_pause_menu) {

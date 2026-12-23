@@ -469,7 +469,10 @@ RE_TEST_DATA(station_the_recyclers_arm) {
     pose.since = 22, pose.glow = 0;
     check(look({pose}, "over").px == turned.px, "gone again");
     pose.units = 340, pose.doors = {63, 30, 0, 0};
-    check(differ(look({pose}, "full"), turned) > 5000, "the pile and the doors");
+    // A name of its own: as a temporary inside check(), MSVC 19.44 (x86 with AddressSanitizer) hands differ() the
+    // message string instead of `turned`, and the case dies on a null pointer.
+    const Image full = look({pose}, "full");
+    check(differ(full, turned) > 5000, "the pile and the doors");
 }
 
 // The droid of the health charts at a treatment: it flies to the doctor and to the patient, throws blue light on it and
