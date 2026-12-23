@@ -109,4 +109,24 @@ void Camera::keep_inside() {
     position.z = std::max(-max_height, std::min(-kLowest, position.z));
 }
 
+void CameraShake::start(const Vec3& place, const Vec3& eye, float strength) {
+    // The exe's CAMERA_SHAKE_MAX and CAMERA_SHAKE_END.
+    constexpr float kMost = 256, kFarthest = 4096;
+    const float away = std::hypot(place.x - eye.x, place.y - eye.y, place.z - eye.z);
+    if (away > kFarthest) return;
+    const float more = (std::clamp(strength, 0.0f, 1.0f) + 0.25f) * (kMost - kMost / kFarthest * away);
+    strength_ = std::min(kMost, strength_ + more);
+}
+
+void CameraShake::tick() {
+    if (strength_ <= 1) {
+        strength_ = 0, offset_ = {};
+        return;
+    }
+    const auto part = [&] { return static_cast<float>(dice_.next() & 0xFF) / 128 - 1; };
+    offset_.x = part() * strength_, offset_.y = part() * strength_, offset_.z = part() * strength_;
+    static const float kCalmer = std::pow(0.975f, 60.0f / Camera::kTicksPerSecond);
+    strength_ *= kCalmer;
+}
+
 }  // namespace startopia

@@ -125,6 +125,7 @@ private:
     void run(World& world, size_t block);
     bool command(World& world, size_t block, const Words& w);
     void set(World& world, const std::string& name, const Words& value);
+    void disaster(World& world, const std::string& name, const Words& w);  // meteor_shower, quake, evacuate
     int value(const World& world, const Words& name) const;
     int eval(const World& world, const Term& term) const;
     void post(Message message);

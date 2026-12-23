@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <string>
 
@@ -128,4 +129,27 @@ RE_TEST(camera_between_two_ticks_blends) {
     const Camera third = Camera::between(a, b, 1.0f / 3);
     check(third.yaw == 2045 && std::abs(third.yaw_part - 1.0f / 3) < 0.01f, "a part of an angle unit counts");
     check(Camera::between(a, b, 0).yaw == a.yaw && Camera::between(a, b, 1).yaw == b.yaw, "the ends are the ticks");
+}
+
+// A quake shakes the picture for some seconds, less from far away, and then it stands still again.
+RE_TEST(camera_shakes_in_a_quake) {
+    const Vec3 eye{2056, 7000, -1000};
+    CameraShake near_by, far_off, beyond;
+    near_by.start({2056, 6000, 0}, eye, 1);
+    far_off.start({2056, 4000, 0}, eye, 1);
+    beyond.start({2056, 1000, 4000}, eye, 1);
+    check(near_by.strength() > far_off.strength() && far_off.strength() > 0 && beyond.strength() == 0, "by distance");
+    check(near_by.strength() <= 256, "never more than the original's most");
+    int ticks = 0;
+    float most = 0;
+    for (; near_by.strength() > 0 && ticks < 1000; ++ticks) {
+        const float limit = near_by.strength();
+        near_by.tick();
+        const Vec3& by = near_by.offset();
+        check(std::max({std::abs(by.x), std::abs(by.y), std::abs(by.z)}) <= limit, "within its strength");
+        most = std::max(most, std::abs(by.x));
+    }
+    check(most > 50, "it can be seen");
+    check(ticks > 2 * Camera::kTicksPerSecond && ticks < 5 * Camera::kTicksPerSecond, "for some seconds");
+    check(near_by.offset().x == 0 && near_by.offset().y == 0 && near_by.offset().z == 0, "then it stands still");
 }

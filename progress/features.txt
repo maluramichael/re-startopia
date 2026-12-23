@@ -66,7 +66,7 @@ Station | Plants and harvest per climate | -
 Station | Recycler: crates, the arm that shoots the energy, thieves | world_the_recycler_takes_everything,world_the_recyclers_arm_brings_the_energy,world_criminal_salt_hogs_steal_at_the_recycler,station_the_recyclers_arm
 Station | Waste and recycling | world_scuzzers_leave_alone_what_was_just_put_down,world_scuzzers_bring_rubbish_to_the_recycler,world_rubbish_without_a_recycler_is_lost,world_salt_hogs_work_at_the_recycler,mission_1_is_won
 Station | Vermin | world_vermin_grow_from_litter,mission_2_is_lost_by_the_inspectors
-Station | Solar flares, starquakes and meteors | -
+Station | Solar flares, starquakes and meteors | sandbox_events,disasters_quake,disasters_worn_out_room,disasters_meteors,disasters_evacuation,disasters_sandbox_rules,camera_shakes_in_a_quake
 
 Aliens | Visitors arrive, pay and leave | world_peeps_use_the_basic_rooms,world_hire_and_fire
 Aliens | Residents and visitors use lavotron, dine-o-mat and berth | world_peeps_use_the_basic_rooms,station_mission_1_crates_become_rooms
@@ -80,7 +80,7 @@ Aliens | Pathfinding between decks | -
 Aliens | Patients, doctors and the diagnosis in the sick bay | mission_2_is_won,mission_2_is_lost_by_neglect,world_medidroid_flies,world_treatment_is_paid,station_the_medidroid_treats
 Aliens | Treatment furniture, contagion and what diseases look like | world_hard_cases_need_furniture,world_diseases_are_contagious,world_patients_explode,station_sick_bay_with_all_its_furniture
 Aliens | Crime, arrest and prison | security_brig_holds_one_convict_a_cell,security_sentence_and_after,security_without_cells,security_saved_and_changed
-Aliens | Spies and bombs | security_bombs,security_assassin
+Aliens | Spies and bombs | security_bombs,security_assassin,disasters_sandbox_spies
 
 Economy | Trading with Arona Daal | mission_1_is_won,mission_2_is_won
 Economy | Star dock and merchant ships | mission_3_merchants_buy_at_the_star_dock,mission_3_is_won

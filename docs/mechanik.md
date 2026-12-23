@@ -215,7 +215,7 @@ Die Sandbox ist der Missionsordner 98 (belegt, Exe `0x4BB9A0`). „Sandbox“ im
 - Das Skript liest die Regeln als `OPT_...` und bindet damit Dateien ein: `{missions\00\EconomyEasy.txt|OPT_ECONOMY=0}`. Die Schwierigkeit lädt Dateien der Ordner 90 und 91 (Wirtschaft) und 90 bis 93 (Stimmungen von Besuchern und Bewohnern). (belegt, Spieldateien)
 - Punkte: Energie + 1000 je Person + 20000 je Entdeckung und je dazugekauftem Segment. (Exe `0x4F4260`; dass nur die dazugekauften zählen, ist vermutet)
 - Zeitlimit: eine Minute sind 360 Runden, danach Ende mit Punktestand. (belegt, Exe `0x4ADD40`)
-- In der Engine fehlen: Computerspieler (und damit Krieg), Labore (die Forschungsgeschwindigkeit wirkt erst mit ihnen, nur „sofort“ wirkt), Schäden durch Meteore und Sternbeben, die Spione der Gegner.
+- In der Engine fehlen: Computerspieler (und damit Krieg), Labore (die Forschungsgeschwindigkeit wirkt erst mit ihnen, nur „sofort“ wirkt), das Biodeck (Meteore treffen in der Sandbox nur dort), die Spione der Gegner.
 
 Einstellungen laut Handbuch (einfach): Anzahl KI-Spieler, Eroberung an/aus, Forschungsdauer, Startenergie, Anspruch der Besucher, Anspruch der Bewohner, Häufigkeit von Sonneneruptionen, Meteoren, Sternbeben und Spionen.
 

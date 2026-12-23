@@ -838,6 +838,11 @@ bool World::run(Peep& p) {
         p.wrapper = false;
         drop_litter(p.deck, p.x, p.y);
     }
+    flee(p);
+    if (p.job == Peep::Job::kFlee) {
+        if (approach(p, {p.target}) != 0) p.job = Peep::Job::kIdle;
+        return true;
+    }
     if (p.partner && chats(p)) return true;
     if (p.job == Peep::Job::kIdle) choose(p);
     if ((p.job == Peep::Job::kAttack && !attack(p)) || (p.job == Peep::Job::kPlant && !plant(p)))

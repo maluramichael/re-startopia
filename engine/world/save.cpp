@@ -119,7 +119,7 @@ static void archive(Archive& a, Burst& b) {
 }
 
 static void archive(Archive& a, Blast& b) {
-    a(b.deck, b.x, b.y, b.round);
+    a(b.deck, b.x, b.y, b.round, b.meteor);
 }
 
 static void archive(Archive& a, Peep& p) {
@@ -157,7 +157,12 @@ static void archive(Archive& a, Trade& t) {
 void World::archive(Archive& a) {
     a(energy.stored, energy.available, energy.demand, energy.supply, portables, buffer);
     a(locked_, techs_, cured_, deaths_, arrived_, departed_, rooms_, scuzzers_, peeps_, litter_, numbers_, dice_.state,
-      vermin_, vermin_born_, bursts_, chance_.state, rehabs_, escapes_, blasts_, watch_.state, decay_.state);
+      vermin_, vermin_born_, bursts_, chance_.state, rehabs_, escapes_, blasts_, watch_.state, decay_.state,
+      quake_.round, quake_.segment, quake_.deck, fright_, fall_.state);
+    a.list(showers_, [&](Shower& s) {
+        a(s.deck, s.segment, s.left);
+        a.list(s.falling, [&](Meteor& m) { a(m.x, m.y, m.distance); });
+    });
     a.list(intakes_, [&](Intake& i) { a(i.race, i.every, i.most, i.wait); });
     a.list(orders_, [&](Order& o) { a(o.number, o.deck, o.x, o.y, o.to_x, o.to_y); });
     a.list(price_tags_, [&](PriceTag& t) { a(t.amount, t.x, t.y, t.round, t.lift); });

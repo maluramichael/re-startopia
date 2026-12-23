@@ -5,6 +5,7 @@
 #include <optional>
 
 #include "formats/ssm.h"
+#include "world/floor.h"
 
 namespace startopia {
 
@@ -66,6 +67,25 @@ private:
     Vec3 velocity_{};
     float yaw_rate_ = 0, pitch_rate_ = 0;
     std::optional<Target> target_;
+};
+
+// The trembling of the picture in a starquake (the exe, 0x5C08E0 and 0x5BF880).
+class CameraShake {
+public:
+    // Something at that place shakes the camera, by its strength (0 to 1) and how near it is.
+    void start(const Vec3& place, const Vec3& eye, float strength);
+    // One tick of the camera: it calms down.
+    // The original does this once a picture, so on a fast computer it is over within a second.
+    // assumption: 60 pictures a second, whatever this computer makes.
+    void tick();
+    float strength() const { return strength_; }
+    // What is added to the place of the camera.
+    const Vec3& offset() const { return offset_; }
+
+private:
+    float strength_ = 0;  // in model units
+    Vec3 offset_{};
+    LevelRandom dice_{1};  // only the picture depends on it
 };
 
 }  // namespace startopia

@@ -3,7 +3,6 @@
 // residents or lay bombs.
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 
 #include "world/world.h"
 
@@ -432,19 +431,14 @@ void World::blast(const PortablePlacement& bomb) {
     };
     for (Peep& p : peeps_)
         if (const double f = p.deck == bomb.deck ? part(p.x, p.y) : 0.0; f > 0) hurt(p, power * f * f);
-    const std::vector<int>& droid = data_.mood("MOOD_HIT_BY_LASER", "scutter");
     for (Scuzzer& s : scuzzers_)
-        if (const double f = s.deck == bomb.deck ? part(s.x, s.y) : 0.0; f > 0)
-            s.condition = std::max(0, s.condition + static_cast<int>(droid.at(kBody) * power * f * f));
+        if (const double f = s.deck == bomb.deck ? part(s.x, s.y) : 0.0; f > 0) hit(s, power * f * f);
     for (Room& room : rooms_) {
         if (room.at.deck != bomb.deck || !room.built()) continue;
-        int hit = 0;
+        int cells = 0;
         for (int y = room.at.y; y < room.at.y + room.size.across; ++y)
-            for (int x = room.at.x; x < room.at.x + room.size.along; ++x) hit += part(x, y) > 0;
-        char name[40];
-        std::snprintf(name, sizeof(name), "ROOM_DETERIORATIONS_LASER_%04d", room_number(room.at.type));
-        const int damage = tuned(name, 0) * power * hit / (room.size.along * room.size.across);
-        room.wear = std::min(kWearMost, room.wear + damage);
+            for (int x = room.at.x; x < room.at.x + room.size.along; ++x) cells += part(x, y) > 0;
+        if (cells) hit(room, static_cast<double>(power) * cells / (room.size.along * room.size.across));
     }
     blasts_.push_back({bomb.deck, bomb.x, bomb.y, round_});
 }
