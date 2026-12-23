@@ -296,7 +296,7 @@ Offen: ob das Original eine Kiste als Hindernis zählt, ließ sich nicht prüfen
 
 **Fester Grundriss (Port, Lavotron, Dine-o-Mat und so weiter):** Der erste Klick legt die Blaupause nur ab, sie wartet auf Accept (Zustand `0x56`). Ein Klick an beliebiger Stelle nimmt sie wieder auf, dann hängt sie mit ihrer Mitte am Zeiger (`0x55`; belegt: `0x5206C0` und `0x520200`, Räume ohne das Bit `0x20` der Raumtabelle). Erst Accept baut, bei einer Bestellung aus dem Baumenü wird auch erst dann bezahlt; Decline verwirft ohne Kosten. Auch hier bleibt eine rote Blaupause am Zeiger, statt sich wie im Original ablegen zu lassen.
 
-**Bogen beim Einrichten:** Solange ein neuer Raum eingerichtet wird, liegt sein blauer Bogen auf dem Boden, die Möbel stehen darüber (im Video des Tutorials 2 zu sehen). Die Höhe von 8 Einheiten ist unsere Wahl, damit der Boden nicht durchscheint. Ein fertiger Raum, der wieder geöffnet wird, hat seinen eigenen Boden und bekommt keinen Bogen (Annahme).
+**Bogen beim Einrichten:** Solange ein neuer Raum eingerichtet wird, liegt sein blauer Bogen auf dem Boden, die Möbel stehen darüber (im Video des Tutorials 2 zu sehen). Er liegt wie jede Blaupause 10 Einheiten über dem Boden. Ein fertiger Raum, der wieder geöffnet wird, hat seinen eigenen Boden und bekommt keinen Bogen (Annahme).
 
 **Einrichten:** Danach setzt man Kojen und Türen in den Plan, ein Klick auf ein Stück nimmt es wieder heraus, Accept baut, Cancel verwirft ohne Kosten. Ein Klick auf eine fertige Koje öffnet sie wieder.
 
@@ -315,7 +315,20 @@ Jede Kiste ist dasselbe Modell mit dem Bild ihres Inhalts aus `data/Cargo/cargo 
 
 **Spätere Bauplankisten:** Mission 1 legt die Pläne für Lavotron, Dine-o-Mat und Recharger erst nach Zielen ab. Ohne Skript-VM sammelt `load_mission` den ersten solchen Befehl je Raumart, und nach jedem fertig gebauten Raum fällt die nächste bekannte Kiste in die Station, nach der Koje erst ab fünf Schlafplätzen (`berth_count > 0`, `bunk_count > 4` im Skript).
 
-**Zeigen:** `pick` schneidet den Sehstrahl durch den Bildpunkt mit dem Zylinder des Bodens (oder einer Höhe darüber) und liefert Gitterkoordinaten. Die Blaupause liegt 137 Einheiten über dem Boden und besteht aus `blueprintbknd`, `blueprintedge`, `blueprintcornerin` und `blueprintblock`; die rote Fassung tauscht Rot und Blau (Annahme, das Original zeichnet vermutlich auch Wände). Die Leiste mit den zehn Plätzen erscheint, sobald etwas im Speicher ist, und ist eine eigene, einfache Fläche, noch nicht die Oberfläche des Spiels.
+**Zeigen:** `pick` schneidet den Sehstrahl durch den Bildpunkt mit dem Zylinder des Bodens (oder einer Höhe darüber) und liefert Gitterkoordinaten. Wie die Blaupause aussieht, steht im nächsten Absatz. Die Leiste mit den zehn Plätzen erscheint, sobald etwas im Speicher ist, und ist eine eigene, einfache Fläche, noch nicht die Oberfläche des Spiels.
+
+**Aussehen der Blaupause** (`StationScene::draw_ghost`, was gezeigt wird, sagt `Ghost::look`):
+
+| Teil | Beleg |
+| --- | --- |
+| Bogen 10 Einheiten über dem Boden (`BLUEPRINT_HEIGHT`), Bild `data/blueprint/blueprint01` bis `04` nach der Nummer der Raumart; fester Grundriss: einmal über die Fläche und mit dem Raum gedreht, freier Grundriss: alle 6 Felder wiederholt | Exe `0x5BD470` |
+| Passt der Plan nicht, ist der Bogen dunkelrot, verbotene Felder schwellen in 32 Runden auf und ab | Exe `0x5BD470` |
+| Modell in zwei Durchgängen: erst grau und durchsichtig, auf 0,88 verkleinert und zum Auge gezogen, mit Tiefe; dann dasselbe Modell in Blau oder Rot, von dem nur der Umriss übrig bleibt | Exe `0x5BD0B0` |
+| Rand von einem Feld um den Plan, blau oder rot, bis Accept | Video; Farben daraus gemessen, die Routine ist nicht gefunden |
+| Gewähltes Möbelstück als blaues oder rotes Modell über seinen Feldern | Video |
+| Helligkeit der Flächen, halbe Leuchtkraft der gesetzten Möbel über dem Bogen | nach Augenmaß |
+
+Für den ersten Durchgang schreibt ein durchsichtiges Dreieck mit `Triangle::deep` trotzdem seine Tiefe. Welche Felder verboten sind, sagt `World::blocked_cells`. Nicht gebaut: die Pfeile des Originals beim Ziehen und Einrichten.
 
 ## Handel und Fabrik
 

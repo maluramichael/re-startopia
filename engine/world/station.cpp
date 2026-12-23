@@ -1387,7 +1387,7 @@ void StationScene::draw_ghost(Parts& parts, const Camera& camera, double seconds
                               std::vector<Triangle>& sheet, std::vector<Triangle>& over) {
     constexpr float kNearer = 0.1f, kSmaller = 0.88f;  // EBE_OUTLINE_OFFSET, EBE_OUTLINE_SCALE
     constexpr int kModelAlpha = 0x37, kRimAlpha = 128;
-    constexpr uint32_t kOutline[] = {0xFF0000, 0x0000FF};
+    constexpr uint32_t kOutline[] = {0x800000, 0x000080};
     // Measured in a video of the original: the code that draws the rim is not found.
     constexpr uint32_t kRim[] = {0x8C1400, 0x1E1E91};
     constexpr std::array<float, 3> kPieceLight[] = {{1, 0.2f, 0.15f}, {0.25f, 0.25f, 1}};
