@@ -718,7 +718,8 @@ RE_TEST_DATA(saved_games_and_progress_of_a_profile) {
         check(write_file(front.save_file(1), saved), "saved");
         front.won(1);
         check(front.missions().size() == 7 && front.missions().back().folder == 2, "winning opens mission 2");
-        check(next_mission(1) == 2 && next_mission(2) == 0, "which is the last one that can be played");
+        check(next_mission(1) == 2 && next_mission(2) == 3, "Next Level goes there and on to mission 3");
+        check(next_mission(3) == 0, "which is the last one that can be played");
         front.won(1);
         front.won(30);
         check(front.missions().size() == 7, "nothing else opens more");
@@ -740,7 +741,14 @@ RE_TEST_DATA(saved_games_and_progress_of_a_profile) {
         front.return_to_missions();
         check(press(front, Id::kRow, 6) && press(front, Id::kForward), "mission 2 from the list");
         check(front.started_mission() == 2 && !front.from_save(), "from its beginning");
+        front.won(2);
         front.return_to_missions();
+        check(front.missions().size() == 8 && front.missions().back().folder == 3, "winning opens mission 3");
+        check(press(front, Id::kRow, 7) && press(front, Id::kForward), "mission 3 from the list");
+        check(front.started_mission() == 3 && !front.from_save(), "from its beginning too");
+        front.won(3);
+        front.return_to_missions();
+        check(front.missions().size() == 8, "mission 4 is not offered yet");
         check(press(front, Id::kBack) && press(front, Id::kBack) && press(front, Id::kDelete) && press(front, Id::kYes),
               "the profile is deleted");
         check(!path_exists(file), "and its saved game with it");
@@ -766,6 +774,9 @@ RE_TEST_DATA(mission_2_is_won) {
     check(world.arrived(1) == 8 && world.cured(1) == 8, "the first emergency is cured");
     check(play.script.variable("inspectorarrived") + play.script.variable("inspectorcount") > 0, "inspectors come");
     check(world.segments() == 2 && world.first_segment() == 8, "the second segment is open");
+    play.player.click(play.panel.end_button(1));
+    check(play.panel.take_end() == MissionPanel::End::kNextLevel && next_mission(2) == 3,
+          "Next Level goes to mission 3");
 }
 
 // The same without doctors once the first patients are cured: the others die.
