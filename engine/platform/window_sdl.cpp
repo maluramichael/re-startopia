@@ -125,7 +125,8 @@ std::vector<std::pair<int, int>> display_sizes(bool background) {
     return out;
 }
 
-Window::Window(const char* title, int client_width, int client_height, bool background)
+// SDL gives a new window the focus; a tile's place and size are not applied here.
+Window::Window(const char* title, int client_width, int client_height, bool background, const Tile*)
     : width_(client_width), height_(client_height) {
     if (background) return;
     SDL_SetHint(SDL_HINT_RENDER_VSYNC, "1");

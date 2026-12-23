@@ -5,10 +5,18 @@
 
 #include <re/background.h>
 
+#include "platform/mixer.h"
+
 namespace startopia {
 
 void Voice::play(Audio audio, bool loop) {
     stop();
+    if (const std::unique_ptr<Mixer>& recording = recording_mixer()) {
+        if (audio.samples.empty() || audio.channels < 1 || audio.rate < 1) return;
+        track_ = std::make_shared<Track>(Track{std::move(audio), loop});
+        recording->tracks.push_back(track_);
+        return;
+    }
     audio_ = std::move(audio);
     if (audio_.samples.empty()) return;
     // A test run is silent, but its sounds take their time.
@@ -37,6 +45,7 @@ void Voice::play(Audio audio, bool loop) {
 }
 
 double Voice::played() const {
+    if (track_) return track_->at / track_->audio.rate;
     MMTIME time = {};
     time.wType = TIME_SAMPLES;
     if (!out_ || waveOutGetPosition(out_, &time, sizeof time) != MMSYSERR_NOERROR) return 0;
@@ -47,6 +56,8 @@ double Voice::played() const {
 }
 
 void Voice::stop() {
+    if (track_) recording_mixer()->remove(track_);
+    track_ = nullptr;
     if (!out_) return;
     waveOutReset(out_);
     if (header_.dwFlags & WHDR_PREPARED) waveOutUnprepareHeader(out_, &header_, sizeof header_);

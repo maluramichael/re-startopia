@@ -12,6 +12,8 @@
 
 namespace startopia {
 
+struct Track;  // platform/mixer.h
+
 class Voice {
 public:
     Voice() = default;
@@ -26,13 +28,11 @@ public:
     double played() const;
 
 private:
+    std::shared_ptr<Track> track_;  // in a software mixer
 #ifdef _WIN32
     Audio audio_;
     HWAVEOUT out_ = nullptr;
     WAVEHDR header_ = {};
-#else
-    struct Track;
-    std::shared_ptr<Track> track_;
 #endif
 };
 

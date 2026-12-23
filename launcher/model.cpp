@@ -33,8 +33,14 @@ const std::vector<Field>& fields() {
         {3, "background", "-background", Kind::kCheck, false, "Hidden and silent", "0", nullptr},
         {3, "playintro", "-playintro", Kind::kText, false, "Show so many seconds of each film", "", nullptr},
         {3, "credits", "-credits", Kind::kText, false, "Start with the credits at second", "", nullptr},
-        {3, "autopilot", "-autopilot", Kind::kCheck, false,
-         "Autopilot plays mission 1 (or 2, 3 or 11, if chosen above)", "0", nullptr},
+        {4, "autopilot", "-autopilot", Kind::kCheck, false, "Autopilot plays in this window", "0", nullptr},
+        {4, "showcase", "-showcase", Kind::kCheck, false, "Showcase: watch the autopilot", "0", nullptr},
+        {4, "showcase_window", "-showcase-window", Kind::kText, false, "Showcase window x,y,w,h", "", nullptr},
+        {4, "showcase_speed", "-showcase-speed", Kind::kChoice, false, "Speed (showcase, video)", "",
+         "=1x|2=2x|4=4x|8=8x|16=16x|32=32x|64=64x|128=128x|max=As fast as it can"},
+        {4, "showcase_sound", "-showcase-sound", Kind::kCheck, false, "Showcase with sound (at 1x)", "0", nullptr},
+        {4, "showcase_hold", "-showcase-hold", Kind::kCheck, false, "Keep the window at the end", "0", nullptr},
+        {4, "showcase_record", "-showcase-record", Kind::kText, false, "Record the run to (.mp4)", "", nullptr},
     };
     return list;
 }

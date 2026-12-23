@@ -25,7 +25,7 @@ An own engine for StarTopia (Mucky Foot, 2001), written in C++ for Windows XP an
 - **Building.** Beam crates into the pattern buffer, place blueprints, draw a berth in any size, resize or move the plan and furnish it. Scuzzers build, carry, repair and clean.
 - **Save and load.** Esc in a mission saves, "Play Saved Game" in the main menu goes on. Every profile has its own saved games and its own progress: a won mission opens the next.
 - **Aliens.** Visitors arrive through the port, queue for the Dine-o-Mat, the Lavotron and their bunks, and can be hired and fired. Skill, dedication and loyalty set the price.
-- **Watch it play itself.** `-autopilot` goes from the first menu to the win screen of mission 1 (with `-station 2`, `3` or `11` through mission 2, 3 or 4) with pointer, buttons and keys only, without helps.
+- **Watch it play itself.** `-autopilot` goes from the first menu to the win screen of mission 1 (with `-station 2`, `3` or `11` through mission 2, 3 or 4) with pointer, buttons and keys only, without helps. `-showcase` shows that run in a window that leaves your focus alone, `-showcase-record` films it in Full HD with sound.
 - **Modern screens.** Any window size up to 4K and beyond, window, borderless or full screen, a wider 3D view on wide screens and a scaled interface. Direct3D 9 with a software fallback.
 - **A launcher** with every setting and start switch of the engine.
 
@@ -89,6 +89,9 @@ A native macOS build for development, without the launcher: `sh tools/build-mac.
 | Switch | Effect |
 | --- | --- |
 | `-autopilot` | plays mission 1 by itself, with `-station 2` or `3` that mission; with `-background` hidden and silent in about half a minute, exit code 0 on a win |
+| `-showcase` | the autopilot to watch: a caption with its step, `+` and `-` change the speed, Esc ends it, ten seconds after the win the window closes |
+| `-showcase-window 0,0,960,570`, `-showcase-speed max`, `-showcase-sound`, `-showcase-hold` | its place on the screen, its speed (1 to 128 or `max`), sound (at 1x), keep the window open |
+| `-showcase-record run.mp4` | film the run unseen: 1920x1080 with sound, needs `ffmpeg` in PATH and Direct3D 9 |
 | `-mode window\|borderless\|fullscreen`, `-res 2560x1440` | window |
 | `-uiscale 2`, `-integer 0`, `-borders black` | interface scale, fractional scale, borders of the loading screen |
 | `-language German` | another language of your installation, as under Options |

@@ -1,5 +1,6 @@
 #include "options.h"
 
+#include <cstdio>
 #include <cstdlib>
 #include <stdexcept>
 
@@ -59,13 +60,38 @@ Options parse(int argc, const char* const* argv) {
             o.background = true;
         else if (a == "-autopilot")
             o.autopilot = true;
-        else if (!a.empty() && a[0] != '-')
+        else if (a == "-showcase")
+            o.showcase = true;
+        else if (a == "-showcase-sound")
+            o.showcase_sound = true;
+        else if (a == "-showcase-hold")
+            o.showcase_hold = true;
+        else if (a == "-showcase-record" && has_value)
+            o.record = argv[++i];
+        else if (a == "-showcase-window" && has_value) {
+            const std::string value = argv[++i];
+            char rest = 0;
+            if (std::sscanf(value.c_str(), "%d,%d,%d,%d%c", &o.tile[0], &o.tile[1], &o.tile[2], &o.tile[3], &rest) !=
+                    4 ||
+                o.tile[2] <= 0 || o.tile[3] <= 0)
+                throw std::runtime_error(a + " takes x,y,width,height");
+        } else if (a == "-showcase-speed" && has_value) {
+            const std::string value = argv[++i];
+            const bool number =
+                !value.empty() && value.size() < 4 && value.find_first_not_of("0123456789") == std::string::npos;
+            o.speed = number ? std::atoi(value.c_str()) : 0;
+            if (value != "max" && (o.speed < 1 || o.speed > 128))
+                throw std::runtime_error(a + " takes 1 to 128 or max");
+        } else if (!a.empty() && a[0] != '-')
             o.texture = a;
         else
             throw std::runtime_error("unknown argument " + a);
     }
     if (o.renderer != "auto" && o.renderer != "d3d9" && o.renderer != "gdi")
         throw std::runtime_error("-renderer takes d3d9, gdi or auto");
+    o.autopilot = o.autopilot || o.showcase || !o.record.empty();
+    if (!o.record.empty()) o.showcase = false;  // the video has no window to watch
+    if (o.showcase && o.showcase_sound) o.speed = 1;
     o.background = o.background || o.quit || !o.shot.empty() || re::background_mode("STARTOPIA_BACKGROUND");
     return o;
 }

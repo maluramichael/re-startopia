@@ -32,7 +32,7 @@ namespace startopia::launcher {
 namespace {
 
 // Control ids: the field's control is kField + its index in fields().
-constexpr int kField = 100, kLabel = 200, kTabStrip = 2, kSave = 3, kBrowse = 4, kStatus = 5, kHelp = 6;
+constexpr int kField = 100, kLabel = 200, kTabStrip = 2, kSave = 3, kBrowse = 4, kStatus = 5, kHelp = 6, kMissions = 7;
 constexpr int kWidth = 480, kRow = 28, kMargin = 14, kLabelWidth = 180, kTop = 44;  // at 96 dpi
 
 struct Command {
@@ -169,6 +169,7 @@ void show_tab(int tab) {
     }
     ShowWindow(item(kBrowse), tab == fields()[index_of("game")].tab ? SW_SHOW : SW_HIDE);
     ShowWindow(item(kHelp), tab == 2 ? SW_SHOW : SW_HIDE);
+    ShowWindow(item(kMissions), tab == 4 ? SW_SHOW : SW_HIDE);
 }
 
 void build() {
@@ -214,6 +215,10 @@ void build() {
             "height, the middle button or right Ctrl looks around, r turns a blueprint, the right button drops it, "
             "Alt+Enter switches full screen, Esc pauses.",
             0, kMargin, kTop + kRow + 8, kWidth - 2 * kMargin, 64, kHelp);
+    control("STATIC",
+            "The autopilot plays mission 1, or 2, 3 or 11 if one is chosen under Developer. In the showcase, + and - "
+            "change the speed and Esc ends it. A video needs ffmpeg in PATH and takes no window.",
+            0, kMargin, kTop + 7 * kRow + 8, kWidth - 2 * kMargin, 48, kMissions);
 
     const int bottom = kTop + g.rows * kRow + 6;
     control("STATIC", "", WS_VISIBLE, kMargin, bottom, kWidth - 2 * kMargin, 18, kStatus);

@@ -7,7 +7,7 @@ re-startopia is a new engine for StarTopia (Mucky Foot, 2001). This is the first
 - Any window size up to 4K and beyond, window, borderless or full screen, a wider 3D view on wide screens.
 - Save and load in a mission (Esc), one saved game per mission.
 - A launcher holds every setting: game folder, language, display, start switches.
-- Watch the engine play mission 1 by itself: "Autopilot plays mission 1" on the Developer tab of the launcher.
+- Watch the engine play mission 1 by itself: "Showcase" on the Autopilot tab of the launcher.
 
 ## What is missing
 

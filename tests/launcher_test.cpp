@@ -95,7 +95,7 @@ struct Search {
 
 RE_TEST(launcher_has_a_control_for_every_switch_and_setting) {
     const std::string parser = read_text(std::string(STARTOPIA_SOURCE) + "/app/options.cpp");
-    const std::regex comparison("a == \"(-[a-z]+)\"");
+    const std::regex comparison("a == \"(-[a-z][a-z-]*)\"");
     std::set<std::string> switches, offered;
     for (std::sregex_iterator it(parser.begin(), parser.end(), comparison), end; it != end; ++it)
         switches.insert((*it)[1]);
@@ -113,7 +113,8 @@ RE_TEST(launcher_has_a_control_for_every_switch_and_setting) {
         check(ids.count(id) == 1, "the launcher has the setting " + entry.first);
     }
     check(one_time == std::set<std::string>{"station", "outside", "pause", "texture", "shot", "quit", "background",
-                                            "playintro", "credits", "autopilot"},
+                                            "playintro", "credits", "autopilot", "showcase", "showcase_window",
+                                            "showcase_speed", "showcase_sound", "showcase_hold", "showcase_record"},
           "only these count for one start");
 }
 
@@ -139,6 +140,11 @@ RE_TEST(launcher_command_line_is_read_by_the_engine) {
     set_field("autopilot", "1");
     set_field("playintro", "3");
     set_field("credits", "20");
+    set_field("showcase", "1");
+    set_field("showcase_window", "10,20,800,600");
+    set_field("showcase_speed", "max");
+    set_field("showcase_sound", "1");
+    set_field("showcase_hold", "1");
     const Options o = engine_reads(values);
     check(o.game == "C:\\Games\\Star \"Topia\"\\" && o.language == "German" && o.profiles == "my profiles.txt",
           "paths");
@@ -146,6 +152,14 @@ RE_TEST(launcher_command_line_is_read_by_the_engine) {
     check(o.texture == "data/a b.ddt" && o.shot == "a picture.bmp" && o.quit && o.background && o.autopilot &&
               o.play_intro == 3 && o.credits == 20,
           "developer switches");
+    check(o.showcase && o.showcase_hold && o.showcase_sound && o.speed == 1 && o.tile[0] == 10 && o.tile[2] == 800 &&
+              o.tile[3] == 600,
+          "showcase switches, at 1x with sound");
+    set_field("showcase_sound", "0");
+    check(engine_reads(values).speed == 0, "as fast as it can");
+    set_field("showcase_record", "a video.mp4");
+    const Options filmed = engine_reads(values);
+    check(filmed.record == "a video.mp4" && !filmed.showcase && filmed.autopilot, "a video has no window to watch");
     Settings s;
     for (const auto& entry : o.settings) set(s, entry.first, entry.second);
     check(s.window == WindowMode::kBorderless && s.width == 1920 && s.height == 1080 && s.ui_scale == 2 &&

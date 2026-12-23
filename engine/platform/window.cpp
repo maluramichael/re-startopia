@@ -60,7 +60,7 @@ std::vector<std::pair<int, int>> display_sizes(bool) {
     return out;
 }
 
-Window::Window(const char* title, int client_width, int client_height, bool background)
+Window::Window(const char* title, int client_width, int client_height, bool background, const Tile* quiet)
     : background_(background), width_(client_width), height_(client_height) {
     set_dpi_aware();
     HINSTANCE inst = GetModuleHandleA(nullptr);
@@ -81,6 +81,9 @@ Window::Window(const char* title, int client_width, int client_height, bool back
     if (!hwnd_) throw std::runtime_error("cannot create the window");
     if (background)
         SetWindowPos(hwnd_, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    else if (quiet)
+        SetWindowPos(hwnd_, HWND_TOP, quiet->x, quiet->y, quiet->w, quiet->h,
+                     SWP_NOACTIVATE | SWP_SHOWWINDOW | (quiet->w > 0 ? 0 : SWP_NOMOVE | SWP_NOSIZE));
     else
         ShowWindow(hwnd_, SW_SHOW);
 }

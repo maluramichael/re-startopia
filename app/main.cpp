@@ -3,7 +3,8 @@
 //             [-playintro <s>]
 //             [-mode window|borderless|fullscreen] [-res <w>x<h>] [-uiscale <n>] [-integer 0|1] [-borders blur|black]
 //             [-background] [-quit] [-shot <file.bmp>] [-station <mission> [-outside] [-pause]]
-//             [-autopilot] [texture]
+//             [-autopilot] [-showcase [-showcase-window <x>,<y>,<w>,<h>] [-showcase-speed <1..128|max>]
+//             [-showcase-sound] [-showcase-hold]] [-showcase-record <file.mp4>] [texture]
 // -shot and -quit draw one frame and end; both imply background mode, which is silent. A texture path (relative to the
 // game folder) shows that texture instead of the menus, -station the first segment of a mission, with -outside the
 // whole station from outside, with -pause under the pause menu that Esc opens. In the station: cursor keys or the mouse
@@ -17,9 +18,13 @@
 // unseen, -shot writes the last picture, and the exit code is 0 if the mission was won. The films before the menu run
 // at every start from the menus, unless -skipintro or skip_intro=1 in startopia.ini says otherwise; runs that draw one
 // picture and the autopilot leave them out. -playintro shows them in any run, each for so many seconds (0: to its end),
-// and makes it an error if their sound is not played. Window: startopia.ini beside the exe (platform/settings.h), the
-// switches above go before it, unattended runs do not read it. Alt+Enter and Options of the main menu change it and
-// write it.
+// and makes it an error if their sound is not played.
+// -showcase is the autopilot to watch: a window that does not take the focus (at -showcase-window, outer pixels),
+// silent without -showcase-sound, a caption with the step, + and - for the speed (not with sound), Esc ends it, and ten
+// seconds after the end it closes unless -showcase-hold. -showcase-record films the same run unseen into an MP4 of
+// 1920x1080 with sound (needs ffmpeg in PATH and Direct3D 9), -showcase-speed skips pictures. Neither touches
+// startopia.ini. Window: startopia.ini beside the exe (platform/settings.h), the switches above go before it,
+// unattended runs do not read it. Alt+Enter and Options of the main menu change it and write it.
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -60,6 +65,7 @@
 #include "platform/files.h"
 #include "platform/settings.h"
 #include "platform/window.h"
+#include "showcase.h"
 #include "station_play.h"
 #include "world/station.h"
 
@@ -99,7 +105,12 @@ std::string pick_language(const std::string& dir, const std::string& asked, cons
 int run(const Options& o) {
     const std::string dir = game_folder(o.game);
     const std::string ini = exe_folder() + "startopia.ini";
-    std::string language = pick_language(dir, o.language, o.background ? "" : ini_line(ini, "language"));
+    const bool filmed = !o.record.empty(), hidden = o.background || filmed;
+    const bool keeps_ini = !hidden && !o.showcase;
+    // A hidden showcase with sound still plays (into nothing, see Voice::play), so that it waits for speech as a seen
+    // one.
+    const bool silent = !filmed && (o.showcase ? !o.showcase_sound : o.background);
+    std::string language = pick_language(dir, o.language, keeps_ini ? ini_line(ini, "language") : "");
     const bool menu = o.texture.empty() && !o.station, one_frame = (o.quit || !o.shot.empty()) && !o.autopilot;
     Image picture = decode_dds(read_file(dir + "/data/Screens/backdrop texture.tga.ddt"));
     std::unique_ptr<StationPlay> station;
@@ -109,10 +120,13 @@ int run(const Options& o) {
         picture = decode_dds(read_file(dir + "/" + o.texture));
 
     // What the player saved (stored), and what counts now: the command line goes before it.
-    Settings stored = o.background ? Settings() : load_settings(ini);
+    Settings stored = keeps_ini ? load_settings(ini) : Settings();
     Settings settings = stored;
     for (const auto& entry : o.settings) set(settings, entry.first, entry.second);
+    // A tile or a video is a window, and neither holds the mouse.
+    if (o.showcase || filmed) settings.window = WindowMode::kWindowed, settings.mouse_capture = false;
     const auto windowed_size = [&] {
+        if (filmed) return WindowSize{Recording::kWidth, Recording::kHeight};
         if (settings.width > 0 && settings.height > 0) return WindowSize{settings.width, settings.height};
         if (o.autopilot) return WindowSize{1280, 720};  // the same clicks on every computer
         // The game's own screens at a whole multiple of 640x480, else a texture.
@@ -122,9 +136,11 @@ int run(const Options& o) {
     set_dpi_aware();
     const WindowSize first =
         settings.window == WindowMode::kWindowed ? windowed_size() : start_window_size(o.background);
-    Window window("RE Startopia", first.w, first.h, o.background);
+    const Tile tile{o.tile[0], o.tile[1], o.tile[2], o.tile[3]};
+    Window window("RE Startopia", first.w, first.h, hidden, o.showcase ? &tile : nullptr);
     if (settings.window != WindowMode::kWindowed) window.set_mode(settings.window, settings.width, settings.height);
-    const auto renderer = make_renderer(o.renderer, window);
+    // Only the graphics card draws the station in the video's full size.
+    const auto renderer = make_renderer(filmed ? "d3d9" : o.renderer, window);
     re::log_line("renderer %s", renderer->name());
 
     std::unique_ptr<FrontEnd> front;
@@ -186,23 +202,30 @@ int run(const Options& o) {
         int pictures = 0;
         double since = clock_seconds();
     } pace;
+    // Of -showcase and its video: the step of the autopilot.
+    std::unique_ptr<Caption> caption;
+    if (o.showcase || filmed) caption = std::make_unique<Caption>(dir);
+    const auto present = [&](Frame frame, Image* out) {
+        if (caption) caption->draw(frame, client().w, client().h);
+        return renderer->draw_frame(frame, out);
+    };
     const auto draw = [&](Image* out) {
         const WindowSize size = client();
         if (size.w <= 0 || size.h <= 0) return false;  // minimised
         if (credits) return renderer->draw_frame(credits_frame(), out);
         if (!station) {
-            if (front && !loading) return renderer->draw_frame(front->frame(layout()), out);
-            if (menu) return renderer->draw_frame(loading_frame(), out);
+            if (front && !loading) return present(front->frame(layout()), out);
+            if (menu) return present(loading_frame(), out);
             return renderer->draw(picture, re::fit_view(picture.w, picture.h, size.w, size.h, true), out);
         }
-        if (station->paused()) return renderer->draw_frame(front->frame(layout()), out);
+        if (station->paused()) return present(front->frame(layout()), out);
         const auto now = [] { return 1000 * clock_seconds(); };
         // A single picture shows the models at the start of their animation.
         const double start = now();
         station->set_layout(layout());
         const Frame frame = station->view(one_frame ? 0 : station->seconds(), true);
         const double built = now();
-        const bool ok = renderer->draw_frame(frame, out);
+        const bool ok = present(frame, out);
         pace.building += built - start;
         pace.drawing += now() - built;
         if (!one_frame && ++pace.pictures >= 120) {
@@ -239,7 +262,7 @@ int run(const Options& o) {
         front = std::make_unique<FrontEnd>(dir, language, profiles);
         if (!one_frame) front->set_animated(true);
         front->set_display({static_cast<int>(settings.window), settings.width, settings.height, settings.ui_scale,
-                            display_sizes(o.background), installed_languages(dir), !manual_file(dir).empty()});
+                            display_sizes(hidden), installed_languages(dir), !manual_file(dir).empty()});
         loading = false;
     }
     if (station && o.pause) {
@@ -268,13 +291,14 @@ int run(const Options& o) {
         return 0;
     }
     const auto save = [&] {
-        if (!o.background && !save_settings(ini, stored)) re::log_line("cannot write %s", ini.c_str());
+        if (keeps_ini && !save_settings(ini, stored)) re::log_line("cannot write %s", ini.c_str());
     };
     const auto toggle_target = [&] {
         return settings.window == WindowMode::kWindowed ? WindowMode::kBorderless : settings.window;
     };
     // Alt+Enter; full is what it leads to.
-    WindowMode full = toggle_target();
+    // Alt+Enter leads nowhere in a tile.
+    WindowMode full = o.showcase || filmed ? WindowMode::kWindowed : toggle_target();
     std::function<void()> toggled = [&] {
         settings.window = stored.window = window.mode();
         if (front) {
@@ -301,6 +325,10 @@ int run(const Options& o) {
         save();
     };
 
+    // The video, before the first sound, so that the voices play into it.
+    std::unique_ptr<Recording> film;
+    if (filmed) film = std::make_unique<Recording>(o.record, o.speed);
+    double run_time = 0, speech_until = 0;  // of the autopilot's run, in seconds
     Voice music, effect, speech, hum;
     std::string tune;  // what the music voice plays
     // The mission that runs, for Restart Mission. Quit Mission goes back to the choice of a mission; without menus
@@ -341,7 +369,7 @@ int run(const Options& o) {
     };
     const std::string sfx = dir + "/data/sfx/";
     const auto click = [&](Sound sound) {
-        if (o.background || sound == Sound::kNone) return;
+        if (silent || sound == Sound::kNone) return;
         const char* name = sound == Sound::kBack      ? "backbutton"
                            : sound == Sound::kForward ? "forwardbutton"
                                                       : "standardbutton";
@@ -350,7 +378,7 @@ int run(const Options& o) {
     const auto play_music = [&](const char* name) {
         // A background run stays silent, so nothing is loaded or opened for it.
         tune = name;
-        if (!o.background) music.play(decode_tfa(read_file(sfx + "music/" + name + ".TFA")), true);
+        if (!silent) music.play(decode_tfa(read_file(sfx + "music/" + name + ".TFA")), true);
     };
     size_t next_cue = 0;  // of the opening
     const auto play_cue = [&](const CreditsOpening::Cue& cue) {
@@ -440,8 +468,7 @@ int run(const Options& o) {
         if (front->take_display_change()) apply_choice();
         if (front->take_language_change()) {
             language = front->language();
-            if (!o.background && !save_lines(ini, {{"language", language}}))
-                re::log_line("cannot write %s", ini.c_str());
+            if (keeps_ini && !save_lines(ini, {{"language", language}})) re::log_line("cannot write %s", ini.c_str());
         }
         if (front->take_manual() && !open_document(manual_file(dir)))
             re::log_line("nothing opens %s", manual_file(dir).c_str());
@@ -541,9 +568,12 @@ int run(const Options& o) {
     // Speech over chime: each has its voice, the last of a kind wins.
     const auto sound_station = [&] {
         for (const std::string& file : station->take_sounds()) {
-            if (o.background) continue;
-            Voice& voice = file.find("/Speech/") != std::string::npos ? speech : effect;
-            voice.play(decode_tfa(read_file(dir + "/" + file)), false);
+            if (silent) continue;
+            const bool spoken = file.find("/Speech/") != std::string::npos;
+            Audio sound = decode_tfa(read_file(dir + "/" + file));
+            if (spoken && sound.rate > 0 && sound.channels > 0)
+                speech_until = run_time + static_cast<double>(sound.samples.size()) / sound.channels / sound.rate;
+            (spoken ? speech : effect).play(std::move(sound), false);
         }
     };
     // The next mission is open from the moment of the victory, however its screen is left.
@@ -599,16 +629,40 @@ int run(const Options& o) {
         }
         Autopilot pilot(handle);
         constexpr double kPicture = 1.0 / Autopilot::kFramesPerSecond;
+        constexpr double kShownAtEnd = 10, kFilmedAtEnd = 5;  // seconds the end of a run stays
+        // The first menu of a run to look at stands a moment before the autopilot takes it.
+        const long long lead = o.showcase || filmed ? 2 * Autopilot::kFramesPerSecond : 0;
         const StationPlay* flown = nullptr;
-        long long pictures = 0;  // of the station that is flown
-        double next = clock_seconds();
+        long long pictures = 0, total = 0;  // of the station that is flown, and of the run
+        int speed = o.speed;                // of -showcase, 0: as fast as it can
+        double next = clock_seconds(), next_draw = 0, ended = -1;
+        const auto label = [&] {
+            std::string text = pilot.step();
+            if (station) text = "Mission " + std::to_string(station->mission) + ": " + text;
+            if (pilot.finished())
+                text = pilot.failure().empty() ? "Mission " + std::to_string(station ? station->mission : 0) + " won"
+                                               : "Gave up: " + pilot.failure();
+            // The autopilot has no cheats to count.
+            if (o.showcase)
+                text = (pilot.finished() ? "finished, " : "") + text + "   help 0   " +
+                       (speed ? std::to_string(speed) + "x" : std::string("max"));
+            caption->set(text);
+        };
+        const auto last_shot = [&] {
+            Image shot;
+            if (!o.shot.empty() && (!draw(&shot) || !write_bmp(o.shot, shot)))
+                re::log_line("cannot write %s", o.shot.c_str());
+        };
         const auto fly = [&] {
-            if (pilot.finished()) return idle();
+            if (pilot.finished() && !o.showcase && !filmed) return idle();
+            run_time = filmed ? film->seconds() : static_cast<double>(total) * kPicture;
+            ++total;
             if (!station) {
                 if (front->animating()) front->advance(kPicture);
-                pilot.menu(*front, layout());
+                if (total > lead && !pilot.finished()) pilot.menu(*front, layout());
             } else {
                 if (flown != station.get()) flown = station.get(), pictures = 0;
+                if (!station->keys) station->keys = CameraInput();
                 // Half a picture on, so that the tick is due whatever the rounding.
                 station->clock = (static_cast<double>(++pictures) + 0.5) * kPicture;
                 station->set_layout(layout());
@@ -616,35 +670,80 @@ int run(const Options& o) {
                 note_victory();
                 station->settle(*station->clock);
                 sound_station();
+                // In a video that skips pictures, speech would hold the run back many times as long.
+                pilot.listen(run_time < speech_until && (!filmed || o.speed == 1));
                 station->keys = pilot.station(*station);
             }
-            if (!o.background) {
-                draw(nullptr);
-                next += kPicture;
-                const double early = next - clock_seconds();
-                if (early > 0)
-                    std::this_thread::sleep_for(std::chrono::duration<double>(early));
-                else if (early < -0.5)
-                    next = clock_seconds();
+            if (caption) label();
+            if (filmed) {
+                if (film->due()) {
+                    Image shot;
+                    // A lost device (a screen saver) comes back: the run waits for it, else the video has a hole.
+                    for (int tries = 0; !draw(&shot); ++tries) {
+                        if (tries == 600 || !window.is_open()) throw std::runtime_error("nothing can be drawn");
+                        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                        window.pump();
+                    }
+                    if (shot.w != Recording::kWidth || shot.h != Recording::kHeight)
+                        throw std::runtime_error("the window has not the size of the video");
+                    film->add(shot);
+                }
+            } else if (o.showcase || !o.background) {
+                // Above 2x not every picture is drawn, else drawing holds the run back: after one, at least twice the
+                // time it took passes before the next.
+                const bool every = !o.showcase || (!o.background && (speed == 1 || speed == 2));
+                if (every || clock_seconds() >= next_draw) {
+                    const double before = clock_seconds();
+                    draw(nullptr);
+                    const double now = clock_seconds();
+                    next_draw = now + std::min(0.25, std::max(0.007, 2 * (now - before)));
+                }
+                if (speed) {
+                    next += kPicture / speed;
+                    const double early = next - clock_seconds();
+                    if (early > 0 && !o.background)
+                        std::this_thread::sleep_for(std::chrono::duration<double>(early));
+                    else if (early < -0.5)
+                        next = clock_seconds();
+                }
             }
             if (!pilot.finished()) return true;
-            if (station) station->release_clock();
-            if (o.background) {
-                Image shot;
-                if (!o.shot.empty() && (!draw(&shot) || !write_bmp(o.shot, shot)))
-                    re::log_line("cannot write %s", o.shot.c_str());
+            if (!o.showcase && !filmed) {
+                if (station) station->release_clock();
+                if (o.background) {
+                    if (station) last_shot();
+                    window.close();
+                }
+                return true;
+            }
+            const double now = filmed ? film->seconds() : clock_seconds();
+            if (ended < 0) {
+                ended = now;
+                speed = 1;
+                if (filmed) film->slow_down();
+            } else if (now - ended >= (filmed ? kFilmedAtEnd : kShownAtEnd) && !o.showcase_hold) {
+                if (filmed)
+                    film->finish();
+                else
+                    last_shot();
                 window.close();
             }
             return true;
         };
-        // While it plays, the player's hands are off: only Esc ends it.
+        // While it plays, the player's hands are off: only Esc ends it, and + and - change the speed of -showcase.
         window.run(
             paint,
             [&](const Input& input) {
-                if (pilot.finished()) return handle(input);
+                if (pilot.finished() && !o.showcase && !filmed) return handle(input);
                 if (input.kind == Input::Kind::kEscape) window.close();
+                const bool faster = input.c == '+';
+                if (o.showcase && !o.showcase_sound && input.kind == Input::Kind::kChar && (faster || input.c == '-')) {
+                    speed = next_speed(speed, faster);
+                    next = clock_seconds();
+                }
             },
             fly);
+        // A video that was closed early is kept as far as it got (the recording finishes it).
         return pilot.finished() && pilot.failure().empty() ? 0 : 1;
     };
     if (station) return loop(play);
@@ -710,10 +809,11 @@ int run(const Options& o) {
 }
 
 int start(int argc, const char* const* argv) {
-    re::limit_memory("STARTOPIA_MEM_MB", 1024);
     bool background = true;  // until the arguments say otherwise: no message box
     try {
         const Options o = parse(argc, argv);
+        // ffmpeg of -showcase-record runs under the same limit and takes more than the game.
+        re::limit_memory("STARTOPIA_MEM_MB", o.record.empty() ? 1024 : 4096);
         background = o.background;
         // The sound output asks for it by itself.
         if (background)

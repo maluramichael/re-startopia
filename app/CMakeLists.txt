@@ -1,4 +1,4 @@
-add_executable(startopia main.cpp options.cpp films.cpp station_play.cpp autopilot.cpp)
+add_executable(startopia main.cpp options.cpp films.cpp station_play.cpp autopilot.cpp showcase.cpp)
 target_link_libraries(startopia PRIVATE startopia_engine)
 if(WIN32)
   target_sources(startopia PRIVATE startopia.rc)

@@ -188,6 +188,34 @@ RE_TEST_DATA(autopilot_wins_mission_4) {
     check(run_app("-game \"" + game_dir + "/app\" -station 11 -autopilot -background"), "mission 4 is won");
 }
 
+// -showcase is the same run in a tile; here hidden, which skips no step of it. -shot keeps its last picture.
+RE_TEST_DATA(app_showcase_runs_to_the_end) {
+    const std::string shot = temp_folder() + "showcase.bmp";
+    std::remove(shot.c_str());
+    check(run_app("-game \"" + game_dir +
+                  "/app\" -showcase -showcase-speed max -showcase-window 0,0,960,570 "
+                  "-background -shot \"" +
+                  shot + "\""),
+          "mission 1 is won in a tile");
+    check(!read_file(shot).empty(), "its last picture");
+    check(!run_app("-game \"" + game_dir + "/app\" -showcase -showcase-speed 0 -background"), "no speed of 0");
+}
+
+// The video of a run at 128x, so only some hundred pictures are encoded. Needs ffmpeg in PATH.
+RE_TEST_DATA(app_records_the_autopilot) {
+#ifdef _WIN32
+    if (std::system("ffmpeg -version >nul 2>&1") != 0) {
+        std::printf("no ffmpeg, the recording is not tested\n");
+        return;
+    }
+    const std::string video = temp_folder() + "run.mp4";
+    std::remove(video.c_str());
+    check(run_app("-game \"" + game_dir + "/app\" -showcase-record \"" + video + "\" -showcase-speed 128"),
+          "mission 1 is filmed to its end");
+    check(read_file(video).size() > 100000, "a video");
+#endif
+}
+
 // Esc in a mission opens the pause menu (-pause starts with it open): the picture shows it over the station.
 RE_TEST_DATA(app_pause_menu) {
     const std::string temp = temp_folder(), running = temp + "station.bmp", paused = temp + "station-pause.bmp";

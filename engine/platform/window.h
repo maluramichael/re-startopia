@@ -38,6 +38,12 @@ struct Pointer {
     int x = 0, y = 0;
 };
 
+// Where a window goes that must not take the focus (-showcase): outer size in screen pixels; w 0: where Windows puts
+// it.
+struct Tile {
+    int x = 0, y = 0, w = 0, h = 0;
+};
+
 // The pointer is held in the window only while all of this is so.
 inline bool mouse_capture_wanted(bool wanted, bool armed, bool foreground, bool minimized, bool background) {
     return wanted && armed && foreground && !minimized && !background;
@@ -60,7 +66,8 @@ std::vector<char> letters_of(const char* utf8);
 
 class Window {
 public:
-    Window(const char* title, int client_width, int client_height, bool background);
+    // quiet: shown there without taking the focus.
+    Window(const char* title, int client_width, int client_height, bool background, const Tile* quiet = nullptr);
     ~Window();
     Window(const Window&) = delete;
     Window& operator=(const Window&) = delete;

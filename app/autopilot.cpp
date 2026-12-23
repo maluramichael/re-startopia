@@ -99,6 +99,12 @@ bool recycler_works(const World& world) {
                        [](const Room& r) { return r.at.type == "recycler" && r.working(); });
 }
 
+// "sick_bay" as a caption names it.
+std::string words(std::string type) {
+    std::replace(type.begin(), type.end(), '_', ' ');
+    return type;
+}
+
 void say(const std::string& line) {
     re::log_line("autopilot: %s", line.c_str());
     std::fprintf(stderr, "autopilot: %s\n", line.c_str());
@@ -136,16 +142,20 @@ void Autopilot::menu(const FrontEnd& front, const Layout& layout) {
     };
     switch (front.screen()) {
         case Screen::kProfile:
+            step_ = "Choosing a profile";
             // Forward works once a profile is chosen; without one, a new one is typed.
             if (!press(Id::kForward) && !press(Id::kRow, 0)) press(Id::kNew);
             break;
         case Screen::kNewProfile:
+            step_ = "Creating a profile";
             for (const char* c = "Autopilot\r"; *c; ++c) send_({Input::Kind::kChar, 0, 0, *c});
             break;
         case Screen::kMain:
+            step_ = "Main menu";
             press(Id::kPlayMissions);
             break;
         case Screen::kMissions: {
+            step_ = "Choosing the mission";
             if (press(Id::kForward)) break;  // the only row it ever chooses is mission 1
             const std::vector<Mission> missions = front.missions();
             for (size_t i = 0; i < missions.size(); ++i)
@@ -261,6 +271,7 @@ void Autopilot::act(const StationPlay& play) {
     const std::optional<Trade>& trade = script.trade();
     if (trade && trade->open) {
         last_click_round_ = world.round();
+        step_ = "Trading";
         const std::vector<Goods>& goods = trade->goods;
         if (play.mission == 3 && deal(play, *trade)) return;
         if (play.mission == kPrison && equip(play, *trade)) return;
@@ -277,7 +288,8 @@ void Autopilot::act(const StationPlay& play) {
                 (m->keys.empty() ? std::string("of the trader") : m->keys.front()) + ", energy " +
                 std::to_string(world.energy.stored));
         }
-        if (++reading_ >= kRead) click(play, play.panel.tick_button());
+        step_ = "Reading a message";
+        if (++reading_ >= kRead && !speaking_) click(play, play.panel.tick_button());
         return;
     }
 
@@ -300,12 +312,15 @@ void Autopilot::act(const StationPlay& play) {
                                          [](const Product& p) { return p.type == "luxury_item_crate"; });
         if (luxury == products.end() || room.queue.size() >= kOrdersAhead || !factory_pays(world)) return right_click();
         last_click_round_ = world.round();
+        step_ = "Ordering from the factory";
         click(play, Hand::row(static_cast<int>(luxury - products.begin()),
                               static_cast<int>(products.size()) + (room.queue.empty() ? 0 : 1), play.layout().ui_width,
                               play.layout().ui_height));
     } else if (hand.draft()) {
+        step_ = "Furnishing the room";
         if (!finish_room(play)) right_click();
     } else if (hand.unpacking()) {
+        step_ = plan_ ? "Placing the " + words(plan_->type) : std::string("Unpacking a crate");
         if (!place_blueprint(play)) right_click();
     } else if (hand.menu()) {
         const std::vector<std::string> offered = hand.orders(world);
@@ -321,6 +336,7 @@ void Autopilot::act(const StationPlay& play) {
                    world.energy.stored >= world.hire_price(p);
         });
         if (wanted) {
+            step_ = "Hiring";
             click(play, Hand::button(Hand::kHire, play.layout().ui_width, play.layout().ui_height));
             last_click_round_ = world.round();
             say("round " + std::to_string(world.round()) + ": hires a peep");
@@ -333,6 +349,7 @@ void Autopilot::act(const StationPlay& play) {
             !handle_slot(play, static_cast<size_t>(hand.selected())))
             right_click();
     } else if (!start_something(play)) {
+        step_ = "Waiting for the station";
         last_click_round_ = world.round();  // nothing to do but wait
     }
 }
@@ -498,6 +515,7 @@ bool Autopilot::start_something(const StationPlay& play) {
     const int w = play.layout().ui_width, h = play.layout().ui_height;
     plan_.reset();
     if (world.can_open(world.span().end())) {
+        step_ = "Opening a new segment";
         const int end = world.span().end_cell() - 1;
         if (click_floor(play, 0, end + 0.5f, 8.5f, [=](const Vec3& at) {
                 return cell_of(at.x) == end && cell_of(at.y) >= 2 && cell_of(at.y) < 14;
@@ -513,6 +531,7 @@ bool Autopilot::start_something(const StationPlay& play) {
             continue;
         // The goods stay on the floor, and bombs are for the security.
         if (((play.mission == 3 || play.mission == kPrison) && World::goods(p.type)) || p.type == "bomb") continue;
+        step_ = "Collecting crates";
         if (click_cell(play, 58, p.x, p.y)) last_click_round_ = world.round();
         return true;
     }
@@ -530,6 +549,7 @@ bool Autopilot::start_something(const StationPlay& play) {
                    crate.type != "furniture_plan_crate" && crate.type != kBeamedScuzzer) {
             continue;
         }
+        step_ = plan_ ? "Building a " + words(plan_->type) : std::string("Unpacking a crate");
         click(play, Hand::slot(static_cast<int>(slot), w, h));
         return true;
     }
@@ -538,6 +558,7 @@ bool Autopilot::start_something(const StationPlay& play) {
         if (room.at.type != "workshop" || !room.working() || room.queue.size() >= kOrdersAhead / 2 ||
             !residents(world, "salt_hog") || !factory_pays(world))
             continue;
+        step_ = "Ordering from the factory";
         const Footprint f = room_footprint(room.at);
         click_floor(play, 0, room.at.x + f.along / 2.0f, room.at.y + f.across / 2.0f, [&](const Vec3& at) {
             const int x = cell_of(at.x), y = cell_of(at.y);
@@ -559,6 +580,7 @@ bool Autopilot::start_something(const StationPlay& play) {
                        return std::abs(p.x - cell_of(at.x)) < 2 && std::abs(p.y - cell_of(at.y)) < 2;
                    });
         });
+        step_ = "Choosing what to build";
         if (beside) send_({Input::Kind::kMove, (*beside)[0], (*beside)[1]});
         right_click();
         return true;
@@ -569,6 +591,7 @@ bool Autopilot::start_something(const StationPlay& play) {
             world.energy.stored < world.hire_price(p))
             continue;
         if (p.disease || residents(world, p.race.c_str()) >= hands(play, p.race)) continue;
+        step_ = "Hiring";
         hire_ = p.number;
         click_cell(play, 40, p.x, p.y);
         return true;

@@ -16,7 +16,7 @@ enum class Kind {
     kFolder   // text with a Browse button
 };
 
-inline const char* const kTabs[] = {"Game", "Graphics", "Controls", "Developer"};
+inline const char* const kTabs[] = {"Game", "Graphics", "Controls", "Developer", "Autopilot"};
 
 struct Field {
     int tab;           // index into kTabs

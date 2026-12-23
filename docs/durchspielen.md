@@ -9,6 +9,18 @@ Nachbauten, Abschnitt 30), mit `-station 2` oder `-station 3` die Mission 2 oder
 | `-autopilot -background` | verdeckt und stumm, so schnell es geht (rund 30 s), Ende mit Code 0 bei Sieg, sonst 1 |
 | `-shot <datei.bmp>` dazu | schreibt das letzte Bild |
 | `-station 2` oder `-station 3` dazu | spielt Mission 2 oder 3 statt der Mission 1, ohne Menüs |
+| `-showcase` | derselbe Lauf zum Zusehen: Fenster ohne Fokus, stumm, oben rechts der Schritt, die Zahl der Hilfen und das Tempo |
+| `-showcase-window x,y,b,h` | Außenmaß des Fensters in echten Pixeln |
+| `-showcase-speed 1..128` oder `max` | Zeitraffer; im Fenster verdoppeln und halbieren `+` und `-` |
+| `-showcase-sound` | mit Ton, dann fest 1x; Meldungen bleiben stehen, bis die Sprache zu Ende ist |
+| `-showcase-hold` | Fenster am Ende offen lassen, sonst endet das Programm zehn Sekunden nach dem Sieg |
+| `-showcase-record <datei.mp4>` | Video des Laufs: unsichtbar, 1920x1080, 24 Bilder je Sekunde, mit Ton, braucht `ffmpeg` im PATH und Direct3D 9 |
+
+`-showcase` und `-showcase-record` lesen und schreiben keine `startopia.ini`. Im Video bleiben Meldungen bei 1x ebenso
+stehen, bis die Sprache zu Ende ist; der Lauf zur Mission 1 wird dadurch länger (rund 15 statt 11 Spielminuten) und
+gewinnt trotzdem. `-showcase-speed` über 1 lässt im Video Bilder aus, die Sprache wird dann abgeschnitten. Der Mischer
+läuft dabei ohne Tongerät und mit halber Lautstärke. In den Missionen spielt die Engine noch keine Musik, das Video hat
+dort nur Sprache und Effekte.
 
 Die Testfälle `autopilot_wins_mission_1` bis `autopilot_wins_mission_3` starten die Exe mit `-background`.
 

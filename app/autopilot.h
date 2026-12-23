@@ -26,6 +26,11 @@ public:
     // The same in a mission: at most one click, and the camera keys held until the next picture.
     CameraInput station(const StationPlay& play);
 
+    // What it is doing, for the caption of -showcase and its video.
+    const std::string& step() const { return step_; }
+    // While a speech line plays it leaves the message standing (runs with sound).
+    void listen(bool speaking) { speaking_ = speaking; }
+
     bool finished() const { return finished_; }
     // Why it gave up, empty while all is well.
     const std::string& failure() const { return failure_; }
@@ -68,7 +73,8 @@ private:
     // What was to be seen on the way: rubbish in the second segment, and none of it left.
     bool littered_ = false, cleared_ = false;
     bool finished_ = false;
-    std::string failure_;
+    std::string failure_, step_;
+    bool speaking_ = false;
 };
 
 }  // namespace startopia

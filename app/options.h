@@ -13,7 +13,12 @@ struct Options {
     bool background = false, quit = false, skip_intro = false, autopilot = false;
     double play_intro = -1;  // seconds of each film shown in any run, 0: all of them, -1: not asked for
     double credits = -1;     // the credits from this second on, -1: not asked for
-    int station = 0;         // mission number, 0: none
+    // -showcase: the autopilot to watch, in a window at tile (x, y, width, height; width 0: not given).
+    bool showcase = false, showcase_sound = false, showcase_hold = false;
+    int tile[4] = {0, 0, 0, 0};
+    int speed = 1;       // -showcase-speed: the run so many times as fast, 0: as fast as it can
+    std::string record;  // -showcase-record: the video of the run
+    int station = 0;     // mission number, 0: none
     bool outside = false, pause = false;
     std::vector<std::pair<std::string, std::string>> settings;  // switches that go before startopia.ini
 };
