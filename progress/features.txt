@@ -69,6 +69,8 @@ Station | Recycler: crates, the arm that shoots the energy, thieves | world_the_
 Station | Scuzzers, furniture and the dead are beamed up and recycled | world_scuzzers_are_beamed,world_bodies_are_beamed,world_furniture_is_beamed,station_beams_bodies_scuzzers_and_furniture
 Station | Waste and recycling | world_scuzzers_leave_alone_what_was_just_put_down,world_scuzzers_bring_rubbish_to_the_recycler,world_rubbish_without_a_recycler_is_lost,world_salt_hogs_work_at_the_recycler,mission_1_is_won
 Station | Vermin | world_vermin_grow_from_litter,mission_2_is_lost_by_the_inspectors
+Station | Litter bins | world_litter_bins
+Station | Scuzzers carry off the dead | world_scuzzers_sweep_the_dead
 Station | Solar flares, starquakes and meteors | sandbox_events,disasters_quake,disasters_worn_out_room,disasters_meteors,disasters_evacuation,disasters_sandbox_rules,camera_shakes_in_a_quake
 
 Aliens | Visitors arrive, pay and leave | world_peeps_use_the_basic_rooms,world_hire_and_fire
@@ -82,6 +84,7 @@ Aliens | Needs and mood | -
 Aliens | Pathfinding between decks | mission_2_entertainment_deck
 Aliens | Patients, doctors and the diagnosis in the sick bay | mission_2_is_won,mission_2_is_lost_by_neglect,world_medidroid_flies,world_treatment_is_paid,station_the_medidroid_treats
 Aliens | Treatment furniture, contagion and what diseases look like | world_hard_cases_need_furniture,world_diseases_are_contagious,world_patients_explode,station_sick_bay_with_all_its_furniture
+Aliens | Visitors that arrive ill | world_visitors_arrive_ill
 Aliens | Crime, arrest and prison | security_brig_holds_one_convict_a_cell,security_sentence_and_after,security_without_cells,security_saved_and_changed
 Aliens | Spies and bombs | security_bombs,security_assassin,disasters_sandbox_spies
 

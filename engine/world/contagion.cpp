@@ -182,24 +182,31 @@ bool World::run(Vermin& v) {
         v.diving = 1;
         return true;
     }
-    // ponytail: assumption, it goes on straight for some cells, turns now and then and rests in between.
-    if (v.walked < kRoundsPerCell + v.rest) {
-        ++v.walked;
+    if (v.target < 0) {
+        // It stands until, once a second, one of four chances comes up. Then a spot up to four cells away in each
+        // direction, the near ones likelier.
+        if (round_ % kRoundsPerSecond || chance_.next() % 4) return true;
+        const auto spot = [&](int cell) {
+            const int step = chance_.next() % 1024 - chance_.next() % 1024;
+            return (cell * 256 + 128 + step + 256 * 4) / 256 - 4;
+        };
+        const int x = spot(v.x), y = spot(v.y);
+        if (span_.has(segment_of(x)) && y >= 0 && y < kSegmentCellsAcross && !blocked(v.deck, x, y))
+            v.target = grid_cell(x, y);
         return true;
     }
-    constexpr int kSides[4][2] = {{0, 1}, {-1, 0}, {0, -1}, {1, 0}};
-    const int drawn = chance_.next();
-    v.rest = drawn % 4 ? 0 : 3 * kRoundsPerSecond;
-    const int ahead = (v.heading + 256) / 512 + (drawn / 4 % 3 ? 0 : 1 + drawn / 12 % 3);
-    for (int turn = 0; turn < 4; ++turn) {
-        const int side = (ahead + turn) & 3, x = v.x + kSides[side][0], y = v.y + kSides[side][1];
-        if (!span_.has(segment_of(x)) || y < 0 || y >= kSegmentCellsAcross || blocked(v.deck, x, y) ||
-            !passes(v.x, x, y))
-            continue;
+    // ponytail: it goes straight at the spot and gives up behind an obstacle; the original finds a way around.
+    const int dx = grid_x(v.target) - v.x, dy = grid_y(v.target) - v.y;
+    const int along[2] = {dx ? (dx > 0 ? 1 : -1) : 0, 0}, across[2] = {0, dy ? (dy > 0 ? 1 : -1) : 0};
+    const bool wide = std::abs(dx) >= std::abs(dy);
+    for (const int* step : {wide ? along : across, wide ? across : along}) {
+        const int x = v.x + step[0], y = v.y + step[1];
+        if ((!step[0] && !step[1]) || blocked(v.deck, x, y) || !passes(v.x, x, y)) continue;
         v.from_x = v.x, v.from_y = v.y, v.x = x, v.y = y;
-        v.walked = 0, v.heading = side * 512;
-        break;
+        v.walked = 0, v.heading = heading_of(step[0], step[1]);
+        return true;
     }
+    v.target = -1;  // there, or something is in the way
     return true;
 }
 

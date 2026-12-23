@@ -596,6 +596,86 @@ RE_TEST_DATA(world_bodies_are_beamed) {
     check(lay >= kDyingRounds && lay <= 2048 + kDyingRounds && world.bursts().size() == 1, std::to_string(lay));
 }
 
+// Mission 3 brings one visitor in ten ill (DISEASE_DOCKING_CHANCE), mission 1 none; who the script places never is.
+RE_TEST_DATA(world_visitors_arrive_ill) {
+    const std::string dir = game_dir + "/app";
+    const auto ill = [&](int mission) {
+        World world(dir, mission, two_rooms(100000));
+        world.add_room({"port", 8, 2, Deck::kSub, 0}, {4, 4});
+        for (int i = 0; i < 20; ++i) world.add_peep({"grey"});
+        for (const Peep& p : world.peeps()) check(!p.disease, "a guest of the script is healthy");
+        world.set_arrivals("salt_hog", 1, 200);
+        int last = world.peeps().back().number, came = 0, sick = 0;
+        for (int round = 0; round < 150 * World::kRoundsPerSecond; ++round) {
+            steps(world, 1);
+            for (const Peep& p : world.peeps())
+                if (p.number > last) last = p.number, ++came, sick += p.disease != 0;
+        }
+        check(came > 100, "they come: " + std::to_string(came));
+        return sick;
+    };
+    const int three = ill(3);
+    check(three > 0 && three < 50, "ill in mission 3: " + std::to_string(three));
+    check(ill(1) == 0, "nobody in mission 1");
+}
+
+// A wrapper goes into a bin in sight instead of onto the floor, and a scuzzer empties the bin once more than three
+// are in it.
+RE_TEST_DATA(world_litter_bins) {
+    const std::string dir = game_dir + "/app";
+    MissionStart start = load_mission(dir, 1);
+    start.portables.clear();
+    World world(dir, 1, start);
+    world.buffer.assign(1, {"furniture_plan_crate", "litter_bin", 0, 0, Deck::kSub, 0});
+    check(world.unpack(0, 6, 6, Deck::kSub, 0) && world.rooms().back().at.type == "litter_bin",
+          "out of the crate it stands at once");
+    const size_t bin = world.rooms().size() - 1;
+    steps(world, 700);
+    Guest guest{"salt_hog", true};
+    guest.needs.fill(9900);
+    guest.at = {{7, 6}};
+    world.add_peep(guest);
+    const int number = world.peeps().back().number;
+    for (int i = 1; i <= 4; ++i) {
+        const size_t lying = world.litter().size();
+        world.peep(number)->wrapper = true, world.peep(number)->drops_after = world.round() + 3000;
+        // It would stroll off, so it is put back next to the bin until it has seen it.
+        const auto binned = [&] {
+            Peep& p = *world.peep(number);
+            if (p.wrapper && p.bin < 0) p.x = p.from_x = 7, p.y = p.from_y = 6;
+            return !p.wrapper;
+        };
+        check(rounds_until(world, binned) >= 0 && world.rooms()[bin].units == i && world.litter().size() == lying,
+              "into the bin: " + std::to_string(i) + " " + std::to_string(world.rooms()[bin].units));
+    }
+    const size_t droids = world.scuzzers().size();
+    add_scuzzer(world, 3, 6);
+    check(rounds_until(world, [&] { return !world.rooms()[bin].units; }) >= 0, "a scuzzer empties it");
+    int junk = 0;
+    for (size_t i = 0; i < world.scuzzers().size(); ++i) junk += world.scuzzers()[i].junk;
+    check(junk == 4, "with four in its arms: " + std::to_string(junk) + " " + std::to_string(droids));
+}
+
+RE_TEST_DATA(world_scuzzers_sweep_the_dead) {
+    const std::string dir = game_dir + "/app";
+    MissionStart start = load_mission(dir, 1);
+    start.portables.clear();
+    World world(dir, 1, start);
+    add_scuzzer(world, 8, 20);
+    Guest guest{"salt_hog", true};
+    guest.at = {{9, 20}};
+    world.add_peep(guest);
+    const int number = world.peeps()[0].number;
+    world.peep(number)->needs[kBody] = 0;
+    while (world.peep(number)) steps(world, 1);
+    check(world.portables.size() == 1 && world.portables[0].type == kDeadBody, "a body");
+    check(rounds_until(world, [&] { return world.portables.empty(); }) >= 0 && world.bursts().empty(),
+          "swept away, not burst");
+    int junk = 0, value = 0;
+    for (const Scuzzer& s : world.scuzzers()) junk += s.junk, value += s.junk_value;
+    check(junk == 1 && value == world.recycle_value(kDeadBody, "salt_hog"), "one piece of its worth");
+}
+
 // A piece comes out of a room as long as nobody uses it, and goes into any room where it belongs and fits.
 RE_TEST_DATA(world_furniture_is_beamed) {
     const std::string dir = game_dir + "/app";

@@ -113,7 +113,7 @@ static void archive(Archive& a, Talker& t) {
 
 static void archive(Archive& a, Vermin& v) {
     archive(a, static_cast<Talker&>(v));
-    a(v.mind, v.age, v.diving, v.rest);
+    a(v.mind, v.age, v.diving, v.target);
 }
 
 static void archive(Archive& a, Burst& b) {
@@ -127,8 +127,8 @@ static void archive(Archive& a, Blast& b) {
 static void archive(Archive& a, Peep& p) {
     archive(a, static_cast<Talker&>(p));
     a(p.race, p.resident, p.needs, p.money, p.job, p.target, p.busy, p.since, p.place, p.talent, p.disease, p.transport,
-      p.patient, p.cured, p.crime, p.thieving, p.rank, p.learns, p.skin, p.strength, p.wrapper, p.came, p.stride, p.spy,
-      p.acts, p.halted, p.own);
+      p.patient, p.cured, p.crime, p.thieving, p.rank, p.learns, p.skin, p.strength, p.wrapper, p.drops_after, p.bin,
+      p.came, p.stride, p.spy, p.acts, p.halted, p.own);
 }
 
 static void archive(Archive& a, Litter& l) {

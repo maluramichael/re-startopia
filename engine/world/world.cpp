@@ -573,8 +573,8 @@ std::vector<Product> World::products() const {
           "charger",         "collector_node", "collector",   "port",         "recycler",   "laboratory",
           "securitycontrol", "brig",           "plaza_bench", "plaza_lamp"})
         if (can_order(room)) out.push_back({"hard_plan_crate", room, 0});
-    for (const char* piece :
-         {"lab_bench", "workstation", "microscope", "health_charts", "dispenser", "medi_bed", "bunk", "love_chair"})
+    for (const char* piece : {"lab_bench", "workstation", "microscope", "health_charts", "dispenser", "medi_bed",
+                              "bunk", "love_chair", "litter_bin"})
         if (knows("@" + tech_name(piece))) out.push_back({"furniture_plan_crate", piece, 0});
     for (Product& p : out) {
         const char* percent = p.type == "scutter_crate"     ? "CARGO_BUILD_SCUTTER_PERCENT"

@@ -63,6 +63,9 @@ bool siren(const Peep& p) {
 
 // ponytail: the original plays "fix" at the recycler to its end; that is a second.
 constexpr int kRecycleRounds = 6;
+// A peep with a wrapper looks for a bin every so many rounds (the exe, 0x428550); the take that throws it in is
+// about this long.
+constexpr int kLookRounds = 8, kBinRounds = 6;
 // Workers at a recycler or a factory.
 constexpr int kWorkPlaces = 4;
 
@@ -367,6 +370,34 @@ std::vector<int> World::queue(const Room& room, size_t length) const {
     return line;
 }
 
+// The exe, 0x428550: a square around it, mostly of 3 x 3 cells and now and then of up to 11 x 11. Only a bin nobody
+// else is at.
+int World::bin_in_sight(const Peep& p) const {
+    const int drawn = ((p.number + round_) & 0x3F) * 2 + 1, reach = (drawn > 11 ? 3 : drawn) / 2;
+    for (int i = 0; i < static_cast<int>(rooms_.size()); ++i) {
+        const Room& r = rooms_[static_cast<size_t>(i)];
+        if (r.at.type == "litter_bin" && r.at.deck == p.deck && std::abs(r.at.x - p.x) <= reach &&
+            std::abs(r.at.y - p.y) <= reach &&
+            std::none_of(peeps_.begin(), peeps_.end(), [&](const Peep& o) { return o.bin == i; }))
+            return i;
+    }
+    return -1;
+}
+
+// The exe, 0x429630.
+void World::bin(Peep& p) {
+    Room& bin = rooms_[static_cast<size_t>(p.bin)];
+    const int there = approach(p, beside(bin));
+    if (there == 0) return void(p.stride = 0);
+    if (there > 0) {
+        face(p, bin);
+        if (++p.stride < kBinRounds) return;
+        ++bin.units, bin.value += kJunkValue;
+        p.wrapper = false;
+    }
+    p.bin = -1;  // done, or there is no way to it
+}
+
 // Once a second: who is due comes out of the port.
 void World::arrive() {
     if (round_ % kRoundsPerSecond) return;
@@ -378,6 +409,9 @@ void World::arrive() {
         p.race = in.race;
         const int criminals = tuned("PEEP_CRIMINAL_PROBABILITY", 0);  // of a hundred
         if (criminals > 0 && dice_.next() % 100 < criminals) p.crime = crime_level(dice_);
+        // Some come ill, with one of the diseases vermin carry (the exe, 0x435650); guests of the script never do.
+        const int ill = tuned("DISEASE_DOCKING_CHANCE", 0);  // of a hundred
+        if (ill > 0 && chance_.next() % 100 < ill) p.disease = vermin_disease();
         appear(p, {});
     }
 }
@@ -910,7 +944,9 @@ bool World::run(Peep& p) {
         if (vending || shop(room.at.type)) {
             if (p.busy < (vending ? kVendorRounds : kShopRounds)) return true;
             change(p, data_.mood(used.mood, p.race));
-            p.wrapper = vending;
+            // What a shop sells it keeps in hand for some seconds (the exe, 0x47751E).
+            if (vending || !p.wrapper) p.drops_after = vending ? 0 : round_ + (p.number % 3 + 6) * kRoundsPerSecond;
+            p.wrapper = true;
         } else if (p.needs[used.need] < kNeedMost && offers(p.target)) {
             return true;
         }
@@ -930,20 +966,26 @@ bool World::run(Peep& p) {
         change(p, data_.mood("MOOD_GONE_FOR_A_PISS", p.race));
         drop_litter(p.deck, p.x, p.y);
     }
+    if (p.wrapper && p.bin < 0 && round_ % kLookRounds == 0) p.bin = bin_in_sight(p);
     // The exe, 0x428410: what is left of the meal goes onto the first cell with nothing on it, but not in the first
-    // hundred seconds of a mission. ponytail: the original also looks for a litter bin, which cannot be built yet.
-    if (p.wrapper && round_ > 100 * kRoundsPerSecond && !rubbish(p.deck, grid_cell(p.x, p.y)) &&
-        free_cell(p.deck, p.x, p.y) &&
+    // hundred seconds of a mission.
+    if (p.wrapper && p.bin < 0 && round_ >= p.drops_after && round_ > 100 * kRoundsPerSecond &&
+        !rubbish(p.deck, grid_cell(p.x, p.y)) && free_cell(p.deck, p.x, p.y) &&
         static_cast<int>(litter_.size()) < tuned("LITTER_PER_SEGMENT_DECK", 50) * segment_decks()) {
         p.wrapper = false;
         drop_litter(p.deck, p.x, p.y);
     }
     flee(p);
     if (p.job == Peep::Job::kFlee) {
+        p.bin = -1;
         if (approach(p, {p.target}) != 0) p.job = Peep::Job::kIdle;
         return true;
     }
     if (p.partner && chats(p)) return true;
+    if (p.bin >= 0) {
+        bin(p);
+        return true;
+    }
     if (p.job == Peep::Job::kIdle) choose(p);
     if ((p.job == Peep::Job::kAttack && !attack(p)) || (p.job == Peep::Job::kPlant && !plant(p)))
         p.job = Peep::Job::kIdle;

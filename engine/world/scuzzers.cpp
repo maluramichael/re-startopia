@@ -1,6 +1,6 @@
 // What the scuzzers do in a round (docs/architecture.md, "Scuzzers"). A scuzzer takes the job that comes first in
-// this order: charge itself, carry a crate, build, repair, dump its rubbish, clean or stow cargo; among equals the
-// nearest one.
+// this order: charge itself, carry a crate, build, repair, dump its rubbish, then sweep up (rubbish and the dead),
+// empty a litter bin or stow cargo; among equals the nearest one.
 #include <algorithm>
 #include <utility>
 
@@ -71,18 +71,25 @@ bool World::passes(int x, int to_x, int y) const {
     return y >= kDeep / 2 - clear && y < kDeep / 2 + clear;
 }
 
+bool World::sweepable(const PortablePlacement& p) const {
+    return (p.type == "junk" || (p.type == kDeadBody && round_ - p.died >= kDyingRounds)) && round_ >= p.left_alone;
+}
+
 bool World::rubbish(Deck deck, int cell) const {
     const auto here = [&](const auto& l) { return l.deck == deck && at(l.x, l.y) == cell; };
     return std::any_of(litter_.begin(), litter_.end(), here) ||
-           std::any_of(portables.begin(), portables.end(), [&](const PortablePlacement& p) {
-               return p.type == "junk" && round_ >= p.left_alone && here(p);
-           });
+           std::any_of(portables.begin(), portables.end(),
+                       [&](const PortablePlacement& p) { return sweepable(p) && here(p); });
 }
 
 bool World::charger_ready(Deck deck) const {
     return energy.stored >= data_.number("SCUTTER_CHARGE_COST") &&
            std::any_of(rooms_.begin(), rooms_.end(),
                        [&](const Room& r) { return r.at.deck == deck && r.at.type == "charger" && r.working(); });
+}
+
+bool World::full(const Room& bin) const {
+    return bin.at.type == "litter_bin" && bin.units > tuned("LITTER_BIN_WORTH_EMPTYING", 3);
 }
 
 bool World::low(const Scuzzer& s) const {
@@ -174,6 +181,8 @@ bool World::wanted(const Scuzzer& s) const {
             return rooms_[static_cast<size_t>(s.target)].working();
         case Scuzzer::Job::kClean:
             return rubbish(s.deck, s.target);
+        case Scuzzer::Job::kEmpty:
+            return full(rooms_[static_cast<size_t>(s.target)]);
         case Scuzzer::Job::kCarry:
             for (const Order& o : orders_)
                 if (o.number == s.target)
@@ -229,7 +238,9 @@ void World::choose(Scuzzer& s) {
     Scuzzer::Job job = Scuzzer::Job::kIdle;
     // A candidate of the kind in hand: it wins if there is a way to it and it is the nearest so far.
     const auto offer = [&](Scuzzer::Job kind, int target) {
-        const auto tidies = [](Scuzzer::Job j) { return j == Scuzzer::Job::kClean || j == Scuzzer::Job::kStow; };
+        const auto tidies = [](Scuzzer::Job j) {
+            return j == Scuzzer::Job::kClean || j == Scuzzer::Job::kEmpty || j == Scuzzer::Job::kStow;
+        };
         // A kind that comes first has a taker.
         if (job != Scuzzer::Job::kIdle && job != kind && !(tidies(job) && tidies(kind))) return;
         Scuzzer probe = s;
@@ -265,14 +276,18 @@ void World::choose(Scuzzer& s) {
     };
     for (const Litter& l : litter_) lies(l.deck, l.x, l.y);
     for (const PortablePlacement& p : portables)
-        if (p.type == "junk" && round_ >= p.left_alone) lies(p.deck, p.x, p.y);
+        if (sweepable(p)) lies(p.deck, p.x, p.y);
+    std::vector<int> bins;
+    for (int i = 0; i < rooms; ++i)
+        if (rooms_[i].at.deck == s.deck && full(rooms_[i]) && !taken(Scuzzer::Job::kEmpty, i)) bins.push_back(i);
     // Only a full scuzzer that has more to fetch goes to the recycler. Without one it cleans on, and what it picks up
     // is lost (the exe, 0x440470).
-    if (s.junk >= kMaxJunk && !lying.empty())
+    if (s.junk >= kMaxJunk && !(lying.empty() && bins.empty()))
         for (int i = 0; i < rooms; ++i)
             if (rooms_[i].at.deck == s.deck && rooms_[i].at.type == "recycler" && rooms_[i].working())
                 offer(Scuzzer::Job::kDump, i);
     for (const int cell : lying) offer(Scuzzer::Job::kClean, cell);
+    for (const int i : bins) offer(Scuzzer::Job::kEmpty, i);
     if (const int hold = hold_for(s.deck); hold >= 0 && from.steps[gate(rooms_[hold])] >= 0)
         for (const PortablePlacement& p : portables)
             if (p.deck == s.deck && stowable(p) && !taken(Scuzzer::Job::kStow, at(p.x, p.y)))
@@ -303,16 +318,26 @@ void World::work(Scuzzer& s) {
             if (++s.busy < kCleanRounds) return;
             const auto here = [&](const auto& l) { return l.deck == s.deck && at(l.x, l.y) == s.target; };
             const auto litter = std::find_if(litter_.begin(), litter_.end(), here);
+            int worth = kJunkValue;
             if (litter != litter_.end()) {
                 litter_.erase(litter);
             } else {
                 const auto junk = std::find_if(portables.begin(), portables.end(),
-                                               [&](const PortablePlacement& p) { return p.type == "junk" && here(p); });
+                                               [&](const PortablePlacement& p) { return sweepable(p) && here(p); });
+                if (junk->type == kDeadBody) worth = recycle_value(*junk);
                 forget_orders(*junk);
                 portables.erase(junk);
             }
-            if (s.junk < kMaxJunk) ++s.junk, s.junk_value += kJunkValue;
+            if (s.junk < kMaxJunk) ++s.junk, s.junk_value += worth;
             ++revision_;
+            break;
+        }
+        case Scuzzer::Job::kEmpty: {
+            if (++s.busy < kCleanRounds) return;
+            Room& bin = rooms_[static_cast<size_t>(s.target)];
+            // All of it at once, more than it can carry too; a full one empties the bin for nothing.
+            if (s.junk < kMaxJunk) s.junk += bin.units, s.junk_value += bin.value;
+            bin.units = bin.value = 0;
             break;
         }
         case Scuzzer::Job::kDump: {
@@ -395,6 +420,10 @@ void World::run(Scuzzer& s) {
                 to = room.at.deck;
         for (const Litter& l : litter_)
             if (to == Deck::kSub && l.deck != s.deck && !locked(l.deck)) to = l.deck;
+        for (const PortablePlacement& p : portables)
+            if (to == Deck::kSub && p.deck != s.deck && !locked(p.deck) && sweepable(p)) to = p.deck;
+        for (const Room& room : rooms_)
+            if (to == Deck::kSub && room.at.deck != s.deck && !locked(room.at.deck) && full(room)) to = room.at.deck;
         if (to != s.deck) ride(s, to);
         return;
     }
@@ -417,7 +446,7 @@ void World::run(Scuzzer& s) {
     if (there > 0) {
         // Turned to what it works on.
         if (s.job == Scuzzer::Job::kCharge || s.job == Scuzzer::Job::kBuild || s.job == Scuzzer::Job::kRepair ||
-            s.job == Scuzzer::Job::kDump || (s.job == Scuzzer::Job::kStow && s.load)) {
+            s.job == Scuzzer::Job::kDump || s.job == Scuzzer::Job::kEmpty || (s.job == Scuzzer::Job::kStow && s.load)) {
             face(s, rooms_[static_cast<size_t>(s.target)]);
         }
         work(s);

@@ -117,7 +117,8 @@ struct Room {
     int work = 0, work_needed = 0;       // what the scuzzers have built of it, and what that takes
     int wear = 0;                        // 0 to 65535, comes with use
     int uses = 0;                        // how often a peep or scuzzer has used it
-    // Recycler: the rubbish that waits in it, and the energy it is worth. Sick bay: treatments its supplies last for.
+    // Recycler and litter bin: the rubbish that waits in it, and the energy it is worth. Sick bay: treatments its
+    // supplies last for.
     int units = 0, value = 0;
     Arm arm;  // recycler only
     // Sick bay: one for each of the fittings, those of the health charts are used. Empty: all are at home.
@@ -157,12 +158,13 @@ struct Scuzzer : Walker {
         kPatrol,
         kArrest,
         kEscort,
-        kDefuse
+        kDefuse,
+        kEmpty  // a litter bin
     };
     int number = -1;  // stays the same as long as it is on the station
     Job job = Job::kIdle;
-    // Room (charge, build, repair, dump), the cell of the rubbish, of the bomb or of the patrol, the number of the
-    // carry order or of the peep. Stowing: the cell of the crate, once that is in its arms the cargo hold.
+    // Room (charge, build, repair, dump, empty), the cell of the rubbish, of the bomb or of the patrol, the number of
+    // the carry order or of the peep. Stowing: the cell of the crate, once that is in its arms the cargo hold.
     int target = -1;
     int busy = 0;  // rounds spent at the job
     int battery = 0, condition = 0;
@@ -193,7 +195,7 @@ struct Vermin : Talker {
     int mind = 10000;  // it goes when that is used up
     int age = 0;       // in rounds
     int diving = 0;    // rounds of its way back under the floor
-    int rest = 0;      // rounds it stays before its next step
+    int target = -1;   // the cell it runs to, -1: it rests
 };
 // Rounds it takes to climb out of the floor and to dive under again: the lengths of its takes.
 constexpr int kClimbRounds = 6, kDiveRounds = 5;
@@ -228,7 +230,9 @@ struct Peep : Talker {
     int learns = 0;         // the round after which a resident gets better at something
     // The disease its skin shows and how strongly, 0 to 255: it comes with a weak body and fades after the cure.
     int skin = 0, strength = 0;
-    bool wrapper = false;  // left of a meal: it drops that as litter
+    bool wrapper = false;  // left of a meal or a shop: it goes into a litter bin or onto the floor
+    int drops_after = 0;   // the round up to which it holds on to it
+    int bin = -1;          // the litter bin it takes it to, an index into rooms()
     // In a sick bay: the piece it walks from, -1: from outside, and the rounds of that walk behind it. With place -1 it
     // walks out.
     int came = -1, stride = 0;
@@ -696,7 +700,13 @@ private:
     void lay_out(const Peep& p);  // its body stays where it has died
     void clear_bodies();          // a round of them
     void breed();                 // a second of the rubbish
-    bool run(Vermin& v);          // false: it has gone
+    // Whether a scuzzer may sweep it up: junk, and the dead once they have fallen.
+    bool sweepable(const PortablePlacement& p) const;
+    bool full(const Room& bin) const;  // a litter bin with enough in it for a scuzzer to come
+    // peeps.cpp: the litter bin it sees from where it is, -1: none; and a round of taking the wrapper there.
+    int bin_in_sight(const Peep& p) const;
+    void bin(Peep& p);
+    bool run(Vermin& v);  // false: it has gone
 
     // security.cpp
     void police(Scuzzer& s);  // a round of a security scuzzer

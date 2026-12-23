@@ -102,7 +102,8 @@ constexpr RoomType kRoomTypes[] = {
     // ponytail: in the original these are single pieces of furniture, not rooms; as rooms without a floor of their own
     // they are built, drawn and saved like everything else.
     {"plaza_bench", {2, 1}, 3, 0},
-    {"plaza_lamp", {1, 1}, 3, 0}};
+    {"plaza_lamp", {1, 1}, 3, 0},
+    {"litter_bin", {1, 1}, 3, 0}};
 
 const RoomType* room_type(const std::string& name) {
     for (const RoomType& type : kRoomTypes)

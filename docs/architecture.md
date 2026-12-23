@@ -398,7 +398,7 @@ The segments (`World::span`): 0 is the one the mission starts with, those before
 
 ## Scuzzers
 
-`world/scuzzers.cpp`. Ein Scuzzer steht auf einem Feld seines Decks, geht in vier Richtungen um Räume und Kisten herum (Breitensuche über das Raster, der Ring schließt sich nicht: durch ein offenes Schott geht es ins nächste Segment) und sucht sich Arbeit in dieser Reihenfolge, bei gleicher Art die nächste: sich laden, eine Kiste tragen, bauen, reparieren, Müll zum Recycler bringen, Müll aufheben oder eine Kiste in den Frachtraum bringen. An einem Raum wird von den freien Feldern daneben gearbeitet, mehrere Scuzzer bauen am selben Raum.
+`world/scuzzers.cpp`. Ein Scuzzer steht auf einem Feld seines Decks, geht in vier Richtungen um Räume und Kisten herum (Breitensuche über das Raster, der Ring schließt sich nicht: durch ein offenes Schott geht es ins nächste Segment) und sucht sich Arbeit in dieser Reihenfolge, bei gleicher Art die nächste: sich laden, eine Kiste tragen, bauen, reparieren, Müll zum Recycler bringen, Müll und Leichen aufheben, einen Mülleimer leeren oder eine Kiste in den Frachtraum bringen. An einem Raum wird von den freien Feldern daneben gearbeitet, mehrere Scuzzer bauen am selben Raum.
 
 | Regel | Beleg |
 | --- | --- |
@@ -418,7 +418,7 @@ The segments (`World::span`): 0 is the one the mission starts with, those before
 
 Die Vorgaben der Tuning-Werte, die keine Datei nennt, stehen in der Exe an der Stelle, die den Namen anmeldet. Gezeichnet wird `data/scutter.ssm` (MkI) mit den Takes `stand`, `Walk`, `work`, `work2`, `sweep`, `throwobject`, `charge`, `boxstand`, `boxshuffle`, Müll ist je Stück ein Teil aus `data/Garbage/garbage.SSM` (Müllkisten) oder `vending garbage.SSM` (Abfall der Gäste), ausgewählt nach der Nummer (Exe `0x402EA0`). Die getragene Kiste sitzt zwischen den Händen des Modells, kleiner als am Boden; `SCUTTER_CARRY_X`, `_Y`, `_Z` (42, 225, 179) der Exe sind noch nicht gedeutet. Die Baustufen nehmen die Form des fertigen Modells mit den Bildern `data/building/3and1.tga` und `internals.tga`, das Hologramm ist das Modell durchscheinend; wie das Original sie auflegt, ist nicht gelesen.
 
-Nicht gebaut: Scuzzer MkII und MkIII, Security Scuzzer, die Oberfläche zum Befehlen (Kisten tragen geht über `World::carry`), Abnutzung durch Benutzer und neuer Müll (kommen mit den Bewohnern, Schritt 5), Mülleimer, andere Decks als das Technikdeck.
+Nicht gebaut: Scuzzer MkII und MkIII, Security Scuzzer, die Oberfläche zum Befehlen (Kisten tragen geht über `World::carry`), Abnutzung durch Benutzer und neuer Müll (kommen mit den Bewohnern, Schritt 5), andere Decks als das Technikdeck.
 
 ## Besucher und Bewohner
 
@@ -514,13 +514,19 @@ Assumed: price of a medical crate (1000), that the patient of the x-ray machine 
 | --- | --- |
 | Who has had nothing to do for 100 rounds chats with a neighbour of whom the same holds, for 30 to 59 rounds, then waits as long | exe `0x428010`, `0x424720` |
 | At the end each may catch what the other has, by the `Contagion` percent of the disease in the class data. A chat with vermin brings a disease drawn by `VerminRatio`, by `DISEASE_VERMIN_CHANCE` | exe `0x425230`, `0x49E410` |
-| The skin shows the disease the stronger the weaker the body is, from 6000 down to 3000, and clears after the cure | exe `0x49DFD0`; that `data/disease/<name>.tga` is added to the skin is assumed. Alien spawn, cold and radiation sickness have no picture |
+| The skin shows the disease the stronger the weaker the body is, from 6000 down to 3000, and clears after the cure | exe `0x49DFD0`; `data/disease/<name>.tga` is added to the skin and then lit, each picture repeating 2 to 10 times over it. Alien spawn, cold and radiation sickness have no picture (exe `0x64D430`, `0x5C4B60`, `0x7493A8`) |
 | Whoever dies of the exploding head bursts: each triangle of the figure flies its own way at 72, falls with 7 a round, lies and is gone after 64 rounds | exe `0x5C7660`; the fading is assumed |
 | Litter and junk that lie for 120 to 183 s bring forth vermin, then every 360 to 423 s, at most `VERMIN_PER_SEGMENT_DECK` (25) a deck of a segment. The mission's `vermin_count` counts them | exe `0x41B2C0` |
-| It climbs out of the floor, runs about and dives under again when its mind is used up | mood file; which way it runs is assumed |
-| A meal leaves a wrapper: the peep drops it on the next cell without anything on it, not before round 600 and at most `LITTER_PER_SEGMENT_DECK` (50) a deck of a segment | exe `0x428410` |
+| It climbs out of the floor, runs about and dives under again when its mind is used up | mood file |
+| It stands, then runs to a spot up to four cells away in each direction, the near ones likelier | exe `0x429340`; that it decides once a second and goes straight at the spot is assumed |
+| Of a hundred visitors who arrive, `DISEASE_DOCKING_CHANCE` come ill, with a disease drawn by `VerminRatio`. 10 in missions 3 and 6, 5 in mission 5, 0 in 1 and 2. Guests of the script never do | exe `0x435650` |
+| A meal leaves a wrapper: the peep drops it on the next cell without anything on it, not before round 600 and at most `LITTER_PER_SEGMENT_DECK` (50) a deck of a segment. After a shop it holds on to the wrapper for 36 to 48 rounds first | exe `0x428410`, `0x47751E` |
+| Every 8 rounds a peep with a wrapper looks around, mostly a square of 3 x 3 cells and now and then of up to 11 x 11. A litter bin there that nobody else is at gets the wrapper (10 E) | exe `0x428550`, `0x429630` |
+| A litter bin needs no room: it stands where its crate is unpacked | exe, furniture table `0x7BD8C8` |
+| A scuzzer empties a bin with more than `LITTER_BIN_WORTH_EMPTYING` (3) in it, all at once; if it is full already the contents are lost | exe `0x43F2F0`, `0x442020` |
+| Scuzzers carry the dead off like rubbish, a body being worth its `RecycleValue` | exe `0x43F2F0`, `0x442020` |
 
-Missing: visitors that arrive ill by themselves, corpses that lie about, litter bins.
+Missing: the lid of the litter bin does not move (`LITTER_BIN_OPEN_RATE`).
 
 ## Security
 

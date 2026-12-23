@@ -157,6 +157,7 @@ ClassData load_class_data(const std::string& game_dir, int mission,
                                        {"room plaza_bench", "furn plaza_bench"},
                                        {"room plaza_lamp", "furn lamp"},
                                        {"furn plaza_lamp", "furn lamp"},
+                                       {"room litter_bin", "furn litter_bin"},
                                        {"furn lab_bench", "furn bench"}}) {
         const auto found = data.classes.find(file);
         if (found == data.classes.end()) continue;

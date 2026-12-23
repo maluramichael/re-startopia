@@ -440,6 +440,7 @@ const RoomModel& room_model(const std::string& type) {
         {"shop_general", "shops/", "shops.SSM", {"shop06", "shop door06", "curb", "below"}},
         {"plaza_bench", "plaza/", "bench.ssm", {}},
         {"plaza_lamp", "plaza/", "streetlamp.ssm", {}},
+        {"litter_bin", "bin/", "bin.SSM", {}},
     };
     for (const RoomModel& model : models)
         if (type == model.type) return model;
@@ -946,6 +947,8 @@ constexpr float kVerminScale = 0.5f;
 constexpr const char* kSkins[kDiseases] = {"ExplodyHead", "BlotchyGreen", "SpacePlague", nullptr,
                                            nullptr,       nullptr,        "SolarFever",  "LunaPsychosis",
                                            "Nymphitus",   "GutWorms",     "DroopEye",    "Hyperactivitus"};
+// How often each picture repeats over the skin (the exe, 0x7493A8).
+constexpr float kSkinScale[kDiseases] = {2, 10, 2, 0, 0, 0, 3, 2, 6, 4.5f, 4.5f, 3};
 bool shows(int disease) {
     return disease > 0 && kSkins[disease - 1];
 }
@@ -1028,16 +1031,16 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
         const bool walking = stand(s, figure);
         figure.crate = s.load ? s.load->type : "";
         using Job = Scuzzer::Job;
-        figure.take = walking                 ? (!figure.crate.empty() ? "boxshuffle" : "Walk")
-                      : s.job == Job::kBuild  ? "work"
-                      : s.job == Job::kRepair ? "work2"
-                      : s.job == Job::kClean  ? "sweep"
-                      : s.job == Job::kDump   ? "throwobject"
-                      : s.job == Job::kCharge ? "charge"
-                      : s.job == Job::kDefuse ? "work"
-                      : s.job == Job::kArrest ? "shrug"
-                      : !figure.crate.empty() ? "boxstand"
-                                              : "stand";
+        figure.take = walking                                        ? (!figure.crate.empty() ? "boxshuffle" : "Walk")
+                      : s.job == Job::kBuild                         ? "work"
+                      : s.job == Job::kRepair                        ? "work2"
+                      : s.job == Job::kClean || s.job == Job::kEmpty ? "sweep"
+                      : s.job == Job::kDump                          ? "throwobject"
+                      : s.job == Job::kCharge                        ? "charge"
+                      : s.job == Job::kDefuse                        ? "work"
+                      : s.job == Job::kArrest                        ? "shrug"
+                      : !figure.crate.empty()                        ? "boxstand"
+                                                                     : "stand";
         if (s.police) figure.model = Figure::kPoliceScuzzer, figure.key = "PoliceScutter";
         out.push_back(figure);
     }
@@ -1417,7 +1420,7 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
     for (const RoomPlacement& room : rooms) {
         if (room.deck != deck) continue;
         const Footprint f = room_footprint(room);
-        if (room.type != "plaza_bench" && room.type != "plaza_lamp")
+        if (room.type != "plaza_bench" && room.type != "plaza_lamp" && room.type != "litter_bin")
             outlined.push_back({room.x, room.y, f.along, f.across});
         // A room that is not finished keeps the station's floor.
         scene.stage = std::max(room.stage, 0);
@@ -1880,14 +1883,16 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
             put(parts_->crate, {&skin}, {at.apply(kCarryAt), at.turn, kCarryScale}, nullptr, -1);
         }
         if (figure.disease && figure.strength > 0) {
-            // assumption: added to the skin, black in the picture is healthy; how the original mixes them is not read.
+            // Added to the skin and then lit, black in the picture is healthy (the exe, 0x64D430).
             const Image& rash = load_glow(parts_->textures, parts_->data, parts_->data + "disease/",
                                           std::string(kSkins[figure.disease - 1]) + ".tga");
             for (size_t i = first, end = posed.size(); i < end; ++i) {
                 WorldTriangle t = posed[i];
                 t.texture = &rash, t.blend = true;
-                for (WorldCorner& c : t.c)
+                for (WorldCorner& c : t.c) {
                     for (float& light : c.light) light *= figure.strength;
+                    c.u *= kSkinScale[figure.disease - 1], c.v *= kSkinScale[figure.disease - 1];
+                }
                 posed.push_back(t);
             }
         }
