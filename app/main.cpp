@@ -807,25 +807,24 @@ int run(const Options& o) {
 }
 
 int start(int argc, const char* const* argv) {
-    bool background = true;  // until the arguments say otherwise: no message box
+    const bool hidden = hidden_run(argc, argv);
+    if (!hidden) re::log_open("startopia.log");
     try {
         const Options o = parse(argc, argv);
         // ffmpeg of -showcase-record runs under the same limit and takes more than the game.
         re::limit_memory("STARTOPIA_MEM_MB", o.record.empty() ? 1024 : 4096);
-        background = o.background;
         // The sound output asks for it by itself.
-        if (background)
+        if (o.background)
 #ifdef _WIN32
             _putenv_s("STARTOPIA_BACKGROUND", "1");
 #else
             setenv("STARTOPIA_BACKGROUND", "1", 1);
 #endif
-        if (!background) re::log_open("startopia.log");
         return run(o);
     } catch (const std::exception& e) {
         re::log_line("error: %s", e.what());
         std::fprintf(stderr, "error: %s\n", e.what());
-        if (!background) show_error(e.what());
+        if (!hidden) show_error(e.what());
         return 1;
     }
 }

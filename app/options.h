@@ -23,6 +23,10 @@ struct Options {
     std::vector<std::pair<std::string, std::string>> settings;  // switches that go before startopia.ini
 };
 
+// Whether the command line or STARTOPIA_BACKGROUND asks for a run nobody watches: no message box, no log file. Known
+// without parse, whose own errors have to be seen.
+bool hidden_run(int argc, const char* const* argv);
+
 // Throws on an unknown argument or a bad value.
 Options parse(int argc, const char* const* argv);
 

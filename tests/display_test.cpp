@@ -5,6 +5,7 @@
 #include <fstream>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include <re/test.h>
 
@@ -12,6 +13,7 @@
 #include "gfx/layout.h"
 #include "gfx/renderer.h"
 #include "menu/front_end.h"
+#include "options.h"
 #include "platform.h"
 #include "platform/settings.h"
 #include "platform/window.h"
@@ -64,6 +66,30 @@ double black(const Image& picture, int x0, int x1) {
 }
 
 }  // namespace
+
+// Errors of the command line are thrown by parse, so this is decided without it: the error box shows unless hidden.
+RE_TEST(display_hidden_run) {
+    const auto environment = [](const std::string& value) {
+#ifdef _WIN32
+        _putenv_s("STARTOPIA_BACKGROUND", value.c_str());
+#else
+        setenv("STARTOPIA_BACKGROUND", value.c_str(), 1);
+#endif
+    };
+    const char* old = std::getenv("STARTOPIA_BACKGROUND");
+    const std::string mode = old ? old : "";
+    const auto hidden = [](std::vector<const char*> args) {
+        args.insert(args.begin(), "startopia");
+        return hidden_run(static_cast<int>(args.size()), args.data());
+    };
+    environment("0");
+    check(!hidden({"-playintro", "abc"}), "a bad value of a watched run is shown");
+    for (const char* hides : {"-background", "-quit", "-shot"})
+        check(hidden({"-credits", "abc", hides}), std::string("a bad value stays silent with ") + hides);
+    environment("1");
+    check(hidden({"-credits", "abc"}), "a bad value stays silent with the environment variable");
+    environment(mode);
+}
 
 RE_TEST(display_interface_factor) {
     struct Case {

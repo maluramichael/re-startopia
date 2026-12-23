@@ -2,6 +2,8 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <initializer_list>
 #include <stdexcept>
 
 #include <re/background.h>
@@ -10,6 +12,13 @@
 #include "platform/settings.h"
 
 namespace startopia {
+
+bool hidden_run(int argc, const char* const* argv) {
+    for (int i = 1; i < argc; ++i)
+        for (const char* hides : {"-background", "-quit", "-shot"})
+            if (std::strcmp(argv[i], hides) == 0) return true;
+    return re::background_mode("STARTOPIA_BACKGROUND");
+}
 
 Options parse(int argc, const char* const* argv) {
     Options o;
@@ -92,7 +101,7 @@ Options parse(int argc, const char* const* argv) {
     o.autopilot = o.autopilot || o.showcase || !o.record.empty();
     if (!o.record.empty()) o.showcase = false;  // the video has no window to watch
     if (o.showcase && o.showcase_sound) o.speed = 1;
-    o.background = o.background || o.quit || !o.shot.empty() || re::background_mode("STARTOPIA_BACKGROUND");
+    o.background = hidden_run(argc, argv);
     return o;
 }
 
