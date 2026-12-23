@@ -135,6 +135,7 @@ struct Scuzzer : Walker {
         kEscort,
         kDefuse
     };
+    int number = -1;  // stays the same as long as it is on the station
     Job job = Job::kIdle;
     // Room (charge, build, repair, dump), the cell of the rubbish, of the bomb or of the patrol, the number of the
     // carry order or of the peep. Stowing: the cell of the crate, once that is in its arms the cargo hold.
@@ -674,6 +675,7 @@ private:
     std::array<int, 32> cured_{}, deaths_{}, arrived_{}, departed_{}, rehabs_{}, escapes_{};
     std::vector<Room> rooms_;
     std::vector<Scuzzer> scuzzers_;
+    int droid_numbers_ = 0;  // the next one's
     std::vector<Peep> peeps_;
     std::vector<Vermin> vermin_;
     int vermin_born_ = 0;  // counts down: their numbers are below 0 and leave those of the peeps alone

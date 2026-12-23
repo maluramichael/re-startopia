@@ -102,7 +102,7 @@ static void archive(Archive& a, Walker& w) {
 
 static void archive(Archive& a, Scuzzer& s) {
     archive(a, static_cast<Walker&>(s));
-    a(s.job, s.target, s.busy, s.battery, s.condition, s.load, s.junk, s.junk_value, s.police);
+    a(s.number, s.job, s.target, s.busy, s.battery, s.condition, s.load, s.junk, s.junk_value, s.police);
 }
 
 static void archive(Archive& a, Talker& t) {
@@ -156,7 +156,7 @@ static void archive(Archive& a, Trade& t) {
 
 // Not in it: data_, node_spend_, node_seconds_ and first_segment_ come from the game's files, cells_ from the rooms.
 void World::archive(Archive& a) {
-    a(energy.earned, energy.spent, balance_.earned, balance_.spent);
+    a(energy.earned, energy.spent, balance_.earned, balance_.spent, droid_numbers_);
     a(energy.stored, energy.available, energy.demand, energy.supply, portables, buffer);
     a(locked_, techs_, cured_, deaths_, arrived_, departed_, rooms_, scuzzers_, peeps_, litter_, numbers_, dice_.state,
       vermin_, vermin_born_, bursts_, chance_.state, rehabs_, escapes_, blasts_, watch_.state, decay_.state);

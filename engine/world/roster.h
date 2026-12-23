@@ -35,8 +35,8 @@ public:
     enum class Column { kName, kSkill, kDedication, kLoyalty, kCost, kMood };
     static constexpr int kRows = 9, kFilters = 9;
 
-    // Who of the open tab the filter lets through, in their order: the numbers of the peeps, or of the droids their
-    // places in World::scuzzers(). Nobody in the overview.
+    // Who of the open tab the filter lets through, in their order: the numbers of the peeps or droids. Nobody
+    // in the overview.
     std::vector<int> listed(const World& world);
     std::string name(const Peep& p);  // with its race in brackets
     std::string name(const Scuzzer& s);

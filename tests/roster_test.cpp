@@ -233,6 +233,12 @@ RE_TEST_DATA(roster_droids_and_overview) {
     station.camera.position.x = 1000;
     play.left(roster.portrait());
     check(station.camera.gliding(), "the portrait takes the camera to it");
+    // The chosen one goes into the pattern buffer and comes back as another.
+    check(world.beam_scuzzer(1) && roster.listed(world) == List({0, 2}), "beamed up it is off the list");
+    play.shot("roster_droid_beamed");
+    station.camera = {};
+    play.left(roster.portrait());
+    check(!station.camera.gliding(), "nowhere to go to");
 
     // Nobody there: all is well, and nothing has come in or gone out.
     play.left(roster.tab(Roster::Tab::kOverview));

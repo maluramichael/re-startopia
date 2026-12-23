@@ -305,6 +305,7 @@ bool World::put_down(size_t slot, Deck deck, int x, int y, int quarter_turns) {
         s.condition = held.condition;
         s.junk = held.junk, s.junk_value = held.value;
         s.police = held.content == kPoliceScutter;
+        s.number = droid_numbers_++;
         scuzzers_.push_back(s);
         buffer.erase(buffer.begin() + static_cast<std::ptrdiff_t>(slot));
         ++revision_;
@@ -329,6 +330,7 @@ bool World::unpack(const PortablePlacement& crate, int x, int y, Deck deck, int 
         s.deck = deck, s.x = s.from_x = x, s.y = s.from_y = y;
         s.battery = s.condition = data_.number("SCUTTER_BATTERY_SIZE");
         s.police = crate.content == kPoliceScutter;
+        s.number = droid_numbers_++;
         scuzzers_.push_back(s);
     } else {
         if (crate.type != "hard_plan_crate") return false;

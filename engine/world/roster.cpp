@@ -55,6 +55,12 @@ unsigned bit_of(const std::string& race) {
     return 1u << std::size(kIcons);  // never filtered
 }
 
+const Scuzzer* find_droid(const World& world, int number) {
+    const auto found = std::find_if(world.scuzzers().begin(), world.scuzzers().end(),
+                                    [&](const Scuzzer& s) { return s.number == number; });
+    return found == world.scuzzers().end() ? nullptr : &*found;
+}
+
 const Peep* find(const World& world, int number) {
     const auto found =
         std::find_if(world.peeps().begin(), world.peeps().end(), [&](const Peep& p) { return p.number == number; });
@@ -185,14 +191,15 @@ std::string Roster::name(const Peep& p) {
 std::vector<int> Roster::listed(const World& world) {
     if (tab_ == Tab::kOverview) return {};
     if (tab_ == Tab::kDroids) {
-        const std::vector<Scuzzer>& droids = world.scuzzers();
-        std::vector<int> out;
-        for (size_t i = 0; i < droids.size(); ++i)
-            if (filter_of_tab() & bit_of(droids[i])) out.push_back(static_cast<int>(i));
-        std::stable_sort(out.begin(), out.end(), [&](int a, int b) {
+        std::vector<const Scuzzer*> droids;
+        for (const Scuzzer& s : world.scuzzers())
+            if (filter_of_tab() & bit_of(s)) droids.push_back(&s);
+        std::stable_sort(droids.begin(), droids.end(), [&](const Scuzzer* a, const Scuzzer* b) {
             if (falling_) std::swap(a, b);
-            return name(droids[static_cast<size_t>(a)]) < name(droids[static_cast<size_t>(b)]);
+            return name(*a) < name(*b);
         });
+        std::vector<int> out;
+        for (const Scuzzer* s : droids) out.push_back(s->number);
         return out;
     }
     std::vector<const Peep*> peeps;
@@ -245,7 +252,7 @@ bool Roster::press(World& world) {
     const auto bleep = [&](const char* file) { sounds_.push_back(std::string("data/sfx/hi/sfx/panel/") + file); };
     if (portrait().contains(x_, y_)) {
         if (tab_ == Tab::kDroids) {
-            if (chosen_ >= 0) visit_ = world.scuzzers().at(static_cast<size_t>(chosen_));
+            if (const Scuzzer* s = find_droid(world, chosen_)) visit_ = *s;
         } else if (const Peep* p = world.peep(chosen_)) {
             visit_ = *p;
         }
@@ -390,9 +397,8 @@ void Roster::draw(const World& world, std::vector<Layer>& out) {
     std::vector<Line> lines;
     const bool droids = tab_ == Tab::kDroids, overview = tab_ == Tab::kOverview;
     const unsigned races = kinds(world), filter = filter_of_tab();
-    const auto droid = [&](int place) -> const Scuzzer& { return world.scuzzers().at(static_cast<size_t>(place)); };
     std::string face;
-    if (droids && chosen_ >= 0) face = droid(chosen_).police ? "fuzzer" : "scuzzer";
+    if (const Scuzzer* s = droids ? find_droid(world, chosen_) : nullptr) face = s->police ? "fuzzer" : "scuzzer";
     if (const Peep* p = droids ? nullptr : find(world, chosen_)) face = race_picture(p->race);
     std::string key = std::to_string(static_cast<int>(tab_)) + face + " " + std::to_string(filter & races) + " " +
                       std::to_string(top) + "/" + std::to_string(all.size()) + " ";
@@ -400,7 +406,9 @@ void Roster::draw(const World& world, std::vector<Layer>& out) {
         const int who = shown(world, i);
         if (who < 0) break;
         if (droids) {
-            lines.push_back({name(droid(who)), "", {}, 0, 0, who == chosen_});
+            const Scuzzer* s = find_droid(world, who);
+            if (!s) break;
+            lines.push_back({name(*s), "", {}, 0, 0, who == chosen_});
             key += lines.back().name + (lines.back().chosen ? "*" : " ");
             continue;
         }
