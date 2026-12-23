@@ -338,9 +338,15 @@ void Hand::menu_press(const Camera& camera, const World& world) {
         }
     }
     if (const std::optional<Vec3> at = pick(camera, x_, y_)) {
+        const Room* room = world.room_at(deck_, cell_of(at->x), cell_of(at->y));
+        // The cargo hold shows what lies in it (tutorial 3).
+        if (room && room->built() && room->at.type == "cargo_bay") {
+            hold_ = static_cast<int>(room - world.rooms().data());
+            actions_.push_back("findroom " + room->at.type);
+            return;
+        }
         // A room that takes furniture has its window, with the button that opens it again.
         // ponytail: the original has one for every room (power, demolish); add them with those buttons.
-        const Room* room = world.room_at(deck_, cell_of(at->x), cell_of(at->y));
         if (room && room->built() && room_scalable(room->at.type)) {
             room_ = static_cast<int>(room - world.rooms().data());
             actions_.push_back("findroom " + room->at.type);

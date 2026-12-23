@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <optional>
+#include <set>
 #include <string>
 
 #include <re/test.h>
@@ -78,17 +79,6 @@ struct Play {
         return nullptr;
     }
 
-    // A free cell in the picture, away from the panels at the edges.
-    std::array<int, 2> free_cell() {
-        for (int y = 12; y < 26; ++y)
-            for (int x = 6; x < 14; ++x) {
-                const std::array<int, 2> p = at(x + 0.5f, y + 0.5f);
-                if (p[0] > 100 && p[0] < 560 && p[1] > 180 && p[1] < 440 && world().free_cell(Deck::kSub, x, y))
-                    return p;
-            }
-        return {320, 300};
-    }
-
     // Holds the camera keys until the spot is well inside the picture, below the panel.
     std::array<int, 2> look_at(float x, float y, float height = 0) {
         for (int i = 0; i < 600; ++i) {
@@ -117,8 +107,24 @@ struct Play {
         return {320, 300};
     }
 
+    // A free cell in the picture, away from the panels at the edges. If none is in sight, the camera goes to the middle
+    // of the deck.
+    std::array<int, 2> free_cell(bool may_look = true) {
+        for (int y = 12; y < 26; ++y)
+            for (int x = 6; x < 14; ++x) {
+                if (!screen_of(station.seen(), {(x + 0.5f) * kCellSize, (y + 0.5f) * kCellSize, 0})) continue;
+                const std::array<int, 2> p = at(x + 0.5f, y + 0.5f);
+                if (p[0] > 100 && p[0] < 560 && p[1] > 180 && p[1] < 440 && world().free_cell(Deck::kSub, x, y))
+                    return p;
+            }
+        if (!may_look) return {320, 300};
+        look_at(9.5f, 16.5f);
+        return free_cell(false);
+    }
+
     // The free size plan of tutorial 2: a berth of five by four cells with its corner here.
     static constexpr int kPlanX = 3, kPlanY = 6, kPlanAlong = 5, kPlanAcross = 4;
+    static constexpr int kHoldX = 6;  // tutorial 3's hold, at the long hull wall
 
     void left_cell(int x, int y, float height = kBlueprintHeight) {
         const std::array<int, 2> to = look_at(x + 0.5f, y + 0.5f, height);
@@ -161,6 +167,29 @@ struct Play {
         const std::array<int, 2> to = at(plan.x + f.along / 2.0f, plan.y + f.across / 2.0f);
         left(to[0], to[1]);
         check(station.hand.cursor(world()) == 0x55, "the blueprint is taken up");
+    }
+
+    void trade() {
+        const std::vector<Goods>& goods = station.script.trade()->goods;
+        for (size_t i = 0; i < goods.size() && i < MissionPanel::kTradeRows; ++i)
+            if (goods[i].stock) {
+                left(station.panel.trade_item(i));
+                return;
+            }
+        for (size_t i = 0; i < goods.size() && i < MissionPanel::kTradeRows; ++i)
+            if (goods[i].bought) {
+                left(station.panel.sell_item(i));
+                return;
+            }
+    }
+
+    // The kinds of goods the hold's window lists.
+    int rows_in_hold() {
+        std::set<std::string> kinds;
+        for (const Room& room : world().rooms())
+            for (const StoredCrate& stored : room.at.cargo) kinds.insert(stored.crate.type + stored.crate.content);
+        check(!kinds.empty(), "something is in the hold: " + progress());
+        return static_cast<int>(kinds.size());
     }
 
     // One thing the panel or a message asks for.
@@ -282,6 +311,33 @@ struct Play {
                 shot("bulkhead_button");
                 return;
             }
+            // Tutorial 3: the hold is drawn up at the hull wall, goods are traded and taken out of it.
+            if (t.what == "cargobaybuilt") {
+                if (const std::optional<Rect> accept = station.hand.accept_button(world())) {
+                    left(*accept);
+                    return;
+                }
+                if (cursor == 0x55) {
+                    left_cell(kHoldX + 1, 2);
+                    return;
+                }
+            }
+            if (t.what == "pbuffer_size" && world().portables.empty()) {
+                if (station.script.trade() && station.script.trade()->open) {
+                    const Rect w = station.panel.trade_window();
+                    const re::ViewRect on = station.layout().place(w);
+                    right(on.x + on.w / 2, on.y + on.h / 2);  // out of the way
+                    return;
+                }
+                if (station.hand.cursor(world()) == 0 && world().buffer.empty()) {
+                    const std::array<int, 2> to = look_at(kHoldX + 2.0f, 2.5f);
+                    right(to[0], to[1]);
+                    shot("hold_window");
+                    const Layout& l = station.layout();
+                    left(Hand::row(0, rows_in_hold(), l.ui_width, l.ui_height));
+                    return;
+                }
+            }
             if (t.what.rfind("findpeep ", 0) == 0) {
                 for (const Peep& p : world().peeps())
                     if (p.race == t.what.substr(9)) {
@@ -293,6 +349,12 @@ struct Play {
         }
         if (message && (!tutorial() || tutorial()->wait == Tutorial::Wait::kMessage || message->choice)) {
             left(station.panel.tick_button());
+            return;
+        }
+        // The trader's window: one click a second buys a crate, or sells one back, until the script has counted enough.
+        if (!tutorial() && station.script.trade() && station.script.trade()->open) {
+            trade();
+            run(24);
             return;
         }
         // The bench's blueprint lies and no panel says more: the second click sets it up.
@@ -346,6 +408,19 @@ RE_TEST_DATA(tutorial_2_is_finished) {
     check(play.world().count("plaza_bench") == 1, "the bench stands");
     check(play.world().count("berth") == 1 && play.world().fitted("bunk") >= 1, "the berth has its bunk");
     check(play.world().segments() == 2, "the second segment is open");
+}
+
+RE_TEST_DATA(tutorial_3_is_finished) {
+    Play play(game_dir, 32);
+    play.play();
+    check(play.station.script.result() == MissionRun::Result::kWon, "won: " + play.progress());
+    // The hold's plan out of its crate, built, the trader, the hold's window, a crate out and set down.
+    for (const char* key : {"50", "51", "52", "53", "55", "56", "57", "58"})
+        check(play.seen.find("tutorial_tutorial" + std::string(key) + " ") != std::string::npos,
+              "panel " + std::string(key) + ": " + play.seen);
+    check(play.said.find("tutorial_tutorial59 ") != std::string::npos, "the closing call: " + play.said);
+    check(play.world().count("cargo_bay") == 1, "the hold stands");
+    check(!play.world().portables.empty(), "a crate lies on the deck again");
 }
 
 // Every tutorial's script is understood as far as its commands go; tutorial 5 waits for combat.

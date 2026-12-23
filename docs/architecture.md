@@ -386,7 +386,7 @@ Gekauftes geht in einen Frachtraum mit freiem Platz, sonst auf den Boden (Exe `0
 | The hold is a room of 4 x 5 cells, not of free size. It has to stand at one of the two long walls of the hull with its back to it (`room_at_wall`) | exe `0x46D520`, flag 8 |
 | It has 36 places in six rows of shelves | exe `0x576BE0`, `CARGO_*` in the tuning |
 | Scuzzers stow what has stood on the floor for 180 rounds and nobody wants elsewhere (`Scuzzer::Job::kStow`), from the cell beside the barrier | exe `0x440940`, `0x43F2F0`, `0x5762E0` |
-| A click on the hold opens a list of what is in it, a click on a row beams one of them into the pattern buffer. A crate from the buffer dropped onto the hold goes in | recordings of tutorial 3; the original's window has five kinds to choose from, ours is one list |
+| A click on the hold, left or right, opens a list of what is in it (the tutorial's "findroom cargo_bay" is the right one), a click on a row beams one of them into the pattern buffer. A crate from the buffer dropped onto the hold goes in | recordings of tutorial 3; the original's window has five kinds to choose from, ours is one list |
 | No flag hangs behind it | recordings of tutorial 3 |
 
 Assumed: the shelves are filled from the bottom up. In the original a droid sorts the crates in, one after another. Missing: that droid and the barrier moving, and the auction.
