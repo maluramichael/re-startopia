@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <string>
 
@@ -47,12 +48,14 @@ DWORD run(const std::string& exe, const std::string& args) {
     return code;
 }
 
-std::string apps_value(const char* name) {
+// The setup's apps entry of this test folder.
+std::string apps_value(const std::string& root, const char* name) {
+    const std::string path =
+        "Software\\re-startopia-test\\" + std::to_string(std::hash<std::string>{}(root)) + "\\Uninstall";
     char value[MAX_PATH] = {};
     DWORD size = sizeof(value) - 1;
     HKEY key = nullptr;
-    if (RegOpenKeyExA(HKEY_CURRENT_USER, "Software\\re-startopia-test\\Uninstall", 0, KEY_READ, &key) != ERROR_SUCCESS)
-        return {};
+    if (RegOpenKeyExA(HKEY_CURRENT_USER, path.c_str(), 0, KEY_READ, &key) != ERROR_SUCCESS) return {};
     const LONG read = RegQueryValueExA(key, name, nullptr, nullptr, reinterpret_cast<BYTE*>(value), &size);
     RegCloseKey(key);
     return read == ERROR_SUCCESS ? value : "";
@@ -101,7 +104,7 @@ RE_TEST(setup_installs_and_removes) {
           "license and notice");
     check(load_lines(app + "\\startopia.ini") == decltype(load_lines("")){{"game", game}}, "the game folder is kept");
     check(exists(root + "\\startmenu\\RE Startopia.lnk") && exists(root + "\\desktop\\RE Startopia.lnk"), "shortcuts");
-    check(apps_value("InstallLocation") == app && apps_value("GameDir") == game, "apps entry");
+    check(apps_value(root, "InstallLocation") == app && apps_value(root, "GameDir") == game, "apps entry");
     // The window with what it finds: the folders of the installation.
     if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
         check(run(STARTOPIA_SETUP, "/shot \"" + std::string(folder) + "/setup.bmp\"" + test) == 0, "picture");
@@ -115,7 +118,7 @@ RE_TEST(setup_installs_and_removes) {
           "program files");
     check(!exists(root + "\\startmenu\\RE Startopia.lnk") && !exists(root + "\\desktop\\RE Startopia.lnk"),
           "shortcuts gone");
-    check(apps_value("InstallLocation").empty(), "apps entry gone");
+    check(apps_value(root, "InstallLocation").empty(), "apps entry gone");
     check(exists(app + "\\startopia.ini"), "settings stay");
     check(run(STARTOPIA_SETUP, "/S /uninstall" + test) == 1, "nothing left to remove");
 }

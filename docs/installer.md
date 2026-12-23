@@ -13,7 +13,7 @@ Stand: 22.12.2026. Vorlage: re-playbook, Handbuch Kapitel 12, und das Setup von 
 
 Ohne Fenster: `/S /game <ordner> [/dir <ziel>] [/desktop]` und `/S /uninstall`. Exitcodes 0 ok, 1 Fehler, 3 kein StarTopia im Ordner. Protokoll: `%TEMP%\re-startopia-setup.log`.
 
-Für Tests: `/testroot <ordner>` legt Programm, Startmenü, Desktop und Apps-Eintrag unter den Ordner bzw. `HKCU\Software\re-startopia-test`, `/shot <bmp>` zeichnet das Fenster außerhalb aller Bildschirme.
+Für Tests: `/testroot <ordner>` legt Programm, Startmenü, Desktop und Apps-Eintrag unter den Ordner bzw. `HKCU\Software\re-startopia-test\<Hash des Ordners>` (jeder Checkout hat seinen eigenen, parallele Testläufe stören sich nicht), `/shot <bmp>` zeichnet das Fenster außerhalb aller Bildschirme.
 
 ## Portable Zip
 

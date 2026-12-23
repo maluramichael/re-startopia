@@ -12,6 +12,7 @@
 #include <shlobj.h>
 
 #include <cstdio>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -86,7 +87,8 @@ Places places(const std::string& test_root) {
         // Empty if Windows names no folder: never install relative to the drive's root.
         if (!local.empty()) p.default_dir = local + "\\Programs\\re-startopia";
     } else {
-        p.key = std::string(kTestKey) + "\\Uninstall";
+        // A key per test folder: test runs of two checkouts must not remove each other's entry.
+        p.key = std::string(kTestKey) + "\\" + std::to_string(std::hash<std::string>{}(test_root)) + "\\Uninstall";
         p.start_menu = test_root + "\\startmenu";
         p.desktop = test_root + "\\desktop";
         p.default_dir = test_root + "\\app";
@@ -249,6 +251,8 @@ bool uninstall(std::string& error, std::string& pending) {
     DeleteFileA((g_places.desktop + kLink).c_str());
     RegDeleteKeyA(HKEY_CURRENT_USER, g_places.key.c_str());
     if (!g_places.test_root.empty()) {
+        // The folder's key, then the shared one, which stays while another run still has its own below.
+        RegDeleteKeyA(HKEY_CURRENT_USER, g_places.key.substr(0, g_places.key.rfind('\\')).c_str());
         RegDeleteKeyA(HKEY_CURRENT_USER, kTestKey);
         RemoveDirectoryA(g_places.start_menu.c_str());
         RemoveDirectoryA(g_places.desktop.c_str());
