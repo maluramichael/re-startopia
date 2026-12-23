@@ -14,7 +14,7 @@ void run(Camera& camera, const CameraInput& in, int ticks) {
     for (int i = 0; i < ticks; ++i) camera.tick(in);
 }
 
-bool near(float a, float b) {
+bool nearby(float a, float b) {
     return std::abs(a - b) < 1;
 }
 
@@ -31,33 +31,33 @@ RE_TEST(camera_keys_move_like_the_original) {
     CameraInput forward;
     forward.forward = true;
     camera.tick(forward);
-    check(near(camera.position.y, start.y - 25) && near(camera.position.x, start.x), "first tick: 25 units ahead");
+    check(nearby(camera.position.y, start.y - 25) && nearby(camera.position.x, start.x), "first tick: 25 units ahead");
     run(camera, forward, 23);
     const float before = camera.position.y;
     camera.tick(forward);
-    check(near(before - camera.position.y, 25 / 0.23f), "full speed: 25 units per 23 percent of damping");
-    check(near(camera.position.z, start.z), "moving ahead keeps the height although the view is tilted");
+    check(nearby(before - camera.position.y, 25 / 0.23f), "full speed: 25 units per 23 percent of damping");
+    check(nearby(camera.position.z, start.z), "moving ahead keeps the height although the view is tilted");
     run(camera, CameraInput(), 60);
     const float rest = camera.position.y;
     camera.tick(CameraInput());
-    check(near(camera.position.y, rest), "glides to a stop");
+    check(nearby(camera.position.y, rest), "glides to a stop");
 
     Camera side;
     CameraInput right;
     right.right = true;
     side.tick(right);
-    check(near(side.position.x, start.x + 25) && near(side.position.y, start.y), "right is +x at yaw 0");
+    check(nearby(side.position.x, start.x + 25) && nearby(side.position.y, start.y), "right is +x at yaw 0");
 
     Camera zoom;
     CameraInput wheel;
     wheel.wheel = 1;
     zoom.tick(wheel);
-    check(near(zoom.position.z, start.z - 150), "a notch away from the player: up");
+    check(nearby(zoom.position.z, start.z - 150), "a notch away from the player: up");
     zoom = Camera();
     wheel.wheel = -1;
     zoom.tick(wheel);
     run(zoom, CameraInput(), 60);
-    check(near(zoom.position.z, start.z + 652), "one notch towards the player: 652 units down, as in the original");
+    check(nearby(zoom.position.z, start.z + 652), "one notch towards the player: 652 units down, as in the original");
 }
 
 RE_TEST(camera_stays_inside_the_station) {
@@ -80,7 +80,8 @@ RE_TEST(camera_goes_far_outside_on_the_bio_deck) {
     run(camera, out, 12 * Camera::kTicksPerSecond);
     check(camera.position.y > 38851 && camera.position.y < 107972, "12 seconds of holding do not reach the end");
     run(camera, out, 40 * Camera::kTicksPerSecond);
-    check(near(camera.position.y, 107972) && near(camera.position.z, -3800), "7972 + CAMERA_BIODECK_ZRANGE, 3800 high");
+    check(nearby(camera.position.y, 107972) && nearby(camera.position.z, -3800),
+          "7972 + CAMERA_BIODECK_ZRANGE, 3800 high");
 }
 
 RE_TEST(camera_looks_around) {
@@ -109,7 +110,7 @@ RE_TEST(camera_glides_to_cam_pos) {
     check(camera.gliding() && camera.yaw == 2038, "turns the short way, 10 units a tick");
     run(camera, CameraInput(), 200);
     check(!camera.gliding(), "arrived");
-    check(near(camera.position.x, 1792) && near(camera.position.y, 5376) && near(camera.position.z, -2115),
+    check(nearby(camera.position.x, 1792) && nearby(camera.position.y, 5376) && nearby(camera.position.z, -2115),
           "7 and 21 cells, 90 percent of the highest");
     check(camera.yaw == 1536 && camera.pitch == 256 && camera.forward().x > 0.7f, "looking down along the ring");
 }
@@ -121,7 +122,7 @@ RE_TEST(camera_between_two_ticks_blends) {
     b.yaw = 8;
     b.pitch = a.pitch + 10;
     const Camera half = Camera::between(a, b, 0.5f);
-    check(near(half.position.x, a.position.x + 10), "half way along");
+    check(nearby(half.position.x, a.position.x + 10), "half way along");
     check(half.yaw == 0 && half.yaw_part == 0, "half way round the zero");
     check(half.pitch == a.pitch + 5, "half way up");
     const Camera third = Camera::between(a, b, 1.0f / 3);

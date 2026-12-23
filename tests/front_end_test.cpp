@@ -31,13 +31,13 @@ void checkpoints(const FrontEnd& front, const char* name, const std::vector<Poin
         check(write_bmp(std::string(folder) + "/" + name + ".bmp", image), std::string("write ") + name);
     for (const Point& p : points) {
         const uint32_t got = image.at(p.x, p.y);
-        bool near = true;
+        bool nearby = true;
         for (int shift = 0; shift < 24; shift += 8)
-            near = near && std::abs(static_cast<int>(got >> shift & 255) - static_cast<int>(p.rgb >> shift & 255)) <=
-                               p.tolerance;
+            nearby = nearby && std::abs(static_cast<int>(got >> shift & 255) -
+                                        static_cast<int>(p.rgb >> shift & 255)) <= p.tolerance;
         char text[120];
         std::snprintf(text, sizeof(text), "%s at %d,%d: %06X, original %06X", name, p.x, p.y, got & 0xFFFFFF, p.rgb);
-        check(near, text);
+        check(nearby, text);
     }
 }
 
