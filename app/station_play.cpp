@@ -149,6 +149,7 @@ Frame StationPlay::view(double seconds, bool opening) {
         const float share = static_cast<float>(std::max(0.0, std::min(1.0, into)));
         scene.work(recyclers(world, share));
         scene.treat(medidroids(world, share));
+        scene.guard(security(world, share));
         const std::vector<Ghost> ghosts = hand.ghosts(shown_, world);
         // Label and marks are for the pointer over the station, not over a panel or a blueprint.
         std::optional<Aim> aim;

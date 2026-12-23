@@ -24,7 +24,7 @@ const std::vector<Field>& fields() {
          "auto=Automatic|d3d9=Direct3D 9|gdi=Software (GDI)"},
         {2, "mouse_capture", nullptr, Kind::kToggle, true, "Keep the mouse in the window", "1", nullptr},
         {3, "station", "-station", Kind::kChoice, false, "Start in mission", "",
-         "=From the menus|1=1|2=2|3=3|4=4|5=5|6=6|7=7|8=8|9=9|10=10"},
+         "=From the menus|1=1|2=2|3=3|4=4|5=5|6=6|7=7|8=8|9=9|10=10|11=11 (mission 4)"},
         {3, "outside", "-outside", Kind::kCheck, false, "Station seen from outside", "0", nullptr},
         {3, "pause", "-pause", Kind::kCheck, false, "Start paused", "0", nullptr},
         {3, "texture", "", Kind::kText, false, "Show only a texture", "", nullptr},
@@ -33,8 +33,8 @@ const std::vector<Field>& fields() {
         {3, "background", "-background", Kind::kCheck, false, "Hidden and silent", "0", nullptr},
         {3, "playintro", "-playintro", Kind::kText, false, "Show so many seconds of each film", "", nullptr},
         {3, "credits", "-credits", Kind::kText, false, "Start with the credits at second", "", nullptr},
-        {3, "autopilot", "-autopilot", Kind::kCheck, false, "Autopilot plays mission 1 (or 2 or 3, if chosen above)",
-         "0", nullptr},
+        {3, "autopilot", "-autopilot", Kind::kCheck, false,
+         "Autopilot plays mission 1 (or 2, 3 or 11, if chosen above)", "0", nullptr},
     };
     return list;
 }

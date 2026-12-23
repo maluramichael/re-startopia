@@ -214,7 +214,7 @@ Das Panel steht wie im Original mittig, 0,175 der Bildhöhe von oben, mit weiße
 Mission 98 with `world/sandbox`: the 17 rows of the original's settings page and what the script reads of them
 (`OPT_...`, [mechanik.md](mechanik.md)). The same options go to `load_mission` (includes, what a collector holds) and
 `MissionRun`. `load_builds`, `load_class` and `load_moods` of the autorun blocks are read by `World` over the mission's
-numbers. The time limit is checked by `MissionRun`. `meteor_shower`, `quake`, `saboteur` and `assasin` are only counted,
+numbers. The time limit is checked by `MissionRun`. `meteor_shower` and `quake` are only counted,
 the enemy's `spy` is not set down. Where a script sets a crate on a crate, it goes to the nearest free cell.
 `sandbox_*` checks each rule, `front_end_sandbox` the screen.
 
@@ -435,6 +435,22 @@ Assumed: price of a medical crate (1000), that the patient of the x-ray machine 
 | A meal leaves a wrapper: the peep drops it on the next cell without anything on it, not before round 600 and at most `LITTER_PER_SEGMENT_DECK` (50) a deck of a segment | exe `0x428410` |
 
 Missing: visitors that arrive ill by themselves, corpses that lie about, litter bins.
+
+## Security
+
+`world/security`, with dice of its own (`World::watch_`). Mission 4 has folder 11; `security_*` and `mission_4_*` check it.
+
+| Rule | Source |
+| --- | --- |
+| A convict (`place_peep ... convict`) starts with a crime of -50. In a cell it goes back by one every 8 rounds, so a sentence is 400 rounds. Whoever has served it counts in `rehabssofar` and leaves, unless the player hires it on its way out. A convict that leaves before counts in `escapessofar` | exe `0x435650`, `0x42A0C0`, `0x4682A0` |
+| A security scuzzer walks about and looks 3 cells far. It goes to a bomb first, then to a criminal, to a convict only if a cell is free. The prisoner gets any of the free cells; a criminal without one has to leave the station | exe `0x43AE10`, `0x43AEC0`, `0x43B6F0`, `0x453660` |
+| A convict that has stood about for 100 rounds makes trouble: it is reported to the scuzzers of the whole deck if a cell is free | exe `0x428010` |
+| A security control has six places for Kasvagorian residents. Each may see a crime, by `SECURITY_SPOTTINGNESS`, skill and dedication; then the nearest scuzzer of the deck comes, else only one within 9 cells | exe `0x474C40`, `0x433F70`; how skill and dedication count is assumed |
+| Assassins shoot residents, their own race first; saboteurs lay a bomb beside a room that works, 300 rounds before it goes off. Both again after `SPY_NAUGHTINESS_DELAY` | exe `0x429BF0`, `0x429D50`; range (3 cells), one shot a second and the repetition are assumed |
+| A bomb sends the nearest scuzzer within 3 cells, within 5 with a guard on duty. It hurts everybody within `BLAST_RADIUS_BOMB` and wears the rooms by the share of them that lies in it. In the pattern buffer its fuse stands still | exe `0x404420`, `0x40C5D0`; the 12 rounds of defusing are assumed |
+| `prison double lod.SSM` has the fence, the ramp of a door, the cell with its door open and the pictures of ten races for its roof | model, recordings |
+
+Drawn by eye after recordings: the bars of the fence, the ball over a convict (green, then red the nearer it is to leaving). Assumed: the laser and the explosion, that a convict cannot be hired, that `scutter_count` leaves the security scuzzers out. Missing: the Security Column, residents who panic or fight back.
 
 ## Station geometry
 

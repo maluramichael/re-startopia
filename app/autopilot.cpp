@@ -19,6 +19,7 @@ constexpr size_t kOrdersAhead = 4;  // crates in the factory's queue
 constexpr int kPitch = 256;
 // Rounds in which something was waiting for a click and no click achieved it: it gives up.
 constexpr int kStuck = 600 * World::kRoundsPerSecond;
+constexpr int kPrison = 11;  // the folder of mission 4
 constexpr int kTooLong = 2 * 3600 * World::kRoundsPerSecond;
 
 int cell_of(float v) {
@@ -38,6 +39,7 @@ int residents(const World& world, const char* race) {
 // The first spot a room fits, from the near wall on; a room of free size drawn five by five and furnished, the door in
 // the near wall and the pieces along the far one.
 std::optional<RoomPlacement> spot(const World& world, const std::string& type) {
+    if (type == "brig") return brig_plan(world, 5);
     RoomPlacement room{type, 0, 0, Deck::kSub, 0};
     if (room_scalable(type)) room.along = room.across = 5;
     for (room.y = 1; room.y < kSegmentCellsAcross - 1; ++room.y)
@@ -64,6 +66,8 @@ std::optional<RoomPlacement> spot(const World& world, const std::string& type) {
 // How many of a kind of room it wants, and how many of a race in its pay.
 int wanted(const StationPlay& play, const std::string& type) {
     if (play.mission == 3) return 0;  // every energy goes into the goods
+    if (play.mission == kPrison) return type == "securitycontrol" || type == "sick_bay" ? 1 : 2;
+    if (type == "brig" || type == "securitycontrol") return 0;
     if (play.mission != 2) return type == "sick_bay" ? 1 : 2;
     return type == "sick_bay" || type == "lavotron" ? 5 : 3;
 }
@@ -71,6 +75,7 @@ int wanted(const StationPlay& play, const std::string& type) {
 int hands(const StationPlay& play, const std::string& race) {
     if (play.mission == 2) return race == "grey" ? 8 : 0;
     if (play.mission == 3) return race == "targ" ? 1 : race == "salt_hog" && play.world.count("workshop") ? 4 : 0;
+    if (play.mission == kPrison) return race == "gor" ? 6 : race == "grey" ? 2 : 0;
     if (race == "grey") return play.world.count("sick_bay") ? 1 : 0;
     return race == "salt_hog" && play.script.variable("speechcount") >= 12 ? 6 : 0;
 }
@@ -258,6 +263,7 @@ void Autopilot::act(const StationPlay& play) {
         last_click_round_ = world.round();
         const std::vector<Goods>& goods = trade->goods;
         if (play.mission == 3 && deal(play, *trade)) return;
+        if (play.mission == kPrison && equip(play, *trade)) return;
         // In mission 2 the energy goes to the sick bays.
         for (size_t i = 0; play.mission == 1 && i < std::min(goods.size(), MissionPanel::kTradeRows); ++i)
             if (goods[i].stock && world.energy.stored >= goods[i].price) return click(play, play.panel.trade_item(i));
@@ -331,6 +337,33 @@ void Autopilot::act(const StationPlay& play) {
     }
 }
 
+void Autopilot::trade_row(const StationPlay& play, size_t row, bool sell) {
+    const Rect pages = play.panel.trade_pages();
+    const size_t page = row / MissionPanel::kTradeRows;
+    if (play.panel.trade_page() == page)
+        click(play, sell ? play.panel.sell_item(row) : play.panel.trade_item(row));
+    else
+        click(play, {play.panel.trade_page() < page ? pages.x + pages.w / 2 : pages.x, pages.y, pages.w / 2, pages.h});
+}
+
+bool Autopilot::equip(const StationPlay& play, const Trade& trade) {
+    constexpr int kPolice = 10, kDroids = 4, kReserve = 5000;
+    const World& world = play.world;
+    const int waiting = world.cargo("scutter_crate", kPoliceScutter);
+    for (size_t i = 0; i < trade.goods.size(); ++i) {
+        const Goods& g = trade.goods[i];
+        const bool droid = g.type == "scutter_crate", guard = droid && g.content == kPoliceScutter;
+        const bool wants =
+            guard   ? world.police_count() + waiting < kPolice
+            : droid ? world.scutter_count() + world.cargo(g.type, g.content) < kDroids
+                    : g.type == "hard_plan_crate" && !world.standing(g.content) && !world.cargo(g.type, g.content);
+        if (!g.stock || !wants || world.energy.stored - g.price < kReserve) continue;
+        trade_row(play, i, false);
+        return true;
+    }
+    return false;
+}
+
 // Sells what is paid well for and buys what is cheap, one click at a time; near the goal it only sells, at any price.
 // false if it wants nothing of this trader.
 bool Autopilot::deal(const StationPlay& play, const Trade& trade) {
@@ -338,13 +371,7 @@ bool Autopilot::deal(const StationPlay& play, const Trade& trade) {
     const std::vector<Goods>& goods = trade.goods;
     const bool cashing_in = world.energy.stored + stock_value(world) >= 110000;
     const auto row = [&](size_t i, bool sell) {
-        const Rect pages = play.panel.trade_pages();
-        const size_t page = i / MissionPanel::kTradeRows;
-        if (play.panel.trade_page() == page)
-            click(play, sell ? play.panel.sell_item(i) : play.panel.trade_item(i));
-        else
-            click(play,
-                  {play.panel.trade_page() < page ? pages.x + pages.w / 2 : pages.x, pages.y, pages.w / 2, pages.h});
+        trade_row(play, i, sell);
         return true;
     };
     for (size_t i = 0; i < goods.size(); ++i) {
@@ -391,7 +418,7 @@ bool Autopilot::finish_room(const StationPlay& play) {
         }
         return true;
     }
-    if (play.world.energy.stored < play.world.price(plan_->fittings)) return true;  // waits for the energy
+    if (play.world.energy.stored < play.world.price(*plan_)) return true;  // waits for the energy
     click(play, Hand::button(Hand::kAccept, w, h));
     last_click_round_ = play.world.round();
     say("round " + std::to_string(play.world.round()) + ": accepts " + draft.type);
@@ -478,7 +505,8 @@ bool Autopilot::start_something(const StationPlay& play) {
     // Crates on the floor into the pattern buffer, junk only once it can be used up.
     for (const PortablePlacement& p : world.portables) {
         if (world.buffer.size() >= kBufferSlots || p.deck != Deck::kSub || (p.type == "junk" && !recycler)) continue;
-        if (play.mission == 3 && World::goods(p.type)) continue;  // the goods stay on the floor
+        // The goods stay on the floor, and bombs are for the security.
+        if (((play.mission == 3 || play.mission == kPrison) && World::goods(p.type)) || p.type == "bomb") continue;
         if (click_cell(play, 58, p.x, p.y)) last_click_round_ = world.round();
         return true;
     }
@@ -531,7 +559,8 @@ bool Autopilot::start_something(const StationPlay& play) {
     }
     // Salt hogs to work, Greys for the sick bays.
     for (const Peep& p : world.peeps()) {
-        if (p.resident || p.deck != Deck::kSub || hidden(world, p) || world.energy.stored < world.hire_price(p))
+        if (p.resident || p.crime < 0 || p.deck != Deck::kSub || hidden(world, p) ||
+            world.energy.stored < world.hire_price(p))
             continue;
         if (p.disease || residents(world, p.race.c_str()) >= hands(play, p.race)) continue;
         hire_ = p.number;

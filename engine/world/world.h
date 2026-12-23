@@ -19,6 +19,7 @@ constexpr int kGridAlong = 4 * kSegmentCellsAlong;  // walkers' cell numbers: ro
 constexpr int kBufferSlots = 10;                    // of the pattern buffer
 // A room takes this much work a cell of its floor; a scuzzer does SCUTTER_BUILD_RATE (15) x 4 of it a round.
 constexpr int kWorkPerCell = 255, kWorkPerRound = 60;
+constexpr int kWearMost = 65535;  // Room::wear
 
 // The pieces a room of free size takes besides doors, in the order of the build window: the one it needs first, those
 // that only look nice last.
@@ -104,16 +105,22 @@ struct Walker {
 
 // A droid.
 struct Scuzzer : Walker {
-    enum class Job { kIdle, kCharge, kCarry, kBuild, kRepair, kDump, kClean };
+    // The last four are those of the security scuzzers (security.cpp).
+    enum class Job { kIdle, kCharge, kCarry, kBuild, kRepair, kDump, kClean, kPatrol, kArrest, kEscort, kDefuse };
     Job job = Job::kIdle;
-    int target = -1;  // room (charge, build, repair, dump), the cell of the rubbish or the number of the carry order
-    int busy = 0;     // rounds spent at the job
+    // Room (charge, build, repair, dump), the cell of the rubbish, of the bomb or of the patrol, the number of the
+    // carry order or of the peep.
+    int target = -1;
+    int busy = 0;  // rounds spent at the job
     int battery = 0, condition = 0;
     std::optional<PortablePlacement> load;  // the crate it carries
     int junk = 0;                           // pieces of rubbish it has picked up
     // What they are worth. As in the original it is not reset when they are dumped: every load brings the sum of all.
     int junk_value = 0;
+    bool police = false;  // a security scuzzer: it patrols and arrests, and does none of the other work
 };
+// What a crate of one holds, as the scripts number the scuzzers.
+constexpr const char* kPoliceScutter = "4";
 
 // What a peep needs, in the order of the columns of the moods files. All go from 0 (bad) to 10000, but drunkenness.
 enum Need { kMind, kBody, kSoul, kLove, kNourishment, kSleep, kFun, kToilet, kDrunkness, kNeeds };
@@ -140,27 +147,32 @@ constexpr int kClimbRounds = 6, kDiveRounds = 5;
 
 // A visitor or, once hired, a resident.
 struct Peep : Talker {
-    enum class Job { kIdle, kGo, kUse, kLeave };
+    enum class Job { kIdle, kGo, kUse, kLeave, kAttack, kPlant };
+    enum Spy { kNoSpy, kAssassin, kSaboteur };
     std::string race;  // as in the scripts: "salt_hog", "grey", "male_siren"
     bool resident = false;
     std::array<int, kNeeds> needs{};
     int money = 0;  // what a visitor can still pay with
     Job job = Job::kIdle;
-    int target = -1;  // the room it walks to or is in
+    int target = -1;  // the room it walks to or is in; kAttack: the number of its victim
     int busy = 0;     // rounds in the room, below 0: until it is out of the recycler
     int since = -1;   // the round it took its place in the room's queue, -1: not there yet
-    // The piece it uses, an index into the room's fittings: its bunk, its couch, the health charts it is examined or
-    // works at. At a recycler its work place.
+    // The piece it uses, an index into the room's fittings: its bunk, its couch, its cell, the health charts it is
+    // examined or works at. At a recycler or the security control its work place.
     int place = -1;
     std::array<int, 3> talent{-1, -1, -1};  // skill, dedication, loyalty, 0 to 5; -1: not drawn yet
     int disease = 0;                        // the script's "infected", 1 to 12; 0: healthy
     int transport = 1;                      // bit n: it counts in the script's "array curedsofar n"; bit 0 is everybody
     bool patient = false;                   // it goes to a sick bay, or is in one, to be cured and not to work there
     bool cured = false;                     // it has been counted as cured, which happens once
-    int crime = 0;                          // how much of a criminal it is, 0 to 127; 0: none
-    bool thieving = false;                  // what it does now it does as a crime
-    int rank = 0;                           // what a resident has been promoted to, 0 to kRankMost
-    int learns = 0;                         // the round after which a resident gets better at something
+    // How much of a criminal it is, 0 to 127; 0: none. Below zero: a convict, with so much of its sentence left.
+    int crime = 0;
+    int spy = kNoSpy;       // an agent in disguise
+    int acts = 0;           // the round of its next deed
+    int halted = 0;         // the round up to which it stands still for a security scuzzer
+    bool thieving = false;  // what it does now it does as a crime
+    int rank = 0;           // what a resident has been promoted to, 0 to kRankMost
+    int learns = 0;         // the round after which a resident gets better at something
     // The disease its skin shows and how strongly, 0 to 255: it comes with a weak body and fades after the cure.
     int skin = 0, strength = 0;
     bool wrapper = false;  // left of a meal: it drops that as litter
@@ -168,6 +180,12 @@ struct Peep : Talker {
     // walks out.
     int came = -1, stride = 0;
 };
+// What a convict has to serve, in steps of so many rounds in its cell each.
+constexpr int kSentence = 50, kSentenceRounds = 8;
+// Rounds in which the door of a cell opens or shuts.
+constexpr int kCellDoorRounds = 6;
+// The shots of an assassin: one a second.
+constexpr int kShotRounds = 6;
 constexpr int kRankMost = 5;
 // The scripts' numbers of the diseases, 1 to 12: as the moods files name them, and as the class data does.
 constexpr int kDiseases = 12;
@@ -180,6 +198,10 @@ int expected_rank(const Peep& p);
 // Its needs move by so much, within their limits.
 void change(Peep& p, const std::vector<int>& by);
 
+// The exe's order of the races; the scripts' numbers of them begin with 5.
+constexpr const char* kRaces[] = {"salt_hog",   "grey",     "gor",   "targ",       "karmarama",
+                                  "zedem_monk", "turakken", "siren", "male_siren", "gem_slug"};
+
 // Somebody the script's place_peep brings.
 struct Guest {
     std::string race;
@@ -187,7 +209,9 @@ struct Guest {
     std::array<int, 3> talent{-1, -1, -1};                              // as Peep::talent
     std::array<int, kNeeds> needs{-1, -1, -1, -1, -1, -1, -1, -1, -1};  // -1: as everybody of the race
     int disease = 0, transport = 1;                                     // as in Peep
-    bool criminal = false;
+    bool criminal = false, convict = false;
+    int spy = Peep::kNoSpy;
+    std::optional<std::array<int, 2>> at;  // the cell it appears on; none: at the port
 };
 
 struct Litter {
@@ -207,6 +231,14 @@ struct Burst {
 };
 constexpr int kBurstRounds = 64;  // until the pieces have faded
 
+// A bomb that has gone off.
+struct Blast {
+    Deck deck = Deck::kSub;
+    int x = 0, y = 0;
+    int round = 0;  // when
+};
+constexpr int kBlastRounds = 12;
+
 struct Energy {
     int stored = 0;              // the money of the station
     int available = 0;           // what is left of this round's supply, stored energy included
@@ -224,7 +256,7 @@ struct PeepSize {
 PeepSize peep_size(const std::string& race);
 // Where the droid of these health charts waits, as Medidroid::at.
 std::array<int, 3> medidroid_home(const Fitting& charts);
-// Whether it has gone into a room and is out of sight there: the lavotron, a bunk of the berth.
+// Whether it has gone into a room and is out of sight there: the lavotron, a bunk of the berth, a cell of the brig.
 bool hidden(const World& world, const Peep& p);
 
 class World {
@@ -312,6 +344,20 @@ public:
     int deaths(int transport = 0) const { return deaths_.at(static_cast<size_t>(transport)); }
     int arrived(int transport = 0) const { return arrived_.at(static_cast<size_t>(transport)); }
     int departed(int transport = 0) const { return departed_.at(static_cast<size_t>(transport)); }
+    // rehabssofar and escapessofar, likewise: who has served a sentence, and convicts that left before.
+    int rehabilitated(int transport = 0) const { return rehabs_.at(static_cast<size_t>(transport)); }
+    int escaped(int transport = 0) const { return escapes_.at(static_cast<size_t>(transport)); }
+    // The mission's convict_count: those that have not served their sentence yet, in a cell or not.
+    int convict_count() const;
+    // Cells of the working brigs that nobody has been given.
+    int free_cells() const;
+    // Whether the prisoner is behind the door of its cell, and how far that is open, 0 to 1.
+    bool locked_up(const Peep& p) const;
+    float cell_door(const Peep& p, float fraction = 0) const;
+    // How near a convict is to leaving, 0 to 1: the ball over its head goes from green to red.
+    float restless(const Peep& p) const;
+    // Guards at the working security controls.
+    int guards() const;
     // The script's "disallow decks" and "allow decks".
     void lock(Deck deck, bool locked);
     // Whether the player can put that piece of furniture up: those for the hard cases have to be known, by a plan
@@ -319,14 +365,16 @@ public:
     bool can_furnish(const std::string& type) const;
     int segment_decks() const;  // the decks the player may use, of all segments
     bool locked(Deck deck) const { return std::find(locked_.begin(), locked_.end(), deck) != locked_.end(); }
-    // The mission's scutter_count.
-    int scutter_count() const { return static_cast<int>(scuzzers_.size()); }
+    // The mission's scutter_count and police_scutter_count. Assumption: the first is without the second.
+    int scutter_count() const { return static_cast<int>(scuzzers_.size()) - police_count(); }
+    int police_count() const;
     const std::vector<Scuzzer>& scuzzers() const { return scuzzers_; }
 
     const std::vector<Peep>& peeps() const { return peeps_; }
     // The mission's vermin_count is their number.
     const std::vector<Vermin>& vermin() const { return vermin_; }
     const std::vector<Burst>& bursts() const { return bursts_; }
+    const std::vector<Blast>& blasts() const { return blasts_; }
     // The mission's <race>_count, with residents and visitors, and its resident_count.
     int peep_count(const std::string& race) const;
     int resident_count() const;
@@ -377,7 +425,7 @@ public:
     int fitted(const std::string& type) const;
 
     // Rooms of free size. The energy their contents cost beyond what is in before; what goes brings its recycle value.
-    int price(const std::vector<Fitting>& after, const std::vector<Fitting>& before = {}) const;
+    int price(const RoomPlacement& plan, const std::vector<Fitting>& before = {}) const;
     // The hard plan crate in buffer[slot] becomes the room `plan`, for the price of its contents. false if the crate is
     // none for it, the room does not fit, is not furnished, or the energy is not there.
     bool build(size_t slot, const RoomPlacement& plan);
@@ -500,6 +548,28 @@ private:
     void breed();         // a second of the rubbish
     bool run(Vermin& v);  // false: it has gone
 
+    // security.cpp
+    void police(Scuzzer& s);  // a round of a security scuzzer
+    void seize(Scuzzer& s, Peep& victim);
+    void search(Scuzzer& s);
+    // The nearest security scuzzer without a job goes after the peep, if one is within so many cells of it.
+    bool send_police(const Peep& p, int within);
+    // Whether the guards see what it does; if they or a scuzzer nearby do, it is known as a criminal and hunted.
+    void witness(Peep& p);
+    // {room, piece} of a free cell the peep can walk to, one of them by chance; {-1, -1}: none.
+    std::array<int, 2> find_cell(const Peep& p);
+    bool cell_taken(int room, int place) const;
+    void move_prisoners(int room, const std::vector<Fitting>& fittings);
+    void serve(Peep& p);        // a round in the cell
+    void plot(Peep& p);         // what convicts and spies do instead of choose()
+    bool attack(Peep& p);       // a round of an assassin at work. false: nothing left to do
+    bool plant(Peep& p);        // likewise a saboteur with its bomb
+    bool stand_guard(Peep& p);  // a gor goes to the security control. false: there is no place for it
+    int guard_place(const Peep& p, int room) const;
+    void hurt(Peep& p, double power);  // by a laser or a blast
+    void tick_bombs();
+    void blast(const PortablePlacement& bomb);
+
     // scuzzers.cpp
     void run(Scuzzer& s);
     bool blocked(Deck deck, int x, int y) const;
@@ -517,13 +587,14 @@ private:
     ClassData data_;
     std::vector<Deck> locked_;
     std::set<std::string> techs_;
-    std::array<int, 32> cured_{}, deaths_{}, arrived_{}, departed_{};
+    std::array<int, 32> cured_{}, deaths_{}, arrived_{}, departed_{}, rehabs_{}, escapes_{};
     std::vector<Room> rooms_;
     std::vector<Scuzzer> scuzzers_;
     std::vector<Peep> peeps_;
     std::vector<Vermin> vermin_;
     int vermin_born_ = 0;  // counts down: their numbers are below 0 and leave those of the peeps alone
     std::vector<Burst> bursts_;
+    std::vector<Blast> blasts_;
     struct Intake {
         std::string race;
         int every = 0, most = 0, wait = 0;  // wait: seconds until the next one
@@ -535,6 +606,7 @@ private:
     int numbers_ = 0;                           // handed out to peeps, litter and orders
     LevelRandom dice_{kOracleLevelSeed};        // for the talents
     LevelRandom chance_{kOracleLevelSeed + 1};  // for chats and vermin: they leave the draws of dice_ alone
+    LevelRandom watch_{kOracleLevelSeed + 2};   // for security, for the same reason
     int revision_ = 0;
     std::vector<int> served_;  // indices into rooms_, in the order they get energy
     // One cell per deck, along the ring and across: the index into rooms_, -1 if free.
@@ -543,5 +615,9 @@ private:
     int segments_ = 1, offered_ = 0, bulkhead_ = kBulkheadOpen;  // offered_: a bit a segment
     int node_spend_ = 0, node_seconds_ = 0, first_segment_ = 0, collector_holds_ = 0;
 };
+
+// A brig as the autopilot and the tests draw it: two rows of so many cells with a passage between them and its doors at
+// both ends, on the first spot it fits; furnished. nothing: there is no place for it.
+std::optional<RoomPlacement> brig_plan(const World& world, int cells_a_row);
 
 }  // namespace startopia

@@ -30,6 +30,8 @@ struct Player {
     bool declines = false;  // the cross for every incoming call
     bool hospital = false;  // mission 2
     bool merchant = false;  // mission 3
+    bool prison = false;    // mission 4
+    bool lenient = false;   // its brig has a single cell
     bool neglects = false;  // dismisses its doctors after the first cures
     bool dirty = false;     // no lavotrons, nothing for the scuzzers, never a look at the rubbish; takes no transports
     int declined = 0;
@@ -49,6 +51,12 @@ struct Player {
 
     // A room of free size, drawn five by five and furnished: the door in the near wall, the pieces along the far one.
     bool furnished_room(RoomPlacement& room) const {
+        if (room.type == "brig") {
+            const std::optional<RoomPlacement> plan = brig_plan(world, lenient ? 2 : 5);
+            if (plan) room = *plan;
+            if (lenient) room.fittings.resize(3);
+            return plan.has_value();
+        }
         room.along = room.across = 5;
         if (!spot(room)) return false;
         room.fittings = {{"door", room.x + 2, room.y, 0}};
@@ -67,12 +75,15 @@ struct Player {
     // How many of a kind it wants, and how many of a race in its pay.
     int wanted(const std::string& type) const {
         if (merchant) return 0;  // every energy goes into the goods
+        if (prison) return type == "securitycontrol" || (lenient && type == "brig") ? 1 : type == "sick_bay" ? 1 : 2;
+        if (type == "brig" || type == "securitycontrol") return 0;
         if (dirty && type == "lavotron") return 0;
         if (type == "sick_bay") return hospital ? 5 : 0;
         return hospital && type == "lavotron" ? 5 : hospital ? 3 : 2;
     }
     int hands(const std::string& race) const {
         if (hospital) return race == "grey" ? 8 : 0;
+        if (prison) return race == "gor" ? 6 : race == "grey" ? 2 : 0;
         if (merchant) return race == "targ" ? 1 : race == "salt_hog" && world.count("workshop") ? 4 : 0;
         return race == "grey" ? world.count("sick_bay") > 0 : script.variable("speechcount") >= 12 ? 6 : 0;
     }
@@ -142,6 +153,21 @@ struct Player {
         }
     }
 
+    // Mission 4: security scuzzers above all, one more droid and what else keeps the station going.
+    void equip() {
+        for (size_t i = 0; script.trade() && i < script.trade()->goods.size(); ++i) {
+            const Goods g = script.trade()->goods[i];
+            const bool police = g.type == "scutter_crate" && g.content == kPoliceScutter && world.police_count() < 10;
+            const bool droid = g.type == "scutter_crate" && g.content != kPoliceScutter && world.scutter_count() < 4;
+            const bool plan =
+                g.type == "hard_plan_crate" && !world.standing(g.content) && !world.cargo(g.type, g.content);
+            if (!g.stock || !(police || droid || plan) || world.energy.stored - g.price < 5000) continue;
+            page_of(i);
+            click(panel.trade_item(i));
+        }
+        panel.cancel(script, 0, 0);
+    }
+
     int bought = 0, sold = 0;
 
     void act() {
@@ -155,8 +181,8 @@ struct Player {
             }
             click(panel.tick_button());
             if (!trade) return;
-            if (merchant) {
-                deal();
+            if (merchant || prison) {
+                merchant ? deal() : equip();
                 return;
             }
             for (size_t i = 0; script.trade() && i < script.trade()->goods.size(); ++i)
@@ -180,6 +206,7 @@ struct Player {
             if (world.portables[i].type == "junk" && !recycler) continue;
             if (merchant && World::goods(world.portables[i].type)) continue;  // the goods stay on the floor
             if (dirty && world.portables[i].content == "charger" && world.cured()) continue;
+            if (prison && (World::goods(world.portables[i].type) || world.portables[i].type == "bomb")) continue;
             if (world.beam_in(i)) return;
         }
         for (size_t slot = 0; slot < world.buffer.size(); ++slot) {
@@ -226,7 +253,7 @@ struct Player {
             return;
         }
         // More of what the technology offers, one at a time.
-        for (const char* type : {"sick_bay", "vendor", "lavotron", "berth"}) {
+        for (const char* type : {"securitycontrol", "brig", "sick_bay", "vendor", "lavotron", "berth"}) {
             if (!world.can_order(type) || world.standing(type) >= wanted(type) || under_way(type)) continue;
             RoomPlacement room{type, 0, 0, Deck::kSub, 0};
             if ((room_scalable(type) ? furnished_room(room) : spot(room)) && world.order(room)) return;
@@ -253,6 +280,7 @@ public:
         const char* folder = std::getenv("STARTOPIA_SHOTS");
         if (!folder) return;
         scene_.place(hand_.rooms(world), world.portables, world.litter(), world.segments(), world.bulkhead());
+        scene_.guard(security(world, 0));
         Frame frame;
         frame.scale = layout_.scale, frame.x = layout_.x, frame.y = layout_.y;
         frame.triangles = scene_.view(camera_, 0, true, {}, figures(world, 0));
@@ -288,6 +316,7 @@ private:
         const char* folder = std::getenv("STARTOPIA_SHOTS");
         if (!folder) return;
         scene_.place(hand_.rooms(world), world.portables, world.litter(), world.segments(), world.bulkhead());
+        scene_.guard(security(world, 0));
         Frame frame;
         frame.scale = layout_.scale, frame.x = layout_.x, frame.y = layout_.y;
         scene_.treat(medidroids(world, 0));
@@ -316,11 +345,13 @@ struct Play {
           pictures(dir, start),
           prefix(mission == 1   ? declines ? "declined_" : ""
                  : mission == 2 ? "m2_"
-                                : "m3_") {
+                 : mission == 3 ? "m3_"
+                                : "m4_") {
         panel.set_layout(pictures.layout());
         player.declines = declines;
         player.hospital = mission == 2;
         player.merchant = mission == 3;
+        player.prison = mission == 11;
     }
 
     static MissionStart without_crates(MissionStart start) {
@@ -356,7 +387,7 @@ struct Play {
                     const std::string number = prefix + std::to_string(1000 + m->number).substr(1);
                     const std::string name = number + "_" + (m->keys.empty() ? std::string("trade") : m->keys.front());
                     pictures.take(world, script, panel, name);
-                    if (m->trade && mission != 3) {
+                    if (m->trade && mission < 3) {
                         script.tick(world);
                         pictures.take(world, script, panel, number + "_trade_window");
                         if (mission == 1) sell_back(number);
@@ -387,6 +418,10 @@ struct Play {
             }
             if (script.variable("speechcount") != spoken || script.variable("stage") != stage) {
                 spoken = script.variable("speechcount"), stage = script.variable("stage");
+                if (mission == 11)
+                    std::printf("  %d convicts, %d served, %d escaped, %d scuzzers of the police, %d cells free\n",
+                                world.convict_count(), world.rehabilitated(), world.escaped(), world.police_count(),
+                                world.free_cells());
                 std::printf("  %5d s: speechcount %d, stage %d, energy %d, %zu peeps, %d cured, %d dead\n",
                             world.round() / World::kRoundsPerSecond, spoken, stage, world.energy.stored,
                             world.peeps().size(), world.cured(), world.deaths());
@@ -719,7 +754,8 @@ RE_TEST_DATA(saved_games_and_progress_of_a_profile) {
         front.won(1);
         check(front.missions().size() == 7 && front.missions().back().folder == 2, "winning opens mission 2");
         check(next_mission(1) == 2 && next_mission(2) == 3, "Next Level goes there and on to mission 3");
-        check(next_mission(3) == 0, "which is the last one that can be played");
+        check(next_mission(3) == 11 && next_mission(11) == 0,
+              "and mission 4, which is the last one that can be played");
         front.won(1);
         front.won(30);
         check(front.missions().size() == 7, "nothing else opens more");
@@ -748,7 +784,12 @@ RE_TEST_DATA(saved_games_and_progress_of_a_profile) {
         check(front.started_mission() == 3 && !front.from_save(), "from its beginning too");
         front.won(3);
         front.return_to_missions();
-        check(front.missions().size() == 8, "mission 4 is not offered yet");
+        check(front.missions().size() == 9 && front.missions().back().folder == 11, "winning opens mission 4");
+        check(press(front, Id::kRow, 8) && press(front, Id::kForward), "mission 4 from the list");
+        check(front.started_mission() == 11 && !front.from_save(), "from its beginning as well");
+        front.won(11);
+        front.return_to_missions();
+        check(front.missions().size() == 9, "mission 5 is not offered yet");
         check(press(front, Id::kBack) && press(front, Id::kBack) && press(front, Id::kDelete) && press(front, Id::kYes),
               "the profile is deleted");
         check(!path_exists(file), "and its saved game with it");
@@ -830,6 +871,36 @@ RE_TEST_DATA(mission_3_is_won) {
           "more is sold than was bought, the rest comes from the factory: " + std::to_string(play.player.bought) +
               " bought, " + std::to_string(play.player.sold) + " sold");
     std::printf("  round %d, energy %d\n", world.round(), world.energy.stored);
+}
+
+// Mission 4, a prison: a hundred convicts serve their sentence, while assassins and saboteurs drop by.
+RE_TEST_DATA(mission_4_is_won) {
+    Play play(game_dir, false, 11);
+    play.run();
+    const World& world = play.world;
+    std::printf("  round %d, energy %d, %d served, %d escaped, %d dead, %zu peeps\n", world.round(),
+                world.energy.stored, world.rehabilitated(), world.escaped(6), world.deaths(6), world.peeps().size());
+    check(play.script.result() == MissionRun::Result::kWon, "won: " + play.progress());
+    check(play.script.result_key() == "lev11_win01", play.script.result_key());
+    check(world.rehabilitated() >= 100 && world.escaped(6) < 10 && world.deaths(6) < 10, "within the limits");
+}
+
+RE_TEST_DATA(mission_4_goes_on_from_saved_games) {
+    Play play(game_dir, false, 11);
+    play.reload_every = 300;
+    play.run();
+    check(play.script.result() == MissionRun::Result::kWon, "won: " + play.progress());
+    check(play.reloads > 20 && play.same, "every one of them holds everything");
+}
+
+// With one cell for all of them the convicts leave as they came.
+RE_TEST_DATA(mission_4_is_lost_by_escapes) {
+    Play play(game_dir, false, 11);
+    play.player.lenient = true;
+    play.run();
+    std::printf("  round %d, %d escaped, %d dead\n", play.world.round(), play.world.escaped(6), play.world.deaths(6));
+    check(play.script.result() == MissionRun::Result::kLost, "lost: " + play.progress());
+    check(play.world.escaped(6) + play.world.deaths(6) >= 10, play.script.result_key());
 }
 
 namespace {

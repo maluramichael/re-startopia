@@ -120,7 +120,8 @@ RE_TEST_DATA(sandbox_events) {
     const auto agents = [&](int choice) {
         Game game(dir, rules(kRowSpies, choice));
         game.run(13000);
-        return game.script.variable("saboteur") + game.script.variable("assasin");
+        const std::vector<Peep>& peeps = game.world.peeps();
+        return std::count_if(peeps.begin(), peeps.end(), [](const Peep& p) { return p.spy != Peep::kNoSpy; });
     };
     check(agents(0) == 0 && agents(2) > 0, "Spies");
 }

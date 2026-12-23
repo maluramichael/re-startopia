@@ -172,9 +172,22 @@ private:
     std::unique_ptr<Term> product() {
         std::unique_ptr<Term> out = factor();
         while (true) {
-            if (take("*"))
+            // "cell_count * 1.5" is the only place for a decimal: times 15, by 10.
+            if (take("*")) {
+                const std::string word = at_ < w_.size() ? w_[at_] : "";
+                const size_t point = word.find('.');
+                if (point != std::string::npos && number_word(word.substr(0, point)) &&
+                    number_word(word.substr(point + 1)) && word.size() < 8) {
+                    auto top = std::make_unique<Term>(), bottom = std::make_unique<Term>();
+                    top->number = std::stoi(word.substr(0, point) + word.substr(point + 1));
+                    for (size_t i = bottom->number = 1; i < word.size() - point; ++i) bottom->number *= 10;
+                    ++at_;
+                    out = join(Term::Kind::kDiv, join(Term::Kind::kMul, std::move(out), std::move(top)),
+                               std::move(bottom));
+                    continue;
+                }
                 out = join(Term::Kind::kMul, std::move(out), factor());
-            else if (take("/"))
+            } else if (take("/"))
                 out = join(Term::Kind::kDiv, std::move(out), factor());
             else if (take("%"))
                 out = join(Term::Kind::kMod, std::move(out), factor());

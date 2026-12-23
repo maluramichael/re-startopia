@@ -53,6 +53,8 @@ bool sound(const RoomPlacement& room, const std::vector<Fitting>& fittings) {
 std::vector<std::array<int, 2>> fitting_cells(const Fitting& piece) {
     std::vector<std::array<int, 2>> local{{0, 0}};
     if (piece.type == "bunk") local.push_back({0, 1});
+    // Two by two cells and the strip in front of its door.
+    if (piece.type == "cell") local = {{0, 0}, {1, 0}, {0, 1}, {1, 1}, {0, 2}, {1, 2}};
     if (piece.type == "health_charts") local = {{0, 0}, {-1, 0}, {0, 1}};
     if (piece.type == "dispenser") local.push_back({1, 0});
     if (piece.type == "medi_bed") local = {{0, 0}, {-1, 0}, {1, 0}, {-1, 1}, {0, 1}, {1, 1}};
@@ -104,6 +106,7 @@ bool furnished(const RoomPlacement& room) {
 std::vector<std::string> room_furniture(const std::string& room) {
     // The last three go into every room of free size (the exe's table, 0x4126E0).
     if (room == "berth") return {"bunk", "clock", "teevee", "lavalamp"};
+    if (room == "brig") return {"cell", "clock", "teevee", "lavalamp"};
     if (room == "sick_bay")
         return {"health_charts", "waiting_couch", "dispenser", "medi_bed",
                 "x_ray_machine", "clock",         "teevee",    "lavalamp"};
@@ -209,6 +212,7 @@ bool World::beam_in(size_t portable) {
     if (portable >= portables.size() || buffer.size() >= kBufferSlots) return false;
     buffer.push_back(portables[portable]);
     forget_orders(buffer.back());
+    if (buffer.back().fuse) buffer.back().fuse = std::max(1, buffer.back().fuse - round_);
     portables.erase(portables.begin() + static_cast<std::ptrdiff_t>(portable));
     return true;
 }
@@ -233,6 +237,7 @@ bool World::put_down(size_t slot, Deck deck, int x, int y) {
     if (!free_cell(deck, x, y)) return false;
     PortablePlacement crate = buffer[slot];
     crate.deck = deck, crate.x = x, crate.y = y, crate.landed = round_;
+    if (crate.fuse) crate.fuse += round_;
     crate.left_alone = round_ + tuned("SCUZZER_LEAVE_CRATES_ALONE_TIME", 10) * kRoundsPerSecond;
     portables.push_back(crate);
     buffer.erase(buffer.begin() + static_cast<std::ptrdiff_t>(slot));
@@ -248,6 +253,7 @@ bool World::unpack(const PortablePlacement& crate, int x, int y, Deck deck, int 
         Scuzzer s;
         s.deck = deck, s.x = s.from_x = x, s.y = s.from_y = y;
         s.battery = s.condition = data_.number("SCUTTER_BATTERY_SIZE");
+        s.police = crate.content == kPoliceScutter;
         scuzzers_.push_back(s);
     } else {
         if (crate.type != "hard_plan_crate") return false;
@@ -288,19 +294,19 @@ void World::finished(const Room&) {
     reorder();
 }
 
-int World::price(const std::vector<Fitting>& after, const std::vector<Fitting>& before) const {
+int World::price(const RoomPlacement& plan, const std::vector<Fitting>& before) const {
     int total = 0;
-    for (const char* type : {"door", "bunk", "health_charts", "waiting_couch", "dispenser", "medi_bed", "x_ray_machine",
-                             "clock", "teevee", "lavalamp"}) {
+    for (const char* type : {"door", "bunk", "cell", "health_charts", "waiting_couch", "dispenser", "medi_bed",
+                             "x_ray_machine", "clock", "teevee", "lavalamp"}) {
         const auto of = [&](const std::vector<Fitting>& list) {
             return static_cast<int>(
                 std::count_if(list.begin(), list.end(), [&](const Fitting& f) { return f.type == type; }));
         };
-        const int more = of(after) - of(before);
+        const int more = of(plan.fittings) - of(before);
         if (!more) continue;
         const bool door = type == std::string("door");
-        // A door is priced by its room (both kinds of free size ask the same), and none of its cost comes back.
-        const int each = door       ? data_.room("berth").cost_to_add_door
+        // A door is priced by its room, and none of its cost comes back.
+        const int each = door       ? data_.room(plan.type).cost_to_add_door
                          : more > 0 ? data_.furniture(type).cost_to_buy_furniture
                                     : data_.furniture(type).recycle_value;
         total += door && more < 0 ? 0 : more * each;
@@ -331,7 +337,7 @@ void World::tag_price(int amount, const Room& room) {
 
 bool World::build(const PortablePlacement& crate, const RoomPlacement& plan) {
     if (crate.type != "hard_plan_crate" || crate.content != plan.type || !room_scalable(plan.type) ||
-        !can_place(plan) || !sound(plan, plan.fittings) || !afford(price(plan.fittings)))
+        !can_place(plan) || !sound(plan, plan.fittings) || !afford(price(plan)))
         return false;
     add_site(plan);
     return true;
@@ -350,9 +356,12 @@ bool World::build_standing(size_t portable, const RoomPlacement& plan) {
 }
 
 bool World::refit(size_t room, const std::vector<Fitting>& fittings) {
-    if (room >= rooms_.size() || !room_scalable(rooms_[room].at.type) || !sound(rooms_[room].at, fittings) ||
-        !afford(price(fittings, rooms_[room].at.fittings)))
+    if (room >= rooms_.size() || !room_scalable(rooms_[room].at.type) || !sound(rooms_[room].at, fittings))
         return false;
+    RoomPlacement plan = rooms_[room].at;
+    plan.fittings = fittings;
+    if (!afford(price(plan, rooms_[room].at.fittings))) return false;
+    if (plan.type == "brig") move_prisoners(static_cast<int>(room), fittings);
     rooms_[room].at.fittings = fittings;
     rooms_[room].medidroids.clear();
     return true;
@@ -484,7 +493,7 @@ bool World::can_furnish(const std::string& type) const {
 bool World::order(const RoomPlacement& at) {
     if (!can_order(at.type) || !can_place(at)) return false;
     if (room_scalable(at.type) && !sound(at, at.fittings)) return false;
-    if (!afford(data_.room(at.type).cost_to_build + price(at.fittings))) return false;
+    if (!afford(data_.room(at.type).cost_to_build + price(at))) return false;
     add_site(at);
     tag_price(-data_.room(at.type).cost_to_build, rooms_.back());
     return true;
@@ -523,6 +532,7 @@ void World::step() {
     energy.available = energy.stored;
     energy.demand = energy.supply = 0;
     for (const int i : served_) run(rooms_[static_cast<size_t>(i)]);
+    tick_bombs();
     for (Scuzzer& s : scuzzers_) run(s);
     for (size_t i = 0; i < rooms_.size(); ++i)
         if (rooms_[i].at.type == "sick_bay" && rooms_[i].built()) tend(i);
@@ -532,6 +542,9 @@ void World::step() {
             ++i;
         else
             peeps_.erase(peeps_.begin() + static_cast<std::ptrdiff_t>(i));
+    blasts_.erase(std::remove_if(blasts_.begin(), blasts_.end(),
+                                 [&](const Blast& b) { return round_ - b.round >= kBlastRounds; }),
+                  blasts_.end());
     if (round_ % kRoundsPerSecond == 0) breed();
     vermin_.erase(std::remove_if(vermin_.begin(), vermin_.end(), [&](Vermin& v) { return !run(v); }), vermin_.end());
     bursts_.erase(std::remove_if(bursts_.begin(), bursts_.end(),

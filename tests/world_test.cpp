@@ -670,7 +670,7 @@ RE_TEST(world_berth_with_five_bunks) {
         plan.fittings.push_back(bunk);
     }
     check(!can_fit(plan, {"bunk", 1, 22, 0}), "on the entrance of another");
-    check(world.price(plan.fittings) == 2400, "four bunks and the door");
+    check(world.price(plan) == 2400, "four bunks and the door");
     check(world.build(0, plan) && world.energy.stored == 2600 && world.buffer.empty(), "placed");
     add_scuzzer(world, 8, 20);
     check(rounds_until(world, [&] { return world.count("berth") == 1; }) > 0, "built");

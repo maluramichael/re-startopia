@@ -73,10 +73,6 @@ Words one_value(const Words& w, size_t& i) {
     return value;
 }
 
-// The exe's numbers of the races, as "place_peep" may name them; 5 is the first.
-constexpr const char* kRaces[] = {"salt_hog",   "grey",     "gor",   "targ",       "karmarama",
-                                  "zedem_monk", "turakken", "siren", "male_siren", "gem_slug"};
-
 // The free cell nearest to (x, y), by rings around it. false if there is none.
 bool free_near(const World& world, Deck deck, int& x, int& y) {
     const int cx = x, cy = y;
@@ -138,6 +134,17 @@ MissionRun::MissionRun(const std::string& game_dir, int mission, const ScriptOpt
 }
 
 void MissionRun::step(World& world) {
+    // What VAL says when a bomb appears and when one goes off.
+    const auto warn = [&](const char* key) {
+        Message m;
+        m.keys = {key};
+        m.expires = world.round() + kShortMessageRounds;
+        post(std::move(m));
+    };
+    for (const PortablePlacement& p : world.portables)
+        if (p.fuse && p.landed == world.round()) warn("general_bomb01");
+    for (const Blast& b : world.blasts())
+        if (b.round == world.round()) warn("general_explode01");
     for (size_t i = 0; i < messages_.size();) {
         const Message& m = messages_[i];
         if (m.sticky || m.expires < 0 || world.round() < m.expires) {
@@ -278,7 +285,12 @@ bool MissionRun::command(World& world, size_t block, const Words& w) {
         m.expires = world.round() + kShortMessageRounds;
         post(m);
     } else if (name == "show_counter") {
-        counters_.push_back({lower(w.at(1)), w.size() > 2 ? arg(2) : 0});
+        // "show_counter rehabssofar 2" or "show_counter array deathssofar 6 1".
+        // ponytail: assumption, the last number is a place on the screen or a kind of icon; it is not used.
+        if (lower(w.at(1)) == "array")
+            counters_.push_back({lower(w.at(2)), arg(3)});
+        else
+            counters_.push_back({lower(w.at(1)), 0});
     } else if (name == "trader") {
         trader(world, w);
     } else if (name == "addenergy") {
@@ -352,6 +364,8 @@ int MissionRun::value(const World& world, const Words& w) const {
         if (w[1] == "deathssofar") return world.deaths(i);
         if (w[1] == "arrivalssofar") return world.arrived(i);
         if (w[1] == "departuressofar") return world.departed(i);
+        if (w[1] == "rehabssofar") return world.rehabilitated(i);
+        if (w[1] == "escapessofar") return world.escaped(i);
         throw std::runtime_error("unknown array in a mission script: " + w[1]);
     }
     if (name[0] == '@') return world.knows(name);
@@ -360,6 +374,10 @@ int MissionRun::value(const World& world, const Words& w) const {
     if (name == "deathssofar") return world.deaths(0);
     if (name == "arrivalssofar") return world.arrived();
     if (name == "departuressofar") return world.departed();
+    if (name == "rehabssofar") return world.rehabilitated();
+    if (name == "escapessofar") return world.escaped();
+    if (name == "convict_count") return world.convict_count();
+    if (name == "police_scutter_count") return world.police_count();
     if (name == "rnd") return dice_.next();
     if (name == "segmentdecks") return world.segment_decks();
     if (name == "normal_peep_count") return static_cast<int>(world.peeps().size());
@@ -369,7 +387,7 @@ int MissionRun::value(const World& world, const Words& w) const {
     if (name == "junk_count") return world.cargo("junk") + static_cast<int>(world.litter().size());
     if (name == "litter_count") return static_cast<int>(world.litter().size());
     if (name == "bunk_count") return world.fitted("bunk");
-    for (const char* piece : {"health_charts", "dispenser", "medi_bed", "x_ray_machine"})
+    for (const char* piece : {"cell", "health_charts", "dispenser", "medi_bed", "x_ray_machine"})
         if (name == std::string(piece) + "_count") return world.fitted(piece);
     if (name == "vermin_count") return static_cast<int>(world.vermin().size());
     if (name == "blueprint_count") return world.sites();
@@ -475,8 +493,8 @@ void MissionRun::post(Message message) {
     messages_.push_back(std::move(message));
 }
 
-// "place_peep race [resident] [mood need value] ... [skill n] ... [infected disease] [transport]", a value in brackets
-// may be a calculation.
+// "place_peep race [resident] [convict] [mood need value] ... [skill n] ... [infected disease] [transport]
+// [x y deck [angle]]", a value in brackets may be a calculation.
 void MissionRun::place_peep(World& world, const Words& w) {
     Guest guest;
     const auto number = [&](size_t i) { return std::stoi(w.at(i)); };
@@ -489,8 +507,15 @@ void MissionRun::place_peep(World& world, const Words& w) {
     }
     while (++i < w.size()) {
         const std::string word = lower(w[i]);
-        if (word == "saboteur" || word == "assasin") ++variables_[word];
-        if (word == "resident") {
+        if (i + 2 < w.size() && ends_with(lower(w[i + 2]), "_deck")) {
+            guest.at = {number(i), number(i + 1)};
+            break;
+        }
+        if (word == "saboteur" || word == "assasin") {
+            guest.spy = word == "saboteur" ? Peep::kSaboteur : Peep::kAssassin;
+        } else if (word == "convict") {
+            guest.convict = true;
+        } else if (word == "resident") {
             guest.resident = true;
         } else if (word == "criminal") {
             guest.criminal = true;
@@ -508,7 +533,7 @@ void MissionRun::place_peep(World& world, const Words& w) {
             guest.transport |= 1 << number(i);
         }
     }
-    // ponytail: "spy" is the enemy player's agent, who does not exist yet; saboteurs and assassins come as anyone.
+    // ponytail: "spy" is the enemy player's agent, who does not exist yet.
     if (guest.race != "spy") world.add_peep(guest);
 }
 
@@ -611,8 +636,9 @@ void MissionRun::trader(World& world, const Words& w) {
         if (field[0] == "wanted range") wants = {whole(field[1]), whole(field[2])}, wanted = draw(wants);
         if (field[0] == "spend range") trade.cash = draw({whole(field[1]), whole(field[2])});
         if (goods && !field[0].empty()) {
-            // A scuzzer crate holds "1" in the scripts, "scutter" in the lists.
-            Goods g{field[0], field[0] == "scutter_crate" ? "1" : lower(field[1])};
+            // A scuzzer crate holds a number in the scripts, a name in the lists.
+            Goods g{field[0], lower(field[1])};
+            if (g.type == "scutter_crate") g.content = g.content == "police_scutter" ? kPoliceScutter : "1";
             if (of_use(g)) {
                 // "price adjust" moves what it asks and what it pays (the exe, 0x57BDC0).
                 const int list = world.list_price(g.type, g.content), adjust = whole(field[4]);

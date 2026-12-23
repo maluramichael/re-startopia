@@ -124,6 +124,7 @@ private:
     bool rigid_laid() const { return draft_ && !room_scalable(draft_->type); }  // it waits for Accept
     std::optional<RoomPlacement> target(const Camera& camera, const World& world) const;
     std::optional<Fitting> piece(const Camera& camera) const;
+    int piece_price(const World& world, const std::string& type) const;  // in the room that is planned
     bool furnish(const Camera& camera, World& world);
     int crate_under(const Camera& camera, const World& world) const;  // index into the world's portables, -1: none
     int peep_under(const Camera& camera, const World& world) const;   // its number, -1: none

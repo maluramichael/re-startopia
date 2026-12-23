@@ -71,6 +71,7 @@ struct Figure {
         kTurakken,
         kGemSlug,
         kVermin,
+        kPoliceScuzzer,
         kModels
     };
     Vec3 position;               // grid coordinates
@@ -84,6 +85,8 @@ struct Figure {
     int disease = 0;     // the one its skin shows, 0: none
     float strength = 0;  // how much, 0 to 1
     float burst = -1;    // rounds since it burst, below zero: it is whole
+    float marked = 0;    // how high over the floor a convict's ball hangs, 0: none
+    float restless = 0;  // the ball's colour, 0 green to 1 red
 };
 // The scuzzers, peeps and vermin of the sub deck, so far into the world's next round (0
 // to 1). Who is in the lavotron or a bunk is left out.
@@ -114,6 +117,31 @@ struct MedidroidPose {
 // Likewise those of the sub deck.
 std::vector<MedidroidPose> medidroids(const World& world, float fraction);
 
+// The brigs, their cells, laser shots and explosions of the sub deck as they are drawn at one moment.
+struct SecurityPose {
+    struct Cell {
+        Fitting piece;
+        float open = 1;         // its door, 0 to 1
+        const char* race = "";  // of the prisoner on the picture on its roof, empty: none
+    };
+    struct Field {
+        int x, y, along, across;  // the room whose fence is live
+    };
+    struct Shot {
+        Vec3 from, to;
+        float age;  // rounds
+    };
+    struct Blast {
+        Vec3 at;
+        float age;  // rounds
+    };
+    std::vector<Cell> cells;
+    std::vector<Field> fields;
+    std::vector<Shot> shots;
+    std::vector<Blast> blasts;
+};
+SecurityPose security(const World& world, float fraction);
+
 // The player's segments with the rooms and crates on it. Models and textures are read once.
 class StationScene {
 public:
@@ -129,6 +157,8 @@ public:
     void work(std::vector<RecyclerPose> recyclers);
     // Likewise the droids of the sick bays.
     void treat(std::vector<MedidroidPose> medidroids);
+    // And of the brigs; without it their cells stand open and the fences are off.
+    void guard(SecurityPose security);
     // The rooms, crates or litter changed: the picture is built again from them. segments: the player's, from 0 on;
     // bulkhead: how far the one to the newest has opened (World::bulkhead).
     void place(const std::vector<RoomPlacement>& rooms, const std::vector<PortablePlacement>& portables,

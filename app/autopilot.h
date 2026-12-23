@@ -1,5 +1,5 @@
 // The autopilot of -autopilot (handbook chapter 30): it plays from the first menu to the win screen of mission 1, or
-// a mission that is running already to its own (1 to 3). It
+// a mission that is running already to its own (1 to 4). It
 // reads the screen (the state of menus, panels and world) and answers only with what a player has: pointer, buttons,
 // typed characters and held camera keys, which the program handles as if they came from the window.
 #pragma once
@@ -45,7 +45,11 @@ private:
 
     void act(const StationPlay& play);
     bool deal(const StationPlay& play, const Trade& trade);  // a trader of mission 3
-    bool finish_room(const StationPlay& play);               // the open floor plan
+    // Mission 4: security scuzzers above all, one more droid and plans it does not have.
+    bool equip(const StationPlay& play, const Trade& trade);
+    // Buys or sells one of a row, or turns to its page.
+    void trade_row(const StationPlay& play, size_t row, bool sell);
+    bool finish_room(const StationPlay& play);  // the open floor plan
     bool place_blueprint(const StationPlay& play);
     bool handle_slot(const StationPlay& play, size_t slot);
     bool start_something(const StationPlay& play);

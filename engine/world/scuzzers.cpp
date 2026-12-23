@@ -8,7 +8,6 @@ namespace startopia {
 namespace {
 
 constexpr int kRepairFactor = 4;  // the exe takes FURNITURE_DETERIORATION_FIX_RATE x 4 off a round
-constexpr int kWearLimit = 65535;
 // ponytail: the original waits for the end of the animation; these are about as long.
 constexpr int kChargeRounds = 18, kCleanRounds = 12, kDumpRounds = 3;
 
@@ -194,6 +193,10 @@ void World::choose(Scuzzer& s) {
         for (int i = 0; i < rooms; ++i)
             if (rooms_[i].at.deck == s.deck && rooms_[i].at.type == "charger" && rooms_[i].working())
                 offer(Scuzzer::Job::kCharge, i);
+    if (s.police) {  // it does nothing else in this list
+        s.busy = 0, s.job = job, s.target = best;
+        return;
+    }
     for (const Order& o : orders_)
         if (o.deck == s.deck && !taken(Scuzzer::Job::kCarry, o.number)) offer(Scuzzer::Job::kCarry, o.number);
     for (int i = 0; i < rooms; ++i)  // any number of scuzzers build one room
@@ -317,6 +320,7 @@ void World::run(Scuzzer& s) {
     }
     // ponytail: an empty scuzzer stays where it is; the original lets the player beam it to the recharger.
     if (!s.battery) return;
+    if (s.police) return police(s);
 
     if (s.job != Scuzzer::Job::kIdle && !wanted(s)) s.job = Scuzzer::Job::kIdle;
     // A low battery comes before the job in hand, unless that has a crate in its arms.
@@ -342,7 +346,7 @@ void World::run(Scuzzer& s) {
 
 void World::use(size_t room) {
     int& wear = rooms_.at(room).wear;
-    wear = std::min(kWearLimit, wear + data_.number("FURNITURE_DETERIORATION_RATE"));
+    wear = std::min(kWearMost, wear + data_.number("FURNITURE_DETERIORATION_RATE"));
 }
 
 void World::drop_litter(Deck deck, int x, int y) {

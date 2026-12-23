@@ -50,6 +50,16 @@ public:
     void shot(const Camera& camera, const Vec3& from, const Vec3& collector, float age,
               std::vector<Triangle>& out) const;
 
+    // The bars of a brig's fence between two points of the floor, humming.
+    void fence(const Camera& camera, const Vec3& from, const Vec3& to, double seconds,
+               std::vector<Triangle>& out) const;
+    // The ball over a convict, green at 0 and red at 1.
+    void ball(const Camera& camera, const Vec3& middle, float restless, std::vector<Triangle>& out) const;
+    // A laser shot so many rounds ago, and an explosion on the floor.
+    static constexpr float kLaserRounds = 3, kBlastRounds = 12;
+    void laser(const Camera& camera, const Vec3& from, const Vec3& to, float age, std::vector<Triangle>& out) const;
+    void blast(const Camera& camera, const Vec3& place, float age, std::vector<Triangle>& out) const;
+
 private:
     // Swings between 0 and 1: two of them draw the ring.
     struct Swing {
@@ -63,7 +73,8 @@ private:
     };
 
     std::vector<Vec3> collectors_, nodes_;
-    const Image *plasma_, *shine_, *bolt_, *spark_, *dot_, *digits_, *flame_, *scan_, *glow_;
+    const Image *plasma_, *shine_, *bolt_, *spark_, *dot_, *digits_, *flame_, *scan_, *glow_, *field_, *haze_, *hum_,
+        *blast_;
     // The base shape of the ball, on the unit sphere and in the original's axes (y down, z across).
     std::vector<Vec3> sphere_;
     std::vector<std::array<int, 3>> faces_;

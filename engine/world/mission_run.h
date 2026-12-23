@@ -35,7 +35,7 @@ struct Goods {
     int bought = 0;             // how many the player took: those go back for the same price
 };
 
-// What "show_counter" puts on screen: a value of the script, and its number where it is an array.
+// What "show_counter" puts on screen: a value of the script, and its transport where it is an array.
 struct Counter {
     std::string name;
     int index = 0;

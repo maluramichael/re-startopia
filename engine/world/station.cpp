@@ -25,6 +25,8 @@ constexpr double kFlagFrameRate = 7.65;
 // The crate is smaller there than on the floor. The exe's SCUTTER_CARRY_X, Y, Z (42, 225, 179) are not read yet.
 constexpr Vec3 kCarryAt{0, 100, -35};
 constexpr float kCarryScale = 0.65f;
+// How far the door of a cell slides, and how far outside the room the bars of a brig's fence are.
+constexpr float kCellDoorWay = 194, kFenceOut = 28;
 
 struct Transform {
     Vec3 offset{};
@@ -391,6 +393,7 @@ const RoomModel& room_model(const std::string& type) {
         {"charger", "Charger/", "charger.ssm", {}},
         {"vendor", "Vending/", "vending.SSM", {}},
         // "refresh engaged" is the lamp that shows somebody is in.
+        {"securitycontrol", "weaponcontrol/", "weapons room.SSM", {}},
         {"lavotron", "refresh/", "refresh.SSM", {"refresh door", "refresh", "refresh fan", "refresh vacant", "below"}},
     };
     for (const RoomModel& model : models)
@@ -410,6 +413,62 @@ void furnish(Builder& scene, const std::string& data, const std::string& type, c
         middle.offset = where.apply({0, -106, -179});
         scene.model(folder, file, middle, {"pendulum", "hourhand", "minutehand"});
     }
+}
+
+constexpr const char *kPrisonFolder = "prison/", *kPrisonFile = "prison double lod.SSM";
+
+Transform cell_middle(int x, int y, int quarter_turns) {
+    return {{(x + 0.5f) * kCellSize, (y + 0.5f) * kCellSize, 0}, quarter_turns * 512.0f};
+}
+
+// A cell of the brig covers two by two cells and the strip before them; its model lies in the middle of the four.
+Transform cell_place(const Fitting& piece) {
+    Transform at = cell_middle(piece.x, piece.y, piece.quarter_turns);
+    at.offset = at.apply({kCellSize / 2, kCellSize / 2, 0});
+    return at;
+}
+
+// The brig is a fence around its cells: posts on each side, a ramp in place of them at a door, and one piece for both
+// sides of a corner. The doors of the cells and the bars of the fence move: view().
+void build_brig(Builder& scene, const std::string& data, const RoomPlacement& room) {
+    const std::string folder = data + kPrisonFolder, file = kPrisonFile;
+    const Footprint f = room_footprint(room);
+    std::vector<bool> taken(static_cast<size_t>(f.along) * static_cast<size_t>(f.across));
+    for (const Fitting& piece : room.fittings) {
+        if (piece.type == "door") continue;
+        if (piece.type != "cell") {
+            furnish(scene, data, piece.type, cell_middle(piece.x, piece.y, piece.quarter_turns));
+            continue;
+        }
+        for (const auto& cell : fitting_cells(piece))
+            taken.at(static_cast<size_t>((cell[1] - room.y) * f.along + cell[0] - room.x)) = true;
+        scene.model(folder, file, cell_place(piece), {"prison", "prison/floor", "lock"});
+        if (room.stage < kStageBuilt) scene.model(folder, file, cell_place(piece), {"cell door"});
+    }
+    for (int j = 0; j < f.across; ++j)
+        for (int i = 0; i < f.along; ++i) {
+            const int x = room.x + i, y = room.y + j;
+            if (!taken[static_cast<size_t>(j * f.along + i)])
+                scene.model(folder, file, cell_middle(x, y, 0), {"Scene Root/floor"});
+            const bool edge[4] = {j == 0, i == f.along - 1, j == f.across - 1, i == 0};
+            const auto door = [&](int side) {
+                return std::any_of(room.fittings.begin(), room.fittings.end(), [&](const Fitting& p) {
+                    return p.type == "door" && p.x == x && p.y == y && p.quarter_turns % 4 == side;
+                });
+            };
+            // The corner is made for north and west.
+            const auto corner = [&](int side) {
+                const int before = (side + 3) % 4;
+                return edge[side] && edge[before] && !door(side) && !door(before);
+            };
+            for (int side = 0; side < 4; ++side) {
+                if (!edge[side]) continue;
+                if (corner(side))
+                    scene.model(folder, file, cell_middle(x, y, side), {"corner"});
+                else if (!corner((side + 1) % 4))
+                    scene.model(folder, file, cell_middle(x, y, side), {door(side) ? "ramp" : "wall"});
+            }
+        }
 }
 
 // A room of free size is put together cell by cell from the pieces of one model, each made for one cell and the side
@@ -575,6 +634,10 @@ struct StationScene::Parts {
     Model recycler;
     std::vector<std::vector<const Image*>> recycler_pictures;  // per mesh and submesh
     std::vector<Fitting> charts;                               // each has a droid
+    std::vector<Fitting> doors;                                // the cells of the brigs, as many
+    SecurityPose security;
+    Model prison;
+    std::vector<std::vector<const Image*>> prison_pictures;  // per mesh and submesh
     std::vector<MedidroidPose> droids;
     Mesh droid;
     std::vector<const Image*> droid_pictures;
@@ -619,11 +682,19 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
                                                 : &load_texture(parts_->textures, parts_->data, folder, s.texture));
     };
     // By Figure::Model: folder, file, and the one mesh of it, if it is not all of them.
-    constexpr const char* kActors[][3] = {
-        {"", "scutter.ssm", ""},   {"", "salt hog.ssm", ""}, {"", "grey.ssm", ""},
-        {"", "grekkatag.SSM", ""}, {"", "zedem.ssm", ""},    {"", "siren.ssm", ""},
-        {"", "malesiren.ssm", ""}, {"", "gor.ssm", ""},      {"", "karmarama.ssm", ""},
-        {"", "turk.ssm", ""},      {"", "gem slug.ssm", ""}, {"vermin/", "wreevilat.SSM", "wreevilat"}};
+    constexpr const char* kActors[][3] = {{"", "scutter.ssm", ""},
+                                          {"", "salt hog.ssm", ""},
+                                          {"", "grey.ssm", ""},
+                                          {"", "grekkatag.SSM", ""},
+                                          {"", "zedem.ssm", ""},
+                                          {"", "siren.ssm", ""},
+                                          {"", "malesiren.ssm", ""},
+                                          {"", "gor.ssm", ""},
+                                          {"", "karmarama.ssm", ""},
+                                          {"", "turk.ssm", ""},
+                                          {"", "gem slug.ssm", ""},
+                                          {"vermin/", "wreevilat.SSM", "wreevilat"},
+                                          {"", "policescutter.SSM", "scut"}};
     for (int i = 0; i < Figure::kModels; ++i) {
         const auto& [folder, file, only] = kActors[i];
         Model& model = parts_->actors[i] = load_ssm(read_file(parts_->data + folder + file));
@@ -641,6 +712,14 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
             own.push_back(s.texture.empty()
                               ? nullptr
                               : &load_texture(parts_->textures, parts_->data, parts_->data + "Recycler/", s.texture));
+    }
+    parts_->prison = load_ssm(read_file(parts_->data + kPrisonFolder + kPrisonFile));
+    for (const Mesh& mesh : parts_->prison.meshes) {
+        std::vector<const Image*>& own = parts_->prison_pictures.emplace_back();
+        for (const Submesh& s : mesh.submeshes)
+            own.push_back(s.texture.empty()
+                              ? nullptr
+                              : &load_texture(parts_->textures, parts_->data, parts_->data + kPrisonFolder, s.texture));
     }
     for (const Mesh& mesh : load_ssm(read_file(parts_->data + "sickbay/sickbay double.SSM")).meshes) {
         if (mesh.name != "medterminal") continue;
@@ -697,6 +776,17 @@ const char* name_key(const std::string& race) {
         if (race == name) return key;
     return "Salthog";
 }
+
+// The mesh with the pictures of a prisoner of that race.
+const char* mugshot(const std::string& race) {
+    constexpr std::pair<const char*, const char*> kShots[] = {
+        {"gem_slug", "mugshot01"}, {"gor", "mugshot02"},        {"grey", "mugshot03"},     {"karmarama", "mugshot04"},
+        {"siren", "mugshot05"},    {"male_siren", "mugshot06"}, {"salt_hog", "mugshot07"}, {"targ", "mugshot08"},
+        {"turakken", "mugshot09"}, {"zedem_monk", "mugshot10"}};
+    for (const auto& [name, mesh] : kShots)
+        if (race == name) return mesh;
+    return "";
+}
 }  // namespace
 
 namespace {
@@ -716,6 +806,14 @@ bool shows(int disease) {
 const char* talks(int round, int until, int number, int partner) {
     const bool first = ((until - round) / (2 * World::kRoundsPerSecond)) % 2 == 0;
     return first == (number > partner) ? "talk" : "listen";
+}
+
+// The races whose model has a walk with bound hands, and those that hold a laser.
+bool walks_as_convict(const std::string& race) {
+    return race != "gor" && race != "targ" && race != "karmarama" && race != "turakken";
+}
+bool shoots(const std::string& race) {
+    return race == "salt_hog" || race == "grey";
 }
 
 // Doctor or patient in a sick bay: on the way to a piece, or at it.
@@ -788,8 +886,11 @@ std::vector<Figure> figures(const World& world, float fraction) {
                       : s.job == Job::kClean  ? "sweep"
                       : s.job == Job::kDump   ? "throwobject"
                       : s.job == Job::kCharge ? "charge"
+                      : s.job == Job::kDefuse ? "work"
+                      : s.job == Job::kArrest ? "shrug"
                       : !figure.crate.empty() ? "boxstand"
                                               : "stand";
+        if (s.police) figure.model = Figure::kPoliceScuzzer, figure.key = "PoliceScutter";
         out.push_back(figure);
     }
     for (const Peep& p : world.peeps()) {
@@ -802,7 +903,24 @@ std::vector<Figure> figures(const World& world, float fraction) {
         const std::string room =
             p.job == Peep::Job::kUse ? world.rooms()[static_cast<size_t>(p.target)].at.type : std::string();
         const bool machine = room == "recycler" || room == "workshop";
-        if (room == "lavotron" || room == "berth" || machine) {
+        if (p.crime < 0) {
+            figure.marked = static_cast<float>(peep_size(p.race).height) + 100;
+            figure.restless = world.restless(p);
+            if (walking && walks_as_convict(p.race)) figure.take = "convictwalk";
+        }
+        if (p.job == Peep::Job::kAttack && p.busy > 0 && !walking && shoots(p.race)) figure.take = "firelazer";
+        if (room == "securitycontrol" || room == "brig") {
+            // To its seat or into the cell, where it stays in sight until the door is shut, and out again.
+            const std::array<float, 2> to = world.inside(p);
+            const int way = std::max(1, world.walk_in(p));
+            const float gone = p.busy < 0 ? -(p.busy + fraction) : p.busy + fraction;
+            const float dx = to[0] - p.x - 0.5f, dy = to[1] - p.y - 0.5f;
+            const float done = std::min(1.0f, gone / static_cast<float>(way));
+            figure.position = {(p.x + 0.5f + dx * done) * kCellSize, (p.y + 0.5f + dy * done) * kCellSize, 0};
+            figure.heading = static_cast<int>(std::lround(std::atan2(-dx, dy) * 1024 / kPi)) & 2047;
+            if (p.busy < 0) figure.heading = (figure.heading + 1024) & 2047;
+            figure.take = done < 1 ? "Walk" : "Stand";
+        } else if (room == "lavotron" || room == "berth" || machine) {
             // Into the booth or the bunk; once there it is out of sight, as in the original. At the recycler or the
             // factory it stays in sight at the machine, and walks out again.
             const std::array<float, 2> to = world.inside(p);
@@ -918,6 +1036,47 @@ std::vector<MedidroidPose> medidroids(const World& world, float fraction) {
     return out;
 }
 
+SecurityPose security(const World& world, float fraction) {
+    SecurityPose out;
+    for (size_t i = 0; i < world.rooms().size(); ++i) {
+        const Room& room = world.rooms()[i];
+        if (room.at.type != "brig" || room.at.deck != Deck::kSub || !room.built()) continue;
+        if (room.working()) out.fields.push_back({room.at.x, room.at.y, room.size.along, room.size.across});
+        for (size_t k = 0; k < room.at.fittings.size(); ++k) {
+            if (room.at.fittings[k].type != "cell") continue;
+            SecurityPose::Cell cell;
+            cell.piece = room.at.fittings[k];
+            for (const Peep& p : world.peeps()) {
+                if (p.job != Peep::Job::kUse || p.target != static_cast<int>(i) || p.place != static_cast<int>(k))
+                    continue;
+                cell.open = world.cell_door(p, fraction);
+                if (cell.open <= 0) cell.race = mugshot(p.race);
+            }
+            out.cells.push_back(cell);
+        }
+    }
+    const auto chest = [](const Peep& p) {
+        return Vec3{(p.x + 0.5f) * kCellSize, (p.y + 0.5f) * kCellSize,
+                    -0.7f * static_cast<float>(peep_size(p.race).height)};
+    };
+    for (const Peep& p : world.peeps()) {
+        if (p.job != Peep::Job::kAttack || p.deck != Deck::kSub || p.busy < kShotRounds) continue;
+        const auto victim = std::find_if(world.peeps().begin(), world.peeps().end(),
+                                         [&](const Peep& o) { return o.number == p.target; });
+        if (victim != world.peeps().end())
+            out.shots.push_back({chest(p), chest(*victim), static_cast<float>(p.busy % kShotRounds) + fraction});
+    }
+    for (const Blast& b : world.blasts())
+        if (b.deck == Deck::kSub)
+            out.blasts.push_back({{(b.x + 0.5f) * kCellSize, (b.y + 0.5f) * kCellSize, 0},
+                                  static_cast<float>(world.round() - b.round) + fraction});
+    return out;
+}
+
+void StationScene::guard(SecurityPose security) {
+    parts_->security = std::move(security);
+}
+
 void StationScene::treat(std::vector<MedidroidPose> medidroids) {
     parts_->droids = std::move(medidroids);
 }
@@ -944,6 +1103,7 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
     parts->things.clear();
     parts->recyclers.clear();
     parts->charts.clear();
+    parts->doors.clear();
     // What has been built since these sizes belongs to the thing.
     const auto tag = [parts](Thing thing, std::vector<WorldTriangle>& list, size_t first, size_t moving) {
         const int number = static_cast<int>(parts->things.size());
@@ -1031,7 +1191,13 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
         if (room_scalable(room.type)) {
             for (int cy = room.y; built && cy < room.y + f.across; ++cy)
                 for (int cx = room.x; cx < room.x + f.along; ++cx) covered.at(cy * wide + cx) = true;
-            build_free(scene, data, room, parts->charts);
+            if (room.type == "brig") {
+                build_brig(scene, data, room);
+                for (const Fitting& piece : room.fittings)
+                    if (built && piece.type == "cell") parts->doors.push_back(piece);
+            } else {
+                build_free(scene, data, room, parts->charts);
+            }
             tag({{text_key(room.type)}, room.x, room.y, f.along, f.across}, parts->triangles, first, moving);
             continue;
         }
@@ -1102,11 +1268,25 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
         at.turn = static_cast<float>(portable.angle);
         at.offset = portable_position(portable);
         const size_t first = parts->opening.size(), moving = parts->moving.size();
-        parts->landings.push_back({at.offset, portable.landed});
+        if (portable.type != "bomb") parts->landings.push_back({at.offset, portable.landed});
         if (portable.type == "junk") {
             crates.skin.clear();
             rubbish(crates, data, true, portable.x + portable.y * 7, at);
             tag({{"Junk"}, portable.x, portable.y, 1, 1}, parts->opening, first, moving);
+            continue;
+        }
+        if (portable.type == "bomb") {
+            // Its light blinks as long as it ticks.
+            crates.skin.clear();
+            crates.model(data + "Bomb/", "bomb.SSM", at, {"bomb", "bomb off"});
+            if (portable.fuse) {
+                BlinkingLight light{{2, 5, 0}, {}};
+                Builder(data, parts->textures, parts->models, parts->lamps, light.triangles, parts->moving,
+                        parts->blinking)
+                    .model(data + "Bomb/", "bomb.SSM", at, {"bomb on"});
+                parts->blinking.push_back(std::move(light));
+            }
+            tag({{"BombCrate"}, portable.x, portable.y, 1, 1}, parts->opening, first, moving);
             continue;
         }
         crates.skin = crate_skin(portable.type);
@@ -1207,6 +1387,24 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
             if (piece.x >= room.x && piece.x < room.x + room.along && piece.y >= room.y &&
                 piece.y < room.y + room.across)
                 for (size_t t = first; t < posed.size(); ++t) posed[t].thing = static_cast<int>(i);
+        }
+    }
+    for (const Fitting& piece : parts_->doors) {
+        const std::vector<SecurityPose::Cell>& cells = parts_->security.cells;
+        const auto cell = std::find_if(cells.begin(), cells.end(), [&](const SecurityPose::Cell& c) {
+            return c.piece.x == piece.x && c.piece.y == piece.y;
+        });
+        const Transform at = cell_place(piece);
+        // The model has the door open; it shuts to the left, seen from before the cell.
+        Transform door = at;
+        const std::string shown = cell == cells.end() ? "" : cell->race;
+        door.offset = at.apply({cell == cells.end() ? 0 : -kCellDoorWay * (1 - cell->open), 0, 0});
+        for (size_t m = 0; m < parts_->prison.meshes.size(); ++m) {
+            const Mesh& mesh = parts_->prison.meshes[m];
+            if (mesh.name == "cell door")
+                emit(mesh, parts_->prison_pictures[m], door, nullptr, parts_->lamps, posed);
+            else if (!shown.empty() && mesh.name == shown)
+                emit(mesh, parts_->prison_pictures[m], at, nullptr, parts_->lamps, posed);
         }
     }
     const auto put = [&](const Model& model, const std::vector<const Image*>& all, const Transform& at,
@@ -1335,6 +1533,27 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
         if (const MedidroidPose* const pose = parts_->droid_of(piece))
             parts_->effects->treatment(camera, pose->at, pose->patient, static_cast<float>(pose->height),
                                        static_cast<float>(pose->radius), pose->left, out);
+    for (const SecurityPose::Field& f : parts_->security.fields) {
+        // assumption: the bars run along the middle of the posts, over the doors as well while nobody goes through.
+        const float x = f.x * kCellSize - kFenceOut, y = f.y * kCellSize - kFenceOut;
+        for (int side = 0; side < 4; ++side) {
+            const int cells = side % 2 ? f.across : f.along;
+            for (int i = 0; i < cells; ++i) {
+                const float a = i ? i * kCellSize + kFenceOut : 0,
+                            b = (i + 1) * kCellSize + (i + 1 < cells ? kFenceOut : 2 * kFenceOut);
+                const float far_x = x + f.along * kCellSize + 2 * kFenceOut,
+                            far_y = y + f.across * kCellSize + 2 * kFenceOut;
+                const Vec3 from = side % 2 ? Vec3{side == 1 ? far_x : x, y + a, 0} : Vec3{x + a, side ? far_y : y, 0};
+                const Vec3 to = side % 2 ? Vec3{from.x, y + b, 0} : Vec3{x + b, from.y, 0};
+                parts_->effects->fence(camera, from, to, seconds, out);
+            }
+        }
+    }
+    for (const Figure& figure : figures)
+        if (figure.marked > 0)
+            parts_->effects->ball(camera, {figure.position.x, figure.position.y, -figure.marked}, figure.restless, out);
+    for (const SecurityPose::Shot& s : parts_->security.shots) parts_->effects->laser(camera, s.from, s.to, s.age, out);
+    for (const SecurityPose::Blast& b : parts_->security.blasts) parts_->effects->blast(camera, b.at, b.age, out);
     const auto age = [&](int round) { return static_cast<float>(seconds - round / double{World::kRoundsPerSecond}); };
     if (opening)
         for (const Parts::Landing& l : parts_->landings) parts_->effects->landing(camera, l.place, age(l.round), out);

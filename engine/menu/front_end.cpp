@@ -31,8 +31,8 @@ constexpr double kBlink = 2.048;
 
 // The folders of the campaign's missions in the order of the menu.
 constexpr int kCampaign[] = {1, 2, 3, 11, 12, 5, 6, 7, 8, 9};
-// ponytail: the engine plays the first three; what is won beyond them is kept, but not listed yet.
-constexpr int kPlayable = 3;
+// ponytail: the engine plays the first four; what is won beyond them is kept, but not listed yet.
+constexpr int kPlayable = 4;
 constexpr int kTutorialFolder = 30, kTutorialCount = 5;
 
 int number_of(int folder) {

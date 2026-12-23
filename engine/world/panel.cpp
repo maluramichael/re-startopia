@@ -601,11 +601,17 @@ void MissionPanel::draw_goals(const World& world, const MissionRun& script, std:
 void MissionPanel::draw_counters(const World& world, const MissionRun& script, std::vector<Layer>& out) {
     int y = 112 + hud_shift();
     for (const Counter& c : script.counters()) {
-        const bool cured = c.name == "curedsofar";
-        const std::string text = texts_.interface_text(cured ? "CuredCount" : "DeathCount") + " " +
-                                 std::to_string(cured ? world.cured() : world.deaths());
-        add(out, {4, y, 80, 12}, element("counter " + c.name, text, 80, 12, [&](Image& image) {
-                font_.draw(image, text, 0, 0, cured ? kGreen : kYellow);
+        // What the player is after in green, what it must not let happen in yellow.
+        const bool cured = c.name == "curedsofar", served = c.name == "rehabssofar", fled = c.name == "escapessofar";
+        const char* const key = cured ? "CuredCount" : served ? "RehabCount" : fled ? "EscapeeCount" : "DeathCount";
+        const int now = cured    ? world.cured(c.index)
+                        : served ? world.rehabilitated(c.index)
+                        : fled   ? world.escaped(c.index)
+                                 : world.deaths(c.index);
+        const std::string text = texts_.interface_text(key) + " " + std::to_string(now);
+        const int w = std::max(80, font_.width(text) + 1);
+        add(out, {4, y, w, 12}, element("counter " + c.name, text, w, 12, [&](Image& image) {
+                font_.draw(image, text, 0, 0, cured || served ? kGreen : kYellow);
             }));
         y += 13;
     }

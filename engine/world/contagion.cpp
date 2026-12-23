@@ -62,7 +62,7 @@ bool World::chats(Talker& t) {
     };
     Talker* found = nullptr;
     for (Peep& p : peeps_)
-        if (!found && p.job == Peep::Job::kIdle && ready(p)) found = &p;
+        if (!found && p.job == Peep::Job::kIdle && p.crime >= 0 && !p.spy && ready(p)) found = &p;
     if (t.number > 0)  // vermin have nothing to say to each other
         for (Vermin& v : vermin_)
             if (!found && v.age >= kClimbRounds && !v.diving && ready(v)) found = &v;

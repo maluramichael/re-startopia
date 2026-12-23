@@ -38,6 +38,7 @@ add_library(startopia_engine STATIC
   world/script.cpp
   world/recycler.cpp
   world/scuzzers.cpp
+  world/security.cpp
   world/sickbay.cpp
   world/station.cpp
   world/world.cpp)

@@ -100,8 +100,8 @@ int expected_rank(const Peep& p) {
 }
 
 bool hidden(const World& world, const Peep& p) {
-    return p.job == Peep::Job::kUse && enters(world.rooms()[static_cast<size_t>(p.target)]) &&
-           p.busy >= world.walk_in(p);
+    return world.locked_up(p) || (p.job == Peep::Job::kUse && enters(world.rooms()[static_cast<size_t>(p.target)]) &&
+                                  p.busy >= world.walk_in(p));
 }
 
 std::array<float, 2> World::inside(const Peep& p) const {
@@ -113,6 +113,15 @@ std::array<float, 2> World::inside(const Peep& p) const {
         return {room.at.x + room.size.along / 2.0f + front[0] + 1.5f * side[0],
                 room.at.y + room.size.across / 2.0f + front[1] + 1.5f * side[1]};
     }
+    if (room.at.type == "securitycontrol") {
+        // Six seats around the gun in the middle, as many as the original gives out (the exe, 0x474C40). Assumption:
+        // before the four screens in the corners and the two consoles between them.
+        constexpr float kSeats[6][2] = {{-2.7f, -1.6f}, {0, -1.8f}, {2.5f, -1.7f},
+                                        {2.5f, 1.7f},   {0, 1.8f},  {-2.7f, 1.6f}};
+        std::array<float, 2> at{kSeats[p.place % 6][0], kSeats[p.place % 6][1]};
+        for (int q = 0; q < (room.at.quarter_turns & 3); ++q) at = {-at[1], at[0]};
+        return {room.at.x + room.size.along / 2.0f + at[0], room.at.y + room.size.across / 2.0f + at[1]};
+    }
     if (room.at.type == "sick_bay") {
         const std::array<float, 2> from = bay_spot(p, p.came), to = bay_spot(p, p.place);
         const float done = static_cast<float>(p.stride) / static_cast<float>(std::max(1, bay_way(p)));
@@ -120,7 +129,10 @@ std::array<float, 2> World::inside(const Peep& p) const {
     }
     if (p.place >= 0 && p.place < static_cast<int>(room.at.fittings.size())) {
         const Fitting& piece = room.at.fittings[static_cast<size_t>(p.place)];
-        return {piece.x + 0.5f, piece.y + 0.5f};
+        std::array<float, 2> at{};
+        if (piece.type == "cell") at = {0.5f, 0.5f};  // the middle of its two by two cells
+        for (int q = 0; q < (piece.quarter_turns & 3); ++q) at = {-at[1], at[0]};
+        return {piece.x + 0.5f + at[0], piece.y + 0.5f + at[1]};
     }
     return {room.at.x + room.size.along / 2.0f, room.at.y + room.size.across / 2.0f};
 }
@@ -200,7 +212,8 @@ int World::promote_price(const Peep& p) const {
 
 bool World::hire(int number) {
     Peep* p = peep(number);
-    if (!p || p->resident || !afford(hire_price(*p))) return false;
+    // assumption: nobody who has a sentence to serve can be hired.
+    if (!p || p->resident || p->crime < 0 || !afford(hire_price(*p))) return false;
     p->resident = true;
     change(*p, data_.mood("MOOD_HIRED", p->race));
     if (p->job == Peep::Job::kLeave) p->job = Peep::Job::kIdle;
@@ -338,7 +351,9 @@ void World::arrive() {
 void World::appear(Peep p, const std::vector<int>& needs) {
     const std::vector<int> cells = ports(Deck::kSub);
     // Without a working port it steps out in the middle of the deck.
-    const int cell = cells.empty() ? (kSegmentCellsAcross / 2) * kGridAlong + kSegmentCellsAlong / 2 : cells.front();
+    const int cell = p.x || p.y      ? p.y * kGridAlong + p.x
+                     : cells.empty() ? (kSegmentCellsAcross / 2) * kGridAlong + kSegmentCellsAlong / 2
+                                     : cells.front();
     count_use(Deck::kSub, cell);
     p.number = ++numbers_;
     const std::vector<int>&best = data_.mood("MOOD_AT_BIRTH", p.race), &least = data_.mood("MOOD_AT_BIRTH2", p.race);
@@ -368,6 +383,10 @@ void World::add_peep(const Guest& guest) {
     p.disease = guest.disease;
     p.transport = guest.transport | 1;
     if (guest.criminal) p.crime = crime_level(dice_);
+    if (guest.convict) p.crime = -kSentence;
+    p.spy = guest.spy;
+    if (p.spy) p.acts = round_ + tuned("SPY_NAUGHTINESS_DELAY", 60) * kRoundsPerSecond;
+    if (guest.at && free_cell(p.deck, guest.at->at(0), guest.at->at(1))) p.x = guest.at->at(0), p.y = guest.at->at(1);
     appear(p, {guest.needs.begin(), guest.needs.end()});
 }
 
@@ -378,7 +397,7 @@ void World::feel(Peep& p) {
     if (p.job == Peep::Job::kUse) {
         const std::string& room = rooms_[static_cast<size_t>(p.target)].at.type;
         const Service* used = service(room);
-        if (workplace(room) || room == "satcom" ||
+        if (workplace(room) || room == "satcom" || room == "securitycontrol" ||
             (room == "sick_bay" && !p.patient && at_piece(p.target, p.place, true)))
             change(p, data_.mood("MOOD_INC_WORK", p.race));
         // The machine pays out at the end.
@@ -514,6 +533,7 @@ void World::recycle(Peep& p) {
         int gained = taken * (room.value / room.units);
         room.units -= taken, room.value -= gained;
         if (p.thieving) {
+            witness(p);
             gained /= 2;
             p.money += gained;
             const int lost = std::min(gained, energy.stored);
@@ -533,6 +553,7 @@ void World::recycle(Peep& p) {
 
 // What to do next: leave, or go to the room for the lowest need that has one.
 void World::choose(Peep& p) {
+    if (p.crime < 0 || p.spy) return plot(p);
     p.patient = ill(p);
     if (p.patient) {
         const int bay = bay_for(p);
@@ -570,6 +591,7 @@ void World::choose(Peep& p) {
             }
             return;
         }
+        if (p.resident && p.race == "gor" && stand_guard(p)) return;
         if (p.race != "salt_hog") return;
         // ponytail: of the crimes only this one is built; the original's salt hog goes to the factory every other time.
         p.thieving = tempted(p);
@@ -768,7 +790,13 @@ bool World::run(Peep& p) {
         manufacture(p);
         return true;
     }
-    if (p.job == Peep::Job::kUse && rooms_[static_cast<size_t>(p.target)].at.type == "satcom") {
+    if (p.job == Peep::Job::kUse && rooms_[static_cast<size_t>(p.target)].at.type == "brig") {
+        serve(p);
+        return true;
+    }
+    if (p.job == Peep::Job::kUse && (rooms_[static_cast<size_t>(p.target)].at.type == "satcom" ||
+                                     rooms_[static_cast<size_t>(p.target)].at.type == "securitycontrol")) {
+        ++p.busy;
         // It stays until something else needs it.
         if (!rooms_[static_cast<size_t>(p.target)].working() || !p.resident ||
             ((round_ + p.number) % kRoundsPerSecond == 0 && (ill(p) || wish(p)[0] >= 0)))
@@ -794,6 +822,10 @@ bool World::run(Peep& p) {
         ++p.walked;
         if (p.walked < kRoundsPerCell) return true;
     }
+    if (p.halted >= round_) {  // under arrest
+        if (p.partner) p.partner = 0;
+        return true;
+    }
     if (p.needs[kToilet] <= data_.mood("CUTOFF_MUSTGO", p.race)[0]) {
         change(p, data_.mood("MOOD_GONE_FOR_A_PISS", p.race));
         drop_litter(p.deck, p.x, p.y);
@@ -808,8 +840,10 @@ bool World::run(Peep& p) {
     }
     if (p.partner && chats(p)) return true;
     if (p.job == Peep::Job::kIdle) choose(p);
+    if ((p.job == Peep::Job::kAttack && !attack(p)) || (p.job == Peep::Job::kPlant && !plant(p)))
+        p.job = Peep::Job::kIdle;
     if (p.job == Peep::Job::kIdle) {
-        if (chats(p)) return true;
+        if (p.crime >= 0 && !p.spy && chats(p)) return true;
         // ponytail: nothing to do: it strolls to a spot of its own, another one every minute.
         const int cells = wide() * kSegmentCellsAcross;
         const int spot = (p.number * 131 + round_ / (60 * kRoundsPerSecond) * 37) % cells;
@@ -824,6 +858,7 @@ bool World::run(Peep& p) {
         if (there > 0) {
             count_use(p.deck, p.y * kGridAlong + p.x);
             tally(departed_, p);
+            if (p.crime < 0) tally(escapes_, p);
             return false;
         }
         if (there < 0 && round_ % kRoundsPerSecond == 0) change(p, data_.mood("MOOD_UNABLE_TO_LEAVE", p.race));
@@ -833,9 +868,15 @@ bool World::run(Peep& p) {
 
     Room& room = rooms_[static_cast<size_t>(p.target)];
     const bool sick_bay = room.at.type == "sick_bay";
-    if (room.at.type == "satcom") {
+    if (room.at.type == "brig") {
+        const int there = approach(p, entrances(room));
+        if (there > 0) p.job = Peep::Job::kUse, p.busy = 0, ++room.uses;
+        if (there < 0) p.job = Peep::Job::kIdle, p.place = -1;
+        return true;
+    }
+    if (room.at.type == "satcom" || room.at.type == "securitycontrol") {
         const int there = p.resident && room.working() ? approach(p, entrances(room)) : -1;
-        if (there > 0) p.job = Peep::Job::kUse, face(p, room), ++room.uses;
+        if (there > 0) p.job = Peep::Job::kUse, p.busy = 0, face(p, room), ++room.uses;
         if (there < 0) p.job = Peep::Job::kIdle;
         return true;
     }

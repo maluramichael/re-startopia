@@ -209,6 +209,10 @@ Effects::Effects(const std::string& data, std::map<std::string, Image>& textures
     flame_ = &load_glow(textures, data, data + "specialfx/", "cloudcircular.tga");
     scan_ = &load_glow(textures, data, data + "specialfx/", "circular.tga");
     glow_ = &load_glow(textures, data, data, "glow.tga");
+    field_ = &load_glow(textures, data, data + "prison/", "field01.tga");
+    haze_ = &load_glow(textures, data, data + "prison/", "field02.tga");
+    hum_ = &load_glow(textures, data, data + "prison/", "field03.tga");
+    blast_ = &load_glow(textures, data, data + "explosion/", "explosion.tga");
 
     // An icosahedron with its poles on z, every face cut into four, twice.
     const float height = 1 / std::sqrt(5.0f), radius = 2 * height;
@@ -374,6 +378,58 @@ void Effects::shot(const Camera& camera, const Vec3& from, const Vec3& collector
                    glow_, out);
         }
     }
+}
+
+// By eye after recordings of the original: white bars in a blue light that flickers. Which colours the exe gives the
+// three pictures is not read, assumed.
+void Effects::fence(const Camera& camera, const Vec3& from, const Vec3& to, double seconds,
+                    std::vector<Triangle>& out) const {
+    constexpr float kTop = 540, kBottom = 0, kBars = 0.6f;
+    const auto side = [&](const Image* picture, const std::array<float, 3>& colour, float shift) {
+        const ViewCorner c[4] = {{seen_from(camera, {from.x, from.y, -kTop}), shift, 0, colour},
+                                 {seen_from(camera, {to.x, to.y, -kTop}), shift + 1, 0, colour},
+                                 {seen_from(camera, {to.x, to.y, -kBottom}), shift + 1, kBars, colour},
+                                 {seen_from(camera, {from.x, from.y, -kBottom}), shift, kBars, colour}};
+        for (const auto& [i, j, k] : {std::array<int, 3>{0, 1, 2}, {0, 2, 3}, {0, 2, 1}, {0, 3, 2}})
+            clip_and_project({c[i], c[j], c[k]}, picture, out, true);
+    };
+    const float swing = 0.8f + 0.2f * static_cast<float>(std::sin(std::fmod(seconds, 60.0) * 7 + from.x + from.y));
+    const float run = static_cast<float>(std::fmod(seconds, 8.0) / 2);
+    side(field_, {0.4f, 0.4f, 1}, 0);
+    side(haze_, {0.2f, 0.2f, 1}, 0);
+    side(hum_, {0.2f * swing, 0.2f * swing, swing}, run);
+}
+
+void Effects::ball(const Camera& camera, const Vec3& middle, float restless, std::vector<Triangle>& out) const {
+    const Vec3 at = seen_from(camera, middle);
+    const float red = std::min(1.0f, 2 * restless), green = std::min(1.0f, 2 - 2 * restless);
+    sprite(at, 34, {red, std::max(0.05f, green), 0.05f}, spark_, out);
+    sprite(at, 20, {0.8f * red, 0.8f * green, 0}, glow_, out);
+    sprite({at.x, at.y - 6, at.z}, 7, {0.7f, 0.6f, 0.6f}, glow_, out);
+}
+
+// assumption: a red streak that crosses the way in one round; the original's is not read.
+void Effects::laser(const Camera& camera, const Vec3& from, const Vec3& to, float age,
+                    std::vector<Triangle>& out) const {
+    if (age < 0 || age >= kLaserRounds) return;
+    constexpr int kDots = 80;
+    for (int i = 0; i <= kDots; ++i) {
+        const float part = static_cast<float>(i) / kDots, old = age - part;
+        const float left = 1 - old / (kLaserRounds - 1);
+        if (old < 0 || left <= 0) continue;
+        sprite(seen_from(camera, from + (to - from) * part), 16, {left, 0.15f * left, 0.1f * left}, glow_, out);
+    }
+}
+
+// assumption: the original's picture of an explosion, growing to the reach of the bomb while it fades, over a flash.
+void Effects::blast(const Camera& camera, const Vec3& place, float age, std::vector<Triangle>& out) const {
+    if (age < 0 || age >= kBlastRounds) return;
+    const float done = age / kBlastRounds, left = 1 - done;
+    const Vec3 at = seen_from(camera, {place.x, place.y, place.z - 60});
+    const float grown = std::sqrt(done);
+    sprite(at, 200 + 700 * grown, {left, left, left}, blast_, out);
+    sprite(at, 150 + 500 * grown, {left, 0.6f * left * left, 0.2f * left * left}, spark_, out);
+    if (age < 3) sprite(at, 600, {1 - age / 3, 1 - age / 3, 0.8f - 0.8f * age / 3}, glow_, out);
 }
 
 void Effects::add(const Camera& camera, double seconds, std::vector<Triangle>& out) const {

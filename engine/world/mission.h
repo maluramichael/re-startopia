@@ -23,8 +23,8 @@ constexpr int kBulkheadOpen = 3534;
 // A door or a piece of furniture in a room of free size. quarter_turns: a door's wall (north 0, east 1, south 2,
 // west 3); for a bunk at 0 its entrance lies south of the pod, and each turn goes on clockwise.
 struct Fitting {
-    std::string type;  // "door", "bunk", "health_charts", "waiting_couch", "dispenser", "medi_bed", "x_ray_machine",
-                       // "clock", ...
+    std::string type;  // "door", "bunk", "cell", "health_charts", "waiting_couch", "dispenser", "medi_bed",
+                       // "x_ray_machine", "clock", ...
     int x = 0, y = 0;  // cell of the deck
     int quarter_turns = 0;
 };
@@ -53,6 +53,9 @@ struct PortablePlacement {
     int landed = -1000;  // the round it was beamed down in, for the light around it
     int left_alone = 0;  // the round up to which no scuzzer clears it away: the player has just put it down
     int breeds = 0;      // junk only: the round after which vermin come out of it, 0: not drawn yet
+    // Bombs only: the round in which it goes off, 0: defused. In the pattern buffer the rounds it has left: it does not
+    // tick there.
+    int fuse = 0;
 };
 
 // Energy that came or went somewhere: the number that rises over the place (docs/architecture.md, "Interface").
@@ -84,6 +87,8 @@ struct Footprint {
 // Cells a room covers, after its rotation. Throws for a room type that is not known yet.
 Footprint room_footprint(const RoomPlacement& room);
 bool room_known(const std::string& type);
+// The exe's number of the room, by which the tuning values go: "ROOM_DETERIORATIONS_LASER_0037". 0: not known.
+int room_number(const std::string& type);
 // "sub_deck", "mid_deck", "bio_deck"; throws for any other name.
 Deck deck_named(const std::string& name);
 // The player draws its floor plan and furnishes it.

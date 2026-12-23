@@ -74,6 +74,9 @@ Weniger als zwei Scuzzer oder abgerissene Grundbauten: einmal Ersatz (berichtet)
 - Arrestzellen (Lockdown Brig) und Security Control bauen, Wachen treffen ein (Skript und berichtet).
 - Sträflinge kommen über den Port. Je Resozialisierung Geld, je Flucht oder Tod Strafe (berichtet).
 - Störungen: Bomben und getarnte Agenten (berichtet).
+- Ordner 11. Gewonnen bei 100 Resozialisierten, verloren bei 10 Fluchten oder 10 Toten (Skript). Neue Sträflinge schickt das Skript erst, wenn es Zellen und mindestens einen Security Scuzzer gibt, und umso mehr, je mehr Zellen stehen (Skript).
+- Eine Strafe dauert 400 Runden, also gut eine Minute, danach geht der Entlassene, wenn ihn niemand einstellt (Exe).
+- In der Engine spielbar: 20 Zellen, 10 Security Scuzzer und 6 Wachen genügen für den Sieg nach rund 9000 Runden ohne eine Flucht.
 
 ### 5: The Turakken Committee (Forschungsstation)
 

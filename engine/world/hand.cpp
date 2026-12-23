@@ -164,7 +164,7 @@ bool Hand::drawing_plan(const World& world) const {
 
 std::vector<std::string> Hand::orders(const World& world) const {
     std::vector<std::string> out;
-    for (const char* type : {"vendor", "lavotron", "berth", "sick_bay"})
+    for (const char* type : {"vendor", "lavotron", "berth", "sick_bay", "securitycontrol", "brig"})
         if (world.can_order(type)) out.push_back(type);
     return out;
 }
@@ -323,6 +323,13 @@ std::optional<Fitting> Hand::piece(const Camera& camera) const {
     return piece;
 }
 
+int Hand::piece_price(const World& world, const std::string& type) const {
+    if (!draft_) return 0;
+    RoomPlacement room;
+    room.type = draft_->type, room.fittings = {{type, 0, 0, 0}};
+    return world.price(room);
+}
+
 bool Hand::furnish(const Camera& camera, World& world) {
     const std::optional<Fitting> next = piece(camera);
     if (!next || !draft_) return false;
@@ -331,13 +338,13 @@ bool Hand::furnish(const Camera& camera, World& world) {
     for (auto it = fittings.begin(); it != fittings.end(); ++it) {
         const auto cells = fitting_cells(*it);
         if (std::find(cells.begin(), cells.end(), at) == cells.end()) continue;
-        world.tag_price(-world.price({}, {*it}), it->x + 0.5f, it->y + 0.5f);
+        world.tag_price(-world.price({draft_->type}, {*it}), it->x + 0.5f, it->y + 0.5f);
         fittings.erase(it);
         return true;
     }
     if (!can_fit(*draft_, *next)) return false;
     fittings.push_back(*next);
-    world.tag_price(-world.price({*next}), next->x + 0.5f, next->y + 0.5f);
+    world.tag_price(-piece_price(world, next->type), next->x + 0.5f, next->y + 0.5f);
     return true;
 }
 
@@ -637,8 +644,10 @@ bool Hand::press(const Camera& camera, World& world) {
 }
 
 std::string Hand::crate_name(const PortablePlacement& crate) {
-    return texts_.interface_text(
-        crate.type == "scutter_crate" ? "Scutter" : text_key(crate.content.empty() ? crate.type : crate.content));
+    return texts_.interface_text(crate.type == "scutter_crate"
+                                     ? (crate.content == kPoliceScutter ? "PoliceScutter" : "Scutter")
+                                 : crate.type == "bomb" ? "BombCrate"
+                                                        : text_key(crate.content.empty() ? crate.type : crate.content));
 }
 
 const Image& Hand::picture(const std::string& key, const Rect& size, const std::string& label, const Image* icon,
@@ -708,8 +717,7 @@ void Hand::draw_window(const World& world, std::vector<Layer>& out) {
     for (int i = 0; i < rows; ++i) {
         const std::string& what = offered[static_cast<size_t>(i)];
         draw_row(row(i, rows, ui_.ui_width, ui_.ui_height), texts_.interface_text(text_key(what)),
-                 menu_ ? world.list_price("hard_plan_crate", what) : world.price({{what, 0, 0, 0}}), what == tool_,
-                 out);
+                 menu_ ? world.list_price("hard_plan_crate", what) : piece_price(world, what), what == tool_, out);
     }
     const std::string title = menu_ ? "" : texts_.interface_text(text_key(draft_->type));
     const Rect panel = panel_at(ui_.ui_width, ui_.ui_height);

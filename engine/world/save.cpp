@@ -67,7 +67,7 @@ static void archive(Archive& a, RoomPlacement& r) {
 }
 
 static void archive(Archive& a, PortablePlacement& p) {
-    a(p.type, p.content, p.x, p.y, p.deck, p.angle, p.landed, p.left_alone, p.breeds);
+    a(p.type, p.content, p.x, p.y, p.deck, p.angle, p.landed, p.left_alone, p.breeds, p.fuse);
 }
 
 static void archive(Archive& a, Arm::Door& d) {
@@ -97,7 +97,7 @@ static void archive(Archive& a, Walker& w) {
 
 static void archive(Archive& a, Scuzzer& s) {
     archive(a, static_cast<Walker&>(s));
-    a(s.job, s.target, s.busy, s.battery, s.condition, s.load, s.junk, s.junk_value);
+    a(s.job, s.target, s.busy, s.battery, s.condition, s.load, s.junk, s.junk_value, s.police);
 }
 
 static void archive(Archive& a, Talker& t) {
@@ -114,10 +114,15 @@ static void archive(Archive& a, Burst& b) {
     a(b.race, b.disease, b.place, b.heading, b.round);
 }
 
+static void archive(Archive& a, Blast& b) {
+    a(b.deck, b.x, b.y, b.round);
+}
+
 static void archive(Archive& a, Peep& p) {
     archive(a, static_cast<Talker&>(p));
     a(p.race, p.resident, p.needs, p.money, p.job, p.target, p.busy, p.since, p.place, p.talent, p.disease, p.transport,
-      p.patient, p.cured, p.crime, p.thieving, p.rank, p.learns, p.skin, p.strength, p.wrapper, p.came, p.stride);
+      p.patient, p.cured, p.crime, p.thieving, p.rank, p.learns, p.skin, p.strength, p.wrapper, p.came, p.stride, p.spy,
+      p.acts, p.halted);
 }
 
 static void archive(Archive& a, Litter& l) {
@@ -148,7 +153,7 @@ static void archive(Archive& a, Trade& t) {
 void World::archive(Archive& a) {
     a(energy.stored, energy.available, energy.demand, energy.supply, portables, buffer);
     a(locked_, techs_, cured_, deaths_, arrived_, departed_, rooms_, scuzzers_, peeps_, litter_, numbers_, dice_.state,
-      vermin_, vermin_born_, bursts_, chance_.state);
+      vermin_, vermin_born_, bursts_, chance_.state, rehabs_, escapes_, blasts_, watch_.state);
     a.list(intakes_, [&](Intake& i) { a(i.race, i.every, i.most, i.wait); });
     a.list(orders_, [&](Order& o) { a(o.number, o.deck, o.x, o.y, o.to_x, o.to_y); });
     a.list(price_tags_, [&](PriceTag& t) { a(t.amount, t.x, t.y, t.round, t.lift); });
