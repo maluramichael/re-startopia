@@ -70,6 +70,10 @@
   "own_texts_in_every_language",
   "saved_game_from_the_pause_menu",
   "saved_games_and_progress_of_a_profile",
+  "sdl_background_has_no_window",
+  "sdl_films_are_left_by_the_player",
+  "sdl_typed_letters",
+  "sdl_window_input",
   "setup_installation_reaches_the_first_mission",
   "setup_installs_and_removes",
   "station_both_segments",
@@ -83,6 +87,7 @@
   "station_mission_1",
   "station_mission_1_crates_become_rooms",
   "station_reads_the_start_of_a_script",
+  "station_the_recyclers_arm",
   "tfa_menu_sounds",
   "tfa_predicts_from_the_last_two_samples",
   "tfa_rejects_a_short_stream",
@@ -91,6 +96,7 @@
   "world_applications",
   "world_berth_with_five_bunks",
   "world_crates_go_through_the_buffer",
+  "world_criminal_salt_hogs_steal_at_the_recycler",
   "world_energy_runs_out",
   "world_hire_and_fire",
   "world_illness_and_cure",
@@ -106,9 +112,12 @@
   "world_scuzzers_build_what_is_placed",
   "world_scuzzers_carry_crates",
   "world_scuzzers_clean_litter",
+  "world_scuzzers_leave_alone_what_was_just_put_down",
   "world_scuzzers_recharge",
   "world_scuzzers_repair_wear",
-  "world_second_segment_is_used"
+  "world_second_segment_is_used",
+  "world_the_recycler_takes_everything",
+  "world_the_recyclers_arm_brings_the_energy"
  ],
  "progress": {
   "ddt": [
