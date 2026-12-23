@@ -55,11 +55,13 @@ void StationPlay::archive(Archive& a) {
     script.archive(a);
     panel.archive(a);
     camera.archive(a);
+    a(deck);
     double now = seconds();
     a(now, ticks_);
     if (!a.loading()) return;
     since_ = clock_now() - static_cast<long long>(now * kClockRate);
     before_ = shown_ = camera;
+    hand.show(deck);
     redraw();
 }
 
@@ -123,7 +125,7 @@ void StationPlay::settle(double seconds) {
                                  0.0, std::min(1.0, seconds * Camera::kTicksPerSecond - static_cast<double>(ticks_)))));
     shown_.position = shown_.position + shake_.offset();
     panel.update(script, seconds);
-    panel.set_camera(shown_.position.x);
+    panel.set_camera(shown_.position.x, deck);
 }
 
 std::vector<std::string> StationPlay::take_sounds() {
@@ -152,15 +154,15 @@ Frame StationPlay::view(double seconds, bool opening) {
         scene.slide(world.span().opened);
         const float share = static_cast<float>(std::max(0.0, std::min(1.0, into)));
         scene.work(recyclers(world, share));
-        scene.treat(medidroids(world, share));
-        scene.guard(security(world, share));
+        scene.treat(medidroids(world, share, deck));
+        scene.guard(security(world, share, deck));
         const std::vector<Ghost> ghosts = hand.ghosts(shown_, world);
         // Label and marks are for the pointer over the station, not over a panel or a blueprint.
         std::optional<Aim> aim;
         if (pointed_ && !paused_ && ghosts.empty() && !over_interface(out.layers))
             aim = Aim{static_cast<float>(layout_.scene_x(mouse_x_)), static_cast<float>(layout_.scene_y(mouse_y_)),
                       true, std::nullopt};
-        out.triangles = scene.view(shown_, seconds, opening, ghosts, figures(world, share), world.price_tags(),
+        out.triangles = scene.view(shown_, seconds, opening, ghosts, figures(world, share, deck), world.price_tags(),
                                    aim ? &*aim : nullptr);
         std::vector<std::string> name = aim && aim->thing ? aim->thing->keys : std::vector<std::string>();
         if (pointed_ && !paused_ && !panel.end_shown())
@@ -195,7 +197,7 @@ void StationPlay::draw_pointer(std::vector<Layer>& out) {
     } else if (t.what.compare(0, 13, "findportable ") == 0) {
         for (const PortablePlacement& p : world.portables) {
             const std::string name = p.type + " " + (p.content.empty() ? "" : p.content + " ");
-            if (p.deck != Deck::kSub || name.compare(0, t.what.size() - 12, t.what.substr(13) + " ") != 0) continue;
+            if (p.deck != deck || name.compare(0, t.what.size() - 12, t.what.substr(13) + " ") != 0) continue;
             const Vec3 middle{(p.x + 0.5f) * kCellSize, (p.y + 0.5f) * kCellSize, -100};
             if (const auto seen = screen_of(shown_, middle))
                 to = std::array<int, 2>{static_cast<int>(layout_.x + (*seen)[0] * layout_.scale),
@@ -222,6 +224,7 @@ void StationPlay::press() {
         if (end == MissionPanel::End::kReplay) choice_ = Choice::kRestart;
         if (end == MissionPanel::End::kQuit) choice_ = Choice::kQuitMission;
         if (panel.take_alien_button() && !exterior) roster.toggle();
+        if (const std::optional<Deck> wanted = panel.take_deck(); wanted && !exterior) show(*wanted);
         // Assumption: over the middle of the segment, as far from its walls as the camera is.
         if (const std::optional<int> segment = panel.take_segment(); segment && !exterior)
             camera.glide_over((static_cast<float>(*segment) + 0.5f) * kSegmentCellsAlong * kCellSize,
@@ -255,6 +258,7 @@ void StationPlay::cancel() {
 
 // The camera keeps its height and looks at the peep or droid.
 void StationPlay::visit(const Walker& p) {
+    show(p.deck);
     const Vec3 ahead = camera.forward();
     const float reach = -camera.position.z / std::max(0.2f, ahead.z);
     camera.glide_over((static_cast<float>(p.x) + 0.5f) * kCellSize - ahead.x * reach,
@@ -274,13 +278,22 @@ void StationPlay::tell_script() {
 void StationPlay::redraw() {
     drawn_ = world.revision();
     docked_ = merchant_docked();
-    scene.place(hand.rooms(world), world.portables, world.litter(), world.span(), docked_);
+    scene.place(hand.rooms(world), world.portables, world.litter(), world.span(), docked_, deck);
     camera.max_x = world.span().end_cell() * kCellSize - 356;
     camera.min_x = world.span().first_cell() * kCellSize + 512;
 }
 
+void StationPlay::show(Deck wanted) {
+    if (wanted == deck || world.locked(wanted)) return;
+    deck = wanted;
+    hand.show(deck);
+    redraw();
+}
+
 void StationPlay::key(char c) {
     if (paused_) return;
+    // The manual: 1 for the engineering deck, 2 for the entertainment deck.
+    if (c == '1' || c == '2') show(c == '1' ? Deck::kSub : Deck::kMid);
     if (c == 'r') hand.rotate();
     if (c == 'u') hand.unpack(world);
     tell_script();
@@ -338,7 +351,7 @@ CameraInput StationPlay::read(Window& window) {
 // The exe, 0x412040: from the middle of the segment, or from below the camera when the whole station quakes.
 void StationPlay::feel_quake() {
     const Quake& quake = world.last_quake();
-    if (exterior || quake.round != world.round() || quake.deck.value_or(Deck::kSub) != Deck::kSub) return;
+    if (exterior || quake.round != world.round() || quake.deck.value_or(deck) != deck) return;
     const int segment = quake.segment.value_or(segment_of(static_cast<int>(std::floor(camera.position.x / kCellSize))));
     constexpr int kMiddleAlong = kSegmentCellsAlong / 2, kMiddleAcross = kSegmentCellsAcross / 2;
     const Vec3 middle{(static_cast<float>(segment * kSegmentCellsAlong + kMiddleAlong) + 0.5f) * kCellSize,
@@ -354,7 +367,7 @@ void StationPlay::run(Window& window) {
     const long long rounds = static_cast<long long>(now * World::kRoundsPerSecond);
     for (int n = 0; n < 10 && world.round() < rounds; ++n) world.step(), script.step(world), feel_quake();
     const std::optional<std::array<int, 5>> look = script.take_camera();
-    if (look && !exterior) camera.glide_to(*look);  // a point of the sub deck
+    if (look && !exterior) show(Deck::kSub), camera.glide_to(*look);  // a point of the sub deck
     // What the scuzzers did.
     if (world.revision() != drawn_ || docked_ != merchant_docked()) redraw();
     const long long due = static_cast<long long>(now * Camera::kTicksPerSecond);

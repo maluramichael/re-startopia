@@ -187,6 +187,9 @@ struct Player {
             }
             for (size_t i = 0; script.trade() && i < script.trade()->goods.size(); ++i)
                 for (int stock = -1; script.trade() && stock != script.trade()->goods[i].stock;) {
+                    // The hospital is run from the engineering deck: no money for the plans of the other one.
+                    const Goods& g = script.trade()->goods[i];
+                    if (g.type == "hard_plan_crate" && !room_allowed(g.content, Deck::kSub)) break;
                     stock = script.trade()->goods[i].stock;
                     if (panel.trade_page() != i / MissionPanel::kTradeRows) {
                         const Rect arrows = panel.trade_pages();
@@ -852,6 +855,118 @@ RE_TEST_DATA(mission_2_goes_on_from_saved_games) {
     check(saved.world.cured() > 9 && saved.script.counters().size() == 1,
           "patients and the counter: " + saved.progress());
     check(saved.state() == through.state(), "the same station after ten minutes");
+}
+
+// The entertainment deck of mission 2: scuzzers take the lift up and build, visitors follow them, use a shop, the motel
+// and a love nest with its Siren, and pay.
+RE_TEST_DATA(mission_2_entertainment_deck) {
+    const std::string dir = game_dir + "/app";
+    World world(dir, 2, load_mission(dir, 2));
+    MissionRun script(dir, 2);
+    for (int i = 0; i < 3 * World::kRoundsPerSecond; ++i) world.step(), script.step(world);
+    check(world.locked(Deck::kMid), "the script closes it at the start");
+    world.energy.stored = 200000;
+    const auto plan = [&](const char* type) {
+        world.buffer.push_back({"hard_plan_crate", type, 0, 0, Deck::kSub, 0});
+        return world.buffer.size() - 1;
+    };
+    RoomPlacement shop{"shop_general", 2, 4, Deck::kMid, 0};
+    check(!world.can_place(shop), "not while the deck is closed");
+    world.lock(Deck::kMid, false);
+    check(!world.can_place({"shop_general", 2, 4, Deck::kSub, 0}), "no shop in the engineering deck");
+
+    for (int i = 0; i < 4; ++i) {
+        world.buffer.push_back({"scutter_crate", "1", 0, 0, Deck::kSub, 0});
+        check(world.unpack(world.buffer.size() - 1, 6 + i, 16, Deck::kSub, 0), "a scuzzer");
+    }
+    check(world.unpack(plan("shop_general"), 2, 4, Deck::kMid, 0), "the shop");
+    check(world.unpack(plan("hotel_one"), 9, 4, Deck::kMid, 0), "the motel");
+    check(world.unpack(plan("plaza_lamp"), 2, 10, Deck::kMid, 0), "a lamp");
+    check(world.unpack(plan("plaza_bench"), 5, 10, Deck::kMid, 0), "a bench");
+    RoomPlacement nest{"love_nest", 8, 14, Deck::kMid, 0};
+    nest.along = 4, nest.across = 4;
+    nest.fittings = {{"door", 9, 14, 0}, {"love_chair", 8, 15, 0}, {"love_bench", 10, 15, 0}};
+    const size_t crate = plan("love_nest");
+    check(world.build(crate, nest), "the love nest");
+    const auto built = [&] {
+        for (const Room& room : world.rooms())
+            if (!room.built()) return false;
+        return true;
+    };
+    for (int i = 0; i < 6000 && !built(); ++i) world.step();
+    check(built(), "the scuzzers build on the other deck");
+
+    const auto guest = [&](const char* race, Need need, bool resident) {
+        Guest who;
+        who.race = race, who.resident = resident;
+        who.needs.fill(kNeedMost);
+        who.needs[need] = 1000;
+        who.at = {{14, 20}};
+        world.add_peep(who);
+        return world.peeps().back().number;
+    };
+    // Whether that one gets into a room of the kind within three minutes, pays, and has the need served afterwards.
+    const auto serves = [&](int number, const char* room, Need need) {
+        const int money = world.peep(number)->money;
+        bool inside = false;
+        for (int i = 0; i < 1080; ++i) {
+            world.step();
+            const Peep* p = world.peep(number);
+            if (!p) return false;
+            const bool in = p->job == Peep::Job::kUse && world.rooms()[static_cast<size_t>(p->target)].at.type == room;
+            if (in) inside = p->deck == Deck::kMid;
+            if (inside && !in) break;
+        }
+        const Peep* p = world.peep(number);
+        std::printf("  %s: need %d, paid %d\n", room, p->needs[need], money - p->money);
+        return inside && p->needs[need] > 3000 && p->money < money;
+    };
+    check(serves(guest("salt_hog", kFun, false), "shop_general", kFun), "shopping");
+    check(serves(guest("grey", kSleep, false), "hotel_one", kSleep), "a night in the motel");
+    guest("siren", kFun, true);
+    check(serves(guest("salt_hog", kLove, false), "love_nest", kLove), "love");
+}
+
+// Every line of the four lists of mission 2's traders can be offered, the plans of the entertainment deck and the goods
+// for its rooms included.
+RE_TEST_DATA(mission_2_traders_offer_all_their_goods) {
+    const std::string dir = game_dir + "/app";
+    const World world(dir, 2, load_mission(dir, 2));
+    for (const char* list : {"arona0201.csv", "arona0202.csv", "arona0203.csv", "arona0204.csv"}) {
+        const Bytes bytes = read_file(dir + "/missions/02/" + list);
+        const std::string text(bytes.begin(), bytes.end());
+        size_t lines = 0;
+        bool goods = false;
+        for (size_t at = 0; at < text.size();) {
+            const size_t end = std::min(text.find('\n', at), text.size());
+            const std::string line = text.substr(at, end - at);
+            at = end + 1;
+            const size_t comma = line.find(','), next = line.find(',', comma + 1);
+            const std::string type = line.substr(0, comma);
+            if (goods && !type.empty() && type != "\r") {
+                const std::string content = line.substr(comma + 1, next - comma - 1);
+                ++lines;
+                check(MissionRun::of_use(type, content) &&
+                          world.list_price(type, type == "scutter_crate" ? "1" : content) > 0,
+                      std::string(list) + " offers " + type + " " + content);
+            }
+            goods = goods || type == "type";
+        }
+        check(lines > 0, std::string(list) + " has goods");
+    }
+}
+
+// Key 2 goes to the entertainment deck while it is open, and a saved game stays there.
+RE_TEST_DATA(mission_2_decks_in_view) {
+    StationPlay station(game_dir + "/app", 2);
+    station.key('2');
+    check(station.deck == Deck::kMid, "up");
+    const auto loaded = StationPlay::load(game_dir + "/app", station.save());
+    check(loaded->deck == Deck::kMid, "still up after loading");
+    station.key('1');
+    station.world.lock(Deck::kMid, true);
+    station.key('2');
+    check(station.deck == Deck::kSub, "not to a closed deck");
 }
 
 // Mission 3, a trading post: the star dock, a Targ at the comsensor, merchants' ships and a factory, until 100000 are

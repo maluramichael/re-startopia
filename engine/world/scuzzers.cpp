@@ -106,6 +106,22 @@ std::vector<int> World::beside(const Room& room) const {
     return out;
 }
 
+std::vector<int> World::lift_cells() const {
+    std::vector<int> out;
+    for (int base = span_.first_cell(); base < span_.end_cell(); base += kSegmentCellsAlong)
+        for (const Area& lift : kLifts)
+            for (int y = lift.y; y < lift.y + lift.across; ++y)
+                for (int x = base + lift.x; x < base + lift.x + lift.along; ++x) out.push_back(at(x, y));
+    return out;
+}
+
+// ponytail: it is on the other deck at once; the original's lift takes its time.
+int World::ride(Walker& w, Deck to) {
+    const int there = approach(w, lift_cells());
+    if (there > 0) w.deck = to, w.from_x = w.x, w.from_y = w.y;
+    return there;
+}
+
 void World::face(Walker& w, const Room& room) {
     const int dx = (w.x >= room.at.x + room.size.along) ? -1 : (w.x < room.at.x) ? 1 : 0;
     w.heading = heading_to(dx, dx ? 0 : w.y < room.at.y ? 1 : -1, w.heading);
@@ -372,7 +388,18 @@ void World::run(Scuzzer& s) {
     // A low battery comes before the job in hand, unless that has a crate in its arms.
     if (s.job == Scuzzer::Job::kIdle || (s.job != Scuzzer::Job::kCharge && !s.load && low(s) && charger_ready(s.deck)))
         choose(s);
-    if (s.job == Scuzzer::Job::kIdle) return;
+    if (s.job == Scuzzer::Job::kIdle) {
+        // Nothing left to do here: up to where something is to be built, repaired or swept, else home.
+        Deck to = Deck::kSub;
+        const int fixit = data_.number("FURNITURE_DETERIORATION_FIXIT");
+        for (const Room& room : rooms_)
+            if (room.at.deck != s.deck && !locked(room.at.deck) && (!room.built() || room.wear >= fixit))
+                to = room.at.deck;
+        for (const Litter& l : litter_)
+            if (to == Deck::kSub && l.deck != s.deck && !locked(l.deck)) to = l.deck;
+        if (to != s.deck) ride(s, to);
+        return;
+    }
 
     if (s.job == Scuzzer::Job::kStow && s.load) {
         // The hold it was going to is full or without energy by now: to another one, else down with it.

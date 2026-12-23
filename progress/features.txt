@@ -60,7 +60,8 @@ Station | Crates and the pattern buffer | world_crates_go_through_the_buffer,sta
 Station | Fixed rooms of mission 1 placed like the original | world_room_fits_like_the_original,station_mission_1_crates_become_rooms
 Station | Cargo hold and spoilage | world_goods_spoil_on_the_floor,world_cargo_hold_keeps_goods,world_scuzzers_stow_cargo,mission_3_trades_from_the_cargo_hold,mission_3_is_lost_with_a_rotten_plan,station_cargo_hold
 Station | Engineering deck facilities | -
-Station | Entertainment deck facilities | -
+Station | Motel, shops, Love Nest, plaza bench and lamp on the entertainment deck | mission_2_entertainment_deck,mission_2_traders_offer_all_their_goods,mission_2_decks_in_view
+Station | The other entertainment deck facilities | -
 Station | Biodeck terraforming: height, water, humidity, temperature | -
 Station | Plants and harvest per climate | -
 Station | Recycler: crates, the arm that shoots the energy, thieves | world_the_recycler_takes_everything,world_the_recyclers_arm_brings_the_energy,world_criminal_salt_hogs_steal_at_the_recycler,station_the_recyclers_arm
@@ -77,7 +78,7 @@ Aliens | Hire and fire residents | world_hire_and_fire,station_mission_1_crates_
 Aliens | Promote residents | world_promotion,roster_lists_hires_and_promotes
 Aliens | Races with their own jobs and climate | -
 Aliens | Needs and mood | -
-Aliens | Pathfinding between decks | -
+Aliens | Pathfinding between decks | mission_2_entertainment_deck
 Aliens | Patients, doctors and the diagnosis in the sick bay | mission_2_is_won,mission_2_is_lost_by_neglect,world_medidroid_flies,world_treatment_is_paid,station_the_medidroid_treats
 Aliens | Treatment furniture, contagion and what diseases look like | world_hard_cases_need_furniture,world_diseases_are_contagious,world_patients_explode,station_sick_bay_with_all_its_furniture
 Aliens | Crime, arrest and prison | security_brig_holds_one_convict_a_cell,security_sentence_and_after,security_without_cells,security_saved_and_changed

@@ -78,11 +78,30 @@ struct RoomType {
     bool at_wall = false;
 };
 constexpr RoomType kRoomTypes[] = {
-    {"port", {4, 4}, 1, 1},     {"collector", {6, 8}, 1, 3},         {"collector_node", {2, 2}, 3, 4},
-    {"charger", {1, 1}, 3, 12}, {"vendor", {3, 3}, 3, 13},           {"lavotron", {2, 3}, 3, 24},
-    {"berth", {0, 0}, 1, 5},    {"recycler", {6, 8}, 1, 9},          {"satcom", {2, 2}, 1, 14},
-    {"sick_bay", {0, 0}, 3, 6}, {"dry_dock", {14, 10}, 1, 8},        {"workshop", {7, 10}, 1, 11},
-    {"brig", {0, 0}, 1, 37},    {"securitycontrol", {11, 8}, 1, 15}, {"cargo_bay", {4, 5}, 1, 10, true}};
+    {"port", {4, 4}, 1, 1},
+    {"collector", {6, 8}, 1, 3},
+    {"collector_node", {2, 2}, 3, 4},
+    {"charger", {1, 1}, 3, 12},
+    {"vendor", {3, 3}, 3, 13},
+    {"lavotron", {2, 3}, 3, 24},
+    {"berth", {0, 0}, 1, 5},
+    {"recycler", {6, 8}, 1, 9},
+    {"satcom", {2, 2}, 1, 14},
+    {"sick_bay", {0, 0}, 3, 6},
+    {"dry_dock", {14, 10}, 1, 8},
+    {"workshop", {7, 10}, 1, 11},
+    {"brig", {0, 0}, 1, 37},
+    {"securitycontrol", {11, 8}, 1, 15},
+    {"cargo_bay", {4, 5}, 1, 10, true},
+    // The entertainment deck.
+    {"hotel_one", {3, 4}, 2, 21},
+    {"shop_general", {4, 3}, 2, 31},
+    {"shop_music", {4, 3}, 2, 26},
+    {"love_nest", {0, 0}, 2, 39},
+    // ponytail: in the original these are single pieces of furniture, not rooms; as rooms without a floor of their own
+    // they are built, drawn and saved like everything else.
+    {"plaza_bench", {2, 1}, 2, 0},
+    {"plaza_lamp", {1, 1}, 2, 0}};
 
 const RoomType* room_type(const std::string& name) {
     for (const RoomType& type : kRoomTypes)

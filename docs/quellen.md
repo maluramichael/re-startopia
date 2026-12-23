@@ -44,6 +44,7 @@ Found but not read, useful for timings and image comparison:
 | Mission | Video |
 | --- | --- |
 | 2 | sick bay with its furniture, looked at frame by frame for the diagnosis unit: [one](https://www.youtube.com/watch?v=s3iUbAtQxG8), [two](https://www.youtube.com/watch?v=qm_hRMtMIVg) |
+| 2 | Vergnügungsdeck im Bild (Boden, helle Rumpfwand, Motel, Läden, Love Nest): [one](https://www.youtube.com/watch?v=rKe4f9q3Jo0) ab etwa 00:33, [two](https://www.youtube.com/watch?v=yC0igjANBfI) |
 | 5, 6, 7, 8 | speedruns: [5](https://www.youtube.com/watch?v=1H-0oAN-GK8) (26 min), [6](https://www.youtube.com/watch?v=s9YJR01FovQ) (67 min), [7](https://www.youtube.com/watch?v=7vh7C92Dfcc) (44 min), [8](https://www.youtube.com/watch?v=n81LlRCQjyw) (27 min) |
 | 10 | [whole mission in one video](https://www.youtube.com/watch?v=E6QqGJJeqnY) (260 min), [another](https://www.youtube.com/watch?v=g4anMKb9kHA) (214 min), [last mission with outro](https://www.youtube.com/watch?v=-kmU2AncrCo) (62 min) |
 

@@ -86,8 +86,10 @@ public:
     std::array<int, 2> on_map(int segment) const;
     // Whether the button with the alien was pressed since the last call.
     bool take_alien_button();
-    // Where the camera is along the ring, in grid units: the white dot on the map.
-    void set_camera(float x) { camera_x_ = x; }
+    // The deck asked for with one of its buttons or with a click on its ring of the map, since the last call.
+    std::optional<Deck> take_deck();
+    // Where the camera is along the ring, in grid units, and on which deck: the white dot on the map.
+    void set_camera(float x, Deck deck) { camera_x_ = x, camera_deck_ = deck; }
     // The key in interface.txt of the button at the pointer, empty if there is none.
     std::string hint() const;
     Rect camera_ball() const;
@@ -144,7 +146,9 @@ private:
     bool map_ = false;
     int hud_x() const { return map_ ? 95 : 0; }
     float camera_x_ = 0;
+    Deck camera_deck_ = Deck::kSub;
     std::optional<int> segment_;
+    std::optional<Deck> deck_;
     bool aliens_ = false;
 
     int listed_ = 0;    // the highest message number heard of

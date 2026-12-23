@@ -96,9 +96,9 @@ struct Figure {
     float marked = 0;    // how high over the floor a convict's ball hangs, 0: none
     float restless = 0;  // the ball's colour, 0 green to 1 red
 };
-// The scuzzers, peeps and vermin of the sub deck, so far into the world's next round (0
+// The scuzzers, peeps and vermin of a deck, so far into the world's next round (0
 // to 1). Who is in the lavotron or a bunk is left out.
-std::vector<Figure> figures(const World& world, float fraction);
+std::vector<Figure> figures(const World& world, float fraction, Deck deck = Deck::kSub);
 
 // A recycler as it is drawn at one moment.
 struct RecyclerPose {
@@ -122,10 +122,10 @@ struct MedidroidPose {
     Vec3 patient;                // on the floor
     int height = 0, radius = 0;  // of the patient, see PeepSize
 };
-// Likewise those of the sub deck.
-std::vector<MedidroidPose> medidroids(const World& world, float fraction);
+// Likewise those of a deck.
+std::vector<MedidroidPose> medidroids(const World& world, float fraction, Deck deck = Deck::kSub);
 
-// The brigs, their cells, laser shots and explosions of the sub deck as they are drawn at one moment.
+// The brigs, their cells, laser shots and explosions of a deck as they are drawn at one moment.
 struct SecurityPose {
     struct Cell {
         Fitting piece;
@@ -148,9 +148,9 @@ struct SecurityPose {
     std::vector<Shot> shots;
     std::vector<Blast> blasts;
 };
-SecurityPose security(const World& world, float fraction);
+SecurityPose security(const World& world, float fraction, Deck deck = Deck::kSub);
 
-// The player's segments with the rooms and crates on it. Models and textures are read once.
+// One deck of the player's segments with the rooms and crates on it. Models and textures are read once.
 class StationScene {
 public:
     // level_seed: what turns the floor tiles and sprinkles decals in.
@@ -167,9 +167,10 @@ public:
     void treat(std::vector<MedidroidPose> medidroids);
     // And of the brigs; without it their cells stand open and the fences are off.
     void guard(SecurityPose security);
-    // The rooms, crates or litter changed: the picture is built again from them. segments: the player's.
+    // The rooms, crates or litter changed: the picture is built again from them. segments: the player's. deck: the one
+    // to draw, the sub or the entertainment deck.
     void place(const std::vector<RoomPlacement>& rooms, const std::vector<PortablePlacement>& portables,
-               const std::vector<Litter>& litter, const Span& segments = {}, bool ship = false);
+               const std::vector<Litter>& litter, const Span& segments = {}, bool ship = false, Deck deck = Deck::kSub);
 
     // What the camera sees so many seconds into the mission, projected for a kSceneWidth x kSceneHeight picture.
     // opening: the script has run its opening block, which puts the crates down. The textures live as long as the

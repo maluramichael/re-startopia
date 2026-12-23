@@ -134,6 +134,7 @@ void World::burst(const Peep& p) {
     Burst b;
     b.race = p.race, b.disease = p.skin, b.heading = p.heading, b.round = round_;
     b.place = {p.x + 0.5f, p.y + 0.5f};
+    b.deck = p.deck;
     if (p.job == Peep::Job::kUse) b.place = inside(p);
     bursts_.push_back(b);
 }

@@ -400,6 +400,13 @@ const RoomModel& room_model(const std::string& type) {
         // "refresh engaged" is the lamp that shows somebody is in.
         {"securitycontrol", "weaponcontrol/", "weapons room.SSM", {}},
         {"lavotron", "refresh/", "refresh.SSM", {"refresh door", "refresh", "refresh fan", "refresh vacant", "below"}},
+        // ponytail: the motel's doors and windows stand still.
+        {"hotel_one", "Hotels/", "1star.SSM", {}},
+        // One model holds all six shops, in the order of their numbers.
+        {"shop_music", "shops/", "shops.SSM", {"shop01", "shop door01", "curb", "below"}},
+        {"shop_general", "shops/", "shops.SSM", {"shop06", "shop door06", "curb", "below"}},
+        {"plaza_bench", "plaza/", "bench.ssm", {}},
+        {"plaza_lamp", "plaza/", "streetlamp.ssm", {}},
     };
     for (const RoomModel& model : models)
         if (type == model.type) return model;
@@ -495,9 +502,18 @@ void build_brig(Builder& scene, const std::string& data, const RoomPlacement& ro
 // medidroids: gets the health charts whose droid flies.
 void build_free(Builder& scene, const std::string& data, const RoomPlacement& room, std::vector<Fitting>& medidroids,
                 const FreeParts& parts) {
-    const bool sick = room.type == "sick_bay";
-    const std::string folder = data + (sick ? "sickbay/" : "bunk/"),
-                      file = sick ? "sickbay double.SSM" : "bunk double.SSM";
+    const bool sick = room.type == "sick_bay", love = room.type == "love_nest";
+    const std::string folder = data + (sick   ? "sickbay/"
+                                       : love ? "Love/"
+                                              : "bunk/"),
+                      file = sick   ? "sickbay double.SSM"
+                             : love ? "love.SSM"
+                                    : "bunk double.SSM";
+    using Meshes = std::vector<std::string>;
+    const Meshes frame = sick   ? Meshes{"frame left", "frame right", "door left", "door right"}
+                         : love ? Meshes{"frame"}
+                                : Meshes{"doorframe", "door left", "door right"};
+    const Meshes corner = love ? Meshes{"corner in", "corner out"} : Meshes{"corner"};
     const Footprint f = room_footprint(room);
     const auto at = [](int x, int y, int quarter_turns) {
         return Transform{{(x + 0.5f) * kCellSize, (y + 0.5f) * kCellSize, 0}, quarter_turns * 512.0f};
@@ -526,6 +542,10 @@ void build_free(Builder& scene, const std::string& data, const RoomPlacement& ro
             scene.model(folder, file, where, {"XRAYMACHINE", "XRAYMACHINE/floor"});
         else if (piece.type == "waiting_couch")
             scene.model(folder, file, where, {"waitingroomchair", "waitingroomchair/floor"});
+        else if (piece.type == "love_chair")
+            scene.model(folder, file, where, {"chair", "chair/floor"});
+        else if (piece.type == "love_bench")
+            scene.model(folder, file, where, {"bench", "bench/floor"});
         else if (extra)
             furnish(scene, data, piece.type, where);
     }
@@ -541,14 +561,10 @@ void build_free(Builder& scene, const std::string& data, const RoomPlacement& ro
                 const bool door = std::any_of(room.fittings.begin(), room.fittings.end(), [&](const Fitting& p) {
                     return p.type == "door" && p.x == x && p.y == y && p.quarter_turns % 4 == side;
                 });
-                const std::vector<std::string> frame =
-                    sick ? std::vector<std::string>{"frame left", "frame right", "door left", "door right"}
-                         : std::vector<std::string>{"doorframe", "door left", "door right"};
                 if (door ? parts.fittings : parts.shell)
-                    scene.model(folder, file, at(x, y, side),
-                                door ? frame : std::vector<std::string>{"wall in", "wall out"});
+                    scene.model(folder, file, at(x, y, side), door ? frame : Meshes{"wall in", "wall out"});
                 // The corner piece is made for north west; it closes the gap where this side meets the one before it.
-                if (parts.shell && edge[(side + 3) % 4]) scene.model(folder, file, at(x, y, side), {"corner"});
+                if (parts.shell && edge[(side + 3) % 4]) scene.model(folder, file, at(x, y, side), corner);
             }
         }
 }
@@ -698,7 +714,8 @@ struct StationScene::Parts {
     std::vector<Moving> moving;
     std::vector<BlinkingLight> blinking;
     std::unique_ptr<Effects> effects;
-    Span span;  // the player's segments
+    Span span;               // the player's segments
+    Deck deck = Deck::kSub;  // the one that is drawn
     std::array<Model, Figure::kModels> actors;
     Model crate;
     std::vector<Thing> things;  // what the pointer can find in the standing picture
@@ -934,7 +951,7 @@ void in_bay(const World& world, const Peep& p, float fraction, Figure& figure) {
 
 }  // namespace
 
-std::vector<Figure> figures(const World& world, float fraction) {
+std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
     std::vector<Figure> out;
     // Where it is between the cell it comes from and the one it walks to; true while under way.
     const auto stand = [&](const Walker& w, Figure& figure) {
@@ -946,7 +963,7 @@ std::vector<Figure> figures(const World& world, float fraction) {
         return walking;
     };
     for (const Scuzzer& s : world.scuzzers()) {
-        if (s.deck != Deck::kSub) continue;
+        if (s.deck != deck) continue;
         Figure figure;
         const bool walking = stand(s, figure);
         figure.crate = s.load ? s.load->type : "";
@@ -965,7 +982,7 @@ std::vector<Figure> figures(const World& world, float fraction) {
         out.push_back(figure);
     }
     for (const Peep& p : world.peeps()) {
-        if (p.deck != Deck::kSub || hidden(world, p)) continue;
+        if (p.deck != deck || hidden(world, p)) continue;
         Figure figure;
         const bool walking = stand(p, figure);
         figure.model = model_of(p.race);
@@ -980,7 +997,7 @@ std::vector<Figure> figures(const World& world, float fraction) {
             if (walking && walks_as_convict(p.race)) figure.take = "convictwalk";
         }
         if (p.job == Peep::Job::kAttack && p.busy > 0 && !walking && shoots(p.race)) figure.take = "firelazer";
-        if (room == "securitycontrol" || room == "brig") {
+        if (room == "securitycontrol" || room == "brig" || room == "love_nest") {
             // To its seat or into the cell, where it stays in sight until the door is shut, and out again.
             const std::array<float, 2> to = world.inside(p);
             const int way = std::max(1, world.walk_in(p));
@@ -991,7 +1008,8 @@ std::vector<Figure> figures(const World& world, float fraction) {
             figure.heading = static_cast<int>(std::lround(std::atan2(-dx, dy) * 1024 / kPi)) & 2047;
             if (p.busy < 0) figure.heading = (figure.heading + 1024) & 2047;
             figure.take = done < 1 ? "Walk" : "Stand";
-        } else if (room == "lavotron" || room == "berth" || machine) {
+        } else if (room == "lavotron" || room == "berth" || room == "hotel_one" || room.compare(0, 5, "shop_") == 0 ||
+                   machine) {
             // Into the booth or the bunk; once there it is out of sight, as in the original. At the recycler or the
             // factory it stays in sight at the machine, and walks out again.
             const std::array<float, 2> to = world.inside(p);
@@ -1021,7 +1039,7 @@ std::vector<Figure> figures(const World& world, float fraction) {
         out.push_back(figure);
     }
     for (const Vermin& v : world.vermin()) {
-        if (v.deck != Deck::kSub) continue;
+        if (v.deck != deck) continue;
         Figure figure;
         const bool walking = stand(v, figure);
         figure.model = Figure::kVermin;
@@ -1036,7 +1054,7 @@ std::vector<Figure> figures(const World& world, float fraction) {
         out.push_back(figure);
     }
     for (const PortablePlacement& p : world.portables) {
-        if (p.type != kDeadBody || p.deck != Deck::kSub) continue;
+        if (p.type != kDeadBody || p.deck != deck) continue;
         Figure figure;
         figure.model = model_of(p.content);
         figure.key = name_key(p.content);
@@ -1050,6 +1068,7 @@ std::vector<Figure> figures(const World& world, float fraction) {
         out.push_back(figure);
     }
     for (const Burst& b : world.bursts()) {
+        if (b.deck != deck) continue;
         Figure figure;
         figure.model = model_of(b.race);
         figure.key = name_key(b.race);
@@ -1090,13 +1109,13 @@ std::vector<RecyclerPose> recyclers(const World& world, float fraction) {
     return out;
 }
 
-std::vector<MedidroidPose> medidroids(const World& world, float fraction) {
+std::vector<MedidroidPose> medidroids(const World& world, float fraction, Deck deck) {
     std::vector<MedidroidPose> out;
     const auto units = [](const std::array<int, 3>& p) {
         return Vec3{static_cast<float>(p[0]) / 256, static_cast<float>(p[1]) / 256, -static_cast<float>(p[2]) / 256};
     };
     for (const Room& room : world.rooms()) {
-        if (room.at.deck != Deck::kSub) continue;
+        if (room.at.deck != deck) continue;
         for (size_t i = 0; i < room.medidroids.size() && i < room.at.fittings.size(); ++i) {
             const Fitting& piece = room.at.fittings[i];
             if (piece.type != "health_charts") continue;
@@ -1121,11 +1140,11 @@ std::vector<MedidroidPose> medidroids(const World& world, float fraction) {
     return out;
 }
 
-SecurityPose security(const World& world, float fraction) {
+SecurityPose security(const World& world, float fraction, Deck deck) {
     SecurityPose out;
     for (size_t i = 0; i < world.rooms().size(); ++i) {
         const Room& room = world.rooms()[i];
-        if (room.at.type != "brig" || room.at.deck != Deck::kSub || !room.built()) continue;
+        if (room.at.type != "brig" || room.at.deck != deck || !room.built()) continue;
         if (room.working()) out.fields.push_back({room.at.x, room.at.y, room.size.along, room.size.across});
         for (size_t k = 0; k < room.at.fittings.size(); ++k) {
             if (room.at.fittings[k].type != "cell") continue;
@@ -1145,14 +1164,14 @@ SecurityPose security(const World& world, float fraction) {
                     -0.7f * static_cast<float>(peep_size(p.race).height)};
     };
     for (const Peep& p : world.peeps()) {
-        if (p.job != Peep::Job::kAttack || p.deck != Deck::kSub || p.busy < kShotRounds) continue;
+        if (p.job != Peep::Job::kAttack || p.deck != deck || p.busy < kShotRounds) continue;
         const auto victim = std::find_if(world.peeps().begin(), world.peeps().end(),
                                          [&](const Peep& o) { return o.number == p.target; });
         if (victim != world.peeps().end())
             out.shots.push_back({chest(p), chest(*victim), static_cast<float>(p.busy % kShotRounds) + fraction});
     }
     for (const Blast& b : world.blasts())
-        if (b.deck == Deck::kSub)
+        if (b.deck == deck)
             out.blasts.push_back({{(b.x + 0.5f) * kCellSize, (b.y + 0.5f) * kCellSize, 0},
                                   static_cast<float>(world.round() - b.round) + fraction});
     return out;
@@ -1175,8 +1194,9 @@ void StationScene::slide(int bulkhead) {
 }
 
 void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vector<PortablePlacement>& portables,
-                         const std::vector<Litter>& litter, const Span& segments, bool ship) {
+                         const std::vector<Litter>& litter, const Span& segments, bool ship, Deck deck) {
     Parts* const parts = parts_.get();
+    parts->deck = deck;
     const std::string& data = parts->data;
     parts->lamps.clear();
     parts->triangles.clear();
@@ -1202,7 +1222,8 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
     // The inside of a segment is one model, centred on the middle of the floor, with the long wall on the -y side and
     // the end wall with its two doors on the +x side. The other two walls are the same ones turned around.
     constexpr float kSegmentLength = kSegmentCellsAlong * kCellSize, kAcross = kSegmentCellsAcross * kCellSize;
-    const std::string hull = data + "hull double height/", hull_file = "hull with lock.SSM";
+    const std::string hull = data + (deck == Deck::kMid ? "hull2/" : "hull double height/"),
+                      hull_file = "hull with lock.SSM";
     const auto halves = [&](int segment) {
         const Vec3 middle{(segment + 0.5f) * kSegmentLength, kAcross / 2, 0};
         return std::array<Transform, 2>{{{middle, 0}, {middle, 1024}}};
@@ -1218,9 +1239,13 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
         for (const Transform& at : lifts(segment)) scene.lamps(data + "Lift/", "lift.ssm", at);
     }
     // ponytail: the lamps of the other rooms are not known; they are lit by the station's.
-    for (const RoomPlacement& room : rooms)
-        if (room.deck == Deck::kSub && (room.type == "collector" || room.type == "collector_node"))
-            parts->lamps.push_back(room_lamp(room));
+    for (const RoomPlacement& room : rooms) {
+        if (room.deck != deck) continue;
+        if (room.type == "collector" || room.type == "collector_node") parts->lamps.push_back(room_lamp(room));
+        if (room.type == "plaza_lamp")
+            scene.lamps(data + "plaza/", "streetlamp.ssm",
+                        {room_position(room), static_cast<float>(room.quarter_turns * 512)});
+    }
 
     for (int segment = segments.first; segment < segments.end(); ++segment) {
         for (const Transform& at : halves(segment)) {
@@ -1254,10 +1279,12 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
             // Without "lifthood", which the original draws only while the lift runs (assumed).
             scene.model(data + "Lift/", "lift.ssm", at, {"lift"});
         }
+        // The wall flag hangs in the engineering deck.
+        if (deck != Deck::kSub) continue;
         // Where a cargo hold stands before it, the original hangs no flag (seen in play, not read in the exe).
         const int middle = segment * kSegmentCellsAlong + kSegmentCellsAlong / 2;
         if (std::any_of(rooms.begin(), rooms.end(), [&](const RoomPlacement& room) {
-                return room.deck == Deck::kSub && room_at_wall(room.type) && room.y == 0 && room.x <= middle &&
+                return room.deck == deck && room_at_wall(room.type) && room.y == 0 && room.x <= middle &&
                        room.x + room_footprint(room).along >= middle;
             }))
             continue;
@@ -1274,9 +1301,10 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
     for (int base = low; base < high; base += kSegmentCellsAlong)
         for (const Area& lift : kLifts) outlined.push_back({base + lift.x, lift.y, lift.along, lift.across});
     for (const RoomPlacement& room : rooms) {
-        if (room.deck != Deck::kSub) continue;
+        if (room.deck != deck) continue;
         const Footprint f = room_footprint(room);
-        outlined.push_back({room.x, room.y, f.along, f.across});
+        if (room.type != "plaza_bench" && room.type != "plaza_lamp")
+            outlined.push_back({room.x, room.y, f.along, f.across});
         // A room that is not finished keeps the station's floor.
         scene.stage = std::max(room.stage, 0);
         const size_t first = parts->triangles.size(), moving = parts->moving.size();
@@ -1319,7 +1347,7 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
     }
     scene.stage = kStageBuilt;
     for (const Litter& l : litter) {
-        if (l.deck != Deck::kSub) continue;
+        if (l.deck != deck) continue;
         const size_t first = parts->triangles.size(), moving = parts->moving.size();
         rubbish(scene, data, false, l.number,
                 {{(l.x + 0.5f) * kCellSize, (l.y + 0.5f) * kCellSize, 0}, static_cast<float>(l.number * 700 % 2048)});
@@ -1327,7 +1355,9 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
     }
     parts->effects = std::make_unique<Effects>(data, parts->textures, std::move(collectors), std::move(nodes));
     const std::vector<FloorCell>& floor = parts->floor;
-    const std::string flooring = data + "flooring/", red = flooring + "multiplayer/player1/lower deck/";
+    const bool fun = deck == Deck::kMid;
+    const std::string flooring = data + "flooring/",
+                      red = flooring + "multiplayer/player1/" + (fun ? "pleasure deck/" : "lower deck/");
     for (int y = 0; y < kSegmentCellsAcross; ++y)
         for (int x = low; x < high; ++x) {
             if (covered[y * wide + x - low]) continue;
@@ -1335,12 +1365,13 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
             for (const Area& a : outlined)
                 if (!piece.name) piece = outline(x - a.x, y - a.y, a.along, a.across);
             const FloorCell& cell = floor[y * kDeckCellsAlong + (x + kDeckCellsAlong) % kDeckCellsAlong];
-            const std::string number = std::to_string(cell.tile);
+            // The entertainment deck has its own pictures, the plain one among them is the 13th.
+            const std::string number = std::to_string(fun && !cell.tile ? 13 : cell.tile);
             const std::string tile = "deck" + std::string(2 - number.size(), '0') + number + ".tga";
             if (piece.name)
                 scene.floor_cell(x, y, red, piece.name, piece.turn);
             else
-                scene.floor_cell(x, y, flooring, tile, cell.turn);
+                scene.floor_cell(x, y, fun ? flooring + "pleasure deck/" : flooring, tile, cell.turn);
             // The rail along the two long walls lies on top; where the picture is see-through the tile shows.
             if (within_segment(x) == 0) scene.floor_cell(x, y, flooring, "door track alpha.tga", 5);
             if (within_segment(x) == kSegmentCellsAlong - 1)
@@ -1350,7 +1381,7 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
     Builder crates(data, parts->textures, parts->models, parts->lamps, parts->opening, parts->moving, parts->blinking);
     parts->landings.clear();
     for (const PortablePlacement& portable : portables) {
-        if (portable.deck != Deck::kSub) continue;
+        if (portable.deck != deck) continue;
         Transform at;
         at.turn = static_cast<float>(portable.angle);
         at.offset = portable_position(portable);
@@ -1782,8 +1813,9 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
     if (opening)
         for (const Parts::Landing& l : parts_->landings) parts_->effects->landing(camera, l.place, age(l.round), out);
     for (const PriceTag& p : prices)
-        parts_->effects->number(camera, {p.x * kCellSize, p.y * kCellSize, -static_cast<float>(p.lift)}, p.amount,
-                                age(p.round), out);
+        if (p.deck == parts_->deck)
+            parts_->effects->number(camera, {p.x * kCellSize, p.y * kCellSize, -static_cast<float>(p.lift)}, p.amount,
+                                    age(p.round), out);
     return out;
 }
 

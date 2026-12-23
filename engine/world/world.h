@@ -254,9 +254,10 @@ struct Litter {
 struct Burst {
     std::string race;
     int disease = 0;
-    std::array<float, 2> place{};  // cells of the sub deck
+    std::array<float, 2> place{};  // cells
     int heading = 0;
     int round = 0;  // when
+    Deck deck = Deck::kSub;
 };
 constexpr int kBurstRounds = 64;  // until the pieces have faded
 // How long somebody takes to die; its body can be beamed up after that. The longest of the takes has 0.9 seconds.
@@ -317,6 +318,8 @@ public:
     static constexpr int kRoundsPerCell = 2;
     // ponytail: the original waits for the end of each take at the machine.
     static constexpr int kVendorRounds = 24;
+    // How long a customer stays in a shop (the exe, 0x476F60).
+    static constexpr int kShopRounds = 80;
     // The exe's defaults: a crate of medical supplies lasts for so many treatments, without one each costs its share.
     static constexpr int kCrateUses = 20, kCrateWorth = 1000;
     // What a piece of junk or litter is worth in the recycler, and how many of them a scuzzer carries (the exe's
@@ -501,7 +504,7 @@ public:
 
     // The energy that came and went lately, for the numbers over it.
     const std::vector<PriceTag>& price_tags() const { return price_tags_; }
-    void tag_price(int amount, float x, float y);
+    void tag_price(int amount, float x, float y, Deck deck = Deck::kSub);
 
     // Somebody used the room: it wears, and a scuzzer repairs it from FURNITURE_DETERIORATION_FIXIT on.
     void use(size_t room);
@@ -583,6 +586,8 @@ private:
     static void tally(std::array<int, 32>& counts, const Peep& p);  // by the transports it belongs to
     // One step of a walk towards the nearest of the cells: 1 there, 0 under way, -1 no way.
     int approach(Walker& w, const std::vector<int>& goals);
+    std::vector<int> lift_cells() const;  // of all segments of the player, the same on every deck
+    int ride(Walker& w, Deck to);         // a step towards the lift; 1: it is on that deck now, -1: no way
     // Turns somebody beside the room towards it.
     static void face(Walker& w, const Room& room);
     // Free cells from which the room is used or worked on.
@@ -605,7 +610,10 @@ private:
     bool has_work(const Room& room) const { return recycles(room) || makes(room); }
     void manufacture(Peep& p);
     void deliver(Room& room);
-    bool manned(int room) const;  // a Targ is at that comsensor
+    bool manned(int room) const;                                      // a Targ is at that comsensor
+    bool staffed(int room) const;                                     // a Siren is in that love nest
+    bool offers(int room) const;                                      // it works and has what it takes to serve a guest
+    int way_to(const Ways& from, Deck deck, const Room& room) const;  // steps from a deck, -1: none
     std::vector<int> work_cells(const Room& room, int place) const;
     void recycle(Peep& p);
     bool tempted(const Peep& p);  // a criminal, now and then

@@ -59,17 +59,6 @@ int need_named(const std::string& name) {
     throw std::runtime_error("unknown mood in a mission script: " + name);
 }
 
-// Whether the station has any use for it: everything with a price but the plans of rooms that cannot be built yet.
-// ponytail: plans of technology, and of furniture that no room of the engine takes, are left out.
-bool of_use(const Goods& g) {
-    if (g.type == "hard_plan_crate") return room_known(g.content);
-    if (g.type == "furniture_plan_crate") {
-        const std::vector<std::string> pieces = room_furniture("sick_bay");
-        return std::find(pieces.begin(), pieces.end(), g.content) != pieces.end();
-    }
-    return g.type == "scutter_crate" || World::goods(g.type);
-}
-
 // One value of a command that may be a calculation in brackets, from w[i] on; i ends on its last word.
 Words one_value(const Words& w, size_t& i) {
     Words value{w.at(i)};
@@ -646,6 +635,12 @@ void MissionRun::passed_by(const World& world) {
     post(m);
 }
 
+// ponytail: plans of technology are left out.
+bool MissionRun::of_use(const std::string& type, const std::string& content) {
+    if (type == "hard_plan_crate") return room_known(content);
+    return type == "scutter_crate" || type == "furniture_plan_crate" || World::goods(type);
+}
+
 void MissionRun::trader(World& world, const Words& w) {
     const Bytes bytes = read_file((std::ifstream(folder_ + w.at(1)) ? folder_ : shared_) + w.at(1));
     const std::string text(bytes.begin(), bytes.end());
@@ -656,7 +651,7 @@ void MissionRun::trader(World& world, const Words& w) {
     // of each ware it wants at all (the exe, 0x57BDC0).
     std::array<int, 2> sells{100, 100}, stocks{1, 1}, buys{0, 0}, wants{0, 0};
     const auto draw = [&](const std::array<int, 2>& range) {
-        return range[0] + dice_.next() % std::max(1, range[1] - range[0] + 1);
+        return range[0] + market_.next() % std::max(1, range[1] - range[0] + 1);
     };
     const auto whole = [](const std::string& s) { return s.empty() ? 0 : std::stoi(s); };
     std::vector<int> ratios, wishes;
@@ -685,7 +680,7 @@ void MissionRun::trader(World& world, const Words& w) {
             // A scuzzer crate holds a number in the scripts, a name in the lists.
             Goods g{field[0], lower(field[1])};
             if (g.type == "scutter_crate") g.content = g.content == "police_scutter" ? kPoliceScutter : "1";
-            if (of_use(g)) {
+            if (of_use(g.type, g.content)) {
                 // "price adjust" moves what it asks and what it pays (the exe, 0x57BDC0).
                 const int list = world.list_price(g.type, g.content), adjust = whole(field[4]);
                 g.offer = list * std::max(0, draw(buys) + adjust) / 100;
@@ -701,7 +696,7 @@ void MissionRun::trader(World& world, const Words& w) {
     }
     // One of the wares, by its share of the ratios.
     const auto one_of = [&](const std::vector<int>& shares, int sum) {
-        int left = dice_.next() % sum;
+        int left = market_.next() % sum;
         size_t i = 0;
         while (left >= shares[i]) left -= shares[i++];
         return i;

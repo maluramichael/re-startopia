@@ -293,6 +293,11 @@ Kisten, Musterspeicher und Räume (`world/world`, `world/hand`).
 | Fabrik | | 7 x 10 | Technik | `data/Workshop/workshop.SSM` |
 
 | Koje | 5 | frei, je Seite ab 3, Fläche höchstens 256 | Technik | `data/bunk/bunk double.SSM` |
+| One-Star-Hotel (Motel) | 21 | 4 x 3 | Vergnügung | `data/Hotels/1star.SSM` |
+| Music Shop | 26 | 3 x 4 | Vergnügung | `data/shops/shops.SSM`, Meshes `shop01` |
+| General Store | 31 | 3 x 4 | Vergnügung | ebenda, `shop06` (aus der Reihenfolge der Typen, vermutet) |
+| Love Nest | 39 | frei, ab 3 x 3 | Vergnügung | `data/Love/love.SSM` |
+| Parkbank, Laterne | | 2 x 1, 1 x 1 | Vergnügung | `data/plaza/bench.ssm`, `streetlamp.ssm` |
 
 Die Grundrisse stehen in der Raumtabelle der Exe (Einträge zu 0x41 Byte, der Name von Typ 1 bei `0x785F89`), die Grundflächen der Modelle (Mesh `below`) passen dazu. Eine Viertel- oder Dreivierteldrehung tauscht längs und quer. Die Maße in [mechanik.md](mechanik.md) sind größer, weil sie den Rand mitzählen.
 
@@ -360,7 +365,7 @@ Für den ersten Durchgang schreibt ein durchsichtiges Dreieck mit `Triangle::dee
 
 ## Handel und Fabrik
 
-**Händler** (`world/mission_run`): `trader <datei.csv>` zieht für jede Ware den Verkaufs- und den Ankaufsprozentsatz aus den Spannen der Datei und zählt `price adjust` zu beiden (Exe `0x57BDC0`). Der Preis ist der Listenpreis mal diesem Prozentsatz; Waren haben die Listenpreise `CARGO_BASIC_RRP_0001` bis `0008` in der Reihenfolge der Frachttypen der Exe (Industrie, Medizin, Nahrung, Hardware, Technik, Luxus, Erz, Schwarzmarkt). Wie viele Stück er verkauft und ankauft, sind zwei eigene Zahlen, verteilt nach je einer Spalte; was er ankauft, dann mindestens fünf je Ware. Arona handelt jederzeit, jeder andere nur bei fertigem Star Dock und einem eingestellten Targ am Comsensor; sonst dreht er ab, und eine Zeile (`Trade.txt`, `ShipDetected`) sagt, dass ein Schiff in der Nähe war (Exe `0x57E1F0`). Dasselbe gilt, wenn Dock oder Comsensor wegfallen, solange sein Ruf noch offen ist (`0x57DC10`). Während ein Händlerschiff da ist, liegt ein Frachter im Dock (Meshes `carrier` und `cargopod` aus `data/DryDock/ships.SSM`, die Lage vermutet).
+**Händler** (`world/mission_run`): `trader <datei.csv>` zieht für jede Ware den Verkaufs- und den Ankaufsprozentsatz aus den Spannen der Datei und zählt `price adjust` zu beiden (Exe `0x57BDC0`). Der Preis ist der Listenpreis mal diesem Prozentsatz; Waren haben die Listenpreise `CARGO_BASIC_RRP_0001` bis `0008` in der Reihenfolge der Frachttypen der Exe (Industrie, Medizin, Nahrung, Hardware, Technik, Luxus, Erz, Schwarzmarkt). Wie viele Stück er verkauft und ankauft, sind zwei eigene Zahlen, verteilt nach je einer Spalte; was er ankauft, dann mindestens fünf je Ware. Arona handelt jederzeit, jeder andere nur bei fertigem Star Dock und einem eingestellten Targ am Comsensor; sonst dreht er ab, und eine Zeile (`Trade.txt`, `ShipDetected`) sagt, dass ein Schiff in der Nähe war (Exe `0x57E1F0`). Dasselbe gilt, wenn Dock oder Comsensor wegfallen, solange sein Ruf noch offen ist (`0x57DC10`). Die Händler würfeln mit eigenen Würfeln, damit eine längere Warenliste nichts am `rnd` des Skripts verschiebt. Während ein Händlerschiff da ist, liegt ein Frachter im Dock (Meshes `carrier` und `cargopod` aus `data/DryDock/ships.SSM`, die Lage vermutet).
 
 **Fabrik** (`World::produce`): bis zu neun Aufträge (Exe `0x47F460`), bezahlt bei der Bestellung mit `CARGO_BUILD_GENERIC_PERCENT`, `_SCUTTER_PERCENT` oder `_HARDPLAN_PERCENT` des Listenpreises; der letzte Auftrag lässt sich gegen volle Erstattung zurücknehmen. Bis zu vier eingestellte Salthogs arbeiten daran, die fertige Kiste steht neben der Maschine. Vermutet: die Arbeit je Kiste (`CARGO_BUILD_ENERGY_TO_LABOUR` Prozent des Preises, je Salthog Talent + 1 in der Sekunde) und die Liste der herstellbaren Dinge (Waren, Scuzzer, Pläne der baubaren Räume). Das Fenster der Fabrik ist eine eigene, einfache Liste.
 
@@ -438,7 +443,22 @@ Nicht gebaut: Scuzzer MkII und MkIII, Security Scuzzer, die Oberfläche zum Befe
 | Geld bei Ankunft: Mitte zwischen `POOREST` und `RICHEST` | Stimmungsdatei; die Verteilung ist vermutet |
 | Ein Platz am Dine-o-Mat und im Lavotron, 24 Runden am Automaten, ein Feld in zwei Runden, ohne Ziel ein Spaziergang | vermutet |
 
-Offen: Greys kommen in Mission 1 erst in der zweiten Etappe (`set grey_every 20`), die ohne Skript nicht erreicht wird. Soul, love, fun und drunkness haben noch keinen Raum. Die Türen von Lavotron und Koje bewegen sich nicht. Außerhalb der Schlange teilen sich Peeps beim Gehen ein Feld.
+### Vergnügungsdeck
+
+Tasten 1 und 2, die Deckknöpfe und die Ringe der Karte wechseln das Deck; das Skript sperrt und öffnet es (`disallow decks`, `allow decks`). Boden aus `data/flooring/pleasure deck`, Rumpf `data/hull2` (am Video abgelesen: helle Wand; welches Deck welchen der beiden Rümpfe lädt, ist in der Exe nicht gelesen).
+
+| Regel | Beleg |
+| --- | --- |
+| Peeps und Scuzzer wechseln das Deck an einem Lift. Der Wechsel geschieht sofort, die Fahrt ist nicht gebaut | Lifte aus der Exe, Fahrzeit offen |
+| Ein Raum auf dem anderen Deck gilt als um `ROOM_SCORE_DISTANCE_FOR_CHANGE_DECK` Felder weiter entfernt | Tuningdatei; die Bewertung der Räume im Original (`0x433A00`) hat mehr Glieder |
+| Motel: zwei Gäste, `MOOD_INC_HOTEL_ONE` je Sekunde, bis der Schlaf voll ist | Exe `0x45F850`, `0x4600C0` |
+| Laden: drei Kunden, 80 Runden, dann einmal `MOOD_INC_SHOPPING_*`. Bestand `SHOP_MAX_STOCK_LEVEL_*`; ist er leer, füllt ihn der nächste Kunde für `SHOP_STOCK_RECHARGE_COST_*` aus dem Speicher | Exe `0x475B80`, `0x476F60`, `0x476080`. Bezahlt wird hier beim Betreten, im Original am Ende |
+| Love Nest: offen nur mit einer angestellten Siren auf dem Sessel, je Liebesbank ein Gast, ohne Bank einer | Exe `0x464400`, `0x464490` |
+| Parkbank und Laterne sind Zierde | vermutet: die Tuningdatei hat für sie keinen `MOOD_INC`-Wert |
+
+Offen: die übrigen Räume des Decks, Ladendiebstahl, die Türen und Fenster des Motels.
+
+Offen: Greys kommen in Mission 1 erst in der zweiten Etappe (`set grey_every 20`), die ohne Skript nicht erreicht wird. Soul und drunkness haben noch keinen Raum. Die Türen von Lavotron und Koje bewegen sich nicht. Außerhalb der Schlange teilen sich Peeps beim Gehen ein Feld.
 
 ## Recycler
 
@@ -479,7 +499,7 @@ Nicht gebaut: der Diebstahl in der Fabrik und die Verbrechen der anderen Arten; 
 | Values at arrival lie at random between `MOOD_AT_BIRTH` and `MOOD_AT_BIRTH2`, the script's `mood` goes before them | exe `0x4BCFA0` |
 | A trader's stock: percent and pieces drawn from the ranges of its list, what is essential once, the rest by the ratios | exe `0x57BDC0`; the surcharge column as percent is assumed |
 
-Assumed: price of a medical crate (1000), that the patient of the x-ray machine stands between its plates, where the counter of cures is on screen. Missing: goods of the traders that nothing on the station uses yet (food, ore, luxury goods, furniture): they are left out of the stock.
+Assumed: price of a medical crate (1000), that the patient of the x-ray machine stands between its plates, where the counter of cures is on screen. Missing: plans of technology: they are left out of the stock.
 
 ## Contagion and vermin
 
@@ -532,7 +552,7 @@ One grid cell is 256 model units. x runs along the ring, 16 cells per segment; y
 
 | Seen | Model |
 | --- | --- |
-| inside of a segment: long wall, end wall with two doors, lock, ceiling | `data/hull double height/hull with lock.SSM`, centred on the floor: what the sub deck shows; `data/hull2` has the same parts |
+| inside of a segment: long wall, end wall with two doors, lock, ceiling | `data/hull double height/hull with lock.SSM`, centred on the floor: what the sub deck shows; the entertainment deck shows `data/hull2`, which has the same parts |
 | bulkhead between two own segments: the leaves (`door left`, `door right`) slide apart by 16 units a round up to 3534, after that the short `door left open`, `door right open` stand there | same model; the way from the exe, `0x4F9110` and `0x5E7FE0`, when which leaf is drawn is assumed |
 | the station from outside | `data/exteriors` (`torusN`, `hubN`, `space\N`), see [Exterior](#exterior) |
 | floor | one `data/flooring/deckNN` per cell, see [Floor](#floor) |

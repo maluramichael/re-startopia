@@ -88,6 +88,9 @@ public:
     // A crate of that kind, from the pattern buffer or the floor, to the trader. false if the player has none, the
     // trader wants none or cannot pay.
     bool sell(World& world, size_t item);
+    // Whether the station has any use for a line of a trader's list: everything with a price but the plans of rooms
+    // that cannot be built yet.
+    static bool of_use(const std::string& type, const std::string& content);
     // What the trader would pay for the next one, 0: it wants none.
     int offer(size_t item) const;
     void close_trade();
@@ -153,7 +156,8 @@ private:
     std::string result_key_;
     int numbers_ = 0;
     std::vector<Counter> counters_;
-    mutable LevelRandom dice_{kOracleLevelSeed};  // for "rnd", which reads like a value, and the traders
+    mutable LevelRandom dice_{kOracleLevelSeed};  // for "rnd", which reads like a value
+    LevelRandom market_{kOracleLevelSeed + 2};    // for the traders: a longer list leaves the draws of "rnd" alone
     int depth_ = 0;                               // of triggers
 };
 

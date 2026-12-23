@@ -22,6 +22,10 @@ constexpr Service kServices[] = {
     {"lavotron", kToilet, "CUTOFF_BURSTING", "MOOD_INC_LAVOTRONING", 24},
     {"vendor", kNourishment, "CUTOFF_UNDERNOURISHED", "MOOD_INC_USE_VENDING_MACHINE", 13},
     {"berth", kSleep, "CUTOFF_TIRED", "MOOD_INC_RESTING", 5},
+    {"hotel_one", kSleep, "CUTOFF_TIRED", "MOOD_INC_HOTEL_ONE", 21},
+    {"shop_general", kFun, "CUTOFF_BORED", "MOOD_INC_SHOPPING_GENERAL", 31},
+    {"shop_music", kFun, "CUTOFF_BORED", "MOOD_INC_SHOPPING_MUSIC", 26},
+    {"love_nest", kLove, "CUTOFF_HORNY", "MOOD_INC_LOVING", 39},
 };
 // The diseases in the order of the exe's numbers (0x5C44D0), from 1 on, as the moods files name them.
 constexpr const char* kDiseaseNames[kDiseases] = {"EXPLODYHEAD", "BLOTCHYGREEN",      "SPACEPLAGUE", "ALIENSPAWN",
@@ -44,9 +48,17 @@ int crime_level(LevelRandom& dice) {
     return std::clamp(std::abs(first + second - 128), 1, 127);
 }
 
-// The lavotron and the berth are gone into, the dine-o-mat is used from in front of it.
+bool shop(const std::string& room) {
+    return room == "shop_general" || room == "shop_music";
+}
+
+// These are gone into, the dine-o-mat is used from in front of it.
 bool enters(const Room& room) {
-    return room.at.type == "lavotron" || room.at.type == "berth";
+    return room.at.type == "lavotron" || room.at.type == "berth" || room.at.type == "hotel_one" || shop(room.at.type);
+}
+
+bool siren(const Peep& p) {
+    return p.race == "siren" || p.race == "male_siren";
 }
 
 // ponytail: the original plays "fix" at the recycler to its end; that is a second.
@@ -304,11 +316,16 @@ std::vector<int> World::entrances(const Room& room) const {
     return out;
 }
 
-// How many can use the room at once: one a bunk, else one.
+// How many can use the room at once: one a bunk or love bench, else what the exe's rooms hold (0x45F850, 0x475B80).
 int World::places_of(const Room& room) const {
+    if (room.at.type == "hotel_one") return 2;
+    if (shop(room.at.type)) return 3;
     if (!room_scalable(room.at.type)) return 1;
-    return static_cast<int>(std::count_if(room.at.fittings.begin(), room.at.fittings.end(),
-                                          [](const Fitting& f) { return f.type == "bunk"; }));
+    const bool love = room.at.type == "love_nest";
+    const auto pieces = std::count_if(room.at.fittings.begin(), room.at.fittings.end(),
+                                      [&](const Fitting& f) { return f.type == (love ? "love_bench" : "bunk"); });
+    // Without a bench a guest joins the Siren on her chair (the exe, 0x464490).
+    return love ? std::max(1, static_cast<int>(pieces)) : static_cast<int>(pieces);
 }
 
 // The cells of a room's queue, its head first: at the door of a berth, else in front of the room, then straight away
@@ -416,8 +433,11 @@ void World::feel(Peep& p) {
         if (workplace(room) || room == "satcom" || room == "securitycontrol" ||
             (room == "sick_bay" && !p.patient && at_piece(p.target, p.place, true)))
             change(p, data_.mood("MOOD_INC_WORK", p.race));
-        // The machine pays out at the end.
-        if (used && used->need != kNourishment) change(p, data_.mood(used->mood, p.race));
+        // The machine and the shop pay out at the end, the Siren of a love nest works.
+        if (room == "love_nest" && p.resident && siren(p))
+            change(p, data_.mood("MOOD_INC_WORK", p.race));
+        else if (used && used->need != kNourishment && !shop(room))
+            change(p, data_.mood(used->mood, p.race));
     }
     if (p.disease) change(p, data_.mood(std::string("MOOD_INC_DISEASE_") + disease_name(p.disease), p.race));
     if (p.partner < 0 && data_.moods.count("MOOD_INC_VERMIN_INFECT"))
@@ -429,17 +449,17 @@ void World::feel(Peep& p) {
 std::array<int, 2> World::wish(const Peep& p) const {
     const Ways from = ways(p.deck, p.x, p.y);
     int lowest = kNeedMost + 1, best = -1;
-    int number = -1;
+    int number = -1, shortest = 0, nearest = 0;
     for (const Service& s : kServices) {
         const int need = p.needs[s.need];
-        if (need >= lowest || need >= data_.mood(s.wanted, p.race)[0]) continue;
-        int room = -1, shortest = 0, nearest = 0;
+        if (need > lowest) continue;
+        // A Siren does not seek love where she would be the one to give it.
+        if (s.need == kLove && p.resident && siren(p)) continue;
         for (int i = 0; i < static_cast<int>(rooms_.size()); ++i) {
             const Room& r = rooms_[static_cast<size_t>(i)];
-            if (r.at.type != s.room || r.at.deck != p.deck || !r.working()) continue;
-            int steps = -1;
-            for (const int cell : entrances(r))
-                if (from.steps[cell] >= 0 && (steps < 0 || from.steps[cell] < steps)) steps = from.steps[cell];
+            // The cutoff is only looked up where there is such a room.
+            if (r.at.type != s.room || need >= data_.mood(s.wanted, p.race)[0] || !offers(i)) continue;
+            const int steps = way_to(from, p.deck, r);
             if (steps < 0) continue;
             // The shortest queue for its size, then the nearest.
             const int queue =
@@ -449,12 +469,40 @@ std::array<int, 2> World::wish(const Peep& p) const {
                                                           (other.job == Peep::Job::kGo || other.job == Peep::Job::kUse);
                                                })) /
                 std::max(1, places_of(r));
-            if (room < 0 || queue < shortest || (queue == shortest && steps < nearest))
-                room = i, shortest = queue, nearest = steps;
+            if (need < lowest || queue < shortest || (queue == shortest && steps < nearest))
+                lowest = need, best = i, number = s.number, shortest = queue, nearest = steps;
         }
-        if (room >= 0) lowest = need, best = room, number = s.number;
     }
     return {best, number};
+}
+
+// The steps to the room's door; to one on another deck those to the lift and what the original adds for the change,
+// -1: no way there. ponytail: the way from the lift to the room is not looked at.
+int World::way_to(const Ways& from, Deck deck, const Room& room) const {
+    if (room.at.deck != deck && locked(room.at.deck)) return -1;
+    const std::vector<int> goals = room.at.deck == deck ? entrances(room) : lift_cells();
+    int steps = -1;
+    for (const int cell : goals)
+        if (from.steps[cell] >= 0 && (steps < 0 || from.steps[cell] < steps)) steps = from.steps[cell];
+    if (steps < 0 || room.at.deck == deck) return steps;
+    return entrances(room).empty() ? -1 : steps + tuned("ROOM_SCORE_DISTANCE_FOR_CHANGE_DECK", 32);
+}
+
+bool World::staffed(int room) const {
+    return std::any_of(peeps_.begin(), peeps_.end(), [&](const Peep& p) {
+        return p.job == Peep::Job::kUse && p.target == room && p.resident && siren(p);
+    });
+}
+
+bool World::offers(int room) const {
+    const Room& r = rooms_[static_cast<size_t>(room)];
+    if (!r.working()) return false;
+    if (r.at.type == "love_nest") return staffed(room);
+    if (shop(r.at.type) && !r.units)
+        return energy.stored >=
+               tuned(r.at.type == "shop_music" ? "SHOP_STOCK_RECHARGE_COST_MUSIC" : "SHOP_STOCK_RECHARGE_COST_GENERAL",
+                     0);
+    return true;
 }
 
 // Rubbish waits in it and the energy it becomes has a collector to go to (the exe, 0x46A8E0).
@@ -583,6 +631,21 @@ void World::choose(Peep& p) {
     }
     const auto [best, number] = wish(p);
     if (best < 0) {
+        if (p.resident && siren(p)) {
+            // A hired Siren takes the chair of a love nest without one.
+            const Ways to = ways(p.deck, p.x, p.y);
+            for (int i = 0; i < static_cast<int>(rooms_.size()); ++i) {
+                const Room& r = rooms_[static_cast<size_t>(i)];
+                const bool claimed = std::any_of(peeps_.begin(), peeps_.end(), [&](const Peep& o) {
+                    return o.number != p.number && o.target == i && o.resident && siren(o) &&
+                           (o.job == Peep::Job::kGo || o.job == Peep::Job::kUse);
+                });
+                if (r.at.type != "love_nest" || !r.working() || claimed || way_to(to, p.deck, r) < 0) continue;
+                p.job = Peep::Job::kGo, p.target = i, p.place = -1, p.since = -1;
+                return;
+            }
+            return;
+        }
         // No need to see to: a hired salt hog works at the recycler.
         if (p.resident && p.race == "grey") {
             // And a hired Grey at the health charts of a sick bay.
@@ -677,10 +740,8 @@ int World::bay_for(const Peep& p) const {
     int best = -1, fewest = 0, nearest = 0;
     for (int i = 0; i < static_cast<int>(rooms_.size()); ++i) {
         const Room& r = rooms_[static_cast<size_t>(i)];
-        if (r.at.type != "sick_bay" || r.at.deck != p.deck || !r.working()) continue;
-        int steps = -1;
-        for (const int cell : entrances(r))
-            if (from.steps[cell] >= 0 && (steps < 0 || from.steps[cell] < steps)) steps = from.steps[cell];
+        if (r.at.type != "sick_bay" || !r.working()) continue;
+        const int steps = way_to(from, p.deck, r);
         if (steps < 0) continue;
         int patients = 0, doctors = 0;
         for (const Peep& o : peeps_) {
@@ -812,8 +873,10 @@ bool World::run(Peep& p) {
         serve(p);
         return true;
     }
-    if (p.job == Peep::Job::kUse && (rooms_[static_cast<size_t>(p.target)].at.type == "satcom" ||
-                                     rooms_[static_cast<size_t>(p.target)].at.type == "securitycontrol")) {
+    if (p.job == Peep::Job::kUse &&
+        (rooms_[static_cast<size_t>(p.target)].at.type == "satcom" ||
+         rooms_[static_cast<size_t>(p.target)].at.type == "securitycontrol" ||
+         (rooms_[static_cast<size_t>(p.target)].at.type == "love_nest" && p.resident && siren(p)))) {
         ++p.busy;
         // It stays until something else needs it.
         if (!rooms_[static_cast<size_t>(p.target)].working() || !p.resident ||
@@ -825,11 +888,12 @@ bool World::run(Peep& p) {
         const Room& room = rooms_[static_cast<size_t>(p.target)];
         const Service& used = *service(room.at.type);
         ++p.busy;
-        if (used.need == kNourishment) {
-            if (p.busy < kVendorRounds) return true;
+        const bool vending = used.need == kNourishment;
+        if (vending || shop(room.at.type)) {
+            if (p.busy < (vending ? kVendorRounds : kShopRounds)) return true;
             change(p, data_.mood(used.mood, p.race));
-            p.wrapper = true;
-        } else if (p.needs[used.need] < kNeedMost && room.working()) {
+            p.wrapper = vending;
+        } else if (p.needs[used.need] < kNeedMost && offers(p.target)) {
             return true;
         }
         p.job = Peep::Job::kIdle;
@@ -867,6 +931,11 @@ bool World::run(Peep& p) {
         p.job = Peep::Job::kIdle;
     if (p.job == Peep::Job::kIdle) {
         if (p.crime >= 0 && !p.spy && chats(p)) return true;
+        // The work of a resident is in the engineering deck; only the Sirens have theirs elsewhere.
+        if (p.resident && !siren(p) && p.deck != Deck::kSub) {
+            ride(p, Deck::kSub);
+            return true;
+        }
         // ponytail: nothing to do: it strolls to a spot of its own, another one every minute.
         const int wide = span_.count * kSegmentCellsAlong, cells = wide * kSegmentCellsAcross;
         const int spot = (p.number * 131 + round_ / (60 * kRoundsPerSecond) * 37) % cells;
@@ -877,6 +946,10 @@ bool World::run(Peep& p) {
 
     if (p.job == Peep::Job::kLeave) {
         const std::vector<int> out = ports(p.deck);
+        if (out.empty() && p.deck != Deck::kSub) {
+            ride(p, Deck::kSub);
+            return true;
+        }
         const int there = out.empty() ? -1 : approach(p, out);
         if (there > 0) {
             count_use(p.deck, grid_cell(p.x, p.y));
@@ -891,6 +964,20 @@ bool World::run(Peep& p) {
 
     Room& room = rooms_[static_cast<size_t>(p.target)];
     const bool sick_bay = room.at.type == "sick_bay";
+    if (room.at.deck != p.deck) {
+        if (locked(room.at.deck) || ride(p, room.at.deck) < 0) p.job = Peep::Job::kIdle;
+        return true;
+    }
+    if (room.at.type == "love_nest" && p.resident && siren(p)) {
+        const int there = room.working() ? approach(p, entrances(room)) : -1;
+        if (there > 0) {
+            p.job = Peep::Job::kUse, p.busy = 0, ++room.uses;
+            for (size_t i = 0; i < room.at.fittings.size(); ++i)
+                if (room.at.fittings[i].type == "love_chair") p.place = static_cast<int>(i);
+        }
+        if (there < 0) p.job = Peep::Job::kIdle;
+        return true;
+    }
     if (room.at.type == "brig") {
         const int there = approach(p, entrances(room));
         if (there > 0) p.job = Peep::Job::kUse, p.busy = 0, ++room.uses;
@@ -912,8 +999,10 @@ bool World::run(Peep& p) {
     // Who uses the room, and who waits for it and came before.
     int users = 0, ahead = 0;
     std::vector<bool> taken(room.at.fittings.size());
+    const bool love = room.at.type == "love_nest";
     for (const Peep& other : peeps_) {
         if (other.number == p.number || other.target != p.target) continue;
+        if (love && other.resident && siren(other)) continue;  // the chair is hers
         if (other.job == Peep::Job::kUse) {
             ++users;
             if (other.place >= 0 && other.place < static_cast<int>(taken.size())) taken[other.place] = true;
@@ -926,7 +1015,7 @@ bool World::run(Peep& p) {
     const size_t spot = static_cast<size_t>(ahead + (users && !enters(room) ? 1 : 0));
     std::vector<int> goals = sick_bay ? entrances(room) : queue(room, spot + 1);
     if (!sick_bay && !goals.empty()) goals = {goals[std::min(spot, goals.size() - 1)]};
-    const int there = room.working() ? approach(p, goals) : -1;
+    const int there = (sick_bay ? room.working() : offers(p.target)) ? approach(p, goals) : -1;
     if (there <= 0) {
         if (there < 0) p.job = Peep::Job::kIdle;
         return true;
@@ -948,11 +1037,23 @@ bool World::run(Peep& p) {
         std::snprintf(price, sizeof(price), "ROOM_ENERGY_USE_COST_%04d", service(room.at.type)->number);
         pay(p, room, data_.number(price));
     }
+    if (shop(room.at.type)) {
+        if (!room.units) {  // the shelves are filled again (the exe, 0x476080)
+            const bool music = room.at.type == "shop_music";
+            const int cost = tuned(music ? "SHOP_STOCK_RECHARGE_COST_MUSIC" : "SHOP_STOCK_RECHARGE_COST_GENERAL", 0);
+            energy.take(cost);
+            tag_price(-cost, room);
+            room.units = tuned(music ? "SHOP_MAX_STOCK_LEVEL_MUSIC" : "SHOP_MAX_STOCK_LEVEL_GENERAL", 20);
+        }
+        --room.units;
+    }
     p.job = Peep::Job::kUse;
     p.busy = 0;
     p.place = -1;
     for (size_t i = 0; i < room.at.fittings.size() && p.place < 0; ++i)
-        if (room.at.fittings[i].type == "bunk" && !taken[i]) p.place = static_cast<int>(i);
+        if (room.at.fittings[i].type == (love ? "love_bench" : "bunk") && !taken[i]) p.place = static_cast<int>(i);
+    for (size_t i = 0; love && i < room.at.fittings.size() && p.place < 0; ++i)
+        if (room.at.fittings[i].type == "love_chair") p.place = static_cast<int>(i);
     ++room.uses;
     use(static_cast<size_t>(p.target));
     return true;

@@ -92,7 +92,8 @@ struct StationPlay {
     Roster roster;
     std::unique_ptr<Exterior> exterior;
     Camera camera;
-    int wheel = 0;  // notches turned since the last tick
+    Deck deck = Deck::kSub;  // the one in view
+    int wheel = 0;           // notches turned since the last tick
     // The autopilot's: keys held in place of the keyboard's, and its own clock in place of the computer's.
     std::optional<CameraInput> keys;
     std::optional<double> clock;
@@ -104,6 +105,7 @@ private:
     // Whether the pointer is on a picture of the interface.
     bool over_interface(const std::vector<Layer>& layers) const;
     void redraw();
+    void show(Deck wanted);  // goes to that deck, if it is open
     void visit(const Walker& p);
     bool merchant_docked() const;  // a ship lies at the star dock
     void draw_pointer(std::vector<Layer>& out);

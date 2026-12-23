@@ -56,7 +56,7 @@ bool sound(const RoomPlacement& room, const std::vector<Fitting>& fittings) {
 // the medi bed three cells from west to east and two southwards.
 std::vector<std::array<int, 2>> fitting_cells(const Fitting& piece) {
     std::vector<std::array<int, 2>> local{{0, 0}};
-    if (piece.type == "bunk") local.push_back({0, 1});
+    if (piece.type == "bunk" || piece.type == "love_chair") local.push_back({0, 1});
     // Two by two cells and the strip in front of its door.
     if (piece.type == "cell") local = {{0, 0}, {1, 0}, {0, 1}, {1, 1}, {0, 2}, {1, 2}};
     if (piece.type == "health_charts") local = {{0, 0}, {-1, 0}, {0, 1}};
@@ -120,6 +120,8 @@ std::vector<std::string> room_furniture(const std::string& room) {
     if (room == "sick_bay")
         return {"health_charts", "waiting_couch", "dispenser", "medi_bed",
                 "x_ray_machine", "clock",         "teevee",    "lavalamp"};
+    // The chair is the Siren's, the benches are for her guests.
+    if (room == "love_nest") return {"love_chair", "love_bench", "clock", "teevee", "lavalamp"};
     return {};
 }
 
@@ -151,6 +153,8 @@ void World::add_room(const RoomPlacement& at, Footprint size) {
         for (int x = at.x; x < at.x + size.along; ++x) cell(deck, ring(x), y) = static_cast<int>(rooms_.size());
     rooms_.push_back(room);
     rooms_.back().at.stage = kStageBuilt;
+    if (at.type == "shop_general") rooms_.back().units = tuned("SHOP_MAX_STOCK_LEVEL_GENERAL", 20);
+    if (at.type == "shop_music") rooms_.back().units = tuned("SHOP_MAX_STOCK_LEVEL_MUSIC", 40);
     litter_.erase(std::remove_if(litter_.begin(), litter_.end(),
                                  [&](const Litter& l) { return room_at(l.deck, l.x, l.y) != nullptr; }),
                   litter_.end());
@@ -374,7 +378,7 @@ void World::finished(const Room&) {
 int World::price(const RoomPlacement& plan, const std::vector<Fitting>& before) const {
     int total = 0;
     for (const char* type : {"door", "bunk", "cell", "health_charts", "waiting_couch", "dispenser", "medi_bed",
-                             "x_ray_machine", "clock", "teevee", "lavalamp"}) {
+                             "x_ray_machine", "love_chair", "love_bench", "clock", "teevee", "lavalamp"}) {
         const auto of = [&](const std::vector<Fitting>& list) {
             return static_cast<int>(
                 std::count_if(list.begin(), list.end(), [&](const Fitting& f) { return f.type == type; }));
@@ -397,19 +401,18 @@ bool World::afford(int cost) {
     return true;
 }
 
-void World::tag_price(int amount, float x, float y) {
+void World::tag_price(int amount, float x, float y, Deck deck) {
     if (!amount) return;
     // Over the ones that have just come up at the same place (the exe, 0x6AE9E0).
     int lift = 0;
     for (const PriceTag& tag : price_tags_)
-        if (round_ - tag.round < 5 && std::abs(tag.x - x) < 0.4f && std::abs(tag.y - y) < 0.4f)
+        if (tag.deck == deck && round_ - tag.round < 5 && std::abs(tag.x - x) < 0.4f && std::abs(tag.y - y) < 0.4f)
             lift = std::max(lift, tag.lift + 80);
-    price_tags_.push_back({amount, x, y, round_, lift});
+    price_tags_.push_back({amount, x, y, round_, lift, deck});
 }
 
 void World::tag_price(int amount, const Room& room) {
-    if (room.at.deck == Deck::kSub)
-        tag_price(amount, room.at.x + room.size.along / 2.0f, room.at.y + room.size.across / 2.0f);
+    tag_price(amount, room.at.x + room.size.along / 2.0f, room.at.y + room.size.across / 2.0f, room.at.deck);
 }
 
 bool World::build(const PortablePlacement& crate, const RoomPlacement& plan) {
@@ -502,7 +505,8 @@ std::vector<Product> World::products() const {
     std::vector<Product> out;
     for (const auto& goods : kGoods) out.push_back({goods.first, "", 0});
     out.push_back({"scutter_crate", "1", 0});
-    for (const char* room : {"vendor", "lavotron", "berth", "sick_bay", "satcom", "dry_dock", "workshop", "cargo_bay"})
+    for (const char* room : {"vendor", "lavotron", "berth", "sick_bay", "satcom", "dry_dock", "workshop", "cargo_bay",
+                             "hotel_one", "shop_general", "shop_music", "love_nest"})
         if (can_order(room)) out.push_back({"hard_plan_crate", room, 0});
     for (Product& p : out) {
         const char* percent = p.type == "scutter_crate"     ? "CARGO_BUILD_SCUTTER_PERCENT"

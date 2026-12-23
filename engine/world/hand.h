@@ -49,6 +49,8 @@ public:
     // peep the alien panel. A second one closes that. Anywhere else: cancel().
     void menu_press(const Camera& camera, const World& world);
     void show_peep(const World& world, int number);  // the alien panel for that peep
+    // The deck in view: that is where things are put and picked. Closes what belongs to the deck left behind.
+    void show(Deck deck);
     // The key in interface.txt of the alien panel's button at the pointer, empty if there is none.
     std::string hint(const World& world) const;
     std::vector<std::string> take_sounds() {
@@ -160,6 +162,7 @@ private:
 
     int x_ = 0, y_ = 0, ui_x_ = 0, ui_y_ = 0, selected_ = -1, turns_ = 0, peep_ = -1;
     Layout ui_;
+    Deck deck_ = Deck::kSub;
     bool unpacking_ = false, menu_ = false;
     std::string order_;                         // the room chosen in the build menu
     std::optional<std::array<int, 2>> corner_;  // the first one of a plan of free size

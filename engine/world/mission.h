@@ -104,6 +104,7 @@ struct PriceTag {
     float x = 0, y = 0;  // cells of the sub deck
     int round = 0;       // when
     int lift = 0;        // how far above its place it starts, over the one before it
+    Deck deck = Deck::kSub;
 };
 constexpr int kPriceTagRounds = 30;
 

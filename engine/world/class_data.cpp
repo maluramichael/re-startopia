@@ -132,6 +132,19 @@ ClassData load_class_data(const std::string& game_dir, int mission,
         else
             read_moods(data, game_dir + path);
     }
+    // The class data calls some of the entertainment deck otherwise than the scripts do.
+    for (const auto& [script, file] : {std::pair{"room hotel_one", "room one_star_hotel"},
+                                       {"room shop_general", "room general_store"},
+                                       {"room shop_music", "room music_shop"},
+                                       {"room plaza_bench", "furn plaza_bench"},
+                                       {"room plaza_lamp", "furn lamp"},
+                                       {"furn plaza_lamp", "furn lamp"}}) {
+        const auto found = data.classes.find(file);
+        if (found == data.classes.end()) continue;
+        ClassValues& alias = data.classes[script] = found->second;
+        // The pieces of the plaza are bought, not built.
+        if (!alias.cost_to_build) alias.cost_to_build = alias.cost_to_buy_furniture;
+    }
     // Body is the scuzzer's condition, nourishment its battery.
     const std::vector<int>& scutter = data.mood("MOOD_INC_DEFAULT", "scutter");
     if (scutter.size() < 5) throw std::runtime_error("the scutter's row of MOOD_INC_DEFAULT is short");

@@ -164,10 +164,18 @@ bool Hand::drawing_plan(const World& world) const {
     return unpacking_ && !type.empty() && room_scalable(type);
 }
 
+void Hand::show(Deck deck) {
+    deck_ = deck;
+    draft_.reset(), corner_.reset(), grab_.reset(), opened_.reset();
+    menu_ = standing_ = false;
+    peep_ = factory_ = hold_ = editing_ = -1;
+}
+
 std::vector<std::string> Hand::orders(const World& world) const {
     std::vector<std::string> out;
-    for (const char* type : {"vendor", "lavotron", "berth", "sick_bay", "securitycontrol", "brig"})
-        if (world.can_order(type)) out.push_back(type);
+    for (const char* type : {"vendor", "lavotron", "berth", "sick_bay", "securitycontrol", "brig", "hotel_one",
+                             "shop_general", "shop_music", "love_nest", "plaza_bench", "plaza_lamp"})
+        if (room_allowed(type, deck_) && world.can_order(type)) out.push_back(type);
     return out;
 }
 
@@ -236,7 +244,7 @@ int Hand::crate_under(const Camera& camera, const World& world) const {
         if (!at) continue;
         for (size_t i = 0; i < world.portables.size(); ++i) {
             const PortablePlacement& p = world.portables[i];
-            if (p.deck == Deck::kSub && p.x == cell_of(at->x) && p.y == cell_of(at->y)) return static_cast<int>(i);
+            if (p.deck == deck_ && p.x == cell_of(at->x) && p.y == cell_of(at->y)) return static_cast<int>(i);
         }
     }
     return -1;
@@ -247,8 +255,7 @@ int Hand::peep_under(const Camera& camera, const World& world) const {
         const std::optional<Vec3> at = pick(camera, x_, y_, height);
         if (!at) continue;
         for (const Peep& p : world.peeps())
-            if (p.deck == Deck::kSub && !hidden(world, p) && p.x == cell_of(at->x) && p.y == cell_of(at->y))
-                return p.number;
+            if (p.deck == deck_ && !hidden(world, p) && p.x == cell_of(at->x) && p.y == cell_of(at->y)) return p.number;
     }
     return -1;
 }
@@ -259,7 +266,7 @@ int Hand::scuzzer_under(const Camera& camera, const World& world) const {
         if (!at) continue;
         for (size_t i = 0; i < world.scuzzers().size(); ++i) {
             const Scuzzer& s = world.scuzzers()[i];
-            if (s.deck == Deck::kSub && s.x == cell_of(at->x) && s.y == cell_of(at->y)) return static_cast<int>(i);
+            if (s.deck == deck_ && s.x == cell_of(at->x) && s.y == cell_of(at->y)) return static_cast<int>(i);
         }
     }
     return -1;
@@ -270,13 +277,13 @@ std::optional<Fitting> Hand::beamed_piece(const Camera& camera, const World& wor
     const std::optional<Vec3> at = pick(camera, x_, y_);
     if (!at) return std::nullopt;
     const Fitting piece{crate(world)->content, cell_of(at->x), cell_of(at->y), turns_};
-    const Room* const room = world.room_at(Deck::kSub, piece.x, piece.y);
+    const Room* const room = world.room_at(deck_, piece.x, piece.y);
     return room && room_scalable(room->at.type) ? against_wall(room->at, piece) : piece;
 }
 
 int Hand::opened(const World& world) const {
     for (size_t i = 0; opened_ && i < world.portables.size(); ++i)
-        if (world.portables[i].deck == Deck::kSub && world.portables[i].x == opened_->x &&
+        if (world.portables[i].deck == deck_ && world.portables[i].x == opened_->x &&
             world.portables[i].y == opened_->y)
             return static_cast<int>(i);
     return -1;
@@ -319,7 +326,7 @@ bool Hand::unpack_opened(World& world) {
     peep_ = -1;
     turns_ = 0;
     if (type == "scutter_crate" || type == "technology_crate" || type == "furniture_plan_crate") {
-        const bool done = world.unpack_standing(index, 0, 0, Deck::kSub, 0);
+        const bool done = world.unpack_standing(index, 0, 0, deck_, 0);
         opened_.reset();
         return done;
     }
@@ -420,7 +427,7 @@ bool Hand::adjust(const Camera& camera, const World& world) {
 void Hand::unpack(World& world) {
     if (plan_selected(world) || crate_selected(world, "scutter_crate")) {
         unpacking_ = true;
-    } else if (knowledge_selected(world) && world.unpack(static_cast<size_t>(selected_), 0, 0, Deck::kSub, 0)) {
+    } else if (knowledge_selected(world) && world.unpack(static_cast<size_t>(selected_), 0, 0, deck_, 0)) {
         selected_ = -1;
     }
 }
@@ -431,7 +438,7 @@ std::optional<RoomPlacement> Hand::target(const Camera& camera, const World& wor
     if (!unpacking_ || type.empty()) return std::nullopt;
     const std::optional<Vec3> at = pick(camera, x_, y_, kBlueprintHeight);
     if (!at) return std::nullopt;
-    RoomPlacement room{type, 0, 0, Deck::kSub, turns_};
+    RoomPlacement room{type, 0, 0, deck_, turns_};
     if (drawing_plan(world)) {
         // From the first corner to the pointer; before that, the one cell under it.
         const std::array<int, 2> here{cell_of(at->x), cell_of(at->y)}, from = corner_.value_or(here);
@@ -483,7 +490,7 @@ std::optional<Ghost> Hand::ghost(const Camera& camera, const World& world) const
         return piece_ghost(*next, *draft_, can_fit(*draft_, *next));
     }
     if (const std::optional<Fitting> held = beamed_piece(camera, world)) {
-        const Room* const room = world.room_at(Deck::kSub, held->x, held->y);
+        const Room* const room = world.room_at(deck_, held->x, held->y);
         const bool fits = room && room->built() && room_scalable(room->at.type) && can_fit(room->at, *held);
         // Drawn as in a room it belongs in, wherever it is held.
         RoomPlacement own;
@@ -494,7 +501,7 @@ std::optional<Ghost> Hand::ghost(const Camera& camera, const World& world) const
         const std::optional<Vec3> at = pick(camera, x_, y_);
         if (!at) return std::nullopt;
         const int x = cell_of(at->x), y = cell_of(at->y);
-        return Ghost{x, y, 1, 1, world.free_cell(Deck::kSub, x, y)};
+        return Ghost{x, y, 1, 1, world.free_cell(deck_, x, y)};
     }
     const std::optional<RoomPlacement> room = target(camera, world);
     if (!room) return std::nullopt;
@@ -658,7 +665,7 @@ bool Hand::press(const Camera& camera, World& world) {
 
     if (unpacking_ && crate_selected(world, "scutter_crate")) {
         const std::optional<Vec3> at = pick(camera, x_, y_);
-        if (!at || !world.unpack(static_cast<size_t>(selected_), cell_of(at->x), cell_of(at->y), Deck::kSub, 0))
+        if (!at || !world.unpack(static_cast<size_t>(selected_), cell_of(at->x), cell_of(at->y), deck_, 0))
             return false;
         cancel(world);
         return true;
@@ -687,7 +694,7 @@ bool Hand::press(const Camera& camera, World& world) {
     }
     if (selected_ >= 0) {
         const std::optional<Vec3> at = pick(camera, x_, y_);
-        if (!at || !world.put_down(static_cast<size_t>(selected_), Deck::kSub, cell_of(at->x), cell_of(at->y), turns_))
+        if (!at || !world.put_down(static_cast<size_t>(selected_), deck_, cell_of(at->x), cell_of(at->y), turns_))
             return false;
         cancel(world);
         return true;
@@ -700,7 +707,7 @@ bool Hand::press(const Camera& camera, World& world) {
     if (const int droid = scuzzer_under(camera, world); droid >= 0)
         return world.beam_scuzzer(static_cast<size_t>(droid));
     const std::optional<Vec3> at = pick(camera, x_, y_);
-    const Room* room = at ? world.room_at(Deck::kSub, cell_of(at->x), cell_of(at->y)) : nullptr;
+    const Room* room = at ? world.room_at(deck_, cell_of(at->x), cell_of(at->y)) : nullptr;
     if (at && room && room_scalable(room->at.type)) {
         const std::array<int, 2> here{cell_of(at->x), cell_of(at->y)};
         for (size_t i = 0; i < room->at.fittings.size(); ++i) {

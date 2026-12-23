@@ -116,7 +116,7 @@ static void archive(Archive& a, Vermin& v) {
 }
 
 static void archive(Archive& a, Burst& b) {
-    a(b.race, b.disease, b.place, b.heading, b.round);
+    a(b.race, b.disease, b.place, b.heading, b.round, b.deck);
 }
 
 static void archive(Archive& a, Blast& b) {
@@ -167,7 +167,7 @@ void World::archive(Archive& a) {
     });
     a.list(intakes_, [&](Intake& i) { a(i.race, i.every, i.most, i.wait); });
     a.list(orders_, [&](Order& o) { a(o.number, o.deck, o.x, o.y, o.to_x, o.to_y); });
-    a.list(price_tags_, [&](PriceTag& t) { a(t.amount, t.x, t.y, t.round, t.lift); });
+    a.list(price_tags_, [&](PriceTag& t) { a(t.amount, t.x, t.y, t.round, t.lift, t.deck); });
     a(revision_, served_, round_, span_.first, span_.count, span_.moving, span_.opened, offered_);
     if (!a.loading()) return;
     for (auto& deck : cells_) deck.assign(deck.size(), -1);
@@ -190,7 +190,7 @@ void MissionRun::archive(Archive& a) {
     if (blocks != static_cast<int>(blocks_.size())) a.fail("of another mission script");
     for (Block& block : blocks_) a(block.disabled);
     a(variables_, arrivals_, messages_, trade_, camera_, result_, result_key_, numbers_, counters_, dice_.state,
-      tutorial_, cursor_, final_score_);
+      market_.state, tutorial_, cursor_, final_score_);
 }
 
 void MissionPanel::archive(Archive& a) {
