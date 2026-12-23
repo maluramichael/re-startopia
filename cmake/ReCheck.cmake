@@ -23,6 +23,8 @@ if(RE_CHECK)
   elseif(RE_CHECK STREQUAL "leak")
     # Debug-Heap der CRT (anvil include/re/leak_check.h). Verträgt sich nicht mit ASan, deshalb ein eigener Build.
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreadedDebug")
+    # Optimised: the debug heap still counts every block, and unoptimised the tests that play missions take hours.
+    set(CMAKE_CXX_FLAGS_DEBUG "/Zi /O2")
   else()
     message(FATAL_ERROR "RE_CHECK muss asan oder leak sein, nicht '${RE_CHECK}'")
   endif()
