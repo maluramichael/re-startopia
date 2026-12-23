@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
@@ -33,6 +34,20 @@ void read_classes(ClassData& data, const std::string& path) {
                      : line.key == "Contagion"               ? &values.contagion
                                                              : nullptr;
         if (field) *field = std::stoi(line.value);
+    }
+}
+
+// "SHOP_MUSIC,1000,1": what it takes to find it out, and whether that can be done at all.
+void read_tech(ClassData& data, const std::string& path) {
+    std::ifstream in(path);
+    for (std::string line; std::getline(in, line);) {
+        std::istringstream columns(line);
+        std::string name, points, open;
+        if (!std::getline(columns, name, ',') || !std::getline(columns, points, ',') ||
+            !std::getline(columns, open, ','))
+            continue;
+        if (points.empty() || !std::isdigit(static_cast<unsigned char>(points[0]))) continue;
+        data.tech[script_word(name)] = {std::stoi(points), std::atoi(open.c_str()) != 0};
     }
 }
 
@@ -115,6 +130,9 @@ ClassData load_class_data(const std::string& game_dir, int mission,
         // Not every mission brings its own files.
         if (folder == 0 || std::ifstream(game_dir + classes)) read_classes(data, game_dir + classes);
         if (folder == 0 || std::ifstream(game_dir + tuning)) read_tuning(data, game_dir + tuning);
+        char tech[64];
+        std::snprintf(tech, sizeof(tech), "/missions/%02d/Tech%02d.csv", folder, folder);
+        read_tech(data, game_dir + tech);
         char moods[64];
         std::snprintf(moods, sizeof(moods), "/missions/%02d/moods in%02d.txt", folder, folder);
         read_moods(data, game_dir + moods);
@@ -138,7 +156,8 @@ ClassData load_class_data(const std::string& game_dir, int mission,
                                        {"room shop_music", "room music_shop"},
                                        {"room plaza_bench", "furn plaza_bench"},
                                        {"room plaza_lamp", "furn lamp"},
-                                       {"furn plaza_lamp", "furn lamp"}}) {
+                                       {"furn plaza_lamp", "furn lamp"},
+                                       {"furn lab_bench", "furn bench"}}) {
         const auto found = data.classes.find(file);
         if (found == data.classes.end()) continue;
         ClassValues& alias = data.classes[script] = found->second;

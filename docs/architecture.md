@@ -533,6 +533,22 @@ Missing: visitors that arrive ill by themselves, corpses that lie about, litter 
 
 Drawn by eye after recordings: the bars of the fence, the ball over a convict (green, then red the nearer it is to leaving). Assumed: the laser and the explosion, that a convict cannot be hired, that `scutter_count` leaves the security scuzzers out. Missing: the Security Column, residents who panic or fight back.
 
+## Research
+
+`world/research`, with dice of its own (`World::study_`). Mission 5 has folder 12; the `research` cases in `tests/research_test.cpp` and `autopilot_wins_mission_5` check it.
+
+| Rule | Source |
+| --- | --- |
+| The technology tree is fixed: every technology has up to three successors, some bring a second one along. `Tech NN.csv` of the mission (and of `00`) says which can be researched and how many points it takes | exe `0x4C5050`, tables |
+| A crate put down on the laboratory goes into its analyser. It teaches its own technology or, where that is known or cannot be researched, the first successor that is missing; a known one without successors is improved, up to level 10 | exe `0x460C30`, `0x4C58B0` |
+| Technology out of its own crate takes one look | exe `0x4154DD` |
+| A resident Turakken takes a free piece of the laboratory, workstations first. A round of work brings the points of the piece (100 to 140) times a factor of its skill (0.1 to 1) | exe `0x43DB70`, `LAB_EQUIPMENT_VALUE`, table `0x77FCE8`; how long a round takes is assumed |
+| With nothing on the analyser a Turakken improves a known technology of the lowest level by itself | exe `0x43D4A0`; which one is assumed |
+| Every level above the first makes the factory's goods 5 % cheaper | assumed |
+| Only direct discoveries count, not the ones that come along | script `@x` |
+
+Assumed: the disguise a spy arrives in. Missing: what was discovered in earlier missions is not carried over, the green hologram of the projector, the lid of the analyser, research in the sandbox.
+
 ## Events
 
 `world/disasters`, with dice of its own (`World::fall_`). The scripts call it with `meteor_shower`, `quake` and `evacuate`; `disasters_*` checks each, and that the sandbox rule "Never" leaves the station whole.

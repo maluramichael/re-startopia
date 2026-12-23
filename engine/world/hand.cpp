@@ -173,8 +173,9 @@ void Hand::show(Deck deck) {
 
 std::vector<std::string> Hand::orders(const World& world) const {
     std::vector<std::string> out;
-    for (const char* type : {"vendor", "lavotron", "berth", "sick_bay", "securitycontrol", "brig", "hotel_one",
-                             "shop_general", "shop_music", "love_nest", "plaza_bench", "plaza_lamp"})
+    for (const char* type :
+         {"vendor", "lavotron", "berth", "sick_bay", "laboratory", "securitycontrol", "brig", "hotel_one",
+          "shop_general", "shop_music", "love_nest", "plaza_bench", "plaza_lamp", "satcom", "workshop", "cargo_bay"})
         if (room_allowed(type, deck_) && world.can_order(type)) out.push_back(type);
     return out;
 }

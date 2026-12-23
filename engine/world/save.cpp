@@ -93,7 +93,8 @@ static void archive(Archive& a, Product& p) {
 
 static void archive(Archive& a, Room& r) {
     a(r.at, r.size.along, r.size.across, r.running_cost, r.switched_on, r.power, r.priority, r.next_second, r.countdown,
-      r.work, r.work_needed, r.wear, r.uses, r.units, r.value, r.arm, r.medidroids, r.queue, r.labour);
+      r.work, r.work_needed, r.wear, r.uses, r.units, r.value, r.arm, r.medidroids, r.queue, r.labour, r.studies,
+      r.found);
 }
 
 static void archive(Archive& a, Walker& w) {
@@ -127,7 +128,7 @@ static void archive(Archive& a, Peep& p) {
     archive(a, static_cast<Talker&>(p));
     a(p.race, p.resident, p.needs, p.money, p.job, p.target, p.busy, p.since, p.place, p.talent, p.disease, p.transport,
       p.patient, p.cured, p.crime, p.thieving, p.rank, p.learns, p.skin, p.strength, p.wrapper, p.came, p.stride, p.spy,
-      p.acts, p.halted);
+      p.acts, p.halted, p.own);
 }
 
 static void archive(Archive& a, Litter& l) {
@@ -158,9 +159,9 @@ static void archive(Archive& a, Trade& t) {
 void World::archive(Archive& a) {
     a(energy.earned, energy.spent, balance_.earned, balance_.spent, droid_numbers_);
     a(energy.stored, energy.available, energy.demand, energy.supply, portables, buffer);
-    a(locked_, techs_, cured_, deaths_, arrived_, departed_, rooms_, scuzzers_, peeps_, litter_, numbers_, dice_.state,
-      vermin_, vermin_born_, bursts_, chance_.state, rehabs_, escapes_, blasts_, watch_.state, decay_.state,
-      quake_.round, quake_.segment, quake_.deck, fright_, fall_.state);
+    a(locked_, techs_, studied_, discoveries_, study_.state, cured_, deaths_, arrived_, departed_, rooms_, scuzzers_,
+      peeps_, litter_, numbers_, dice_.state, vermin_, vermin_born_, bursts_, chance_.state, rehabs_, escapes_, blasts_,
+      watch_.state, decay_.state, quake_.round, quake_.segment, quake_.deck, fright_, fall_.state);
     a.list(showers_, [&](Shower& s) {
         a(s.deck, s.segment, s.left);
         a.list(s.falling, [&](Meteor& m) { a(m.x, m.y, m.distance); });

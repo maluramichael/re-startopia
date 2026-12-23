@@ -63,6 +63,8 @@ std::vector<std::array<int, 2>> fitting_cells(const Fitting& piece) {
     if (piece.type == "dispenser") local.push_back({1, 0});
     if (piece.type == "medi_bed") local = {{0, 0}, {-1, 0}, {1, 0}, {-1, 1}, {0, 1}, {1, 1}};
     if (piece.type == "x_ray_machine") local = {{0, 0}, {1, 0}, {2, 0}, {0, 1}, {1, 1}};
+    if (piece.type == "projector")  // its model is three cells across, around its own
+        local = {{0, 0}, {-1, -1}, {0, -1}, {1, -1}, {-1, 0}, {1, 0}, {-1, 1}, {0, 1}, {1, 1}};
     std::vector<std::array<int, 2>> cells;
     for (std::array<int, 2> at : local) {
         for (int q = 0; q < (piece.quarter_turns & 3); ++q) at = {-at[1], at[0]};
@@ -120,6 +122,9 @@ std::vector<std::string> room_furniture(const std::string& room) {
     if (room == "sick_bay")
         return {"health_charts", "waiting_couch", "dispenser", "medi_bed",
                 "x_ray_machine", "clock",         "teevee",    "lavalamp"};
+    if (room == "laboratory")
+        return {"analysis_bin", "lab_bench", "workstation", "microscope", "matter_replicator",
+                "projector",    "clock",     "teevee",      "lavalamp"};
     // The chair is the Siren's, the benches are for her guests.
     if (room == "love_nest") return {"love_chair", "love_bench", "clock", "teevee", "lavalamp"};
     return {};
@@ -272,6 +277,10 @@ bool World::put_down(size_t slot, Deck deck, int x, int y, int quarter_turns) {
         ++revision_;
         return true;
     }
+    if (under && under->at.type == "laboratory" && analyse(static_cast<size_t>(under - rooms_.data()), buffer[slot])) {
+        buffer.erase(buffer.begin() + static_cast<std::ptrdiff_t>(slot));
+        return true;
+    }
     if (under && under->at.type == "sick_bay" && under->working() && buffer[slot].type == "medical_supply_crate") {
         rooms_[static_cast<size_t>(under - rooms_.data())].units += kCrateUses;
         buffer.erase(buffer.begin() + static_cast<std::ptrdiff_t>(slot));
@@ -378,7 +387,8 @@ void World::finished(const Room&) {
 int World::price(const RoomPlacement& plan, const std::vector<Fitting>& before) const {
     int total = 0;
     for (const char* type : {"door", "bunk", "cell", "health_charts", "waiting_couch", "dispenser", "medi_bed",
-                             "x_ray_machine", "love_chair", "love_bench", "clock", "teevee", "lavalamp"}) {
+                             "x_ray_machine", "love_chair", "love_bench", "clock", "teevee", "lavalamp", "analysis_bin",
+                             "lab_bench", "workstation", "microscope", "matter_replicator", "projector"}) {
         const auto of = [&](const std::vector<Fitting>& list) {
             return static_cast<int>(
                 std::count_if(list.begin(), list.end(), [&](const Fitting& f) { return f.type == type; }));
@@ -505,14 +515,25 @@ std::vector<Product> World::products() const {
     std::vector<Product> out;
     for (const auto& goods : kGoods) out.push_back({goods.first, "", 0});
     out.push_back({"scutter_crate", "1", 0});
-    for (const char* room : {"vendor", "lavotron", "berth", "sick_bay", "satcom", "dry_dock", "workshop", "cargo_bay",
-                             "hotel_one", "shop_general", "shop_music", "love_nest"})
+    if (knows("@scutter_level2")) out.push_back({"scutter_crate", "2", 0});
+    if (knows("@police_scutter")) out.push_back({"scutter_crate", kPoliceScutter, 0});
+    for (const char* room :
+         {"vendor",          "lavotron",       "berth",       "sick_bay",     "satcom",     "dry_dock",
+          "workshop",        "cargo_bay",      "hotel_one",   "shop_general", "shop_music", "love_nest",
+          "charger",         "collector_node", "collector",   "port",         "recycler",   "laboratory",
+          "securitycontrol", "brig",           "plaza_bench", "plaza_lamp"})
         if (can_order(room)) out.push_back({"hard_plan_crate", room, 0});
+    for (const char* piece :
+         {"lab_bench", "workstation", "microscope", "health_charts", "dispenser", "medi_bed", "bunk", "love_chair"})
+        if (knows("@" + tech_name(piece))) out.push_back({"furniture_plan_crate", piece, 0});
     for (Product& p : out) {
         const char* percent = p.type == "scutter_crate"     ? "CARGO_BUILD_SCUTTER_PERCENT"
                               : p.type == "hard_plan_crate" ? "CARGO_BUILD_HARDPLAN_PERCENT"
                                                             : "CARGO_BUILD_GENERIC_PERCENT";
-        p.price = list_price(p.type, p.content) * data_.number(percent) / 100;
+        // Every improvement of what is in the crate makes it five per cent cheaper.
+        const std::string tech = tech_in(p.type, p.content);
+        const int better = tech.empty() ? 0 : std::max(0, level("@" + tech) - 1);
+        p.price = list_price(p.type, p.content) * data_.number(percent) / 100 * (100 - 5 * better) / 100;
     }
     return out;
 }
@@ -566,12 +587,15 @@ void World::remove_portable(size_t portable) {
 }
 
 bool World::can_order(const std::string& type) const {
-    // The technology of the berth is called "@berths", the others like their room.
-    return knows(type == "berth" ? "@berths" : "@" + type);
+    return knows("@" + tech_name(type));
 }
 
 bool World::can_furnish(const std::string& type) const {
-    return (type != "dispenser" && type != "medi_bed" && type != "x_ray_machine") || knows("@" + type);
+    constexpr const char* kKnownFirst[] = {"dispenser", "medi_bed",    "x_ray_machine", "projector",
+                                           "lab_bench", "workstation", "microscope",    "matter_replicator"};
+    return std::none_of(std::begin(kKnownFirst), std::end(kKnownFirst),
+                        [&](const char* piece) { return type == piece; }) ||
+           knows("@" + tech_name(type));
 }
 
 bool World::order(const RoomPlacement& at) {

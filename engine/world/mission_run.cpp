@@ -392,7 +392,7 @@ int MissionRun::value(const World& world, const Words& w) const {
         if (w[1] == "escapessofar") return world.escaped(i);
         throw std::runtime_error("unknown array in a mission script: " + w[1]);
     }
-    if (name[0] == '@') return world.knows(name);
+    if (name[0] == '@') return world.level(name);
     if (name == "energy") return world.energy.stored;
     if (name == "curedsofar") return world.cured(0);
     if (name == "deathssofar") return world.deaths(0);
@@ -411,8 +411,10 @@ int MissionRun::value(const World& world, const Words& w) const {
     if (name == "junk_count") return world.cargo("junk") + static_cast<int>(world.litter().size());
     if (name == "litter_count") return static_cast<int>(world.litter().size());
     if (name == "bunk_count") return world.fitted("bunk");
-    for (const char* piece : {"cell", "health_charts", "dispenser", "medi_bed", "x_ray_machine"})
+    for (const char* piece : {"cell", "health_charts", "dispenser", "medi_bed", "x_ray_machine", "projector",
+                              "workstation", "microscope", "matter_replicator"})
         if (name == std::string(piece) + "_count") return world.fitted(piece);
+    if (name == "bench_count") return world.fitted("lab_bench");
     if (name == "vermin_count") return static_cast<int>(world.vermin().size());
     if (name == "blueprint_count") return world.sites();
     if (name == "lift_count") return world.lifts();
@@ -535,7 +537,8 @@ void MissionRun::place_peep(World& world, const Words& w) {
             guest.at = {number(i), number(i + 1)};
             break;
         }
-        if (word == "saboteur" || word == "assasin") {
+        // The exe knows both spellings, mission 5 writes the right one.
+        if (word == "saboteur" || word == "assasin" || word == "assassin") {
             guest.spy = word == "saboteur" ? Peep::kSaboteur : Peep::kAssassin;
         } else if (word == "convict") {
             guest.convict = true;
@@ -544,7 +547,10 @@ void MissionRun::place_peep(World& world, const Words& w) {
         } else if (word == "criminal") {
             guest.criminal = true;
         } else if (word == "skill" || word == "loyalty" || word == "dedication") {
-            guest.talent[word == "skill" ? 0 : word == "dedication" ? 1 : 2] = number(++i);
+            // Mission 5 draws the talents of its scientists: "skill ((rnd%3) + 3)".
+            guest.talent[word == "skill"        ? 0
+                         : word == "dedication" ? 1
+                                                : 2] = eval(world, *parse_term(one_value(w, ++i)));
         } else if (word == "mood") {
             const int need = need_named(lower(w.at(i + 1)));
             i += 2;
@@ -557,8 +563,7 @@ void MissionRun::place_peep(World& world, const Words& w) {
             guest.transport |= 1 << number(i);
         }
     }
-    // ponytail: "spy" is the enemy player's agent, who does not exist yet.
-    if (guest.race != "spy") world.add_peep(guest);
+    world.add_peep(guest);
 }
 
 // w from `from` on is "say [!] [important] [arona] [n] key ...".

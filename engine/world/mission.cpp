@@ -88,6 +88,7 @@ constexpr RoomType kRoomTypes[] = {
     {"recycler", {6, 8}, 1, 9},
     {"satcom", {2, 2}, 1, 14},
     {"sick_bay", {0, 0}, 3, 6},
+    {"laboratory", {0, 0}, 1, 7},
     {"dry_dock", {14, 10}, 1, 8},
     {"workshop", {7, 10}, 1, 11},
     {"brig", {0, 0}, 1, 37},

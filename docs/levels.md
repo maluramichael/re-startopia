@@ -83,6 +83,9 @@ Weniger als zwei Scuzzer oder abgerissene Grundbauten: einmal Ersatz (berichtet)
 - Grundbauten, Labor mit Analysator, Turakken als Forscher (Skript).
 - Gegenstände kaufen und analysieren, Erforschtes in der Fabrik nachbauen und erneut analysieren (berichtet). Ziel 20 Entdeckungen (Skript).
 - Störungen: Spione, Bomben, Morde (berichtet).
+- Ordner 12. Die Station beginnt mit Baukisten für Collector, Port, Energieknoten, Koje, Dine-o-Mat, Lavotron und Recharger, das Labor kommt kurz danach als Technologiekiste (Skript). Gewonnen bei 20 Entdeckungen, jede gezählte bringt 10000 Energie (Skript).
+- Turakken kommen, solange es mehr Laborplätze als Forscher gibt. Arona Daal handelt erst, wenn ein Projektor steht, und dann etwa alle 3000 Skripttakte (Skript). Ab der siebten Entdeckung kommen Spione (Skript).
+- In der Engine spielbar: der Autopilot gewinnt mit einem Labor, fünf Werkbänken, Fabrik und Aronas Angebot nach rund 22000 Runden (etwa eine Stunde). Wie geforscht wird, steht in `architecture.md`, Abschnitt Research.
 
 ### 6: The Karmarama Commune (Landwirtschaft, erster Gegner)
 

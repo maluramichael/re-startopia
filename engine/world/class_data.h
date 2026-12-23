@@ -21,6 +21,8 @@ struct ClassData {
     // the mission scripts.
     std::map<std::string, ClassValues> classes;
     std::map<std::string, std::string> tuning;  // "COLLECTOR_NODE_SPEND" to "25"
+    // "Tech<NN>.csv": per technology ("shop_music") the points its research takes and whether it can be researched.
+    std::map<std::string, std::pair<int, bool>> tech;
     // "moods in<NN>.txt": per block ("MOOD_AT_BIRTH", "CUTOFF_TIRED") and kind of peep ("salt_hog") its numbers.
     std::map<std::string, std::map<std::string, std::vector<int>>> moods;
     // What a scuzzer's battery and condition lose a second: its row of MOOD_INC_DEFAULT.

@@ -3,6 +3,7 @@
 // (docs/architecture.md, "Energy" and "Scuzzers").
 #pragma once
 #include <array>
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -48,6 +49,13 @@ bool on_wall(const std::string& type);
 Fitting against_wall(const RoomPlacement& room, Fitting piece);
 // A door and the piece the room works with at least.
 bool furnished(const RoomPlacement& room);
+
+// The technology tree's name of a room or piece of furniture (research.cpp).
+std::string tech_name(const std::string& type);
+// A piece of laboratory furniture: the rounds of one work step there and what it brings a scientist of that skill; 0
+// for everything else.
+int study_rounds(const std::string& piece);
+int study_points(const std::string& piece, int skill);
 
 // A crate the factory is to make, and what was paid for it.
 struct Product {
@@ -104,6 +112,9 @@ struct Room {
     // Factory: what it has to make, the first one in work, and the labour that has gone into that.
     std::vector<Product> queue;
     int labour = 0;
+    // Laboratory: what is on its analyser, "": nothing, and the round in which the last of it was found out.
+    std::string studies;
+    int found = -1000;
 
     bool built() const { return work >= work_needed; }
     bool working() const { return built() && power > 127; }
@@ -208,6 +219,7 @@ struct Peep : Talker {
     // In a sick bay: the piece it walks from, -1: from outside, and the rounds of that walk behind it. With place -1 it
     // walks out.
     int came = -1, stride = 0;
+    std::string own;  // a scientist with nothing on the analyser: what it improves
 };
 // What a convict has to serve, in steps of so many rounds in its cell each.
 constexpr int kSentence = 50, kSentenceRounds = 8;
@@ -387,8 +399,8 @@ public:
     bool take_out(size_t room, int slot);
     // One of the crates in the holds is gone. false if there is none of that kind.
     bool use_up(const std::string& type, const std::string& content);
-    // What a factory can make: goods, scuzzers and the plans of the rooms the player knows.
-    // ponytail: assumption, the original's list is not read; research (mission 5) will add to it.
+    // What a factory can make: goods, scuzzers and the plans of the rooms and furniture the player knows.
+    // ponytail: assumption, the original's list is not read.
     std::vector<Product> products() const;
     // Orders one of products() at the factory rooms()[room] and pays for it. false if that is none that stands, its
     // queue of kFactoryQueue is full or the energy is not there.
@@ -403,10 +415,19 @@ public:
     void add_portable(const PortablePlacement& p);
     // The crate portables[portable] is gone, and nobody is to carry it.
     void remove_portable(size_t portable);
-    // Technology the player knows: "@berths", "@vendor". discover, or a technology crate unpacked.
-    bool knows(const std::string& tech) const { return techs_.count(tech) > 0; }
-    void discover(const std::string& tech) { techs_.insert(tech); }
-    int discoveries() const { return static_cast<int>(techs_.size()); }
+    // Technology the player knows: "@berths", "@vendor". discover, a technology crate unpacked, or research.
+    bool knows(const std::string& tech) const { return level(tech) > 0; }
+    // 0: unknown, 1: discovered, above that improved, 10 at most: what the scripts read as "@vendor".
+    int level(const std::string& tech) const;
+    void discover(const std::string& tech);
+    // What the tree calls the thing in a crate, "": nothing to research.
+    static std::string tech_in(const std::string& type, const std::string& content);
+    // What the analyser would learn from that crate now, as the tree calls it; "": nothing.
+    std::string lesson(const PortablePlacement& crate) const;
+    // The crate onto the analyser of the laboratory rooms()[room], which keeps one thing at a time. false if there is
+    // none, it is busy or there is nothing to learn: the crate is then still the caller's.
+    bool analyse(size_t room, const PortablePlacement& crate);
+    int discoveries() const { return discoveries_; }
     // Whether the build menu offers the room: its technology is known.
     bool can_order(const std::string& type) const;
     // A room from the build menu, without a crate: for CostToBuild and what is in it, for the scuzzers to build.
@@ -677,6 +698,10 @@ private:
     bool attack(Peep& p);       // a round of an assassin at work. false: nothing left to do
     bool plant(Peep& p);        // likewise a saboteur with its bomb
     bool stand_guard(Peep& p);  // a gor goes to the security control. false: there is no place for it
+    // research.cpp
+    bool seek_bench(Peep& p);  // a scientist goes to a laboratory. false: there is no piece for it
+    void research(Peep& p);    // a round at its piece
+    void study(Peep& p, Room& lab, const std::string& piece);
     int guard_place(const Peep& p, int room) const;
     void hurt(Peep& p, double power);  // by a laser or a blast
     void tick_bombs();
@@ -718,7 +743,9 @@ private:
 
     ClassData data_;
     std::vector<Deck> locked_;
-    std::set<std::string> techs_;
+    std::map<std::string, int> techs_;    // levels, by "@name"
+    std::map<std::string, int> studied_;  // points done towards the next level
+    int discoveries_ = 0;
     std::array<int, 32> cured_{}, deaths_{}, arrived_{}, departed_{}, rehabs_{}, escapes_{};
     std::vector<Room> rooms_;
     std::vector<Scuzzer> scuzzers_;
@@ -745,6 +772,7 @@ private:
     LevelRandom watch_{kOracleLevelSeed + 2};   // for security, for the same reason
     LevelRandom decay_{kOracleLevelSeed + 3};   // for what spoils, likewise
     LevelRandom fall_{kOracleLevelSeed + 4};    // for meteors and who flees, likewise
+    LevelRandom study_{kOracleLevelSeed + 5};   // for the laboratories, likewise
     int revision_ = 0;
     std::vector<int> served_;  // indices into rooms_, in the order they get energy
     // One cell per deck, along the ring and across: the index into rooms_, -1 if free.

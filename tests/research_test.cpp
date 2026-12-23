@@ -1,0 +1,160 @@
+// The laboratory: what the analyser makes of a crate, the scientists' work and the technology tree, with the numbers of
+// mission 5.
+#include <algorithm>
+#include <cstdlib>
+#include <string>
+
+#include <re/test.h>
+
+#include "gfx/bmp.h"
+#include "gfx/frame.h"
+#include "world/station.h"
+#include "world/world.h"
+
+using namespace startopia;
+using re::test::check;
+
+namespace {
+
+PortablePlacement crate(const char* type, const char* content = "") {
+    PortablePlacement p;
+    p.type = type, p.content = content;
+    return p;
+}
+
+// The station of mission 5 with a port, energy and a laboratory. No script runs.
+struct Station {
+    explicit Station(const std::string& game_dir) : dir(game_dir + "/app"), world(dir, 12, bare(dir)) {
+        add({"collector", 1, 22});
+        add({"port", 9, 24});
+        add({"laboratory",
+             1,
+             2,
+             Deck::kSub,
+             0,
+             8,
+             5,
+             {{"door", 6, 2, 0},
+              {"analysis_bin", 1, 6, 2},
+              {"lab_bench", 3, 6, 2},
+              {"workstation", 5, 6, 2},
+              {"microscope", 6, 6, 2},
+              {"matter_replicator", 8, 6, 2},
+              {"projector", 3, 4, 0}}});
+        world.energy.stored = 50000;
+    }
+    static MissionStart bare(const std::string& dir) {
+        MissionStart start = load_mission(dir, 12);
+        start.rooms.clear(), start.portables.clear();
+        return start;
+    }
+
+    void add(const RoomPlacement& room) { world.add_room(room, room_footprint(room)); }
+    const Room& lab() const { return world.rooms().back(); }
+    void add_scientist() {
+        Guest guest;
+        guest.race = "turakken", guest.resident = true, guest.talent = {5, 5, 5};
+        world.add_peep(guest);
+    }
+    // From the pattern buffer onto the laboratory's floor.
+    bool drop(const PortablePlacement& p) {
+        world.buffer.push_back(p);
+        if (world.put_down(world.buffer.size() - 1, Deck::kSub, 2, 3)) return true;
+        world.buffer.pop_back();
+        return false;
+    }
+    template <class Condition>
+    bool until(const Condition& holds, int most) {
+        for (int i = 0; i < most && !holds(); ++i) world.step();
+        return holds();
+    }
+
+    // With STARTOPIA_SHOTS: seen from above and in front of a cell of the floor.
+    void picture(const std::string& name, float x, float y, float height = 1500, int pitch = 330) {
+        const char* folder = std::getenv("STARTOPIA_SHOTS");
+        if (!folder) return;
+        const MissionStart start = bare(dir);
+        StationScene scene(dir, start);
+        std::vector<RoomPlacement> rooms;
+        for (const Room& r : world.rooms()) rooms.push_back(r.at);
+        scene.place(rooms, world.portables, world.litter());
+        Camera camera;
+        camera.position = {x * kCellSize, y * kCellSize, -height};
+        camera.pitch = pitch;
+        Frame frame;
+        frame.triangles = scene.view(camera, world.round() / 6.0, true, {}, figures(world, 0));
+        Image out(kSceneWidth, kSceneHeight);
+        compose(frame, out);
+        check(write_bmp(std::string(folder) + "/" + name + ".bmp", out), "write " + name);
+    }
+
+    std::string dir;
+    World world;
+};
+
+}  // namespace
+
+RE_TEST_DATA(analysing_leads_along_the_technology_tree) {
+    Station s(game_dir);
+    World& w = s.world;
+    // Food is known from the start and stands for the dine-o-mat, medical supplies have to be found out themselves.
+    check(w.lesson(crate("food_supply_crate")) == "vendor", "food teaches the dine-o-mat");
+    check(w.lesson(crate("medical_supply_crate")) == "medical_supply", "medical supplies first");
+    check(w.lesson(crate("scutter_crate", "1")) == "scutter_level1", "the droid itself first");
+    check(w.lesson(crate("junk")) == "", "junk is no crate");
+
+    w.discover("@vendor");
+    check(w.lesson(crate("food_supply_crate")) == "food_supply", "nothing new: the food gets better");
+    check(w.lesson(crate("hard_plan_crate", "vendor")) == "rough_bar" ||
+              w.lesson(crate("hard_plan_crate", "vendor")) == "vendor",
+          "the dine-o-mat leads on or gets better");
+
+    check(!w.knows("@projector"), "no projector yet");
+    w.discover("@laboratory");
+    check(w.knows("@projector") && w.knows("@lab_bench"), "a laboratory comes with its projector and bench");
+    check(w.can_furnish("analysis_bin") && w.can_furnish("lab_bench") && !w.can_furnish("microscope"),
+          "what a laboratory can be furnished with");
+}
+
+RE_TEST_DATA(scientists_research_what_is_on_the_analyser) {
+    Station s(game_dir);
+    World& w = s.world;
+    check(!s.drop(crate("junk")), "the analyser takes no junk");
+    check(s.drop(crate("food_supply_crate")), "it takes food");
+    check(s.lab().studies == "vendor" && w.buffer.empty(), "and looks for the dine-o-mat in it");
+    check(!s.drop(crate("ore_crate")), "one thing at a time");
+    for (int i = 0; i < 200; ++i) w.step();
+    check(!w.knows("@vendor"), "nobody there, nothing found");
+
+    s.add_scientist();
+    s.add_scientist();
+    s.until(
+        [&] {
+            return std::any_of(w.peeps().begin(), w.peeps().end(),
+                               [](const Peep& p) { return p.job == Peep::Job::kUse && p.busy > 14; });
+        },
+        600);
+    s.picture("laboratory", 4, 11);
+    s.picture("laboratory-top", 4, 6, 2200, 480);
+    check(s.until([&] { return w.knows("@vendor"); }, 3000), "a Turakken finds it");
+    check(w.level("@vendor") == 1 && w.discoveries() == 1 && s.lab().studies.empty(), "discovered, the analyser free");
+
+    const auto price = [&] {
+        for (const Product& p : w.products())
+            if (p.type == "hard_plan_crate" && p.content == "vendor") return p.price;
+        return -1;
+    };
+    const int first = price();
+    check(first > 0, "the factory can make it now");
+    // With nothing on the analyser it is improved, which makes it cheaper.
+    check(s.until([&] { return w.level("@vendor") >= 2; }, 6000), "it is improved without a crate");
+    check(price() < first, "and costs less");
+}
+
+RE_TEST_DATA(technology_out_of_its_crate_takes_one_look) {
+    Station s(game_dir);
+    s.add_scientist();
+    check(s.drop(crate("technology_crate", "@satcom")), "the analyser takes it");
+    // One step at the bench, not the thousands of points of the comsensor.
+    check(s.until([&] { return s.world.knows("@satcom"); }, 200), "found out at once");
+}

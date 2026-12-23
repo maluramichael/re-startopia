@@ -20,6 +20,7 @@ constexpr int kPitch = 256;
 // Rounds in which something was waiting for a click and no click achieved it: it gives up.
 constexpr int kStuck = 600 * World::kRoundsPerSecond;
 constexpr int kPrison = 11;  // the folder of mission 4
+constexpr int kLab = 12;     // the folder of mission 5
 constexpr int kTooLong = 2 * 3600 * World::kRoundsPerSecond;
 
 int cell_of(float v) {
@@ -42,6 +43,7 @@ std::optional<RoomPlacement> spot(const World& world, const std::string& type) {
     if (type == "brig") return brig_plan(world, 5);
     RoomPlacement room{type, 0, 0, Deck::kSub, 0};
     if (room_scalable(type)) room.along = room.across = 5;
+    if (type == "laboratory") room.along = 8;
     for (room.y = 1; room.y < kSegmentCellsAcross - 1; ++room.y)
         for (room.x = world.span().first_cell() + 1; room.x < world.span().end_cell() - 1; ++room.x)
             for (room.quarter_turns = 0; room.quarter_turns < (room_scalable(type) ? 1 : 4); ++room.quarter_turns) {
@@ -49,7 +51,14 @@ std::optional<RoomPlacement> spot(const World& world, const std::string& type) {
                 if (!room_scalable(type)) return room;
                 const std::string piece = room_furniture(type).at(0);
                 room.fittings = {{"door", room.x + 2, room.y, 0}};
-                if (piece == "bunk")
+                // The analyser in a corner, the benches, one for every scientist, along the far wall, and the
+                // projector, without which the script sends no trader.
+                if (type == "laboratory") {
+                    room.fittings = {{"door", room.x + 5, room.y, 0}, {piece, room.x, room.y + 4, 2}};
+                    for (int i = 1; i < room.along; ++i)
+                        room.fittings.push_back({"lab_bench", room.x + i, room.y + 4, 2});
+                    room.fittings.push_back({"projector", room.x + 2, room.y + 2, 0});
+                } else if (piece == "bunk")
                     for (int i = 0; i < 5; ++i) room.fittings.push_back({piece, room.x + i, room.y + 4, 2});
                 else
                     room.fittings.insert(room.fittings.end(), {{piece, room.x + 1, room.y + 3, 0},
@@ -67,6 +76,10 @@ std::optional<RoomPlacement> spot(const World& world, const std::string& type) {
 int wanted(const StationPlay& play, const std::string& type) {
     if (play.mission == 3) return 0;  // every energy goes into the goods
     if (play.mission == kPrison) return type == "securitycontrol" || type == "sick_bay" ? 1 : 2;
+    if (play.mission == kLab) {
+        if (type == "vendor" || type == "lavotron" || type == "berth") return 2;
+        return type == "laboratory" || type == "workshop" || type == "charger" || type == "collector_node";
+    }
     if (type == "brig" || type == "securitycontrol") return 0;
     if (play.mission != 2) return type == "sick_bay" ? 1 : 2;
     return type == "sick_bay" || type == "lavotron" ? 5 : 3;
@@ -76,6 +89,7 @@ int hands(const StationPlay& play, const std::string& race) {
     if (play.mission == 2) return race == "grey" ? 8 : 0;
     if (play.mission == 3) return race == "targ" ? 1 : race == "salt_hog" && play.world.count("workshop") ? 4 : 0;
     if (play.mission == kPrison) return race == "gor" ? 6 : race == "grey" ? 2 : 0;
+    if (play.mission == kLab) return race == "salt_hog" && play.world.count("workshop") ? 4 : 0;
     if (race == "grey") return play.world.count("sick_bay") ? 1 : 0;
     return race == "salt_hog" && play.script.variable("speechcount") >= 12 ? 6 : 0;
 }
@@ -92,6 +106,36 @@ int stock_value(const World& world) {
 // Mission 3 makes luxury goods, which sell for nearly twice what they cost there, until the goal is in sight.
 bool factory_pays(const World& world) {
     return world.energy.stored > 30000 && world.energy.stored + stock_value(world) < 100000;
+}
+
+// Whether the analyser would discover something new with that crate, which no laboratory is at already.
+bool fresh(const World& world, const std::string& type, const std::string& content) {
+    PortablePlacement crate;
+    crate.type = type, crate.content = content;
+    const std::string lesson = world.lesson(crate);
+    return !lesson.empty() && !world.knows("@" + lesson) &&
+           std::none_of(world.rooms().begin(), world.rooms().end(), [&](const Room& r) { return r.studies == lesson; });
+}
+
+// Mission 5: a crate for the analyser, and not one the station has another use for.
+// Whether the station still wants the room of that plan: the script gives collector and port as crates.
+bool to_build(const StationPlay& play, const std::string& type) {
+    const bool needed = type == "collector" || type == "port";
+    return play.world.standing(type) < (needed ? 1 : wanted(play, type));
+}
+
+bool material(const StationPlay& play, const PortablePlacement& crate) {
+    const World& world = play.world;
+    if (crate.type == "technology_crate") return false;
+    if (crate.type == "hard_plan_crate" && to_build(play, crate.content)) return false;
+    if (crate.type == "scutter_crate" && world.scutter_count() < 2) return false;
+    return fresh(world, crate.type, crate.content);
+}
+
+const Room* free_analyser(const World& world) {
+    for (const Room& room : world.rooms())
+        if (room.at.type == "laboratory" && room.working() && room.studies.empty()) return &room;
+    return nullptr;
 }
 
 bool recycler_works(const World& world) {
@@ -275,6 +319,7 @@ void Autopilot::act(const StationPlay& play) {
         const std::vector<Goods>& goods = trade->goods;
         if (play.mission == 3 && deal(play, *trade)) return;
         if (play.mission == kPrison && equip(play, *trade)) return;
+        if (play.mission == kLab && stock_up(play, *trade)) return;
         // In mission 2 the energy goes to the sick bays.
         for (size_t i = 0; play.mission == 1 && i < std::min(goods.size(), MissionPanel::kTradeRows); ++i)
             if (goods[i].stock && world.energy.stored >= goods[i].price) return click(play, play.panel.trade_item(i));
@@ -308,9 +353,12 @@ void Autopilot::act(const StationPlay& play) {
     if (hand.factory() >= 0) {
         const Room& room = world.rooms()[static_cast<size_t>(hand.factory())];
         const std::vector<Product> products = world.products();
-        const auto luxury = std::find_if(products.begin(), products.end(),
-                                         [](const Product& p) { return p.type == "luxury_item_crate"; });
-        if (luxury == products.end() || room.queue.size() >= kOrdersAhead || !factory_pays(world)) return right_click();
+        const auto luxury = std::find_if(products.begin(), products.end(), [&](const Product& p) {
+            return play.mission == kLab ? to_make(play, p) : p.type == "luxury_item_crate";
+        });
+        if (luxury == products.end() || room.queue.size() >= kOrdersAhead ||
+            !(play.mission == kLab || factory_pays(world)))
+            return right_click();
         last_click_round_ = world.round();
         step_ = "Ordering from the factory";
         click(play, Hand::row(static_cast<int>(luxury - products.begin()),
@@ -375,6 +423,34 @@ bool Autopilot::equip(const StationPlay& play, const Trade& trade) {
             : droid ? world.scutter_count() + world.cargo(g.type, g.content) < kDroids
                     : g.type == "hard_plan_crate" && !world.standing(g.content) && !world.cargo(g.type, g.content);
         if (!g.stock || !wants || world.energy.stored - g.price < kReserve) continue;
+        trade_row(play, i, false);
+        return true;
+    }
+    return false;
+}
+
+// What the factory is to make for the analyser: something that teaches and is not on the station or on order.
+bool Autopilot::to_make(const StationPlay& play, const Product& p) const {
+    const World& world = play.world;
+    PortablePlacement crate;
+    crate.type = p.type, crate.content = p.content;
+    if (!material(play, crate) || world.cargo(p.type, p.content) > 0 || world.energy.stored < p.price + 10000)
+        return false;
+    return std::none_of(world.rooms().begin(), world.rooms().end(), [&](const Room& r) {
+        return std::any_of(r.queue.begin(), r.queue.end(),
+                           [&](const Product& q) { return q.type == p.type && q.content == p.content; });
+    });
+}
+
+// Mission 5: from Arona one crate of everything the analyser can still learn from.
+bool Autopilot::stock_up(const StationPlay& play, const Trade& trade) {
+    constexpr int kReserve = 10000;
+    const World& world = play.world;
+    for (size_t i = 0; i < trade.goods.size(); ++i) {
+        const Goods& g = trade.goods[i];
+        if (!g.stock || world.energy.stored - g.price < kReserve || world.cargo(g.type, g.content) > 0 ||
+            !fresh(world, g.type, g.content))
+            continue;
         trade_row(play, i, false);
         return true;
     }
@@ -491,6 +567,12 @@ bool Autopilot::handle_slot(const StationPlay& play, size_t slot) {
     const World& world = play.world;
     const PortablePlacement& crate = world.buffer[slot];
     const int w = play.layout().ui_width, h = play.layout().ui_height;
+    if (play.mission == kLab && material(play, crate)) {
+        const Room* const lab = free_analyser(world);
+        if (!lab) return false;
+        if (click_cell(play, 0, lab->at.x + 1, lab->at.y + 1)) last_click_round_ = world.round();
+        return true;
+    }
     if (crate.type == "junk") return bring(play, "recycler", false);
     if (crate.type == "medical_supply_crate") return bring(play, "sick_bay", true);
     if (crate.type == kBeamedScuzzer) return set_down_droid(play);  // clicked on by mistake
@@ -531,6 +613,8 @@ bool Autopilot::start_something(const StationPlay& play) {
             continue;
         // The goods stay on the floor, and bombs are for the security.
         if (((play.mission == 3 || play.mission == kPrison) && World::goods(p.type)) || p.type == "bomb") continue;
+        // What teaches nothing new would only fill the buffer.
+        if (play.mission == kLab && World::goods(p.type) && !fresh(world, p.type, p.content)) continue;
         step_ = "Collecting crates";
         if (click_cell(play, 58, p.x, p.y)) last_click_round_ = world.round();
         return true;
@@ -538,7 +622,10 @@ bool Autopilot::start_something(const StationPlay& play) {
     for (size_t slot = 0; slot < world.buffer.size(); ++slot) {
         const PortablePlacement& crate = world.buffer[slot];
         if (crate.type == "junk" && !recycler) continue;
-        if (crate.type == "hard_plan_crate") {
+        if (play.mission == kLab && material(play, crate)) {
+            if (!free_analyser(world)) continue;
+        } else if (crate.type == "hard_plan_crate") {
+            if (play.mission == kLab && !to_build(play, crate.content)) continue;
             plan_ = spot(world, crate.content);
             if (!plan_) continue;
         } else if (crate.type == "medical_supply_crate") {
@@ -550,13 +637,19 @@ bool Autopilot::start_something(const StationPlay& play) {
             continue;
         }
         step_ = plan_ ? "Building a " + words(plan_->type) : std::string("Unpacking a crate");
+        if (play.mission == kLab && material(play, crate)) step_ = "Analysing a crate";
         click(play, Hand::slot(static_cast<int>(slot), w, h));
         return true;
     }
     // An order for the factory, which opens with a click on its floor where nobody stands.
     for (const Room& room : world.rooms()) {
         if (room.at.type != "workshop" || !room.working() || room.queue.size() >= kOrdersAhead / 2 ||
-            !residents(world, "salt_hog") || !factory_pays(world))
+            !residents(world, "salt_hog"))
+            continue;
+        const std::vector<Product> products = world.products();
+        if (play.mission == kLab
+                ? std::none_of(products.begin(), products.end(), [&](const Product& p) { return to_make(play, p); })
+                : !factory_pays(world))
             continue;
         step_ = "Ordering from the factory";
         const Footprint f = room_footprint(room.at);

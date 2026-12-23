@@ -216,9 +216,14 @@ private:
             fail();
         out->kind = Term::Kind::kValue;
         out->value = {word};
-        if (word == "array" || word == "cargoexists") {
+        if (word == "array") {
             out->value.push_back(lower(next()));
             out->value.push_back(lower(next()));
+        } else if (word == "cargoexists") {
+            out->value.push_back(lower(next()));
+            // Without a content it asks for crates of the type, whatever is in them (mission 5).
+            const bool bare = at_ >= w_.size() || std::string("<>=!+-*/)").find(w_[at_][0]) != std::string::npos;
+            out->value.push_back(bare ? "" : lower(next()));
         } else if (word == "peepstat") {
             while (out->value.back() != "roger") out->value.push_back(lower(next()));
         }

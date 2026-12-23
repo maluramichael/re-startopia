@@ -497,23 +497,45 @@ void build_brig(Builder& scene, const std::string& data, const RoomPlacement& ro
         }
 }
 
+// Whether the model of the piece has a floor of its own, which leaves out the room's below it.
+bool brings_floor(const std::string& piece) {
+    for (const char* type : {"door", "clock", "teevee", "lavalamp", "analysis_bin", "projector"})
+        if (piece == type) return false;
+    return true;
+}
+
+// The laboratory's pieces each have a model of their own.
+const char* lab_model(const std::string& piece) {
+    constexpr std::pair<const char*, const char*> kModels[] = {{"analysis_bin", "bin.SSM"},
+                                                               {"lab_bench", "bench.SSM"},
+                                                               {"workstation", "workstation.SSM"},
+                                                               {"microscope", "microscope.SSM"},
+                                                               {"matter_replicator", "replicator.SSM"},
+                                                               {"projector", "projector.SSM"}};
+    for (const auto& [type, file] : kModels)
+        if (piece == type) return file;
+    return nullptr;
+}
+
 // A room of free size is put together cell by cell from the pieces of one model, each made for one cell and the side
 // towards -y. Its floor lies lower than the station's.
 // medidroids: gets the health charts whose droid flies.
 void build_free(Builder& scene, const std::string& data, const RoomPlacement& room, std::vector<Fitting>& medidroids,
                 const FreeParts& parts) {
-    const bool sick = room.type == "sick_bay", love = room.type == "love_nest";
+    const bool sick = room.type == "sick_bay", love = room.type == "love_nest", lab = room.type == "laboratory";
     const std::string folder = data + (sick   ? "sickbay/"
                                        : love ? "Love/"
+                                       : lab  ? "lab/"
                                               : "bunk/"),
                       file = sick   ? "sickbay double.SSM"
                              : love ? "love.SSM"
+                             : lab  ? "lab new.SSM"
                                     : "bunk double.SSM";
     using Meshes = std::vector<std::string>;
-    const Meshes frame = sick   ? Meshes{"frame left", "frame right", "door left", "door right"}
-                         : love ? Meshes{"frame"}
-                                : Meshes{"doorframe", "door left", "door right"};
-    const Meshes corner = love ? Meshes{"corner in", "corner out"} : Meshes{"corner"};
+    const Meshes frame = sick || lab ? Meshes{"frame left", "frame right", "door left", "door right"}
+                         : love      ? Meshes{"frame"}
+                                     : Meshes{"doorframe", "door left", "door right"};
+    const Meshes corner = love || lab ? Meshes{"corner in", "corner out"} : Meshes{"corner"};
     const Footprint f = room_footprint(room);
     const auto at = [](int x, int y, int quarter_turns) {
         return Transform{{(x + 0.5f) * kCellSize, (y + 0.5f) * kCellSize, 0}, quarter_turns * 512.0f};
@@ -526,7 +548,7 @@ void build_free(Builder& scene, const std::string& data, const RoomPlacement& ro
         if (piece.type == "door") continue;
         const bool extra = piece.type == "clock" || piece.type == "teevee" || piece.type == "lavalamp";
         for (const auto& cell : fitting_cells(piece))
-            if (!extra && covers(area, cell[0], cell[1]))
+            if (brings_floor(piece.type) && covers(area, cell[0], cell[1]))
                 taken[static_cast<size_t>((cell[1] - room.y) * f.along + cell[0] - room.x)] = true;
         if (!parts.fittings) continue;
         const Transform where = at(piece.x, piece.y, piece.quarter_turns);
@@ -546,6 +568,8 @@ void build_free(Builder& scene, const std::string& data, const RoomPlacement& ro
             scene.model(folder, file, where, {"chair", "chair/floor"});
         else if (piece.type == "love_bench")
             scene.model(folder, file, where, {"bench", "bench/floor"});
+        else if (const char* own = lab_model(piece.type))
+            scene.model(data + "lab/", own, where);
         else if (extra)
             furnish(scene, data, piece.type, where);
     }
@@ -1024,6 +1048,33 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
             figure.take = works ? "fix" : "Walk";
         } else if (room == "sick_bay") {
             in_bay(world, p, fraction, figure);
+        } else if (room == "laboratory") {
+            // From the door to its piece, which it faces, with the take that belongs to it.
+            const Room& lab = world.rooms()[static_cast<size_t>(p.target)];
+            const std::array<float, 2> to = world.inside(p);
+            const int way = std::max(1, world.walk_in(p));
+            const float done = std::min(1.0f, (p.busy + fraction) / static_cast<float>(way));
+            const float dx = to[0] - p.x - 0.5f, dy = to[1] - p.y - 0.5f;
+            figure.position = {(p.x + 0.5f + dx * done) * kCellSize, (p.y + 0.5f + dy * done) * kCellSize, 0};
+            figure.heading = static_cast<int>(std::lround(std::atan2(-dx, dy) * 1024 / kPi)) & 2047;
+            figure.take = "Walk";
+            if (done >= 1 && p.place >= 0 && p.place < static_cast<int>(lab.at.fittings.size())) {
+                const Fitting& piece = lab.at.fittings[static_cast<size_t>(p.place)];
+                figure.heading = (1024 + piece.quarter_turns * 512) & 2047;
+                const bool once =
+                    piece.type == "lab_bench" || piece.type == "microscope" || piece.type == "matter_replicator";
+                figure.take = piece.type == "lab_bench"           ? "labbenchexperiment"
+                              : piece.type == "microscope"        ? "usemicroscope"
+                              : piece.type == "matter_replicator" ? "usereplicator"
+                              : piece.type == "workstation"       ? "typing "
+                                                                  : "ponder";
+                if (once) figure.since = (p.busy - way + fraction) / World::kRoundsPerSecond;
+                // Something has been found out: a cheer.
+                const int since = world.round() - lab.found;
+                if (since < World::kRoundsPerSecond)
+                    figure.take = "eurika",
+                    figure.since = (static_cast<float>(since) + fraction) / World::kRoundsPerSecond;
+            }
         } else if (room == "vendor") {
             // The exe, 0x47DF30: it presses the button, stands, and takes what comes out.
             constexpr int kPress = World::kRoundsPerSecond, kTake = World::kVendorRounds - World::kRoundsPerSecond / 2;
@@ -1490,7 +1541,7 @@ void StationScene::draw_ghost(Parts& parts, const Camera& camera, double seconds
                 // A piece of furniture brings its own floor.
                 const bool taken = std::any_of(room.fittings.begin(), room.fittings.end(), [&](const Fitting& p) {
                     const auto cells = fitting_cells(p);
-                    return p.type != "door" && p.type != "clock" && p.type != "teevee" && p.type != "lavalamp" &&
+                    return brings_floor(p.type) &&
                            std::find(cells.begin(), cells.end(), std::array<int, 2>{x, y}) != cells.end();
                 });
                 if (taken || !on_deck(x, y)) continue;

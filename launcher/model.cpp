@@ -24,7 +24,7 @@ const std::vector<Field>& fields() {
          "auto=Automatic|d3d9=Direct3D 9|gdi=Software (GDI)"},
         {2, "mouse_capture", nullptr, Kind::kToggle, true, "Keep the mouse in the window", "1", nullptr},
         {3, "station", "-station", Kind::kChoice, false, "Start in mission", "",
-         "=From the menus|1=1|2=2|3=3|4=4|5=5|6=6|7=7|8=8|9=9|10=10|11=11 (mission 4)"},
+         "=From the menus|1=1|2=2|3=3|4=4|5=5|6=6|7=7|8=8|9=9|10=10|11=11 (mission 4)|12=12 (mission 5)"},
         {3, "outside", "-outside", Kind::kCheck, false, "Station seen from outside", "0", nullptr},
         {3, "pause", "-pause", Kind::kCheck, false, "Start paused", "0", nullptr},
         {3, "texture", "", Kind::kText, false, "Show only a texture", "", nullptr},

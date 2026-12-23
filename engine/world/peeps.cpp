@@ -143,6 +143,8 @@ std::array<float, 2> World::inside(const Peep& p) const {
         const Fitting& piece = room.at.fittings[static_cast<size_t>(p.place)];
         std::array<float, 2> at{};
         if (piece.type == "cell") at = {0.5f, 0.5f};  // the middle of its two by two cells
+        // In front of a piece of the laboratory, the projector is three cells across.
+        if (study_rounds(piece.type)) at = {0, piece.type == "projector" ? 1.4f : 0.4f};
         for (int q = 0; q < (piece.quarter_turns & 3); ++q) at = {-at[1], at[0]};
         return {piece.x + 0.5f + at[0], piece.y + 0.5f + at[1]};
     }
@@ -412,6 +414,11 @@ void World::add_peep(const Guest& guest) {
     Peep p;
     p.talent = guest.talent;
     p.race = guest.race;
+    if (p.race == "spy") {
+        // assumption: an agent looks like one of the ordinary visitors.
+        constexpr const char* kDisguises[] = {"grey", "gor", "targ", "karmarama", "zedem_monk", "siren"};
+        p.race = kDisguises[watch_.next() % std::size(kDisguises)];
+    }
     p.resident = guest.resident;
     p.disease = guest.disease;
     p.transport = guest.transport | 1;
@@ -430,7 +437,7 @@ void World::feel(Peep& p) {
     if (p.job == Peep::Job::kUse) {
         const std::string& room = rooms_[static_cast<size_t>(p.target)].at.type;
         const Service* used = service(room);
-        if (workplace(room) || room == "satcom" || room == "securitycontrol" ||
+        if (workplace(room) || room == "satcom" || room == "securitycontrol" || room == "laboratory" ||
             (room == "sick_bay" && !p.patient && at_piece(p.target, p.place, true)))
             change(p, data_.mood("MOOD_INC_WORK", p.race));
         // The machine and the shop pay out at the end, the Siren of a love nest works.
@@ -671,6 +678,7 @@ void World::choose(Peep& p) {
             return;
         }
         if (p.resident && p.race == "gor" && stand_guard(p)) return;
+        if (p.resident && p.race == "turakken" && seek_bench(p)) return;
         if (p.race != "salt_hog") return;
         // ponytail: of the crimes only this one is built; the original's salt hog goes to the factory every other time.
         p.thieving = tempted(p);
@@ -869,6 +877,10 @@ bool World::run(Peep& p) {
         manufacture(p);
         return true;
     }
+    if (p.job == Peep::Job::kUse && rooms_[static_cast<size_t>(p.target)].at.type == "laboratory") {
+        research(p);
+        return true;
+    }
     if (p.job == Peep::Job::kUse && rooms_[static_cast<size_t>(p.target)].at.type == "brig") {
         serve(p);
         return true;
@@ -988,6 +1000,12 @@ bool World::run(Peep& p) {
         const int there = p.resident && room.working() ? approach(p, entrances(room)) : -1;
         if (there > 0) p.job = Peep::Job::kUse, p.busy = 0, face(p, room), ++room.uses;
         if (there < 0) p.job = Peep::Job::kIdle;
+        return true;
+    }
+    if (room.at.type == "laboratory") {
+        const int there = p.resident && room.working() ? approach(p, entrances(room)) : -1;
+        if (there > 0) p.job = Peep::Job::kUse, p.busy = 0, ++room.uses;
+        if (there < 0) p.job = Peep::Job::kIdle, p.place = -1;
         return true;
     }
     if (workplace(room.at.type)) {
