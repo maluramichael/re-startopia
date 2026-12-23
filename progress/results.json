@@ -1,5 +1,6 @@
 {
  "cases": [
+  "analysing_leads_along_the_technology_tree",
   "app_pause_menu",
   "app_plays_the_films",
   "app_records_the_autopilot",
@@ -9,6 +10,8 @@
   "autopilot_wins_mission_1",
   "autopilot_wins_mission_2",
   "autopilot_wins_mission_3",
+  "autopilot_wins_mission_4",
+  "autopilot_wins_mission_5",
   "bink_films_match_the_reference",
   "bink_rejects_other_files",
   "bink_survives_damage",
@@ -104,6 +107,7 @@
   "sandbox_rules_are_saved",
   "saved_game_from_the_pause_menu",
   "saved_games_and_progress_of_a_profile",
+  "scientists_research_what_is_on_the_analyser",
   "security_assassin",
   "security_bombs",
   "security_brig_holds_one_convict_a_cell",
@@ -131,6 +135,7 @@
   "station_sick_bay_with_all_its_furniture",
   "station_the_medidroid_treats",
   "station_the_recyclers_arm",
+  "technology_out_of_its_crate_takes_one_look",
   "tfa_menu_sounds",
   "tfa_predicts_from_the_last_two_samples",
   "tfa_rejects_a_short_stream",
