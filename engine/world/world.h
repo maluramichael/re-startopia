@@ -782,7 +782,7 @@ private:
     Balance balance_;
     Span span_;
     int offered_ = 0;  // a bit a segment, by our number & 15
-    int node_spend_ = 0, node_seconds_ = 0, first_segment_ = 0, collector_holds_ = 0;
+    int node_spend_ = 0, node_seconds_ = 0, first_segment_ = 0, collector_holds_ = 0, research_halves_ = 2;
 };
 
 // A brig as the autopilot and the tests draw it: two rows of so many cells with a passage between them and its doors at

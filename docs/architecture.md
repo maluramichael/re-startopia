@@ -549,7 +549,7 @@ Drawn by eye after recordings: the bars of the fence, the ball over a convict (g
 | Every level above the first makes the factory's goods 5 % cheaper | assumed |
 | Only direct discoveries count, not the ones that come along | script `@x` |
 
-Assumed: the disguise a spy arrives in. Missing: what was discovered in earlier missions is not carried over, the green hologram of the projector, the lid of the analyser, research in the sandbox.
+Assumed: the disguise a spy arrives in. Missing: what was discovered in earlier missions is not carried over, the green hologram of the projector, the lid of the analyser.
 
 ## Events
 

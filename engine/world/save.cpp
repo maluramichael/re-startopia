@@ -155,7 +155,8 @@ static void archive(Archive& a, Trade& t) {
     a(t.goods, t.cash, t.departs, t.open, t.merchant);
 }
 
-// Not in it: data_, node_spend_, node_seconds_ and first_segment_ come from the game's files, cells_ from the rooms.
+// Not in it: data_, node_spend_, node_seconds_ and first_segment_ come from the game's files, cells_ from the rooms,
+// collector_holds_ and research_halves_ from the mission start.
 void World::archive(Archive& a) {
     a(energy.earned, energy.spent, balance_.earned, balance_.spent, droid_numbers_);
     a(energy.stored, energy.available, energy.demand, energy.supply, portables, buffer);

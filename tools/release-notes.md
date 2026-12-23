@@ -15,7 +15,7 @@ re-startopia is a new engine for StarTopia (Mucky Foot, 2001). No compiler neede
 This is an early state, not a finished game.
 
 - Missions 6 to 10, tutorials 2 to 5 and multiplayer.
-- There are no computer players and no combat. The sandbox has no bio deck, and of its research speeds only "Instant" has an effect.
+- There are no computer players and no combat. The sandbox has no bio deck.
 - The entertainment deck has no bars, holosuite or larger hotels yet.
 - Mission 4 lacks the Security Column.
 - During a mission you hear speech, but no sound effects and no music.

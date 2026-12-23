@@ -138,6 +138,7 @@ World::World(const std::string& game_dir, int mission, const MissionStart& start
     first_segment_ = data_.number("PLAYER_1_SEGMENT");
     energy.stored = start.energy;
     collector_holds_ = start.collector_holds;
+    research_halves_ = start.research_halves;
     for (const RoomPlacement& room : start.rooms) add_room(room, room_footprint(room));
 }
 

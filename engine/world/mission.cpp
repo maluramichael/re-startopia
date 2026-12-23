@@ -164,6 +164,10 @@ MissionStart load_mission(const std::string& game_dir, int number_of_mission, co
         constexpr int kHolds[] = {200000, 100000, 50000};
         const auto energy = options.find("opt_energy");
         start.collector_holds = kHolds[energy == options.end() ? 1 : energy->second];
+        // RESEARCH_OPTION_MODIFIER 0.5, 1, 2 and 1 for "Instant" (the exe, 0x43DB70).
+        constexpr int kHalves[] = {1, 2, 4, 2};
+        const auto research = options.find("opt_research");
+        start.research_halves = kHalves[research == options.end() ? 1 : research->second];
     }
     bool opened = false;
     for (const ScriptBlock& block : load_mission_script(game_dir, number_of_mission, options)) {

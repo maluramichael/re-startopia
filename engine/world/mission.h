@@ -118,6 +118,7 @@ struct MissionStart {
     // "load_builds 90", "load_class 90", "load_moods 91": files of another folder over the mission's own numbers.
     std::vector<std::pair<std::string, int>> loads;
     int collector_holds = 100000;  // energy per working collector
+    int research_halves = 2;       // half points a work step in a laboratory counts
     // Exterior model folders below the game folder; these are the original's own defaults.
     std::string torus = "data/exteriors/torus1", hub = "data/exteriors/hub1", space = "data/exteriors/space/1";
 };

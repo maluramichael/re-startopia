@@ -93,6 +93,34 @@ RE_TEST_DATA(sandbox_research_speed) {
         game.settle();
         check(game.world.knows("@sick_bay") == (choice == 3), "everything is known from the start only with Instant");
     }
+    // Slow, Moderate and Fast: the same scientist at the same bench needs about twice, once and half the rounds.
+    const auto rounds = [&](int choice) {
+        Game game(dir, rules(kRowResearch, choice));
+        World& world = game.world;
+        const RoomPlacement lab{"laboratory",
+                                1,
+                                2,
+                                Deck::kSub,
+                                0,
+                                8,
+                                5,
+                                {{"door", 6, 2, 0}, {"analysis_bin", 1, 6, 2}, {"workstation", 5, 6, 2}}};
+        world.add_room(lab, room_footprint(lab));
+        world.energy.stored = 50000;
+        PortablePlacement food;
+        food.type = "food_supply_crate";
+        world.buffer.push_back(food);
+        check(world.put_down(0, Deck::kSub, 2, 3), "the analyser takes the food");
+        Guest scientist;
+        scientist.race = "turakken", scientist.resident = true, scientist.talent = {5, 5, 5};
+        world.add_peep(scientist);
+        while (!world.knows("@vendor") && world.round() < 60000) world.step();
+        check(world.knows("@vendor"), "discovered");
+        return world.round();
+    };
+    const int slow = rounds(0), moderate = rounds(1), fast = rounds(2);
+    std::printf("research: slow %d, moderate %d, fast %d rounds\n", slow, moderate, fast);
+    check(slow > moderate && moderate > fast, "Research Speed");
 }
 
 RE_TEST_DATA(sandbox_events) {

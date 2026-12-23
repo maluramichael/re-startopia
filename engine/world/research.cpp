@@ -215,7 +215,7 @@ void World::study(Peep& p, Room& lab, const std::string& piece) {
     const auto found = data_.tech.find(name);
     if (found == data_.tech.end()) return;
     int& done = studied_["@" + name];
-    done += study_points(piece, p.talent[0]);
+    done += study_points(piece, p.talent[0]) * research_halves_ / 2;  // the sandbox's research speed
     if (done < found->second.first) return;
     done = 0;
     if (knows("@" + name))
