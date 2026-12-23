@@ -34,11 +34,13 @@ public:
     // The left button at the pointer: a button or slot of a panel, else the floor. true if what rooms() or the world's
     // crates show changed.
     //
-    // A plan of free size takes two clicks on two corners. The drawn plan can still be changed: a click on an edge or
-    // a corner takes those sides along with the pointer, a click inside it the whole plan, and the next click sets it
-    // down if it still fits; Accept goes on to the furniture. There the chosen piece is set down with a click, a click
-    // on a piece takes it out, and Accept builds the room. A click on a standing room of free size opens it again. A
-    // click on the closed bulkhead at the end of the player's segments opens it once the script offers that.
+    // A blueprint of fixed size is set down with a click, the next one takes it up again by its middle, and Accept
+    // builds the room. A plan of free size takes two clicks on two corners. The drawn plan can still be changed: a
+    // click on an edge or a corner takes those sides along with the pointer, a click inside it the whole plan, and the
+    // next click sets it down if it still fits; Accept goes on to the furniture. There the chosen piece is set down
+    // with a click, a click on a piece takes it out, and Accept builds the room. A click on a standing room of free
+    // size opens it again. A click on the closed bulkhead at the end of the player's segments opens it once the script
+    // offers that.
     bool press(const Camera& camera, World& world);
     // Drops the blueprint, closes what is open and lets go of the slot; nothing is paid. With nothing of that: the
     // build menu opens (the original's right click on the floor).
@@ -46,11 +48,14 @@ public:
     // The right button at the pointer: on a crate on the floor its window comes up, with the icon that unpacks it, on a
     // peep the alien panel. A second one closes that. Anywhere else: cancel().
     void menu_press(const Camera& camera, const World& world);
-    void rotate() { turns_ = (turns_ + 1) % 4; }
+    void rotate() {
+        if (!rigid_laid()) turns_ = (turns_ + 1) % 4;
+    }
     void unpack(World& world);  // the selected crate: a plan shows its blueprint, a technology is learnt
-    // The rooms there are to draw: those of the world, the one being furnished as planned.
+    // The rooms there are to draw: those of the world, the one being furnished as planned. A blueprint of fixed size
+    // is none before Accept.
     std::vector<RoomPlacement> rooms(const World& world) const;
-    // The state of the original's cursor that tutorials wait for (its g_009bf8a0): 0x55 a plan is held, 0x56 the drawn
+    // The state of the original's cursor that tutorials wait for (its g_009bf8a0): 0x55 a plan is held, 0x56 the
     // plan lies and waits for Accept, 0x57 its first corner is set, 0x58 a side or corner is taken up, 0 else.
     int cursor(const World& world) const;
     // What was done since the last call that the script may wait for (MissionRun::did); each is read once.
@@ -59,8 +64,10 @@ public:
         out.swap(actions_);
         return out;
     }
-    // The blueprint under the pointer while one is shown.
+    // The blueprint under the pointer, or where it was set down, while one is shown.
     std::optional<Ghost> ghost(const Camera& camera, const World& world) const;
+    // All blueprint sheets to draw: ghost(), and below it the one a new room of free size keeps while it is furnished.
+    std::vector<Ghost> ghosts(const Camera& camera, const World& world) const;
     // Slots, buttons and windows, over the picture; nothing while there is nothing to choose.
     void draw(const World& world, std::vector<Layer>& out);
 
@@ -73,7 +80,7 @@ public:
     // The window over a crate on the floor, and in it the icon to click; nothing while there is none.
     std::optional<Rect> crate_window(const World& world) const;
     std::optional<Rect> crate_icon(const World& world) const;
-    const std::optional<RoomPlacement>& draft() const { return draft_; }  // the room being furnished
+    const std::optional<RoomPlacement>& draft() const { return draft_; }  // the plan set down, or being furnished
     int peep() const { return peep_; }                                    // number of the peep clicked on, -1: none
     const std::string& tool() const { return tool_; }                     // what a click sets down in the floor plan
     int turns() const { return turns_; }                                  // quarter turns of the blueprint or piece
@@ -104,6 +111,7 @@ private:
     bool crate_selected(const World& world, const char* type) const;
     std::string plan_type(const World& world) const;  // of the blueprint: the crate's or the menu's
     bool drawing_plan(const World& world) const;
+    bool rigid_laid() const { return draft_ && !room_scalable(draft_->type); }  // it waits for Accept
     std::optional<RoomPlacement> target(const Camera& camera, const World& world) const;
     std::optional<Fitting> piece(const Camera& camera) const;
     bool furnish(const Camera& camera, World& world);

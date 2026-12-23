@@ -217,7 +217,7 @@ RE_TEST_DATA(station_interface) {
     const StationScene scene(dir, start);
     const auto aimed = [&](float x, float y) {
         Aim aim{x, y, true, std::nullopt};
-        const std::vector<Triangle> picture = scene.view(Camera(), 0, true, std::nullopt, {}, {}, &aim);
+        const std::vector<Triangle> picture = scene.view(Camera(), 0, true, {}, {}, {}, &aim);
         const size_t corners = picture.size() - scene.view(Camera()).size();
         return std::make_pair(aim.thing ? aim.thing->keys.front() : std::string(), corners);
     };
@@ -262,7 +262,7 @@ RE_TEST_DATA(station_camera_points) {
         for (int i = 0; i < 3 * Camera::kTicksPerSecond; ++i) camera.tick(CameraInput());
         Aim aim{320, 240, true, std::nullopt};
         Frame frame;
-        frame.triangles = scene.view(camera, 0, false, std::nullopt, {}, {}, &aim);
+        frame.triangles = scene.view(camera, 0, false, {}, {}, {}, &aim);
         panel.draw(world, script, frame.layers);
         if (aim.thing) panel.draw_label(aim.thing->keys, 320, 240, frame.layers);
         frame.layers.push_back({&pointer, {320, 240, pointer.w, pointer.h}});
@@ -428,7 +428,7 @@ RE_TEST_DATA(station_crates_look_like_what_they_hold) {
                           const std::vector<PriceTag>& prices = {}) {
         scene.place(start.rooms, crates, {{1, Deck::kSub, 11, 9}, {2, Deck::kSub, 11, 10}});
         Image out(kSceneWidth, kSceneHeight);
-        draw_scene(scene.view(camera, seconds, true, std::nullopt, {}, prices), out);
+        draw_scene(scene.view(camera, seconds, true, {}, {}, prices), out);
         return out;
     };
     const auto differ = [](const Image& a, const Image& b) {
@@ -541,7 +541,7 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
     const auto redraw = [&] { scene.place(hand.rooms(world), world.portables, world.litter()); };
     const auto shot = [&](const char* name) {
         Frame frame;
-        frame.triangles = scene.view(camera, 0, true, hand.ghost(camera, world), figures(world, 0));
+        frame.triangles = scene.view(camera, 0, true, hand.ghosts(camera, world), figures(world, 0));
         hand.draw(world, frame.layers);
         Image picture(kSceneWidth, kSceneHeight);
         compose(frame, picture);
@@ -558,7 +558,7 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
         close.position = {(x + 0.5f) * kCellSize, (y + 0.5f) * kCellSize + 900, -800};
         close.pitch = 230;
         Frame frame;
-        frame.triangles = scene.view(close, 0, true, std::nullopt, figures(world, 0));
+        frame.triangles = scene.view(close, 0, true, {}, figures(world, 0));
         Image picture(kSceneWidth, kSceneHeight);
         compose(frame, picture);
         check(write_bmp(std::string(folder) + "/" + name + ".bmp", picture), "write " + name);
@@ -650,6 +650,17 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
         check(hand.pieces().empty() && hand.draft()->fittings.empty(), "no furniture yet");
         shot("berth_adjusting");
         check(!click(Hand::button(Hand::kAccept)) && hand.draft(), "the plan is confirmed");
+        // Nothing stands in it yet: the sheet stays, below the one of the chosen piece.
+        point_at(1.5f, 6.5f, kBlueprintHeight);
+        const auto sheets = [&](size_t count) {
+            const std::vector<Ghost> all = hand.ghosts(camera, world);
+            return all.size() == count && all[0].fits && all[0].x == 1 && all[0].y == 6 && all[0].along == 5 &&
+                   all[0].across == 5 && all[0].height < 20;
+        };
+        check(sheets(2) && hand.ghosts(camera, world)[1].along < 5, "the sheet and the bunk to set down");
+        check(scene.view(camera, 0, true, hand.ghosts(camera, world)).size() >
+                  scene.view(camera, 0, true, {*hand.ghost(camera, world)}).size(),
+              "both are drawn");
         shot("berth_confirmed");
 
         for (int x = 1; x <= 5; ++x) check(cell(x, 6), "bunk " + std::to_string(x));
@@ -672,6 +683,7 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
         choose("lavalamp");
         check(cell(4, 9), "the lamp stands anywhere");
         const int stored = world.energy.stored;
+        check(sheets(2), "the sheet stays under the pieces");
         shot("berth_furnishing");
         // One a piece, and the bunk that was taken out and put back.
         int tagged = 0;
@@ -690,6 +702,7 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
 
         // Opened again: a bunk less, then left as it was.
         check(!cell(3, 8) && hand.draft(), "the berth opens, at its furniture");
+        check(hand.ghosts(camera, world).size() == 1, "on its own floor, without a sheet");
         check(cell(1, 6) && hand.draft()->fittings.size() == 8, "a bunk out");
         click(Hand::button(Hand::kDecline));
         redraw();
@@ -772,7 +785,46 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
             check(hand.unpacking(), "a second click unpacks as well");
             point_at(spot.x + spot.along / 2.0f, spot.y + spot.across / 2.0f, kBlueprintHeight);
         }
-        check(hand.press(camera, world), "placed " + std::string(spot.type));
+        // The first click only sets it down, wherever the pointer goes then.
+        const size_t standing = world.rooms().size(), buffered = world.buffer.size();
+        const auto lies = [&] {
+            const std::optional<Ghost> sheet = hand.ghost(camera, world);
+            return hand.draft() && !hand.unpacking() && hand.cursor(world) == 0x56 && sheet && sheet->fits &&
+                   sheet->x == spot.x && sheet->y == spot.y && sheet->along == spot.along &&
+                   sheet->across == spot.across && world.rooms().size() == standing &&
+                   hand.rooms(world).size() == standing && world.buffer.size() == buffered;
+        };
+        check(!hand.press(camera, world) && lies(), "set down: " + std::string(spot.type));
+        check(hand.accept_button(world).has_value(), "it waits for Accept");
+        point_at(5.5f, 15.5f, kBlueprintHeight);
+        check(lies(), "it stays where it is");
+        if (spot.type == std::string("port")) shot("port_laid");
+        // A click takes it up again: its middle is under the pointer, nothing can be accepted, and over the collector
+        // it does not go down.
+        point_at(spot.x + spot.along / 2.0f, spot.y + spot.across / 2.0f, kBlueprintHeight);
+        hand.press(camera, world);
+        check(hand.unpacking() && !hand.draft() && hand.cursor(world) == 0x55 && !hand.accept_button(world),
+              "taken up");
+        point_at(5.5f, 15.5f, kBlueprintHeight);
+        const std::optional<Ghost> carried = hand.ghost(camera, world);
+        check(carried && !carried->fits && !hand.press(camera, world) && hand.unpacking(), "carried along, red");
+        point_at(spot.x + spot.along / 2.0f, spot.y + spot.across / 2.0f, kBlueprintHeight);
+        hand.press(camera, world);
+        check(lies(), "set down again");
+        // Declined, nothing is built and the crate stays.
+        if (spot.type == std::string("port")) {
+            click(Hand::button(Hand::kDecline));
+            check(!hand.draft() && !hand.unpacking() && world.rooms().size() == standing &&
+                      world.buffer.size() == buffered,
+                  "declined");
+            click(Hand::slot(static_cast<int>(slot - world.buffer.begin())));
+            click(Hand::button(Hand::kUnpack));
+            point_at(spot.x + spot.along / 2.0f, spot.y + spot.across / 2.0f, kBlueprintHeight);
+            hand.press(camera, world);
+            check(lies(), "set down a third time");
+        }
+        check(click(Hand::button(Hand::kAccept)), "accepted " + std::string(spot.type));
+        check(world.rooms().size() == standing + 1 && world.buffer.size() == buffered - 1 && !hand.draft(), "a site");
         check(world.count(spot.type) == 0 && !hand.unpacking(), std::string(spot.type) + " still to be built");
         redraw();
         build(spot.type);
@@ -858,6 +910,18 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
     click(Hand::row(0, 1));
     check(hand.unpacking() && !hand.menu(), "a room chosen in the menu");
     shot("order_blueprint");
-    hand.cancel(world);
-    check(!hand.unpacking(), "dropped");
+    // The same for a room of the menu: only Accept orders and pays it.
+    const size_t standing = world.rooms().size();
+    world.energy.stored = 50000;
+    for (int y = 3; y < 28 && !hand.draft(); ++y)
+        for (int x = 2; x < 14 && !hand.draft(); ++x) {
+            const auto at = screen_of(camera, {(x + 0.5f) * kCellSize, (y + 0.5f) * kCellSize, -kBlueprintHeight});
+            if (!at || (*at)[0] < 0 || (*at)[0] >= 500 || (*at)[1] < 0 || (*at)[1] >= 440) continue;
+            hand.point((*at)[0], (*at)[1]);
+            hand.press(camera, world);
+        }
+    check(hand.draft() && world.rooms().size() == standing && world.energy.stored == 50000, "set down, not paid");
+    check(click(Hand::button(Hand::kAccept)) && world.rooms().size() == standing + 1 && world.energy.stored < 50000,
+          "ordered");
+    check(!hand.unpacking() && !hand.draft(), "done");
 }

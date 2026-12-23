@@ -235,7 +235,7 @@ public:
         scene_.place(hand_.rooms(world), world.portables, world.litter(), world.segments(), world.bulkhead());
         Frame frame;
         frame.scale = layout_.scale, frame.x = layout_.x, frame.y = layout_.y;
-        frame.triangles = scene_.view(camera_, 0, true, std::nullopt, figures(world, 0));
+        frame.triangles = scene_.view(camera_, 0, true, {}, figures(world, 0));
         if (!panel.end_shown()) hand_.draw(world, frame.layers);
         panel.draw(world, script, frame.layers);
         Image picture(layout_.width, layout_.height);
@@ -270,7 +270,7 @@ private:
         scene_.place(hand_.rooms(world), world.portables, world.litter(), world.segments(), world.bulkhead());
         Frame frame;
         frame.scale = layout_.scale, frame.x = layout_.x, frame.y = layout_.y;
-        frame.triangles = scene_.view(camera, 0, true, std::nullopt, figures(world, 0));
+        frame.triangles = scene_.view(camera, 0, true, {}, figures(world, 0));
         panel.draw(world, script, frame.layers);
         Image picture(layout_.width, layout_.height);
         compose(frame, picture);

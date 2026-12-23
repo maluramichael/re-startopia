@@ -369,7 +369,8 @@ bool Autopilot::finish_room(const StationPlay& play) {
     const RoomPlacement draft = *open;  // a copy: Accept drops the hand's
     if (!plan_ || plan_->type != draft.type || plan_->x != draft.x || plan_->y != draft.y) return false;
     const int w = play.layout().ui_width, h = play.layout().ui_height;
-    if (hand.tool().empty()) {  // the drawn plan is as wanted: on to the furniture
+    if (hand.tool().empty()) {  // the plan lies as wanted: Accept builds it, or goes on to the furniture
+        if (!play.world.can_place(draft)) return false;
         click(play, Hand::button(Hand::kAccept, w, h));
         return true;
     }

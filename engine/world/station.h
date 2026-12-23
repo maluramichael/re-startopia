@@ -33,13 +33,14 @@ struct Lamp {
     float range;
 };
 
+// The height of the blueprint model's sheet above the floor.
+constexpr float kBlueprintHeight = 137;
 // The blueprint of a room about to be built: blue where it fits, red where not.
 struct Ghost {
     int x, y, along, across;  // cells
     bool fits;
+    float height = kBlueprintHeight;  // of the sheet above the floor
 };
-// The height of the blueprint model's sheet above the floor.
-constexpr float kBlueprintHeight = 137;
 
 // Something the pointer can rest on: the parts of its name (keys of interface.txt, shown with ": " between them) and
 // the cells it covers. No cells: it gets no marks.
@@ -103,9 +104,8 @@ public:
     // opening: the script has run its opening block, which puts the crates down. The textures live as long as the
     // scene.
     std::vector<Triangle> view(const Camera& camera, double seconds = 0, bool opening = false,
-                               const std::optional<Ghost>& ghost = std::nullopt,
-                               const std::vector<Figure>& figures = {}, const std::vector<PriceTag>& prices = {},
-                               Aim* aim = nullptr) const;
+                               const std::vector<Ghost>& ghosts = {}, const std::vector<Figure>& figures = {},
+                               const std::vector<PriceTag>& prices = {}, Aim* aim = nullptr) const;
 
     const std::vector<Lamp>& lamps() const;
 

@@ -13,6 +13,8 @@ namespace startopia {
 namespace {
 
 constexpr int kFontCell = 12;
+// The sheet under the furniture lies on the floor, only so far above it that the floor does not show through.
+constexpr float kSheetHeight = 8;
 // A crate is this high; a click on its upper half still means it.
 constexpr float kCrateMiddle = 58;
 
@@ -272,7 +274,7 @@ std::vector<RoomPlacement> Hand::rooms(const World& world) const {
     std::vector<RoomPlacement> out;
     for (size_t i = 0; i < world.rooms().size(); ++i)
         if (static_cast<int>(i) != editing_) out.push_back(world.rooms()[i].at);
-    if (draft_ && !grab_) out.push_back(*draft_);  // taken up, it is the blueprint under the pointer
+    if (draft_ && !grab_ && !rigid_laid()) out.push_back(*draft_);  // taken up, it is the blueprint under the pointer
     return out;
 }
 
@@ -380,7 +382,8 @@ std::optional<Ghost> Hand::ghost(const Camera& camera, const World& world) const
     // The drawn plan stays a blueprint until it is confirmed: empty it would not show at all.
     if (draft_ && tool_.empty()) {
         const RoomPlacement plan = reshaped(camera).value_or(*draft_);
-        return Ghost{plan.x, plan.y, plan.along, plan.across, world.can_place(plan)};
+        const Footprint f = room_footprint(plan);
+        return Ghost{plan.x, plan.y, f.along, f.across, world.can_place(plan)};
     }
     if (draft_) {
         const std::optional<Fitting> next = piece(camera);
@@ -407,6 +410,15 @@ std::optional<Ghost> Hand::ghost(const Camera& camera, const World& world) const
                  first ? world.free_cell(room->deck, room->x, room->y) : world.can_place(*room)};
 }
 
+std::vector<Ghost> Hand::ghosts(const Camera& camera, const World& world) const {
+    std::vector<Ghost> out;
+    // A standing room that is opened again has its floor and needs no sheet.
+    if (draft_ && !tool_.empty() && editing_ < 0)
+        out.push_back({draft_->x, draft_->y, draft_->along, draft_->across, world.can_place(*draft_), kSheetHeight});
+    if (const std::optional<Ghost> held = ghost(camera, world)) out.push_back(*held);
+    return out;
+}
+
 bool Hand::press(const Camera& camera, World& world) {
     for (const Button which : kButtons) {
         if (!shown(world, which) || !button(which, ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) continue;
@@ -430,6 +442,13 @@ bool Hand::press(const Camera& camera, World& world) {
         if (which == kAccept) {
             if (!draft_) return false;
             const RoomPlacement& draft = *draft_;
+            if (rigid_laid()) {
+                const bool built = order_.empty() ? world.unpack(static_cast<size_t>(selected_), draft.x, draft.y,
+                                                                 draft.deck, draft.quarter_turns)
+                                                  : world.order(draft);
+                if (built) cancel(world), actions_.push_back("roompanelokbutton");
+                return built;
+            }
             if (tool_.empty()) {  // the plan is confirmed, on to the furniture
                 if (world.can_place(draft)) {
                     tool_ = room_furniture(draft.type).at(0);
@@ -493,6 +512,11 @@ bool Hand::press(const Camera& camera, World& world) {
         if (window->contains(ui_x_, ui_y_)) return false;
         opened_.reset();
     }
+    if (rigid_laid()) {  // taken up wherever the click is, its middle comes under the pointer (the exe, 0x520200)
+        draft_.reset();
+        unpacking_ = true;
+        return false;
+    }
     if (draft_) return tool_.empty() ? adjust(camera, world) : furnish(camera, world);
     for (int i = 0; i < kBufferSlots && !world.buffer.empty(); ++i) {
         if (!slot(i, ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) continue;
@@ -532,12 +556,11 @@ bool Hand::press(const Camera& camera, World& world) {
     }
     if (unpacking_) {
         const std::optional<RoomPlacement> room = target(camera, world);
-        const bool placed = room && (order_.empty() ? world.unpack(static_cast<size_t>(selected_), room->x, room->y,
-                                                                   room->deck, room->quarter_turns)
-                                                    : world.order(*room));
-        if (!placed) return false;  // the blueprint stays, red
-        cancel(world);
-        return true;
+        if (!room || !world.can_place(*room)) return false;  // the blueprint stays with the pointer, red
+        draft_ = room;
+        tool_.clear();
+        unpacking_ = false;
+        return false;
     }
     if (selected_ >= 0) {
         const std::optional<Vec3> at = pick(camera, x_, y_);

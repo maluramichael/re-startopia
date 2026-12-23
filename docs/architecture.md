@@ -255,6 +255,10 @@ Offen: ob das Original eine Kiste als Hindernis zählt, ließ sich nicht prüfen
 
 **Gezeichneten Plan ändern** (Vorbild `0x5206C0` Klick, `0x522110` Ziehen, `0x520200` Verschieben; Tutorial 30 bis 35 und Handbuch S. 18): Nach dem zweiten Klick zeigt das Baufenster nur Accept und Decline. Ein Klick auf eine Kante oder Ecke nimmt diese Seiten an den Zeiger (auch ein Klick jenseits der Seite), ein Klick ins Innere den ganzen Plan; der nächste Klick legt ihn ab. Accept bestätigt den Plan, erst dann kommt die Möbelliste. Abweichung: das Original lässt auch einen roten Plan ablegen und sperrt erst Accept, hier bleibt er am Zeiger, bis er passt (wie beim Zeichnen).
 
+**Fester Grundriss (Port, Lavotron, Dine-o-Mat und so weiter):** Der erste Klick legt die Blaupause nur ab, sie wartet auf Accept (Zustand `0x56`). Ein Klick an beliebiger Stelle nimmt sie wieder auf, dann hängt sie mit ihrer Mitte am Zeiger (`0x55`; belegt: `0x5206C0` und `0x520200`, Räume ohne das Bit `0x20` der Raumtabelle). Erst Accept baut, bei einer Bestellung aus dem Baumenü wird auch erst dann bezahlt; Decline verwirft ohne Kosten. Auch hier bleibt eine rote Blaupause am Zeiger, statt sich wie im Original ablegen zu lassen.
+
+**Bogen beim Einrichten:** Solange ein neuer Raum eingerichtet wird, liegt sein blauer Bogen auf dem Boden, die Möbel stehen darüber (im Video des Tutorials 2 zu sehen). Die Höhe von 8 Einheiten ist unsere Wahl, damit der Boden nicht durchscheint. Ein fertiger Raum, der wieder geöffnet wird, hat seinen eigenen Boden und bekommt keinen Bogen (Annahme).
+
 **Einrichten:** Danach setzt man Kojen und Türen in den Plan, ein Klick auf ein Stück nimmt es wieder heraus, Accept baut, Cancel verwirft ohne Kosten. Ein Klick auf eine fertige Koje öffnet sie wieder.
 
 | Regel | Beleg |
@@ -266,7 +270,7 @@ Offen: ob das Original eine Kiste als Hindernis zählt, ließ sich nicht prüfen
 
 Die Koje wird Feld für Feld aus den Teilen des Modells gesetzt: `floor` je Feld (liegt 64 unter dem Stationsboden), `wall in` und `wall out` je Außenkante, `corner` an den vier Ecken, an einer Türkante stattdessen `doorframe`, `door left`, `door right`; je Koje `bunk base` samt Rampe, `bunk pod`, `bunk door`, `bunk inner`. Die Teilenamen sucht auch die Exe (`0x615910`). Nicht gebaut: Erreichbarkeit der Stücke von der Tür aus, laufende Kosten der Möbel.
 
-**Kisten und Musterspeicher:** zehn Plätze. Ein Klick auf eine Kiste beamt sie hinein, ein gewählter Platz und ein Klick auf ein freies Feld setzt sie ab. Auspacken lassen sich `hard_plan_crate` und `scutter_crate`: beim Plan liegt die Blaupause mittig unter dem Zeiger, blau auf gültigem, rot auf ungültigem Grund, der Klick setzt den Raum ohne Kosten als Baustelle und verbraucht die Kiste, Abbrechen (Knopf oder rechte Maustaste) kostet nichts. Aus der Scuzzerkiste steigt auf dem gewählten freien Feld ein Scuzzer. Die Zähler (`port_count`, `vendor_count` usw. der Missionsskripte) liefert `World::count`, sie zählen nur fertige Räume.
+**Kisten und Musterspeicher:** zehn Plätze. Ein Klick auf eine Kiste beamt sie hinein, ein gewählter Platz und ein Klick auf ein freies Feld setzt sie ab. Auspacken lassen sich `hard_plan_crate` und `scutter_crate`: beim Plan liegt die Blaupause mittig unter dem Zeiger, blau auf gültigem, rot auf ungültigem Grund, der Klick legt sie ab, Accept setzt den Raum ohne Kosten als Baustelle und verbraucht die Kiste, Abbrechen (Knopf oder rechte Maustaste) kostet nichts. Aus der Scuzzerkiste steigt auf dem gewählten freien Feld ein Scuzzer. Die Zähler (`port_count`, `vendor_count` usw. der Missionsskripte) liefert `World::count`, sie zählen nur fertige Räume.
 
 Jede Kiste ist dasselbe Modell mit dem Bild ihres Inhalts aus `data/Cargo/cargo types` (Exe `0x635A70`). Die rechte Maustaste auf einer Kiste öffnet ihr Fenster, der Klick auf das Bild darin packt sie aus.
 

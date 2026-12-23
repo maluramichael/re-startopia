@@ -86,14 +86,18 @@ struct Play {
         return {320, 300};
     }
 
-    // Clicks the floor until the blueprint of the type went down.
+    // Clicks the floor until the blueprint of the type lies, and accepts it.
     void place(const std::string& type) {
         for (int y = 300; y < 460; y += 20)
             for (int x = 160; x < 520; x += 30) {
-                if (world().standing(type)) return;
                 left(x, y);
+                const std::optional<Rect> accept = station.hand.accept_button(world());
+                if (!accept) continue;
+                left(*accept);
+                check(world().standing(type) > 0, "the " + type + " is not built");
+                return;
             }
-        check(world().standing(type) > 0, "the " + type + " found no place");
+        check(false, "the " + type + " found no place");
     }
 
     // One thing the panel or a message asks for.

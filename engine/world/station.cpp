@@ -806,7 +806,7 @@ const std::vector<Lamp>& StationScene::lamps() const {
 }
 
 std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, bool opening,
-                                         const std::optional<Ghost>& ghost, const std::vector<Figure>& figures,
+                                         const std::vector<Ghost>& ghosts, const std::vector<Figure>& figures,
                                          const std::vector<PriceTag>& prices, Aim* aim) const {
     const Vec3 right = camera.right(), down = camera.down(), forward = camera.forward(), eye = camera.position;
     std::vector<Triangle> out;
@@ -893,14 +893,14 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
         for (size_t i = first; i < posed.size(); ++i) posed[i].thing = number;
     }
     for (const WorldTriangle& t : posed) add(t);
-    if (ghost)
-        for (int j = 0; j < ghost->across; ++j)
-            for (int i = 0; i < ghost->along; ++i) {
-                const bool west = i == 0, east = i == ghost->along - 1, north = j == 0, south = j == ghost->across - 1;
+    for (const Ghost& ghost : ghosts)
+        for (int j = 0; j < ghost.across; ++j)
+            for (int i = 0; i < ghost.along; ++i) {
+                const bool west = i == 0, east = i == ghost.along - 1, north = j == 0, south = j == ghost.across - 1;
                 // Pictures with their line on top, or on top and on the left; turned to the side they belong to.
                 const bool sideways = west || east, endways = north || south;
                 int piece = 0, turn = 0;
-                if (ghost->along == 1 && ghost->across == 1)
+                if (ghost.along == 1 && ghost.across == 1)
                     piece = 3;
                 else if (sideways && endways)
                     piece = 2, turn = (east ? 1 : 0) | (south ? 2 : 0);
@@ -908,8 +908,8 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
                     piece = 1, turn = south ? 2 : 0;
                 else if (sideways)
                     piece = 1, turn = east ? 6 : 4;
-                for (const WorldTriangle& t : tile(ghost->x + i, ghost->y + j, -kBlueprintHeight, turn,
-                                                   *parts_->blueprint[ghost->fits ? 1 : 0][piece]))
+                for (const WorldTriangle& t :
+                     tile(ghost.x + i, ghost.y + j, -ghost.height, turn, *parts_->blueprint[ghost.fits ? 1 : 0][piece]))
                     add(t);
             }
     if (aim) {
