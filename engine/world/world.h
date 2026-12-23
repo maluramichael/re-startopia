@@ -271,8 +271,20 @@ constexpr int kBlastRounds = 12;
 
 struct Energy {
     int stored = 0;              // the money of the station
+    int earned = 0, spent = 0;   // what came into the store and left it since the last full minute
     int available = 0;           // what is left of this round's supply, stored energy included
     int demand = 0, supply = 0;  // running costs of this round
+
+    // Every payment goes through here, so that the income graph knows of it. Below zero: something comes in.
+    void take(int amount) {
+        stored -= amount;
+        (amount < 0 ? earned : spent) += amount < 0 ? -amount : amount;
+    }
+};
+// What came in and went out in each of the last ten minutes, the latest at the end.
+struct Balance {
+    static constexpr int kMinutes = 10;
+    std::array<int, kMinutes> earned{}, spent{};
 };
 
 class Archive;
@@ -446,6 +458,10 @@ public:
     // What it lacks most, as the numbers of the mood pictures: 1 health, 2 food, 3 the lavotron, 4 love, 5 fun, 6
     // sleep, 7 faith; 10 if nothing is bad.
     int mood(const Peep& p) const;
+    // How well those on the station are, 0 to 1: the means of what mood() numbers 1 to 7, and as the last one of the
+    // lowest of mind, body and soul. 1 if nobody is there.
+    std::array<float, 8> moods() const;
+    const Balance& balance() const { return balance_; }
     // What the next rank of the peep costs.
     int promote_price(const Peep& p) const;
     // The visitor with that number becomes a resident for hire_price(). false if it is none or the energy is not there.
@@ -681,6 +697,7 @@ private:
     // One cell per deck, along the ring and across: the index into rooms_, -1 if free.
     std::array<std::vector<int>, 3> cells_;
     int round_ = 0;
+    Balance balance_;
     Span span_;
     int offered_ = 0;  // a bit a segment, by our number & 15
     int node_spend_ = 0, node_seconds_ = 0, first_segment_ = 0, collector_holds_ = 0;

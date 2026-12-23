@@ -230,7 +230,7 @@ void StationPlay::press() {
     const bool on_alien = hand.peep() >= 0 && alien_window(layout_.ui_width).contains(x, y);
     if (!on_alien && roster.press(world)) {
         if (const std::optional<int> number = roster.take_chosen()) hand.show_peep(world, *number);
-        if (const std::optional<int> number = roster.take_visit()) visit(*world.peep(*number));
+        if (const std::optional<Walker> who = roster.take_visit()) visit(*who);
         return;
     }
     if (hand.press(shown_, world)) redraw();
@@ -249,8 +249,8 @@ void StationPlay::cancel() {
     if (planned) redraw();
 }
 
-// The camera keeps its height and looks at the peep.
-void StationPlay::visit(const Peep& p) {
+// The camera keeps its height and looks at the peep or droid.
+void StationPlay::visit(const Walker& p) {
     const Vec3 ahead = camera.forward();
     const float reach = -camera.position.z / std::max(0.2f, ahead.z);
     camera.glide_over((static_cast<float>(p.x) + 0.5f) * kCellSize - ahead.x * reach,

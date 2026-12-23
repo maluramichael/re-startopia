@@ -194,8 +194,24 @@ int World::hire_price(const Peep& p) const {
 }
 
 // The exe, 0x480990. Assumption: its cutoffs are those below which a need spoils the mood.
+// In the order of the mood pictures.
+constexpr Need kPictures[] = {kBody, kNourishment, kToilet, kLove, kFun, kSleep, kSoul};
+
+// The exe, 0x430ED0, 0x4BDD00 and 0x4D9EA0.
+std::array<float, 8> World::moods() const {
+    std::array<float, 8> sums{};
+    int count = 0;
+    for (const Peep& p : peeps_) {
+        if (p.needs[kBody] < 1) continue;  // it is dying
+        ++count;
+        for (size_t i = 0; i < std::size(kPictures); ++i) sums[i] += static_cast<float>(p.needs[kPictures[i]]);
+        sums[7] += static_cast<float>(std::min({p.needs[kMind], p.needs[kBody], p.needs[kSoul]}));
+    }
+    for (float& sum : sums) sum = count ? sum / static_cast<float>(count * kNeedMost) : 1.0f;
+    return sums;
+}
+
 int World::mood(const Peep& p) const {
-    constexpr Need kPictures[] = {kBody, kNourishment, kToilet, kLove, kFun, kSleep, kSoul};
     const auto worst = std::min_element(std::begin(kPictures), std::end(kPictures),
                                         [&](Need a, Need b) { return p.needs[a] < p.needs[b]; });
     for (const Bad& bad : kBad)
@@ -537,7 +553,7 @@ void World::recycle(Peep& p) {
             gained /= 2;
             p.money += gained;
             const int lost = std::min(gained, energy.stored);
-            energy.stored -= lost;
+            energy.take(lost);
             tag_price(-lost, inside(p)[0], inside(p)[1]);
         }
         room.arm.doors.at(static_cast<size_t>(p.place & 3)).moving = true;

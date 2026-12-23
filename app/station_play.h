@@ -104,7 +104,7 @@ private:
     // Whether the pointer is on a picture of the interface.
     bool over_interface(const std::vector<Layer>& layers) const;
     void redraw();
-    void visit(const Peep& p);
+    void visit(const Walker& p);
     bool merchant_docked() const;  // a ship lies at the star dock
     void draw_pointer(std::vector<Layer>& out);
     // What the player did with the Hand, and the state of its cursor: tutorials wait for both.

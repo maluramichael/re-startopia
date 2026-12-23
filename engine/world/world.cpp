@@ -391,7 +391,7 @@ int World::price(const RoomPlacement& plan, const std::vector<Fitting>& before) 
 
 bool World::afford(int cost) {
     if (cost > energy.stored) return false;
-    energy.stored -= cost;
+    energy.take(cost);
     return true;
 }
 
@@ -528,7 +528,7 @@ bool World::produce(size_t room, const std::string& type, const std::string& con
 bool World::cancel_product(size_t room) {
     if (room >= rooms_.size() || rooms_[room].queue.empty()) return false;
     std::vector<Product>& queue = rooms_[room].queue;
-    energy.stored += queue.back().price;
+    energy.take(-queue.back().price);
     queue.pop_back();
     if (queue.empty()) rooms_[room].labour = 0;
     return true;
@@ -598,6 +598,12 @@ const Room* World::room_at(Deck deck, int x, int y) const {
 // The original's round, 0x4A2180 and then 0x46F4B0 for every room.
 void World::step() {
     ++round_;
+    if (round_ % (60 * kRoundsPerSecond) == 0) {
+        std::rotate(balance_.earned.begin(), balance_.earned.begin() + 1, balance_.earned.end());
+        std::rotate(balance_.spent.begin(), balance_.spent.begin() + 1, balance_.spent.end());
+        balance_.earned.back() = energy.earned, balance_.spent.back() = energy.spent;
+        energy.earned = energy.spent = 0;
+    }
     price_tags_.erase(std::remove_if(price_tags_.begin(), price_tags_.end(),
                                      [&](const PriceTag& tag) { return round_ - tag.round >= kPriceTagRounds; }),
                       price_tags_.end());
@@ -609,7 +615,7 @@ void World::step() {
     const auto collectors = std::count_if(rooms_.begin(), rooms_.end(),
                                           [](const Room& r) { return r.at.type == "collector" && r.working(); });
     const int beyond = energy.stored - collector_holds_ * static_cast<int>(collectors);
-    if (beyond > 0) energy.stored -= std::min(beyond, kDrainPerRound);
+    if (beyond > 0) energy.take(std::min(beyond, kDrainPerRound));
     // What is stored can be drawn on as well; the running costs never take from the store.
     energy.available = energy.stored;
     energy.demand = energy.supply = 0;
@@ -642,7 +648,7 @@ void World::run(Room& room) {
         room.next_second = round_ + kRoundsPerSecond;  // the original's "second" is seven rounds long
         if (room.switched_on && room.working() && --room.countdown <= 0) {
             if (energy.stored >= node_spend_) {
-                energy.stored -= node_spend_;
+                energy.take(node_spend_);
                 tag_price(-node_spend_, room);
                 room.countdown = node_seconds_;
             } else {

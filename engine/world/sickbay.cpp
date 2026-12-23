@@ -172,7 +172,7 @@ void World::pay(Peep& p, const Room& room, int price) {
     const int tenths = 10 * p.needs[kMind] - 6 * kNeedMost;
     for (const int amount : {price, std::max(0, tenths) * price / (10 * kNeedMost)}) {
         p.money = std::max(-1, p.money - amount);
-        energy.stored += amount;
+        energy.take(-amount);
         tag_price(amount, room);
     }
 }
