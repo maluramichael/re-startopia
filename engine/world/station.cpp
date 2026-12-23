@@ -829,7 +829,7 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
         const RoomModel& model = room_model(room.type);
         const std::string folder = data + model.folder;
         Transform at;
-        at.turn = room.quarter_turns * 512;
+        at.turn = static_cast<float>(room.quarter_turns * 512);
         at.offset = room_position(room);
         // The floor is left out under a room that has a pit, and the pit says where the model's origin belongs.
         Vec3 pit_centre{};
@@ -890,7 +890,7 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
     for (const PortablePlacement& portable : portables) {
         if (portable.deck != Deck::kSub) continue;
         Transform at;
-        at.turn = portable.angle;
+        at.turn = static_cast<float>(portable.angle);
         at.offset = portable_position(portable);
         const size_t first = parts->opening.size(), moving = parts->moving.size();
         parts->landings.push_back({at.offset, portable.landed});
