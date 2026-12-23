@@ -20,6 +20,7 @@ struct Play {
     Window window{"test", 640, 480, true};
     int tick = 0;
     std::string seen;  // the keys of the panels, in the order they came up
+    std::string said;  // the keys of the messages
 
     Play(const std::string& game_dir, int mission) : station(game_dir + "/app", mission) {
         station.set_layout(make_layout(640, 480, 0, true, false));
@@ -86,23 +87,31 @@ struct Play {
         return {320, 300};
     }
 
-    // Clicks the floor until the blueprint of the type lies, and accepts it.
-    void place(const std::string& type) {
+    // Clicks the floor until the held blueprint lies.
+    void lay() {
         for (int y = 300; y < 460; y += 20)
             for (int x = 160; x < 520; x += 30) {
                 left(x, y);
-                const std::optional<Rect> accept = station.hand.accept_button(world());
-                if (!accept) continue;
-                left(*accept);
-                check(world().standing(type) > 0, "the " + type + " is not built");
-                return;
+                if (station.hand.cursor(world()) == 0x56) return;
             }
-        check(false, "the " + type + " found no place");
+        check(false, "the blueprint found no place");
+    }
+
+    // Takes the blueprint that lies up again, by a click on its middle.
+    void take_up() {
+        const RoomPlacement plan = *station.hand.draft();
+        const Footprint f = room_footprint(plan);
+        const std::array<int, 2> to = at(plan.x + f.along / 2.0f, plan.y + f.across / 2.0f);
+        left(to[0], to[1]);
+        check(station.hand.cursor(world()) == 0x55, "the blueprint is taken up");
     }
 
     // One thing the panel or a message asks for.
     void act() {
         const Message* message = station.script.shown();
+        if (message)
+            for (const std::string& key : message->keys)
+                if (said.find(key + " ") == std::string::npos) said += key + " ";
         if (tutorial()) {
             const Tutorial t = *tutorial();
             if (seen.find(t.key + " ") == std::string::npos) {
@@ -148,9 +157,19 @@ struct Play {
                 }
                 return;
             }
-            if (t.wait == Tutorial::Wait::kCursor && station.hand.cursor(world()) == 0x55) {
-                place("collector");
-                run(24);
+            const int cursor = station.hand.cursor(world());
+            if (t.wait == Tutorial::Wait::kCursor && t.number == 0x56 && cursor == 0x55) {
+                lay();
+                return;
+            }
+            if (t.wait == Tutorial::Wait::kCursor && t.number == 0x55 && cursor == 0x56) {
+                take_up();
+                return;
+            }
+            if (t.what == "roompanelokbutton") {
+                const std::optional<Rect> accept = station.hand.accept_button(world());
+                check(accept.has_value(), "Accept is there: " + progress());
+                left(*accept);
                 return;
             }
         }
@@ -178,11 +197,15 @@ RE_TEST_DATA(tutorial_1_is_finished) {
     Play play(game_dir, 30);
     play.play();
     check(play.station.script.result() == MissionRun::Result::kWon, "won: " + play.progress());
-    // The panels in their order; the last ones of the collector come once the build steps can be taken one by one.
     check(play.seen.rfind("tutorial_tutorial00 tutorial_tutorial01 ", 0) == 0, play.seen);
     for (const char* key : {"07", "08", "11", "12", "13", "14", "15", "18"})
         check(play.seen.find("tutorial_tutorial" + std::string(key) + " ") != std::string::npos,
               "panel " + std::string(key) + ": " + play.seen);
+    // The blueprint is laid, taken up, laid again and accepted; panel 21 is for a player who ran ahead.
+    const std::string steps = "tutorial_tutorial18 tutorial_tutorial19 tutorial_tutorial20 tutorial_tutorial22 ";
+    check(play.seen.find(steps) != std::string::npos, "the build steps: " + play.seen);
+    check(play.seen.find("tutorial_tutorial21 ") == std::string::npos, "never ahead of the script: " + play.seen);
+    check(play.said.find("tutorial_tutorial23 ") != std::string::npos, "the closing message: " + play.said);
     check(play.world().count("collector") == 1 && play.world().scutter_count() == 1, "a scuzzer built the collector");
 }
 
