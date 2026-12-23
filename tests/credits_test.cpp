@@ -2,11 +2,16 @@
 #include <algorithm>
 #include <cstdlib>
 #include <string>
+#include <vector>
 
 #include <re/test.h>
 
+#include "formats/tfa.h"
 #include "gfx/bmp.h"
+#include "gfx/frame.h"
 #include "menu/credits.h"
+#include "menu/front_end.h"
+#include "menu/opening.h"
 
 using namespace startopia;
 using re::test::check;
@@ -67,4 +72,63 @@ RE_TEST_DATA(credits_start_dark_and_jump) {
     for (int t = 0; t <= 200; ++t) watched.draw(t / 2.0, picture);
     jumped.draw(100, other);
     check(picture.px == other.px, "the same picture after a jump");
+}
+
+RE_TEST_DATA(credits_opening_scene) {
+    check(CreditsOpening::plays_in("English") && !CreditsOpening::plays_in("German"), "only where Arona's speech is");
+    const std::string app = game_dir + "/app";
+    const CreditsOpening opening(app);
+    // Measured in a recording of the original: the speech after 31 to 32 seconds, black 53 later.
+    check(opening.speech() > 30 && opening.speech() < 32, "speech at " + std::to_string(opening.speech()));
+    const double after = opening.length() - opening.speech();
+    check(after > 52.5 && after < 53.5, "then " + std::to_string(after));
+
+    check(opening.light(0) == 0 && opening.light(opening.risen()) == 1, "out of the dark");
+    check(opening.light(opening.length() - 2.1) == 1 && opening.light(opening.length()) == 0, "and back");
+    const double t = opening.speech();
+    check(opening.camera(0).position.y == 1300 && opening.camera(t + 19.6).position.y < 1005, "Arona comes closer");
+    check(opening.camera(t + 19.6).yaw == 0 && opening.camera(t + 19.7).yaw == 14, "a cut");
+    check(opening.camera(t + 30.1).pitch == 270 && opening.camera(opening.length()).position.y == 1300, "above, away");
+
+    double before = 0;
+    for (const CreditsOpening::Cue& cue : opening.cues()) {
+        check(cue.at >= before && cue.at <= opening.speech(), "in order: " + cue.file);
+        before = cue.at;
+        check(!decode_tfa(read_file(app + "/" + cue.file)).samples.empty(), "can be heard: " + cue.file);
+    }
+}
+
+RE_TEST_DATA(credits_opening_picture) {
+    const CreditsOpening opening(game_dir + "/app");
+    const auto picture = [&](double seconds) {
+        Frame frame;
+        frame.triangles = opening.scene(seconds);
+        Image out(640, 480);
+        compose(frame, out);
+        return out;
+    };
+    const auto green = [](const Image& p) {
+        return std::count_if(p.px.begin(), p.px.end(), [](uint32_t c) { return (c >> 8 & 255) > 90; });
+    };
+    check(black(picture(0)) && black(picture(opening.length())), "black at both ends");
+    const Image speech = picture(opening.speech() + 24);
+    check(green(picture(8)) < green(speech) / 4, "the dome is dim, Arona close by is not");
+    if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
+        check(write_bmp(std::string(folder) + "/credits-opening.bmp", speech), "write the opening");
+}
+
+RE_TEST(the_last_mission_ends_the_campaign) {
+    for (const int folder : {0, 1, 2, 3, 11, 12, 5, 6, 7, 8, 30, 98})
+        check(!ends_campaign(folder), "goes on after " + std::to_string(folder));
+    check(ends_campaign(9), "over after folder 9");
+}
+
+RE_TEST(music_fades_from_where_it_was) {
+    Audio loop;
+    loop.channels = 2, loop.rate = 4;
+    loop.samples = {100, -100, 200, -200, 300, -300};
+    const Audio out = faded(loop, 0.5, 1);
+    check(out.rate == 4 && out.channels == 2 &&
+              out.samples == std::vector<int16_t>{300, -300, 75, -75, 100, -100, 75, -75},
+          "third frame first, then round again and quieter");
 }

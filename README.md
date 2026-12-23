@@ -44,7 +44,6 @@ All pictures are taken by the engine itself (`pwsh -File tools/shots.ps1`).
 - Mission 2 without the rooms on the entertainment deck.
 - The entertainment deck and the bio deck, combat, research, factories and the rest of the economy. The trader only sells to you.
 - Sound effects and music during a mission (there is speech, and music in the menus).
-- The opening scene of the English credits; the credits themselves are under Options.
 - A few numbers of mission 1 are estimates and not yet measured against the original.
 
 ## Install

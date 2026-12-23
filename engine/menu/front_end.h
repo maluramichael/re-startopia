@@ -52,6 +52,8 @@ struct Mission {
 
 // The folder of the mission after this one in the order of the campaign, 0: there is none that can be played yet.
 int next_mission(int folder);
+// Whether the campaign is over once the mission in this folder is won.
+bool ends_campaign(int folder);
 
 class FrontEnd {
 public:

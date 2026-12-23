@@ -53,6 +53,7 @@
 #include "gfx/renderer.h"
 #include "menu/credits.h"
 #include "menu/front_end.h"
+#include "menu/opening.h"
 #include "menu/own_text.h"
 #include "options.h"
 #include "platform/audio.h"
@@ -129,16 +130,27 @@ int run(const Options& o) {
     std::unique_ptr<FrontEnd> front;
     // While they run they stand in place of the menus.
     std::unique_ptr<Credits> credits;
+    std::unique_ptr<CreditsOpening> opening;  // Arona's scene before the text, not in every language
     double credits_start = 0;
     Image credits_picture;
+    const auto credits_time = [&] { return clock_seconds() - credits_start; };
+    const auto opening_length = [&] { return opening ? opening->length() : 0; };
     const auto credits_frame = [&] {
         const WindowSize size = window.client_size();
+        const double seconds = credits_time();
         Frame frame;
+        if (seconds < opening_length()) {
+            // It fills the window like the station.
+            const Layout at = make_layout(size.w, size.h, 0, false, false);
+            frame.scale = at.scale, frame.x = at.x, frame.y = at.y;
+            frame.triangles = opening->scene(seconds);
+            return frame;
+        }
         const re::ViewRect view = re::fit_view(Credits::kWidth, Credits::kHeight, size.w, size.h, false);
         // Drawn in software: more than twice the original's size costs more than it shows.
         const int width = std::clamp(view.w, 1, 2 * Credits::kWidth);
         credits_picture = Image(width, std::max(1, width * Credits::kHeight / Credits::kWidth));
-        credits->draw(clock_seconds() - credits_start, credits_picture);
+        credits->draw(seconds - opening_length(), credits_picture);
         frame.layers.push_back({&credits_picture, view});
         return frame;
     };
@@ -236,6 +248,13 @@ int run(const Options& o) {
     }
 
     const auto open_credits = [&](double from) {
+        opening = nullptr;
+        // Without its models the text still rolls.
+        try {
+            if (CreditsOpening::plays_in(language)) opening = std::make_unique<CreditsOpening>(dir);
+        } catch (const std::exception& e) {
+            re::log_line("no opening scene: %s", e.what());
+        }
         credits = std::make_unique<Credits>(dir, language);
         credits_start = clock_seconds() - from;
     };
@@ -282,7 +301,8 @@ int run(const Options& o) {
         save();
     };
 
-    Voice music, effect, speech;
+    Voice music, effect, speech, hum;
+    std::string tune;  // what the music voice plays
     // The mission that runs, for Restart Mission. Quit Mission goes back to the choice of a mission; without menus
     // (-station) it ends the program.
     int running = o.station;
@@ -329,19 +349,68 @@ int run(const Options& o) {
     };
     const auto play_music = [&](const char* name) {
         // A background run stays silent, so nothing is loaded or opened for it.
+        tune = name;
         if (!o.background) music.play(decode_tfa(read_file(sfx + "music/" + name + ".TFA")), true);
+    };
+    size_t next_cue = 0;  // of the opening
+    const auto play_cue = [&](const CreditsOpening::Cue& cue) {
+        using Cue = CreditsOpening::Cue;
+        Voice& voice = cue.voice == Cue::kSpeech ? speech : cue.voice == Cue::kPort ? effect : hum;
+        if (o.background) return;
+        try {
+            voice.play(decode_tfa(read_file(dir + "/" + cue.file)), cue.loop);
+        } catch (const std::exception& e) {
+            re::log_line("%s: %s", cue.file.c_str(), e.what());
+        }
+    };
+    // The music of the credits, or what is heard in the opening at that moment.
+    const auto start_credits_sound = [&] {
+        next_cue = 0;
+        const double seconds = credits_time();
+        if (seconds >= opening_length()) return play_music("credits");
+        if (!o.background && !tune.empty() && seconds < opening->risen())
+            music.play(faded(decode_tfa(read_file(sfx + "music/" + tune + ".TFA")), music.played(),
+                             opening->risen() - seconds),
+                       false);
+        else
+            music.stop();
+        tune.clear();
+        // Of what is past only the loops still sound.
+        for (; next_cue < opening->cues().size() && opening->cues()[next_cue].at < seconds; ++next_cue) {
+            const CreditsOpening::Cue& cue = opening->cues()[next_cue];
+            if (cue.loop)
+                play_cue(cue);
+            else if (cue.voice == CreditsOpening::Cue::kPort)
+                effect.stop();
+        }
+    };
+    const auto end_opening = [&] {
+        hum.stop(), effect.stop(), speech.stop();
+        opening = nullptr;
+        renderer->forget_textures();
+    };
+    const auto sound_opening = [&] {
+        const double seconds = credits_time();
+        for (; next_cue < opening->cues().size() && opening->cues()[next_cue].at <= seconds; ++next_cue)
+            play_cue(opening->cues()[next_cue]);
+        if (seconds < opening->length()) return;
+        credits_start += opening->length();
+        end_opening();
+        play_music("credits");
     };
     const auto roll_credits = [&] {
         // Without its files there is nothing to show, and the menu stays.
         try {
             open_credits(0);
-            play_music("credits");
+            start_credits_sound();
         } catch (const std::exception& e) {
+            opening = nullptr;
             credits = nullptr;
             re::log_line("no credits: %s", e.what());
         }
     };
     const auto end_credits = [&] {
+        if (opening) end_opening();
         credits = nullptr;
         // A hidden run that was started for them is over.
         if (o.background) return window.close();
@@ -440,7 +509,15 @@ int run(const Options& o) {
                 if (input.kind == Input::Kind::kPress) station->press();
                 if (input.kind == Input::Kind::kRelease) station->release();
         }
-        switch (station->take()) {
+        const StationPlay::Choice choice = station->take();
+        // The victory in the last mission leads to the credits (0x58EC10), and they to the main menu.
+        if ((choice == StationPlay::Choice::kNextMission || choice == StationPlay::Choice::kQuitMission) && menu &&
+            ends_campaign(running) && station->script.result() == MissionRun::Result::kWon) {
+            leave(true);
+            tune.clear();  // the menu's music has not been heard yet, so there is nothing to fade
+            return roll_credits();
+        }
+        switch (choice) {
             case StationPlay::Choice::kRestart:
                 begin(running);
                 break;
@@ -476,7 +553,8 @@ int run(const Options& o) {
     const auto idle = [&] {
         window.confine(!in_menu() && settings.mouse_capture);
         if (credits) {
-            if (clock_seconds() - credits_start >= credits->length()) {
+            if (opening) sound_opening();
+            if (credits_time() >= opening_length() + credits->length()) {
                 end_credits();
                 return true;
             }
@@ -574,7 +652,10 @@ int run(const Options& o) {
         window.run([&] { draw(nullptr); });
         return 0;
     }
-    play_music(credits ? "credits" : "menu");
+    if (credits)
+        start_credits_sound();
+    else
+        play_music("menu");
     leave = [&](bool to_main) {
         station.reset();
         renderer->forget_textures();
@@ -589,7 +670,8 @@ int run(const Options& o) {
     return loop([&](const Input& input) {
         if (station) return play(input);
         if (credits) {
-            if (leaves_film(input)) end_credits();
+            // Only Esc leaves the opening, as in the original.
+            if (opening ? input.kind == Input::Kind::kEscape : leaves_film(input)) end_credits();
             return;
         }
         if (input.kind == Input::Kind::kEscape) return window.close();

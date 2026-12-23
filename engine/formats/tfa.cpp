@@ -1,5 +1,7 @@
 #include "formats/tfa.h"
 
+#include <algorithm>
+
 namespace startopia {
 namespace {
 
@@ -126,6 +128,21 @@ Audio decode_tfa(const Bytes& data) {
     }
     audio.unread = in.bytes_left();
     return audio;
+}
+
+Audio faded(const Audio& loop, double from, double seconds) {
+    Audio out;
+    out.channels = loop.channels, out.rate = loop.rate;
+    const size_t channels = static_cast<size_t>(std::max(loop.channels, 1)), frames = loop.samples.size() / channels;
+    const size_t length = static_cast<size_t>(std::max(seconds, 0.0) * loop.rate);
+    if (!frames) return out;
+    const size_t first = static_cast<size_t>(std::max(from, 0.0) * loop.rate);
+    out.samples.reserve(length * channels);
+    for (size_t i = 0; i < length; ++i)
+        for (size_t c = 0; c < channels; ++c)
+            out.samples.push_back(static_cast<int16_t>(loop.samples[(first + i) % frames * channels + c] *
+                                                       static_cast<double>(length - i) / static_cast<double>(length)));
+    return out;
 }
 
 }  // namespace startopia

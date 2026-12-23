@@ -91,6 +91,10 @@ int next_mission(int folder) {
     return number > 0 && number < kPlayable ? kCampaign[number] : 0;
 }
 
+bool ends_campaign(int folder) {
+    return number_of(folder) == static_cast<int>(std::size(kCampaign));
+}
+
 FrontEnd::FrontEnd(const std::string& game_dir, const std::string& language, std::string profile_file)
     : game_dir_(game_dir), profile_file_(std::move(profile_file)), avatar_(game_dir) {
     load_texts(language);

@@ -16,6 +16,7 @@
 #include "gfx/bmp.h"
 #include "gfx/renderer.h"
 #include "menu/credits.h"
+#include "menu/opening.h"
 #include "platform.h"
 #include "platform/window.h"
 
@@ -157,9 +158,14 @@ RE_TEST_DATA(app_plays_the_films) {
 RE_TEST_DATA(app_rolls_the_credits) {
     const std::string shot = temp_folder() + "credits.bmp", app = game_dir + "/app";
     std::remove(shot.c_str());
-    check(run_app("-game \"" + app + "\" -credits 65 -shot \"" + shot + "\""), "credits shot");
-    check(!read_file(shot).empty(), "a picture");
-    const int late = static_cast<int>(Credits(app, "English").length()) - 2;
+    const int opening = static_cast<int>(CreditsOpening(app).length()) + 1;
+    // Arona's speech, then the text.
+    for (const int at : {40, opening + 65}) {
+        std::remove(shot.c_str());
+        check(run_app("-game \"" + app + "\" -credits " + std::to_string(at) + " -shot \"" + shot + "\""), "shot");
+        check(!read_file(shot).empty(), "a picture at " + std::to_string(at));
+    }
+    const int late = opening + static_cast<int>(Credits(app, "English").length()) - 3;
     check(run_app("-game \"" + app + "\" -credits " + std::to_string(late) + " -background"), "they end by themselves");
 }
 

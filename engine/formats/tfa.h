@@ -14,4 +14,7 @@ struct Audio {
 // Throws on a header that is not 16-bit PCM and on a stream that ends before the announced sample count.
 Audio decode_tfa(const Bytes& data);
 
+// What a loop of this sound that has played for `from` seconds goes on with, fading to silence within `seconds`.
+Audio faded(const Audio& loop, double from, double seconds);
+
 }  // namespace startopia

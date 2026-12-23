@@ -137,7 +137,7 @@ The other five films (`credits3a`, `3b`, `3c`, `2`, `1`, without sound) belong t
 
 ## Credits
 
-`menu/credits` turns seconds into a picture and knows no window. Options starts them, `-credits <second>` too; either mouse button, Esc, Enter or space ends them, like a film. The original goes there by its game state 0x10. That Options has a button for them is our own choice: its main menu has none.
+`menu/credits` turns seconds into a picture and knows no window. Options starts them, `-credits <second>` too; either mouse button, Esc, Enter or space ends them, like a film. The original goes there by its game state 0x10: the "leave" button of the victory screen sets it (`0x58EC10`) if the mission was the last one of the campaign, folder 9 (`0x4DD9C0`, `0x513390`), and state 3, the main menu, follows. `ends_campaign` in `menu/front_end` does the same here; as missions 8 to 10 are not built yet, that way has been tested only by its parts. That Options has a button for them is our own choice: its main menu has none.
 
 From the exe (`Credits::Draw`, `0x49BAE0`):
 - `credits.txt` is split at carriage returns. One tag may start a line: `<big>` (1.5 times), `<small>` (0.7 times), `<scene>` (a film starts once the line has come in).
@@ -146,7 +146,20 @@ From the exe (`Credits::Draw`, `0x49BAE0`):
 
 Fitted, not read: the tilt (40 degrees) and height of the camera, from the places of five lines in a recording of the original. The exe takes them from a variable nothing writes statically.
 
-Left out: the scene with Arona that the original plays before the English credits only. All other languages start with the text there, as every one does here.
+### Opening scene
+
+`menu/opening`: in English only, 84 seconds before the text; the second of `-credits` counts from its start. Only Esc leaves it, and with it the credits (the original allows that from the speech on, we do from the start).
+
+From the exe (`Credits::Update` `0x49F640` states 0 to 4, `0x4A0280`, `0x4A0BB0`, `0x60F430`):
+- Models `Portal/EndScene.SSM` and `Arona/arona.ssm`, both with their middle at x = y = 512. Lens 340 instead of 554.
+- 512 steps turn the twelve petals of the dome (`portal part01`, turned by 1/12 each) into the floor and bring up the light. From step 256 on the doors slide apart by 320 and the lift rises by 640, one unit a step. Arona stands on it 25 higher. The steps are pictures of the original: 30 a second in a recording.
+- Once the lift is up and the take `stand` ends, `talk` and the speech `aronaend.TFA` begin. The camera runs by the clock from there: nine moves between eleven places, eased by a cosine. At the end of the take two seconds fade to black.
+- Sounds: `BACKGROUNDHUM` throughout, `StartRiser1`, `Riser1` as a loop while the lift moves, `Locked2`. The music from before fades while the light comes up.
+- Light: no ambient light. Lamps as for the models of the station (5 x distance / range), the port's four green ones 1.5 times. A model gets at most eight lamps, those with the largest colour / distance (`0x5EEEE0`).
+
+Measured in a recording, not explained: Arona is lit by the port's four white lamps, one green one and one of the model's own four. The rule above, as read, would choose others.
+
+Left out: the soft shadow under Arona (a picture of 512 x 512 on the lift).
 
 ## Languages
 

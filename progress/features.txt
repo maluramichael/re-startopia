@@ -41,7 +41,7 @@ Interface | Alien management window | roster_lists_hires_and_promotes
 Interface | Station map | station_map_moves_the_camera
 Interface | Station overview and statistics | -
 Interface | Options and key bindings | -
-Interface | Manual and credits | options_language_manual_credits,credits_run_to_the_end,app_rolls_the_credits
+Interface | Manual and credits | options_language_manual_credits,credits_run_to_the_end,credits_opening_scene,credits_opening_picture,the_last_mission_ends_the_campaign,app_rolls_the_credits
 Interface | Five game languages | languages_lack_no_text,languages_start_the_missions,own_texts_in_every_language
 
 Station | Load the start of a mission | station_reads_the_start_of_a_script,station_mission_1
