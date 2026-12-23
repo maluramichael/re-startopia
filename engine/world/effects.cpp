@@ -23,15 +23,6 @@ constexpr int kFramesPerSecond = 30;
 constexpr int kRingDots = 255, kRingAdvance = 88;
 constexpr float kRingHalfDot = 12, kRingAlong = 70, kRingTall = 160, kRingHeight = 210;
 
-Vec3 operator+(const Vec3& a, const Vec3& b) {
-    return {a.x + b.x, a.y + b.y, a.z + b.z};
-}
-Vec3 operator-(const Vec3& a, const Vec3& b) {
-    return {a.x - b.x, a.y - b.y, a.z - b.z};
-}
-Vec3 operator*(const Vec3& a, float s) {
-    return {a.x * s, a.y * s, a.z * s};
-}
 Vec3 cross(const Vec3& a, const Vec3& b) {
     return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
 }

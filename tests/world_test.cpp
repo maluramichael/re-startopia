@@ -143,7 +143,7 @@ RE_TEST(world_reads_class_data_and_tuning) {
           "collector");
     check(data.room("collector_node").running_cost_per_square == -5000, "a name of two words");
     check(data.classes.at("furn bunk").cost_to_buy_furniture == 500, "furniture");
-    check(data.classes.count("disease cold") == 0, "diseases are left out");
+    check(data.classes.at("disease cold").contagion == 5, "diseases");
     check(data.number("COLLECTOR_NODE_SPEND") == 40 && data.number("COLLECTOR_NODE_STORE") == 30,
           "the mission's file goes over that of missions/00");
 }
@@ -865,6 +865,132 @@ RE_TEST_DATA(world_treatment_is_paid) {
     check(stocked.amounts == std::vector<int>{200} && stocked.crates == 0, "a crate from the buffer goes first");
     const Paid broke = treat(0, 3000, false);
     check(broke.amounts.empty() && broke.money == 0, "without energy it is cured and pays nothing");
+}
+
+// Too weak for the droid alone: without a piece of furniture for the hard cases the patient leaves the sick bay as ill
+// and in a bad mood, with any of the three it is healed in the same visit.
+RE_TEST_DATA(world_hard_cases_need_furniture) {
+    const std::string dir = game_dir + "/app";
+    for (const std::string piece : {"", "dispenser", "medi_bed", "x_ray_machine"}) {
+        World world(dir, 1, load_mission(dir, 1));
+        RoomPlacement bay{"sick_bay", 4, 3, Deck::kSub, 0, 5, 5, {{"door", 6, 7, 2}, {"health_charts", 6, 3, 0}}};
+        if (piece == "dispenser") bay.fittings.push_back({piece, 7, 3, 0});
+        if (piece == "medi_bed") bay.fittings.push_back({piece, 5, 5, 0});
+        if (piece == "x_ray_machine") bay.fittings.push_back({piece, 6, 5, 0});
+        world.add_room(bay, room_footprint(bay));
+        world.add_peep({"grey", true, {3, 0, 0}});
+        Guest guest{"salt_hog", false};
+        guest.needs[kBody] = 3000, guest.disease = 3;
+        world.add_peep(guest);
+        const int mind = world.peep(2)->needs[kMind], bay_number = static_cast<int>(world.rooms().size()) - 1;
+        int paid = 0;
+        bool moved = false, inside = false, left = false;
+        for (int round = 0; round < 6000 && !left; ++round) {
+            steps(world, 1);
+            for (const PriceTag& tag : world.price_tags()) paid += tag.amount == -50 && tag.round == world.round();
+            moved = moved || (!piece.empty() && world.at_piece(bay_number, 2, false));
+            left = inside && !world.at_piece(bay_number, 1, true) && world.peep(2)->place < 0;
+            inside = inside || world.at_piece(bay_number, 1, true);
+        }
+        const std::string which = piece.empty() ? "no furniture" : piece;
+        check(left && paid == 1, "one visit, paid once: " + which);
+        check(world.cured() == !piece.empty() && (world.peep(2)->disease == 0) == !piece.empty(), "healed: " + which);
+        if (piece.empty()) check(world.peep(2)->needs[kMind] < mind - 500, "and it is angry");
+        check(moved == !piece.empty(), "the doctor goes along");
+    }
+}
+
+// Space plague passes on in chats, radiation sickness does not. In mission 1 vermin bring nothing.
+RE_TEST_DATA(world_diseases_are_contagious) {
+    const std::string dir = game_dir + "/app";
+    const auto ill = [&](int disease) {
+        World world(dir, 1, load_mission(dir, 1));
+        for (int i = 0; i < 12; ++i) {
+            Guest guest{"salt_hog", true};
+            guest.needs.fill(9900);
+            if (i < 3) guest.disease = disease;
+            world.add_peep(guest);
+        }
+        int most = 0, chats = 0, others = 0;
+        for (int round = 0; round < 600 * World::kRoundsPerSecond; ++round) {
+            steps(world, 1);
+            int now = 0;
+            for (const Peep& p : world.peeps()) {
+                others += p.disease && p.disease != disease;
+                now += p.disease != 0, chats += p.partner != 0;
+            }
+            most = std::max(most, now);
+        }
+        check(chats > 0 && !others, "they talk to each other, and nobody gets another one");
+        return most;
+    };
+    const int plague = ill(3), radiation = ill(6);
+    check(plague > 3, "space plague: " + std::to_string(plague));
+    check(radiation == 3, "radiation sickness: " + std::to_string(radiation));
+}
+
+RE_TEST_DATA(world_patients_explode) {
+    const std::string dir = game_dir + "/app";
+    for (const int disease : {kExplodyHead, 3}) {
+        World world(dir, 1, load_mission(dir, 1));
+        Guest guest{"salt_hog", false};
+        guest.needs[kBody] = 2000, guest.disease = disease;
+        world.add_peep(guest);
+        const int number = world.peeps()[0].number;
+        int strength = 0;
+        while (world.peep(number)) strength = world.peep(number)->strength, steps(world, 1);
+        check(world.deaths() == 1 && strength > 100, "it dies, and the skin shows it");
+        check(world.bursts().size() == (disease == kExplodyHead), "bursts: " + std::to_string(disease));
+        if (disease != kExplodyHead) continue;
+        check(world.bursts()[0].race == "salt_hog" && world.bursts()[0].disease == disease, "its pieces");
+        steps(world, kBurstRounds - 1);
+        check(world.bursts().size() == 1, "they fly");
+        steps(world, 1);
+        check(world.bursts().empty(), "and are gone");
+    }
+}
+
+RE_TEST_DATA(world_vermin_grow_from_litter) {
+    const std::string dir = game_dir + "/app";
+    constexpr int kSecond = World::kRoundsPerSecond;
+    MissionStart start;
+    World world(dir, 2, start);
+    world.drop_litter(Deck::kSub, 8, 20);
+    steps(world, 119 * kSecond);
+    check(world.vermin().empty(), "not at once");
+    steps(world, 66 * kSecond);
+    check(world.vermin().size() == 1, "one after two to three minutes");
+    const Vermin born = world.vermin()[0];
+    steps(world, 60 * kSecond);
+    check(world.vermin().size() == 1 && (world.vermin()[0].x != born.x || world.vermin()[0].y != born.y), "it wanders");
+
+    // In mission 2 whoever talks to it falls ill, with something that vermin bring there.
+    for (int i = 0; i < 6; ++i) {
+        Guest guest{"salt_hog", true};
+        guest.needs.fill(9900);
+        world.add_peep(guest);
+    }
+    const auto sick = [&] {
+        return std::find_if(world.peeps().begin(), world.peeps().end(), [](const Peep& p) { return p.disease; });
+    };
+    for (int round = 0; round < 280 * kSecond && sick() == world.peeps().end(); ++round) steps(world, 1);
+    check(sick() != world.peeps().end(), "vermin infect");
+    if (sick() != world.peeps().end()) {
+        const int disease = sick()->disease;
+        check(disease == 2 || disease == 3 || disease == 5, "with " + std::to_string(disease));
+    }
+
+    // Alone with its litter: it goes after 400 seconds, and the next comes six to seven minutes after the first.
+    World alone(dir, 2, start);
+    alone.drop_litter(Deck::kSub, 8, 20);
+    int most = 0, gone = 0;
+    for (int round = 0; round < 1200 * kSecond; ++round) {
+        const size_t before = alone.vermin().size();
+        steps(alone, 1);
+        gone += alone.vermin().size() < before;
+        most = std::max(most, static_cast<int>(alone.vermin().size()));
+    }
+    check(gone == 2 && most <= 2, "they do not stay: " + std::to_string(gone) + ", at most " + std::to_string(most));
 }
 
 RE_TEST(world_hire_and_fire) {

@@ -387,7 +387,7 @@ Nicht gebaut: Peeps und Möbel auf den Recycler werfen (je 20 Stück, `RecycleVa
 
 ## Sick bay and diseases
 
-`World::attend`, `bay_for` and `bay_place` in `world/peeps`. Read in the original: whoever has a disease or a body below `CUTOFF_ILLNESS` goes to a sick bay, a hired Grey without a need of its own goes to a free medidroid (`health_charts`). A patient takes a medidroid with a doctor, else a couch; from the couches the weakest goes first.
+`World::attend`, `bay_for` and `bay_place` in `world/peeps`. Read in the original: whoever has a disease or a body below `CUTOFF_ILLNESS` goes to a sick bay, a hired Grey without a need of its own goes to a free diagnosis unit (`health_charts`). A patient takes one with a doctor, else a couch; from the couches the weakest goes first.
 
 | Rule | Source |
 | --- | --- |
@@ -395,6 +395,9 @@ Nicht gebaut: Peeps und Möbel auf den Recycler werfen (je 20 Stück, `RecycleVa
 | The doctor calls the droid down beside itself, types at it 6 - skill times (10 frames of 30 a second each), then it hovers over the patient's head and works for 50 rounds, the flight included. The patient is let go once the droid is home again; if doctor or patient are gone it breaks off (`World::tend` in `world/sickbay`) | exe `0x41A190` |
 | The droid waits 384 above the middle of the charts and stands 160 high beside the doctor, 128 towards the wall. It flies in four steps a round, each a sixteenth of the way left and at most 10 units | exe `0x4786D0`, `0x49EE90` |
 | Then `MOOD_INC_CURING`; with a body of `CUTOFF_ILLNESS` or more the patient is cured and pays 200, else `MOOD_BAD_CURE` and it comes again. Residents pay nothing | exe `0x4796E0`, price `0x46C700` |
+| Before that, whoever is still too weak goes on with its doctor to a free piece for the hard cases and is given `MOOD_INC_CURING` there again: `dispenser`, `medi_bed` or `x_ray_machine` (`World::go_on`). The doctor works 6 - skill times, 15 frames at the bed and 18 at the other two. Supplies and price count once a visit | exe `0x478F20`, `0x41A190`; that they take the next one in the list is assumed |
+| The player can put these three up once their plan is known, from a `furniture_plan_crate` of a trader or from the script (`World::can_furnish`) | script, trader lists |
+| The unit is `monitor` with the flying droid `medterminal`, both of `sickbay double.SSM`; `medidroid.SSM` is the Medi Bed. Each piece has a red plate for the patient and a yellow one for the doctor | exe `0x5DD250`; the plates from the models and recordings |
 | A visitor whose mood is above six tenths adds what is above as a share of the price, in every room that costs something | exe `0x426810` |
 | A medical crate lasts for 20 treatments. If the sick bay has none, it takes one from the pattern buffer, else each treatment costs 50 energy. Without that energy too the patient is cured all the same and pays nothing | exe `0x47A260` |
 | A body below `CUTOFF_DIE` is death | exe `0x430ED0` |
@@ -402,7 +405,23 @@ Nicht gebaut: Peeps und Möbel auf den Recycler werfen (je 20 Stück, `RecycleVa
 | Values at arrival lie at random between `MOOD_AT_BIRTH` and `MOOD_AT_BIRTH2`, the script's `mood` goes before them | exe `0x4BCFA0` |
 | A trader's stock: percent and pieces drawn from the ranges of its list, what is essential once, the rest by the ratios | exe `0x57BDC0`; the surcharge column as percent is assumed |
 
-Assumed: price of a medical crate (1000), where doctor and patient stand at the medidroid, where the counter of cures is on screen. Missing: furniture for the hard cases (Medi Bed, Z-ray, dispenser), contagion, exploding patients, vermin (its count is always 0), and goods of the traders that nothing on the station uses yet (food, ore, luxury goods, furniture): they are left out of the stock.
+Assumed: price of a medical crate (1000), that the patient of the x-ray machine stands between its plates, where the counter of cures is on screen. Missing: goods of the traders that nothing on the station uses yet (food, ore, luxury goods, furniture): they are left out of the stock.
+
+## Contagion and vermin
+
+`world/contagion`. Its dice are the world's own (`World::chance_`), so that nothing else shifts when somebody chats.
+
+| Rule | Source |
+| --- | --- |
+| Who has had nothing to do for 100 rounds chats with a neighbour of whom the same holds, for 30 to 59 rounds, then waits as long | exe `0x428010`, `0x424720` |
+| At the end each may catch what the other has, by the `Contagion` percent of the disease in the class data. A chat with vermin brings a disease drawn by `VerminRatio`, by `DISEASE_VERMIN_CHANCE` | exe `0x425230`, `0x49E410` |
+| The skin shows the disease the stronger the weaker the body is, from 6000 down to 3000, and clears after the cure | exe `0x49DFD0`; that `data/disease/<name>.tga` is added to the skin is assumed. Alien spawn, cold and radiation sickness have no picture |
+| Whoever dies of the exploding head bursts: each triangle of the figure flies its own way at 72, falls with 7 a round, lies and is gone after 64 rounds | exe `0x5C7660`; the fading is assumed |
+| Litter and junk that lie for 120 to 183 s bring forth vermin, then every 360 to 423 s, at most `VERMIN_PER_SEGMENT_DECK` (25) a deck of a segment. The mission's `vermin_count` counts them | exe `0x41B2C0` |
+| It climbs out of the floor, runs about and dives under again when its mind is used up | mood file; which way it runs is assumed |
+| A meal leaves a wrapper: the peep drops it on the next cell without anything on it, not before round 600 and at most `LITTER_PER_SEGMENT_DECK` (50) a deck of a segment | exe `0x428410` |
+
+Missing: visitors that arrive ill by themselves, corpses that lie about, litter bins.
 
 ## Station geometry
 

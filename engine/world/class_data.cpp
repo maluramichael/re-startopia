@@ -22,13 +22,15 @@ void read_classes(ClassData& data, const std::string& path) {
         const size_t blank = line.section.find(' ');
         if (blank == std::string::npos || line.key.empty()) continue;
         const std::string kind = script_word(line.section.substr(0, blank));
-        if (kind != "room" && kind != "peep" && kind != "furn") continue;
+        if (kind != "room" && kind != "peep" && kind != "furn" && kind != "disease") continue;
         ClassValues& values = data.classes[kind + " " + script_word(line.section.substr(blank + 1))];
         int* field = line.key == "CostToBuild"               ? &values.cost_to_build
                      : line.key == "RunningCostPerMapSquare" ? &values.running_cost_per_square
                      : line.key == "CostToAddDoor"           ? &values.cost_to_add_door
                      : line.key == "RecycleValue"            ? &values.recycle_value
                      : line.key == "CostToBuyFurniture"      ? &values.cost_to_buy_furniture
+                     : line.key == "VerminRatio"             ? &values.vermin_ratio
+                     : line.key == "Contagion"               ? &values.contagion
                                                              : nullptr;
         if (field) *field = std::stoi(line.value);
     }

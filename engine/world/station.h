@@ -70,6 +70,7 @@ struct Figure {
         kKarmarama,
         kTurakken,
         kGemSlug,
+        kVermin,
         kModels
     };
     Vec3 position;               // grid coordinates
@@ -79,9 +80,13 @@ struct Figure {
     Model model = kScuzzer;
     float since = -1;             // seconds into a take played once; below zero: the take loops on the clock
     const char* key = "Scutter";  // of its name in interface.txt
+    float scale = 1;
+    int disease = 0;     // the one its skin shows, 0: none
+    float strength = 0;  // how much, 0 to 1
+    float burst = -1;    // rounds since it burst, below zero: it is whole
 };
-// The scuzzers and peeps of the sub deck, so far into the world's next round (0 to 1). Who is in the lavotron or a bunk
-// is left out.
+// The scuzzers, peeps and vermin of the sub deck, so far into the world's next round (0
+// to 1). Who is in the lavotron or a bunk is left out.
 std::vector<Figure> figures(const World& world, float fraction);
 
 // A recycler as it is drawn at one moment.

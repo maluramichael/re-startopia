@@ -98,7 +98,7 @@ public:
 
     // What the open build window offers, row by row: "door" and the furniture of the room. Empty while the plan itself
     // is still open.
-    std::vector<std::string> pieces() const;
+    std::vector<std::string> pieces(const World& world) const;
 
     // kHire hires the chosen visitor, kFire fires the chosen resident, kPromote gives it the next rank. kAccept and
     // kDecline are those of the build window.
@@ -117,6 +117,7 @@ public:
 private:
     bool shown(const World& world, Button which) const;
     bool plan_selected(const World& world) const;
+    bool knowledge_selected(const World& world) const;
     bool crate_selected(const World& world, const char* type) const;
     std::string plan_type(const World& world) const;  // of the blueprint: the crate's or the menu's
     bool drawing_plan(const World& world) const;

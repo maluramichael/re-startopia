@@ -119,10 +119,28 @@ struct Scuzzer : Walker {
 enum Need { kMind, kBody, kSoul, kLove, kNourishment, kSleep, kFun, kToilet, kDrunkness, kNeeds };
 constexpr int kNeedMost = 10000;
 
+// Whoever stops for a chat when it meets somebody and neither has anything to do (contagion.cpp).
+struct Talker : Walker {
+    int number = 0;   // stays the same as long as it is on the station; below 0: vermin
+    int idle = 0;     // the round since which it has nothing to do, 0: it has
+    int wait = 0;     // the round from which on it wants to talk again
+    int partner = 0;  // the number of who it talks to, 0: nobody
+    int chat = 0;     // the round in which that chat ends
+};
+
+// What comes out of rubbish that is left lying.
+struct Vermin : Talker {
+    int mind = 10000;  // it goes when that is used up
+    int age = 0;       // in rounds
+    int diving = 0;    // rounds of its way back under the floor
+    int rest = 0;      // rounds it stays before its next step
+};
+// Rounds it takes to climb out of the floor and to dive under again: the lengths of its takes.
+constexpr int kClimbRounds = 6, kDiveRounds = 5;
+
 // A visitor or, once hired, a resident.
-struct Peep : Walker {
+struct Peep : Talker {
     enum class Job { kIdle, kGo, kUse, kLeave };
-    int number = 0;    // stays the same as long as the peep is on the station
     std::string race;  // as in the scripts: "salt_hog", "grey", "male_siren"
     bool resident = false;
     std::array<int, kNeeds> needs{};
@@ -143,8 +161,20 @@ struct Peep : Walker {
     bool thieving = false;                  // what it does now it does as a crime
     int rank = 0;                           // what a resident has been promoted to, 0 to kRankMost
     int learns = 0;                         // the round after which a resident gets better at something
+    // The disease its skin shows and how strongly, 0 to 255: it comes with a weak body and fades after the cure.
+    int skin = 0, strength = 0;
+    bool wrapper = false;  // left of a meal: it drops that as litter
+    // In a sick bay: the piece it walks from, -1: from outside, and the rounds of that walk behind it. With place -1 it
+    // walks out.
+    int came = -1, stride = 0;
 };
 constexpr int kRankMost = 5;
+// The scripts' numbers of the diseases, 1 to 12: as the moods files name them, and as the class data does.
+constexpr int kDiseases = 12;
+const char* disease_name(int disease);
+std::string disease_class(int disease);
+// The one whose patients burst.
+constexpr int kExplodyHead = 1;
 // The rank a peep holds itself worth: the mean of its talents, never less than what it has.
 int expected_rank(const Peep& p);
 // Its needs move by so much, within their limits.
@@ -164,7 +194,18 @@ struct Litter {
     int number = 0;
     Deck deck = Deck::kSub;
     int x = 0, y = 0;
+    int breeds = 0;  // as PortablePlacement::breeds
 };
+
+// A patient that has burst: its body flies apart.
+struct Burst {
+    std::string race;
+    int disease = 0;
+    std::array<float, 2> place{};  // cells of the sub deck
+    int heading = 0;
+    int round = 0;  // when
+};
+constexpr int kBurstRounds = 64;  // until the pieces have faded
 
 struct Energy {
     int stored = 0;              // the money of the station
@@ -263,6 +304,9 @@ public:
     bool order(const RoomPlacement& at);
     // The script's place_peep: it comes out of the port.
     void add_peep(const Guest& guest);
+    // How long a doctor of that skill treats at one of the pieces for the hard cases (dispenser, medi_bed,
+    // x_ray_machine).
+    static int piece_rounds(const std::string& type, int skill);
     // The script's arrays curedsofar, deathssofar, arrivalssofar and departuressofar: by transport, 0 counts everybody.
     int cured(int transport = 0) const { return cured_.at(static_cast<size_t>(transport)); }
     int deaths(int transport = 0) const { return deaths_.at(static_cast<size_t>(transport)); }
@@ -270,6 +314,9 @@ public:
     int departed(int transport = 0) const { return departed_.at(static_cast<size_t>(transport)); }
     // The script's "disallow decks" and "allow decks".
     void lock(Deck deck, bool locked);
+    // Whether the player can put that piece of furniture up: those for the hard cases have to be known, by a plan
+    // bought from a trader or from the script ("@dispenser").
+    bool can_furnish(const std::string& type) const;
     int segment_decks() const;  // the decks the player may use, of all segments
     bool locked(Deck deck) const { return std::find(locked_.begin(), locked_.end(), deck) != locked_.end(); }
     // The mission's scutter_count.
@@ -277,6 +324,9 @@ public:
     const std::vector<Scuzzer>& scuzzers() const { return scuzzers_; }
 
     const std::vector<Peep>& peeps() const { return peeps_; }
+    // The mission's vermin_count is their number.
+    const std::vector<Vermin>& vermin() const { return vermin_; }
+    const std::vector<Burst>& bursts() const { return bursts_; }
     // The mission's <race>_count, with residents and visitors, and its resident_count.
     int peep_count(const std::string& race) const;
     int resident_count() const;
@@ -288,6 +338,9 @@ public:
     // Where a peep that has gone into its room ends up, in cells, and the rounds it takes to walk there.
     std::array<float, 2> inside(const Peep& p) const;
     int walk_in(const Peep& p) const;
+    // Where a patient or a doctor is at that piece of the sick bay it is in, in cells; -1: outside.
+    std::array<float, 2> bay_spot(const Peep& p, int place) const;
+    int bay_way(const Peep& p) const;  // the rounds of its walk from Peep::came to Peep::place
     // What it lacks most, as the numbers of the mood pictures: 1 health, 2 food, 3 the lavotron, 4 love, 5 fun, 6
     // sleep, 7 faith; 10 if nothing is bad.
     int mood(const Peep& p) const;
@@ -417,6 +470,11 @@ private:
     // round in it.
     int bay_for(const Peep& p) const;
     int bay_place(const Peep& p) const;
+    // One for the hard cases without anybody at it, the first behind that place; -1: none.
+    int free_piece(int room, int after) const;
+    static void go_to(Peep& p, int place);
+    bool arrived(const Peep& p) const { return p.stride >= bay_way(p); }
+    void go_on(Peep& p);  // after a treatment
     void attend(Peep& p);
     // sickbay.cpp
     void tend(size_t room);          // a round of the droids of a sick bay
@@ -427,6 +485,20 @@ private:
     bool build(const PortablePlacement& crate, const RoomPlacement& plan);
     void tag_price(int amount, const Room& room);
     void add_site(const RoomPlacement& at);
+
+    // contagion.cpp
+    // One of the numbered walkers; nullptr if it is gone.
+    Talker* talker(int number);
+    // Somebody with nothing to do looks for a chat. true: it is in one, and stays where it is.
+    bool chats(Talker& t);
+    void part(Talker& t);               // the end of a chat, when a disease passes on
+    void infect(Peep& p, int disease);  // nothing happens to who has one
+    int contagion(int disease) const;   // the chance in 256
+    int vermin_disease();               // one they bring, 0: none in this mission
+    void fade(Peep& p);                 // a round of what its skin shows
+    void burst(const Peep& p);
+    void breed();         // a second of the rubbish
+    bool run(Vermin& v);  // false: it has gone
 
     // scuzzers.cpp
     void run(Scuzzer& s);
@@ -449,6 +521,9 @@ private:
     std::vector<Room> rooms_;
     std::vector<Scuzzer> scuzzers_;
     std::vector<Peep> peeps_;
+    std::vector<Vermin> vermin_;
+    int vermin_born_ = 0;  // counts down: their numbers are below 0 and leave those of the peeps alone
+    std::vector<Burst> bursts_;
     struct Intake {
         std::string race;
         int every = 0, most = 0, wait = 0;  // wait: seconds until the next one
@@ -457,8 +532,9 @@ private:
     std::vector<Litter> litter_;
     std::vector<Order> orders_;
     std::vector<PriceTag> price_tags_;
-    int numbers_ = 0;                     // handed out to litter and orders
-    LevelRandom dice_{kOracleLevelSeed};  // for the talents
+    int numbers_ = 0;                           // handed out to peeps, litter and orders
+    LevelRandom dice_{kOracleLevelSeed};        // for the talents
+    LevelRandom chance_{kOracleLevelSeed + 1};  // for chats and vermin: they leave the draws of dice_ alone
     int revision_ = 0;
     std::vector<int> served_;  // indices into rooms_, in the order they get energy
     // One cell per deck, along the ring and across: the index into rooms_, -1 if free.

@@ -44,7 +44,7 @@ int World::recycle_value(const std::string& type, const std::string& content) co
     };
     if (type == "junk") return kJunkValue;
     if (type == "hard_plan_crate") return of("room " + content);
-    if (type == "furniture_crate") return of("furn " + content);
+    if (type == "furniture_crate" || type == "furniture_plan_crate") return of("furn " + content);
     if (type == "technology_crate") {
         // The technology of a room is worth what the room is.
         std::string room = content.substr(content.rfind('@') + 1);
@@ -64,7 +64,8 @@ int World::recycle_value(const std::string& type, const std::string& content) co
 void World::feed(Room& room, const PortablePlacement& crate) {
     const int value = recycle_value(crate.type, crate.content);
     const bool by_value = crate.type == "scutter_crate" || crate.type == "technology_crate" ||
-                          crate.type == "hard_plan_crate" || crate.type == "furniture_crate";
+                          crate.type == "hard_plan_crate" || crate.type == "furniture_crate" ||
+                          crate.type == "furniture_plan_crate";
     room.units += crate.type == "junk" ? 1 : crate.type == "damaged_goods_crate" ? 5 : by_value ? value / 200 : 10;
     room.value += value;
 }

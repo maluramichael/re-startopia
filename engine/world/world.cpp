@@ -48,11 +48,15 @@ bool sound(const RoomPlacement& room, const std::vector<Fitting>& fittings) {
 }  // namespace
 
 // The floors of the models say how much of the room a piece takes, seen from its own cell before it is turned: the
-// bunk that cell and the ramp south of it, the diagnosis unit three cells from west to east and two southwards.
+// bunk that cell and the ramp south of it, the diagnosis unit its corner with an arm to the west and one to the south,
+// the medi bed three cells from west to east and two southwards.
 std::vector<std::array<int, 2>> fitting_cells(const Fitting& piece) {
     std::vector<std::array<int, 2>> local{{0, 0}};
     if (piece.type == "bunk") local.push_back({0, 1});
-    if (piece.type == "health_charts") local = {{0, 0}, {-1, 0}, {1, 0}, {-1, 1}, {0, 1}, {1, 1}};
+    if (piece.type == "health_charts") local = {{0, 0}, {-1, 0}, {0, 1}};
+    if (piece.type == "dispenser") local.push_back({1, 0});
+    if (piece.type == "medi_bed") local = {{0, 0}, {-1, 0}, {1, 0}, {-1, 1}, {0, 1}, {1, 1}};
+    if (piece.type == "x_ray_machine") local = {{0, 0}, {1, 0}, {2, 0}, {0, 1}, {1, 1}};
     std::vector<std::array<int, 2>> cells;
     for (std::array<int, 2> at : local) {
         for (int q = 0; q < (piece.quarter_turns & 3); ++q) at = {-at[1], at[0]};
@@ -100,7 +104,9 @@ bool furnished(const RoomPlacement& room) {
 std::vector<std::string> room_furniture(const std::string& room) {
     // The last three go into every room of free size (the exe's table, 0x4126E0).
     if (room == "berth") return {"bunk", "clock", "teevee", "lavalamp"};
-    if (room == "sick_bay") return {"health_charts", "waiting_couch", "clock", "teevee", "lavalamp"};
+    if (room == "sick_bay")
+        return {"health_charts", "waiting_couch", "dispenser", "medi_bed",
+                "x_ray_machine", "clock",         "teevee",    "lavalamp"};
     return {};
 }
 
@@ -236,6 +242,8 @@ bool World::put_down(size_t slot, Deck deck, int x, int y) {
 bool World::unpack(const PortablePlacement& crate, int x, int y, Deck deck, int quarter_turns) {
     if (crate.type == "technology_crate") {
         discover(crate.content);
+    } else if (crate.type == "furniture_plan_crate") {
+        discover("@" + crate.content);
     } else if (crate.type == "scutter_crate") {
         Scuzzer s;
         s.deck = deck, s.x = s.from_x = x, s.y = s.from_y = y;
@@ -282,14 +290,15 @@ void World::finished(const Room&) {
 
 int World::price(const std::vector<Fitting>& after, const std::vector<Fitting>& before) const {
     int total = 0;
-    for (const char* type : {"door", "bunk", "health_charts", "waiting_couch", "clock", "teevee", "lavalamp"}) {
+    for (const char* type : {"door", "bunk", "health_charts", "waiting_couch", "dispenser", "medi_bed", "x_ray_machine",
+                             "clock", "teevee", "lavalamp"}) {
         const auto of = [&](const std::vector<Fitting>& list) {
             return static_cast<int>(
                 std::count_if(list.begin(), list.end(), [&](const Fitting& f) { return f.type == type; }));
         };
         const int more = of(after) - of(before);
         if (!more) continue;
-        const bool door = type[0] == 'd';
+        const bool door = type == std::string("door");
         // A door is priced by its room (both kinds of free size ask the same), and none of its cost comes back.
         const int each = door       ? data_.room("berth").cost_to_add_door
                          : more > 0 ? data_.furniture(type).cost_to_buy_furniture
@@ -383,7 +392,8 @@ int World::cargo(const std::string& type, const std::string& content) const {
 
 int World::list_price(const std::string& type, const std::string& content) const {
     if (type == "hard_plan_crate") return data_.room(content).cost_to_build;
-    if (type == "furniture_crate") return data_.furniture(content).cost_to_buy_furniture;
+    if (type == "furniture_crate" || type == "furniture_plan_crate")
+        return data_.furniture(content).cost_to_buy_furniture;
     if (type == "scutter_crate") return 1000;
     // The exe's crate types in their order (CT_INDUSTRIAL is 1), which number the prices; 0 for the others.
     for (const auto& [goods, number] : kGoods)
@@ -467,6 +477,10 @@ bool World::can_order(const std::string& type) const {
     return knows(type == "berth" ? "@berths" : "@" + type);
 }
 
+bool World::can_furnish(const std::string& type) const {
+    return (type != "dispenser" && type != "medi_bed" && type != "x_ray_machine") || knows("@" + type);
+}
+
 bool World::order(const RoomPlacement& at) {
     if (!can_order(at.type) || !can_place(at)) return false;
     if (room_scalable(at.type) && !sound(at, at.fittings)) return false;
@@ -518,6 +532,11 @@ void World::step() {
             ++i;
         else
             peeps_.erase(peeps_.begin() + static_cast<std::ptrdiff_t>(i));
+    if (round_ % kRoundsPerSecond == 0) breed();
+    vermin_.erase(std::remove_if(vermin_.begin(), vermin_.end(), [&](Vermin& v) { return !run(v); }), vermin_.end());
+    bursts_.erase(std::remove_if(bursts_.begin(), bursts_.end(),
+                                 [&](const Burst& b) { return round_ - b.round >= kBurstRounds; }),
+                  bursts_.end());
 }
 
 void World::run(Room& room) {

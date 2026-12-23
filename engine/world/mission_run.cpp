@@ -55,9 +55,13 @@ int need_named(const std::string& name) {
 }
 
 // Whether the station has any use for it: everything with a price but the plans of rooms that cannot be built yet.
-// ponytail: plans of furniture and technology are left out of the traders' stock.
+// ponytail: plans of technology, and of furniture that no room of the engine takes, are left out.
 bool of_use(const Goods& g) {
     if (g.type == "hard_plan_crate") return room_known(g.content);
+    if (g.type == "furniture_plan_crate") {
+        const std::vector<std::string> pieces = room_furniture("sick_bay");
+        return std::find(pieces.begin(), pieces.end(), g.content) != pieces.end();
+    }
     return g.type == "scutter_crate" || World::goods(g.type);
 }
 
@@ -365,7 +369,9 @@ int MissionRun::value(const World& world, const Words& w) const {
     if (name == "junk_count") return world.cargo("junk") + static_cast<int>(world.litter().size());
     if (name == "litter_count") return static_cast<int>(world.litter().size());
     if (name == "bunk_count") return world.fitted("bunk");
-    if (name == "health_charts_count") return world.fitted("health_charts");
+    for (const char* piece : {"health_charts", "dispenser", "medi_bed", "x_ray_machine"})
+        if (name == std::string(piece) + "_count") return world.fitted(piece);
+    if (name == "vermin_count") return static_cast<int>(world.vermin().size());
     if (name == "blueprint_count") return world.sites();
     if (name == "lift_count") return world.lifts();
     if (ends_with(name, "_crate_count")) return world.cargo(name.substr(0, name.size() - 6));

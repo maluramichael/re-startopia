@@ -23,7 +23,8 @@ constexpr int kBulkheadOpen = 3534;
 // A door or a piece of furniture in a room of free size. quarter_turns: a door's wall (north 0, east 1, south 2,
 // west 3); for a bunk at 0 its entrance lies south of the pod, and each turn goes on clockwise.
 struct Fitting {
-    std::string type;  // "door", "bunk", "health_charts", "waiting_couch", "clock", "teevee", "lavalamp"
+    std::string type;  // "door", "bunk", "health_charts", "waiting_couch", "dispenser", "medi_bed", "x_ray_machine",
+                       // "clock", ...
     int x = 0, y = 0;  // cell of the deck
     int quarter_turns = 0;
 };
@@ -51,6 +52,7 @@ struct PortablePlacement {
     int angle = 0;       // 2048 per turn
     int landed = -1000;  // the round it was beamed down in, for the light around it
     int left_alone = 0;  // the round up to which no scuzzer clears it away: the player has just put it down
+    int breeds = 0;      // junk only: the round after which vermin come out of it, 0: not drawn yet
 };
 
 // Energy that came or went somewhere: the number that rises over the place (docs/architecture.md, "Interface").

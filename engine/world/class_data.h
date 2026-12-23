@@ -12,10 +12,13 @@ namespace startopia {
 struct ClassValues {
     int cost_to_build = 0, running_cost_per_square = 0, cost_to_add_door = 0;
     int recycle_value = 0, cost_to_buy_furniture = 0;
+    // Diseases only: their share among those vermin bring, and in per cent how often one passes on in a chat.
+    int vermin_ratio = 0, contagion = 0;
 };
 
 struct ClassData {
-    // "room collector_node", "peep salt_hog", "furn bunk": kind and name in the words of the mission scripts.
+    // "room collector_node", "peep salt_hog", "furn bunk", "disease spaceplague": kind and name in the words of
+    // the mission scripts.
     std::map<std::string, ClassValues> classes;
     std::map<std::string, std::string> tuning;  // "COLLECTOR_NODE_SPEND" to "25"
     // "moods in<NN>.txt": per block ("MOOD_AT_BIRTH", "CUTOFF_TIRED") and kind of peep ("salt_hog") its numbers.

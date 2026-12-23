@@ -31,6 +31,7 @@ struct Player {
     bool hospital = false;  // mission 2
     bool merchant = false;  // mission 3
     bool neglects = false;  // dismisses its doctors after the first cures
+    bool dirty = false;     // no lavotrons, nothing for the scuzzers, never a look at the rubbish; takes no transports
     int declined = 0;
 
     void click(const Rect& r) { panel.press(world, script, r.x + r.w / 2, r.y + r.h / 2); }
@@ -58,12 +59,15 @@ struct Player {
                                                        {"waiting_couch", room.x + 4, room.y + 1, 0},
                                                        {"waiting_couch", room.x + 4, room.y + 2, 0},
                                                        {"waiting_couch", room.x + 4, room.y + 3, 0}});
+        if (room.type == "sick_bay" && world.can_furnish("dispenser"))
+            room.fittings.push_back({"dispenser", room.x + 2, room.y + 4, 2});
         return true;
     }
 
     // How many of a kind it wants, and how many of a race in its pay.
     int wanted(const std::string& type) const {
         if (merchant) return 0;  // every energy goes into the goods
+        if (dirty && type == "lavotron") return 0;
         if (type == "sick_bay") return hospital ? 5 : 0;
         return hospital && type == "lavotron" ? 5 : hospital ? 3 : 2;
     }
@@ -144,7 +148,7 @@ struct Player {
         if (merchant) manufacture();
         if (const Message* m = script.shown()) {
             const bool trade = m->trade;
-            if (declines && !m->answer.empty()) {
+            if ((declines || dirty) && !m->answer.empty()) {
                 ++declined;
                 click(panel.cross_button());
                 return;
@@ -175,6 +179,7 @@ struct Player {
         for (size_t i = 0; i < world.portables.size(); ++i) {
             if (world.portables[i].type == "junk" && !recycler) continue;
             if (merchant && World::goods(world.portables[i].type)) continue;  // the goods stay on the floor
+            if (dirty && world.portables[i].content == "charger" && world.cured()) continue;
             if (world.beam_in(i)) return;
         }
         for (size_t slot = 0; slot < world.buffer.size(); ++slot) {
@@ -187,7 +192,11 @@ struct Player {
                     if (room.at.type == "sick_bay" && !room.units &&
                         world.put_down(slot, room.at.deck, room.at.x, room.at.y))
                         return;
-            } else if (crate.type == "technology_crate") {
+            } else if (dirty &&
+                       ((crate.type == "scutter_crate" && world.scutter_count() > 0) || crate.content == "recycler" ||
+                        crate.content == "charger" || crate.content == "lavotron")) {
+                continue;
+            } else if (crate.type == "technology_crate" || crate.type == "furniture_plan_crate") {
                 if (world.unpack(slot, 0, 0, Deck::kSub, 0)) return;
             } else if (crate.type == "scutter_crate") {
                 for (int x = 1; x < 15; ++x)
@@ -199,6 +208,17 @@ struct Player {
                 RoomPlacement room{crate.content, 0, 0, Deck::kSub, 0};
                 if (spot(room) && world.unpack(slot, room.x, room.y, room.deck, room.quarter_turns)) return;
             }
+        }
+        if (dirty && world.cured() > 4 && !world.sites()) {
+            // The droid has no time to clean: it carries a crate to and fro.
+            for (size_t i = 0; i < world.portables.size(); ++i) {
+                if (world.portables[i].content != "charger") continue;
+                for (int y = 12; y < 20; ++y)
+                    if (world.carry(i, Deck::kSub, world.portables[i].x < 8 ? 14 : 1, y)) return;
+            }
+            for (size_t slot = 0; slot < world.buffer.size(); ++slot)
+                for (int y = 12; world.buffer[slot].content == "charger" && y < 20; ++y)
+                    if (world.put_down(slot, Deck::kSub, 1, y)) return;
         }
         if (neglects && world.cured() > 1) {
             for (const Peep& p : world.peeps())
@@ -756,6 +776,20 @@ RE_TEST_DATA(mission_2_is_lost_by_neglect) {
     check(play.script.result() == MissionRun::Result::kLost, "lost: " + play.progress());
     check(play.script.result_key() == "lev02_death10", play.script.result_key());
     check(play.world.deaths() > 10, std::to_string(play.world.deaths()) + " dead");
+}
+
+// The health inspectors: whoever lets litter lie and vermin grow is warned twice, the third time it is over.
+RE_TEST_DATA(mission_2_is_lost_by_the_inspectors) {
+    Play play(game_dir, false, 2);
+    play.player.dirty = true;
+    play.run();
+    const World& world = play.world;
+    check(play.script.result() == MissionRun::Result::kLost, "lost: " + play.progress());
+    check(play.script.variable("inspectorwarning") == 3, std::to_string(play.script.variable("inspectorwarning")));
+    check(play.script.result_key() == "lev02_inspectors05", play.script.result_key());
+    check(!world.vermin().empty(), std::to_string(world.vermin().size()) + " vermin, " +
+                                       std::to_string(world.litter().size()) + " litter, " +
+                                       std::to_string(world.cured()) + " cured");
 }
 
 RE_TEST_DATA(mission_2_goes_on_from_saved_games) {

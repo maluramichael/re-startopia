@@ -121,9 +121,12 @@ Rect Hand::row(int index, int rows, int ui_width, int ui_height) {
     return {panel.x, panel.y - 4 - (rows - index) * kRowHigh, kWindowWide, kRowHigh};
 }
 
-std::vector<std::string> Hand::pieces() const {
+std::vector<std::string> Hand::pieces(const World& world) const {
     if (!draft_ || tool_.empty()) return {};
     std::vector<std::string> out = room_furniture(draft_->type);
+    out.erase(
+        std::remove_if(out.begin(), out.end(), [&](const std::string& piece) { return !world.can_furnish(piece); }),
+        out.end());
     out.insert(out.begin(), "door");
     return out;
 }
@@ -138,6 +141,11 @@ const PortablePlacement* Hand::crate(const World& world) const {
 bool Hand::crate_selected(const World& world, const char* type) const {
     const PortablePlacement* const chosen = crate(world);
     return chosen && chosen->type == type;
+}
+
+// A crate that tells the player something: how to build a room, or a piece of furniture.
+bool Hand::knowledge_selected(const World& world) const {
+    return crate_selected(world, "technology_crate") || crate_selected(world, "furniture_plan_crate");
 }
 
 bool Hand::plan_selected(const World& world) const {
@@ -163,8 +171,7 @@ std::vector<std::string> Hand::orders(const World& world) const {
 
 bool Hand::shown(const World& world, Button which) const {
     const bool droid = crate_selected(world, "scutter_crate");
-    if (which == kUnpack)
-        return !unpacking_ && !draft_ && (plan_selected(world) || droid || crate_selected(world, "technology_crate"));
+    if (which == kUnpack) return !unpacking_ && !draft_ && (plan_selected(world) || droid || knowledge_selected(world));
     const bool furnishing = draft_ && !tool_.empty();
     if (which == kRotate) return furnishing || (unpacking_ && !drawing_plan(world) && !droid);
     if (which == kCancel) return !draft_ && (selected_ >= 0 || unpacking_ || numbered(world, peep_));
@@ -283,7 +290,7 @@ bool Hand::unpack_opened(World& world) {
     const std::string type = world.portables[index].type;
     peep_ = -1;
     turns_ = 0;
-    if (type == "scutter_crate" || type == "technology_crate") {
+    if (type == "scutter_crate" || type == "technology_crate" || type == "furniture_plan_crate") {
         const bool done = world.unpack_standing(index, 0, 0, Deck::kSub, 0);
         opened_.reset();
         return done;
@@ -377,8 +384,7 @@ bool Hand::adjust(const Camera& camera, const World& world) {
 void Hand::unpack(World& world) {
     if (plan_selected(world) || crate_selected(world, "scutter_crate")) {
         unpacking_ = true;
-    } else if (crate_selected(world, "technology_crate") &&
-               world.unpack(static_cast<size_t>(selected_), 0, 0, Deck::kSub, 0)) {
+    } else if (knowledge_selected(world) && world.unpack(static_cast<size_t>(selected_), 0, 0, Deck::kSub, 0)) {
         selected_ = -1;
     }
 }
@@ -521,7 +527,7 @@ bool Hand::press(const Camera& camera, World& world) {
     }
     // The rest of an open window takes the click.
     if ((draft_ && !grab_) || menu_) {
-        const std::vector<std::string> offered = menu_ ? orders(world) : pieces();
+        const std::vector<std::string> offered = menu_ ? orders(world) : pieces(world);
         const int rows = static_cast<int>(offered.size());
         for (int i = 0; i < rows; ++i) {
             if (!row(i, rows, ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) continue;
@@ -697,7 +703,7 @@ void Hand::draw_factory(const World& world, std::vector<Layer>& out) {
 void Hand::draw_window(const World& world, std::vector<Layer>& out) {
     if ((!draft_ || grab_) && !menu_) return;
     const auto add = [&](const Rect& r, const Image& image) { out.push_back({&image, ui_.place(r)}); };
-    const std::vector<std::string> offered = menu_ ? orders(world) : pieces();
+    const std::vector<std::string> offered = menu_ ? orders(world) : pieces(world);
     const int rows = static_cast<int>(offered.size());
     for (int i = 0; i < rows; ++i) {
         const std::string& what = offered[static_cast<size_t>(i)];
@@ -832,11 +838,12 @@ void Hand::draw_crate(const World& world, std::vector<Layer>& out) {
         image = Image(at->w, at->h);
         draw_sprite(image, art("crates/32cargopanel01"), {0, 0, 128, 128}, 0, 0);
         // The icons lie four by four; the third of the third row stands for all that is not known.
-        const Rect cell = crate.type == "scutter_crate"      ? Rect{1, 3}
-                          : crate.type == "hard_plan_crate"  ? Rect{2, 3}
-                          : crate.type == "furniture_crate"  ? Rect{3, 3}
-                          : crate.type == "technology_crate" ? Rect{0, 1}
-                                                             : Rect{0, 2};
+        const Rect cell = crate.type == "scutter_crate"          ? Rect{1, 3}
+                          : crate.type == "hard_plan_crate"      ? Rect{2, 3}
+                          : crate.type == "furniture_crate"      ? Rect{3, 3}
+                          : crate.type == "furniture_plan_crate" ? Rect{3, 3}
+                          : crate.type == "technology_crate"     ? Rect{0, 1}
+                                                                 : Rect{0, 2};
         draw_sprite(image, art("crates/32allcrates"), {cell.x * 64, cell.y * 64, 64, 64}, 32, 32);
         font_.draw(image, name, (128 - font_.width(name)) / 2, 103, kCyan);
     }

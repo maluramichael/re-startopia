@@ -656,6 +656,13 @@ RE_TEST_DATA(station_crate_window) {
     check(hand.crate_window(world).has_value(), "over the droid's too");
     click_icon();
     check(world.scuzzers().size() == droids + 1 && world.portables.empty(), "the droid steps out where the crate was");
+
+    check(!world.can_furnish("dispenser"), "a dispenser is not known yet");
+    world.portables.push_back({"furniture_plan_crate", "dispenser", 9, 10, Deck::kSub, 0, 0});
+    point_at(9, 10);
+    hand.menu_press(camera, world);
+    click_icon();
+    check(world.can_furnish("dispenser") && world.portables.empty(), "its plan does that, and the crate is gone");
 }
 
 // The player's first actions in mission 1, clicked through the station camera: beam a crate into the pattern buffer,
@@ -793,7 +800,7 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
         // Too narrow (the mission asks for 4) is refused the same way.
         check(cell(4, 7) && !cell(3, 7) && cell(5, 7) && plan_is(1, 6, 5, 4), "three cells are too narrow");
         check(cell(3, 9) && cell(3, 10) && plan_is(1, 6, 5, 5), "five by five again");
-        check(hand.pieces().empty() && hand.draft()->fittings.empty(), "no furniture yet");
+        check(hand.pieces(world).empty() && hand.draft()->fittings.empty(), "no furniture yet");
         shot("berth_adjusting");
         check(!click(Hand::button(Hand::kAccept)) && hand.draft(), "the plan is confirmed");
         // Nothing stands in it yet: the sheet stays, below the one of the chosen piece.
@@ -811,13 +818,13 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
 
         for (int x = 1; x <= 5; ++x) check(cell(x, 6), "bunk " + std::to_string(x));
         check(cell(3, 6) && hand.draft()->fittings.size() == 4 && cell(3, 6), "taken out and put back");
-        check(hand.pieces().size() == 5, "door, bunk, clock, image projector and lamp");
+        check(hand.pieces(world).size() == 5, "door, bunk, clock, image projector and lamp");
         click(Hand::row(0, 5));
         check(!cell(3, 8), "a door needs a wall");
         check(cell(3, 10), "the door");
         // What only looks nice: on a wall, or anywhere.
         const auto choose = [&](const char* piece) {
-            const std::vector<std::string> pieces = hand.pieces();
+            const std::vector<std::string> pieces = hand.pieces(world);
             const auto at = std::find(pieces.begin(), pieces.end(), piece) - pieces.begin();
             click(Hand::row(static_cast<int>(at), static_cast<int>(pieces.size())));
             check(hand.tool() == piece, std::string("chosen: ") + piece);
@@ -1070,4 +1077,118 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
     check(click(Hand::button(Hand::kAccept)) && world.rooms().size() == standing + 1 && world.energy.stored < 50000,
           "ordered");
     check(!hand.unpacking() && !hand.draft(), "done");
+}
+
+// A sick bay with everything in it: the droid of the diagnosis unit flies to the patient, who then goes with the doctor
+// from piece to piece, and a rat, a rash and a burst are drawn.
+RE_TEST_DATA(station_sick_bay_with_all_its_furniture) {
+    const std::string dir = game_dir + "/app";
+    const MissionStart start = load_mission(dir, 1);
+    World world(dir, 1, start);
+    StationScene scene(dir, start);
+    const RoomPlacement bay{"sick_bay",
+                            4,
+                            3,
+                            Deck::kSub,
+                            0,
+                            8,
+                            5,
+                            {{"door", 11, 5, 1},
+                             {"health_charts", 5, 3, 0},
+                             {"dispenser", 7, 3, 0},
+                             {"medi_bed", 5, 5, 0},
+                             {"x_ray_machine", 8, 5, 0},
+                             {"waiting_couch", 10, 3, 0}}};
+    world.add_room(bay, room_footprint(bay));
+    world.add_peep({"grey", true, {2, 0, 0}});
+    Guest guest{"salt_hog", false};
+    guest.needs[kBody] = 3000, guest.disease = 3;
+    world.add_peep(guest);
+    const int number = world.peeps().back().number;
+    world.energy.stored = 1000;
+
+    Camera camera;
+    camera.position = {7.5f * kCellSize, 8.5f * kCellSize, -1300};
+    camera.pitch = 380;
+    const auto draw = [&](const std::string& name) {
+        std::vector<RoomPlacement> rooms;
+        for (const Room& r : world.rooms()) rooms.push_back(r.at);
+        scene.place(rooms, world.portables, world.litter());
+        scene.treat(medidroids(world, 0));
+        Frame frame;
+        frame.triangles = scene.view(camera, world.round() / 6.0, true, {}, figures(world, 0));
+        if (const char* folder = std::getenv("STARTOPIA_SHOTS")) {
+            Image picture(kSceneWidth, kSceneHeight);
+            compose(frame, picture);
+            check(write_bmp(std::string(folder) + "/" + name + ".bmp", picture), "write " + name);
+        }
+        return frame.triangles.size();
+    };
+    const auto all = [&](Figure::Model model) {
+        std::vector<Figure> out;
+        for (const Figure& f : figures(world, 0))
+            if (f.model == model) out.push_back(f);
+        return out;
+    };
+    const auto droid = [&] { return medidroids(world, 0).at(0).at; };
+
+    world.step();
+    const Vec3 home = droid();
+    check(home.x == 5.5f * kCellSize && home.y == 3.5f * kCellSize && home.z == -384, "the droid waits at its monitor");
+    float lowest = home.z, farthest = 0;
+    std::vector<int> visited;
+    std::vector<std::string> takes;
+    for (int round = 0; round < 4000 && !world.cured() && !world.deaths(); ++round) {
+        world.step();
+        const Peep* const p = world.peep(number);
+        if (p->job != Peep::Job::kUse || p->place < 0) continue;
+        world.peep(number)->needs[kBody] = visited.size() < 4 ? 1500 : 5500;  // it has to see every piece
+        if (visited.empty() || visited.back() != p->place) visited.push_back(p->place);
+        lowest = std::max(lowest, droid().z), farthest = std::max(farthest, std::abs(droid().y - home.y));
+        const std::string piece = bay.fittings[static_cast<size_t>(p->place)].type;
+        camera.position.y = (visited.size() < 3 ? 6.5f : 8.5f) * kCellSize;
+        for (const Figure& f : figures(world, 0)) takes.push_back(f.take);
+        if (const int moment = piece == "health_charts" ? round : p->busy; moment % 12 == 5)
+            draw("sick_bay_" + std::to_string(visited.size()) + "_" + piece + "_" + std::to_string(moment));
+    }
+    check(world.cured() == 1 && visited == std::vector<int>({1, 2, 3, 4}), "it is healed at the last of the pieces");
+    check(lowest > -200 && farthest > 0.9f * kCellSize,
+          "the droid comes to the doctor's hand and goes to the patient: " + std::to_string(farthest));
+    for (const char* take : {"callpod", "typingpod", "ponder", "heal", "table", "pressbutton", "walksick"})
+        check(std::find(takes.begin(), takes.end(), take) != takes.end(), take);
+    check(droid().x == home.x && droid().y == home.y && droid().z == home.z, "and is back");
+
+    // Sick peeps show it. Then one bursts.
+    int disease = 0;
+    for (const char* race : {"salt_hog", "zedem_monk", "targ"}) {
+        world.add_peep({race, false});
+        Peep& p = *world.peep(world.peeps().back().number);
+        const int cell = 3 + 2 * disease;
+        p.x = p.from_x = cell, p.y = p.from_y = 10, p.walked = World::kRoundsPerCell;
+        p.disease = p.skin = ++disease, p.strength = 255;
+    }
+    world.energy.stored = 0;
+    camera.position = {5.5f * kCellSize, 14.5f * kCellSize, -700};
+    camera.pitch = 200;
+    check(all(Figure::kSaltHog).back().disease == kExplodyHead && all(Figure::kSaltHog).back().strength == 1, "rash");
+    const size_t ill = draw("diseases");
+    for (const Peep& p : world.peeps()) world.peep(p.number)->strength = 0;
+    check(ill > draw("diseases_none"), "the rash is drawn over the skin");
+    const int doomed = all(Figure::kSaltHog).empty() ? 0 : world.peeps()[world.peeps().size() - 3].number;
+    world.peep(doomed)->needs[kBody] = 0, world.peep(doomed)->strength = 255;
+    world.drop_litter(Deck::kSub, 6, 11);
+    for (int round = 0; round < 40; ++round) {
+        world.step();
+        const std::vector<Figure> hogs = all(Figure::kSaltHog);
+        check(std::count_if(hogs.begin(), hogs.end(), [](const Figure& f) { return f.burst >= 0; }) == 1, "it bursts");
+        if (round < 3 || round % 10 == 5) draw("burst_" + std::to_string(round));
+    }
+    for (int round = 0; round < 190 * World::kRoundsPerSecond && world.vermin().empty(); ++round) world.step();
+    check(all(Figure::kVermin).size() == 1 && all(Figure::kVermin)[0].take == std::string("climbout"), "a rat");
+    for (int round = 0; round < 12 && !world.vermin().empty(); ++round) {
+        const Vermin& v = world.vermin()[0];
+        camera.position = {(v.x + 0.5f) * kCellSize, (v.y + 3) * kCellSize, -400};
+        if (round % 4 == 2) draw("vermin_" + std::to_string(round));
+        world.step();
+    }
 }

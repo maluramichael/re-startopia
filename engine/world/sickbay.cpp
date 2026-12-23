@@ -93,7 +93,7 @@ void World::tend(size_t index) {
         }
         switch (m.state) {
             case State::kHome:
-                if (!doctor || !lying) {
+                if (!doctor || !lying || !arrived(*doctor) || !arrived(*lying)) {
                     m.count = 0;
                 } else if (++m.count >= kCallRounds) {
                     m.patient = lying->number;
@@ -122,7 +122,7 @@ void World::tend(size_t index) {
             case State::kReturns:
                 if (!there) break;
                 go(State::kHome);
-                if (same) discharge(*peep(m.patient));
+                if (same) go_on(*peep(m.patient));
                 m.patient = -1;
                 break;
         }
@@ -163,7 +163,7 @@ void World::discharge(Peep& p) {
     if (take_supplies(room) && healthy && !p.resident) pay(p, room, kTreatmentPrice);
     ++room.uses;
     use(static_cast<size_t>(p.target));
-    p.job = Peep::Job::kIdle, p.place = -1, p.busy = 0;
+    go_to(p, -1);
 }
 
 // The exe, 0x426810 and 0x4A1520: from six tenths of its mood on a visitor adds what is above that as a share of the

@@ -24,9 +24,9 @@ constexpr Service kServices[] = {
     {"berth", kSleep, "CUTOFF_TIRED", "MOOD_INC_RESTING", 5},
 };
 // The diseases in the order of the exe's numbers (0x5C44D0), from 1 on, as the moods files name them.
-constexpr const char* kDiseases[] = {"EXPLODYHEAD", "BLOTCHYGREEN",      "SPACEPLAGUE", "ALIENSPAWN",
-                                     "COMMONCOLD",  "RADIATIONSICKNESS", "SOLARFEVER",  "LUNAPSYCHOSIS",
-                                     "NYMPHITUS",   "GUTWORMS",          "DROOPEYE",    "HYPERACTIVITUS"};
+constexpr const char* kDiseaseNames[kDiseases] = {"EXPLODYHEAD", "BLOTCHYGREEN",      "SPACEPLAGUE", "ALIENSPAWN",
+                                                  "COMMONCOLD",  "RADIATIONSICKNESS", "SOLARFEVER",  "LUNAPSYCHOSIS",
+                                                  "NYMPHITUS",   "GUTWORMS",          "DROOPEYE",    "HYPERACTIVITUS"};
 // Rounds after which who waits for a free piece in the sick bay looks round for another one.
 constexpr int kPatience = 30;
 
@@ -91,6 +91,10 @@ void change(Peep& p, const std::vector<int>& by) {
         p.needs[i] = std::max(0, std::min(kNeedMost, p.needs[i] + by[i]));
 }
 
+const char* disease_name(int disease) {
+    return kDiseaseNames[disease - 1];
+}
+
 int expected_rank(const Peep& p) {
     return std::max(p.rank, (p.talent[0] + p.talent[1] + p.talent[2]) / 3);
 }
@@ -109,16 +113,37 @@ std::array<float, 2> World::inside(const Peep& p) const {
         return {room.at.x + room.size.along / 2.0f + front[0] + 1.5f * side[0],
                 room.at.y + room.size.across / 2.0f + front[1] + 1.5f * side[1]};
     }
+    if (room.at.type == "sick_bay") {
+        const std::array<float, 2> from = bay_spot(p, p.came), to = bay_spot(p, p.place);
+        const float done = static_cast<float>(p.stride) / static_cast<float>(std::max(1, bay_way(p)));
+        return {from[0] + (to[0] - from[0]) * done, from[1] + (to[1] - from[1]) * done};
+    }
     if (p.place >= 0 && p.place < static_cast<int>(room.at.fittings.size())) {
         const Fitting& piece = room.at.fittings[static_cast<size_t>(p.place)];
-        if (piece.type == "health_charts") {
-            // Doctor and patient on the two ends of its open side.
-            const std::array<int, 2> cell = fitting_cells(piece)[p.patient ? 3 : 5];
-            return {cell[0] + 0.5f, cell[1] + 0.5f};
-        }
         return {piece.x + 0.5f, piece.y + 0.5f};
     }
     return {room.at.x + room.size.along / 2.0f, room.at.y + room.size.across / 2.0f};
+}
+
+// Doctor and patient at the pieces, in cells from the piece's own before it is turned. Every piece has
+// a red plate on its floor for the patient and a yellow one for the doctor; recordings of the original show both at the
+// diagnosis unit. assumption: the patient of the x-ray machine stands between its plates.
+std::array<float, 2> World::bay_spot(const Peep& p, int place) const {
+    const std::vector<Fitting>& pieces = rooms_[static_cast<size_t>(p.target)].at.fittings;
+    if (place < 0 || place >= static_cast<int>(pieces.size())) return {p.x + 0.5f, p.y + 0.5f};
+    const Fitting& piece = pieces[static_cast<size_t>(place)];
+    std::array<float, 2> at{};
+    if (piece.type == "health_charts") at = p.patient ? std::array<float, 2>{0, 1} : std::array<float, 2>{-1, 0};
+    if (piece.type == "dispenser") at = p.patient ? std::array<float, 2>{0, 0} : std::array<float, 2>{1, 0};
+    if (piece.type == "medi_bed") at = p.patient ? std::array<float, 2>{0.4f, 0.5f} : std::array<float, 2>{-0.5f, 0.5f};
+    if (piece.type == "x_ray_machine") at = p.patient ? std::array<float, 2>{0.6f, 0.5f} : std::array<float, 2>{2, 0};
+    for (int q = 0; q < (piece.quarter_turns & 3); ++q) at = {-at[1], at[0]};
+    return {piece.x + 0.5f + at[0], piece.y + 0.5f + at[1]};
+}
+
+int World::bay_way(const Peep& p) const {
+    const std::array<float, 2> from = bay_spot(p, p.came), to = bay_spot(p, p.place);
+    return kRoundsPerCell * static_cast<int>(std::lround(std::abs(to[0] - from[0]) + std::abs(to[1] - from[1])));
 }
 
 int World::walk_in(const Peep& p) const {
@@ -359,7 +384,9 @@ void World::feel(Peep& p) {
         // The machine pays out at the end.
         if (used && used->need != kNourishment) change(p, data_.mood(used->mood, p.race));
     }
-    if (p.disease) change(p, data_.mood(std::string("MOOD_INC_DISEASE_") + kDiseases[p.disease - 1], p.race));
+    if (p.disease) change(p, data_.mood(std::string("MOOD_INC_DISEASE_") + disease_name(p.disease), p.race));
+    if (p.partner < 0 && data_.moods.count("MOOD_INC_VERMIN_INFECT"))
+        change(p, data_.mood("MOOD_INC_VERMIN_INFECT", p.race));
     for (const Bad& bad : kBad)
         if (p.needs[bad.need] < data_.mood(bad.cutoff, p.race)[0]) change(p, data_.mood(bad.mood, p.race));
 }
@@ -633,30 +660,84 @@ int World::bay_for(const Peep& p) const {
     return best;
 }
 
+// At the other pieces the Grey works 6 - skill times: "heal" at the bed, 15 frames, "ponder" at the other two, 18. The
+// x-ray machine takes its two pictures as well.
+int World::piece_rounds(const std::string& type, int skill) {
+    const int frames = (type == "medi_bed" ? 15 : 18) * (6 - skill);
+    return (frames * kRoundsPerSecond + 29) / 30 + (type == "x_ray_machine" ? 8 : 0);
+}
+
+// assumption: the next one in the list, so that every kind gets its turn.
+int World::free_piece(int room, int after) const {
+    const std::vector<Fitting>& pieces = rooms_[static_cast<size_t>(room)].at.fittings;
+    const int count = static_cast<int>(pieces.size());
+    for (int k = 1; k <= count; ++k) {
+        const int i = (after + k) % count;
+        const std::string& type = pieces[static_cast<size_t>(i)].type;
+        if ((type == "dispenser" || type == "medi_bed" || type == "x_ray_machine") && !at_piece(room, i, true) &&
+            !at_piece(room, i, false))
+            return i;
+    }
+    return -1;
+}
+
+void World::go_to(Peep& p, int place) {
+    p.came = p.place, p.place = place, p.stride = 0, p.busy = 0;
+}
+
+// After a treatment (the exe, 0x4796E0): whose body is not well enough yet goes on with its doctor to a piece of
+// furniture for the hard cases, and to another one after that. Without a free one it has to come again.
+void World::go_on(Peep& p) {
+    const Peep* const doctor = at_piece(p.target, p.place, false);
+    const int next = p.needs[kBody] < data_.mood("CUTOFF_ILLNESS", p.race)[0] ? free_piece(p.target, p.place) : -1;
+    if (!doctor || next < 0) return discharge(p);
+    go_to(*peep(doctor->number), next);
+    go_to(p, next);
+}
+
 // A round in the sick bay (the exe, 0x4796E0 and 0x41A190). What the doctor does with the patient at the charts is up
-// to the droid, see tend(). ponytail: without the furniture that treats the hard cases, the disease fading out, and
-// what is contagious or explodes.
+// to the droid, see tend().
 void World::attend(Peep& p) {
     Room& room = rooms_[static_cast<size_t>(p.target)];
-    const auto leave = [&] { p.job = Peep::Job::kIdle, p.place = -1, p.busy = 0; };
-    if (!room.working() || p.place < 0 || p.place >= static_cast<int>(room.at.fittings.size())) return leave();
-    if (!p.patient) {
-        if (at_piece(p.target, p.place, true)) return;
-        if (!p.resident || ((round_ + p.number) % kRoundsPerSecond == 0 && (ill(p) || wish(p)[0] >= 0))) leave();
+    std::vector<Fitting>& pieces = room.at.fittings;
+    if (!room.working() || p.place >= static_cast<int>(pieces.size())) {
+        p.job = Peep::Job::kIdle, p.place = -1, p.busy = 0;
         return;
     }
-    if (room.at.fittings[static_cast<size_t>(p.place)].type == "waiting_couch") {
+    if (!arrived(p)) {
+        ++p.stride;
+        return;
+    }
+    if (p.place < 0) {  // out of the door
+        p.job = Peep::Job::kIdle, p.busy = 0;
+        return;
+    }
+    const std::string& type = pieces[static_cast<size_t>(p.place)].type;
+    if (!p.patient) {
+        if (at_piece(p.target, p.place, true)) return;
+        if (!p.resident || ((round_ + p.number) % kRoundsPerSecond == 0 && (ill(p) || wish(p)[0] >= 0)))
+            go_to(p, -1);
+        else if (type != "health_charts")
+            go_to(p, bay_place(p));
+        return;
+    }
+    if (type == "waiting_couch") {
         // The worst goes first.
         const bool worse = std::any_of(peeps_.begin(), peeps_.end(), [&](const Peep& o) {
             return o.number != p.number && o.job == Peep::Job::kUse && o.target == p.target && o.patient &&
-                   o.place >= 0 && o.place < static_cast<int>(room.at.fittings.size()) &&
-                   room.at.fittings[static_cast<size_t>(o.place)].type == "waiting_couch" &&
-                   o.needs[kBody] < p.needs[kBody];
+                   o.place >= 0 && o.place < static_cast<int>(pieces.size()) &&
+                   pieces[static_cast<size_t>(o.place)].type == "waiting_couch" && o.needs[kBody] < p.needs[kBody];
         });
         const int charts = worse ? -1 : bay_place(p);
-        if (charts >= 0 && room.at.fittings[static_cast<size_t>(charts)].type == "health_charts")
-            p.place = charts, p.busy = 0;
+        if (charts >= 0 && pieces[static_cast<size_t>(charts)].type == "health_charts") go_to(p, charts);
+        return;
     }
+    if (type == "health_charts") return;
+    const Peep* const doctor = at_piece(p.target, p.place, false);
+    if (!doctor) return go_to(p, -1);
+    if (!arrived(*doctor) || ++p.busy < piece_rounds(type, doctor->talent[0])) return;
+    change(p, data_.mood("MOOD_INC_CURING", p.race));
+    go_on(p);
 }
 
 void World::tally(std::array<int, 32>& counts, const Peep& p) {
@@ -667,8 +748,13 @@ bool World::run(Peep& p) {
     if (round_ % kRoundsPerSecond == 0) feel(p);
     if (p.needs[kBody] < data_.mood("CUTOFF_DIE", p.race)[0]) {
         tally(deaths_, p);
+        // ponytail: whoever dies of something else lies there for a while in the original, and bursts then.
+        if (p.disease == kExplodyHead) burst(p);
         return false;
     }
+
+    fade(p);
+    if (p.job != Peep::Job::kIdle) p.idle = 0;
 
     if (p.job == Peep::Job::kUse && rooms_[static_cast<size_t>(p.target)].at.type == "sick_bay") {
         attend(p);
@@ -696,6 +782,7 @@ bool World::run(Peep& p) {
         if (used.need == kNourishment) {
             if (p.busy < kVendorRounds) return true;
             change(p, data_.mood(used.mood, p.race));
+            p.wrapper = true;
         } else if (p.needs[used.need] < kNeedMost && room.working()) {
             return true;
         }
@@ -711,8 +798,18 @@ bool World::run(Peep& p) {
         change(p, data_.mood("MOOD_GONE_FOR_A_PISS", p.race));
         drop_litter(p.deck, p.x, p.y);
     }
+    // The exe, 0x428410: what is left of the meal goes onto the first cell with nothing on it, but not in the first
+    // hundred seconds of a mission. ponytail: the original also looks for a litter bin, which cannot be built yet.
+    if (p.wrapper && round_ > 100 * kRoundsPerSecond && !rubbish(p.deck, p.y * kGridAlong + p.x) &&
+        free_cell(p.deck, p.x, p.y) &&
+        static_cast<int>(litter_.size()) < tuned("LITTER_PER_SEGMENT_DECK", 50) * segment_decks()) {
+        p.wrapper = false;
+        drop_litter(p.deck, p.x, p.y);
+    }
+    if (p.partner && chats(p)) return true;
     if (p.job == Peep::Job::kIdle) choose(p);
     if (p.job == Peep::Job::kIdle) {
+        if (chats(p)) return true;
         // ponytail: nothing to do: it strolls to a spot of its own, another one every minute.
         const int cells = wide() * kSegmentCellsAcross;
         const int spot = (p.number * 131 + round_ / (60 * kRoundsPerSecond) * 37) % cells;
@@ -774,7 +871,7 @@ bool World::run(Peep& p) {
         if (p.since < 0) p.since = round_;
         p.place = bay_place(p);
         if (p.place >= 0)
-            p.job = Peep::Job::kUse, p.busy = 0;
+            p.job = Peep::Job::kUse, p.busy = 0, p.came = -1, p.stride = 0;
         else if (!p.patient || round_ - p.since >= kPatience)
             p.job = Peep::Job::kIdle;
         return true;

@@ -54,6 +54,8 @@ std::optional<RoomPlacement> spot(const World& world, const std::string& type) {
                                                                {"waiting_couch", room.x + 4, room.y + 1, 0},
                                                                {"waiting_couch", room.x + 4, room.y + 2, 0},
                                                                {"waiting_couch", room.x + 4, room.y + 3, 0}});
+                if (piece == "health_charts" && world.can_furnish("dispenser"))
+                    room.fittings.push_back({"dispenser", room.x + 2, room.y + 4, 2});
                 return room;
             }
     return std::nullopt;
@@ -379,7 +381,7 @@ bool Autopilot::finish_room(const StationPlay& play) {
                                        [&](const Fitting& d) { return d.type == f.type && d.x == f.x && d.y == f.y; });
         if (there) continue;
         if (hand.tool() != f.type) {
-            const std::vector<std::string> pieces = hand.pieces();
+            const std::vector<std::string> pieces = hand.pieces(play.world);
             const auto row = std::find(pieces.begin(), pieces.end(), f.type) - pieces.begin();
             click(play, Hand::row(static_cast<int>(row), static_cast<int>(pieces.size()), w, h));
         } else if (f.type != "door" && hand.turns() != f.quarter_turns) {
@@ -490,7 +492,8 @@ bool Autopilot::start_something(const StationPlay& play) {
             if (std::none_of(world.rooms().begin(), world.rooms().end(),
                              [](const Room& r) { return r.at.type == "sick_bay" && r.working() && !r.units; }))
                 continue;
-        } else if (crate.type != "junk" && crate.type != "technology_crate" && crate.type != "scutter_crate") {
+        } else if (crate.type != "junk" && crate.type != "technology_crate" && crate.type != "scutter_crate" &&
+                   crate.type != "furniture_plan_crate") {
             continue;
         }
         click(play, Hand::slot(static_cast<int>(slot), w, h));

@@ -44,7 +44,7 @@ Jobs: (doppelt). Kämpfer: (doppelt). Klima, Platzzahlen: (einfach). Gem-Slug-Ka
 - Tod kostet 1000 E Entschädigung. (einfach)
 - Niedriges Mind oder Soul macht kriminell, je Rasse andere Delikte (z. B. Salt Hog zweigt im Recycler ab, Grey behandelt falsch). Security Scuzzer: ignorieren, warnen, verhaften, töten. Ohne Zelle wird abgeschoben. (doppelt)
 - Krankheiten: Strahlung, Erkältung, Sonnenfieber, Nymphitus, Lunar Psychosis, Hyperactivitus, Darmwurm, Droop Eye, Volatile (explodiert), Blotchy Green, Weltraumpest, Alien Spawn. (einfach)
-- Schädlinge: Ungeziefer frisst Müll und überträgt Krankheiten. Memaus fressen Müll, werden nach 5 Stück infektiös; aus Alien Spawn schlüpft nach etwa 200 s ein Skrasher (etwa 6 Security Scuzzer nötig). (einfach)
+- Schädlinge: Ungeziefer frisst Müll und überträgt Krankheiten. In der Exe entsteht es aus liegendem Müll und steckt beim Plaudern an, siehe [architecture.md](architecture.md#contagion-and-vermin). Memaus fressen Müll, werden nach 5 Stück infektiös; aus Alien Spawn schlüpft nach etwa 200 s ein Skrasher (etwa 6 Security Scuzzer nötig). (einfach)
 - Umweltereignisse: Sonneneruption (Zusatzenergie), Sternbeben (Schäden), Meteore (Comsensor warnt). (doppelt)
 - Getarnte Agenten und Bomben. (doppelt) Entschärfen per Security Scuzzer (doppelt) oder im Analysator bzw. Recycler. (doppelt)
 

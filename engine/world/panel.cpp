@@ -71,6 +71,7 @@ const char* cargo_icon(const std::string& type) {
     if (type == "hard_plan_crate") return "32cargo_hardplan";
     if (type == "scutter_crate") return "32cargo_scuzzer";
     if (type == "technology_crate") return "32cargo_technology";
+    if (type == "furniture_plan_crate") return "32cargo_furnitureplan";
     if (type == "medical_supply_crate") return "32cargo_medical_supply";
     if (type == "food_supply_crate") return "32cargo_food";
     if (type == "industrial_crate") return "32cargo_industrial";

@@ -158,6 +158,63 @@ std::array<WorldTriangle, 2> tile(int x, int y, float z, int turn, const Image& 
     return {{{{c[0], c[2], c[1]}, &picture, picture.translucent}, {{c[0], c[3], c[2]}, &picture, picture.translucent}}};
 }
 
+// A picture with only a part of its alpha left, and of its colour, which is weighted with it.
+const Image& faded(std::map<std::string, Image>& textures, const Image& picture, int eighths) {
+    char key[48];
+    std::snprintf(key, sizeof(key), "faded:%p %d", static_cast<const void*>(&picture), eighths);
+    const auto [it, added] = textures.emplace(key, Image());
+    if (added) {
+        it->second = picture;
+        const auto thin = [&](Image& image) {
+            for (uint32_t& p : image.px) {
+                uint32_t out = 0;
+                for (int shift = 0; shift < 32; shift += 8)
+                    out |= (p >> shift & 255) * static_cast<uint32_t>(eighths) / 8 << shift;
+                p = out;
+            }
+        };
+        thin(it->second);
+        for (Image& level : it->second.smaller) thin(level);
+    }
+    return it->second;
+}
+
+// A patient that has burst (the exe, 0x5C7660): each of its triangles flies its own way, soon only up and down, falls,
+// lies on the floor and fades.
+void scatter(std::vector<WorldTriangle>& posed, size_t first, const Figure& figure,
+             std::map<std::string, Image>& textures) {
+    constexpr float kSpeed = 72, kGravity = 7, kBrake = 0.225f, kStep = 4;  // the exe's own numbers
+    Random random{static_cast<uint32_t>(std::abs(figure.position.x * 31 + figure.position.y))};
+    const int whole = static_cast<int>(figure.burst);
+    const float part = figure.burst - static_cast<float>(whole);
+    const int left = std::max(1, 8 - whole * 8 / kBurstRounds);
+    // The rash over a triangle comes after all of them and flies with it.
+    const size_t skins = figure.disease ? (posed.size() - first) / 2 : posed.size() - first;
+    for (size_t i = 0; i < skins; ++i) {
+        const auto any = [&] { return static_cast<float>(random.next(0x7FFF)) / 16384.0f - 1; };
+        Vec3 speed{any(), any(), any()};
+        const float length = std::max(0.01f, std::sqrt(dot(speed, speed)));
+        speed = speed * (kSpeed / length);
+        Vec3 off{};
+        for (int round = 0; round <= whole; ++round) {
+            const Vec3 next = off + speed * kStep;
+            if (round == whole) {
+                off = off + (next - off) * part;
+                break;
+            }
+            off = next;
+            speed.x *= kBrake, speed.y *= kBrake, speed.z += kGravity * kStep;
+        }
+        for (size_t k = first + i; k < posed.size(); k += skins) {
+            WorldTriangle& t = posed[k];
+            float lowest = -1e9f;
+            for (WorldCorner& c : t.c) c.p = c.p + off, lowest = std::max(lowest, c.p.z);
+            for (WorldCorner& c : t.c) c.p.z -= std::max(0.0f, lowest + 1);
+            if (left < 8) t.texture = &faded(textures, *t.texture, left), t.blend = true;
+        }
+    }
+}
+
 // Collects the triangles of the segment in world coordinates.
 class Builder {
 public:
@@ -377,8 +434,14 @@ void build_free(Builder& scene, const std::string& data, const RoomPlacement& ro
         const Transform where = at(piece.x, piece.y, piece.quarter_turns);
         if (piece.type == "bunk")
             scene.model(folder, file, where, {"bunk base", "bunk base/floor", "bunk pod", "bunk door", "bunk inner"});
-        else if (piece.type == "health_charts")
-            scene.model(folder, "medidroid.SSM", where, {"floor"}), medidroids.push_back(piece);
+        else if (piece.type == "health_charts")  // its droid flies: view()
+            scene.model(folder, file, where, {"monitor", "monitor/floor"}), medidroids.push_back(piece);
+        else if (piece.type == "dispenser")
+            scene.model(folder, file, where, {"dispenser", "dispenser/floor"});
+        else if (piece.type == "medi_bed")
+            scene.model(folder, "medidroid.SSM", where);
+        else if (piece.type == "x_ray_machine")
+            scene.model(folder, file, where, {"XRAYMACHINE", "XRAYMACHINE/floor"});
         else if (piece.type == "waiting_couch")
             scene.model(folder, file, where, {"waitingroomchair", "waitingroomchair/floor"});
         else if (extra)
@@ -454,19 +517,14 @@ Vec3 portable_position(const PortablePlacement& portable) {
 
 // Every crate is the same model in the picture of what it holds (the exe's list, 0x635A70).
 std::string crate_skin(const std::string& type) {
-    static const std::map<std::string, std::string> names{{"hard_plan_crate", "hardplan"},
-                                                          {"scutter_crate", "scutter"},
-                                                          {"technology_crate", "technology"},
-                                                          {"furniture_crate", "furniture"},
-                                                          {"industrial_crate", "industrial"},
-                                                          {"medical_supply_crate", "medical"},
-                                                          {"food_supply_crate", "food"},
-                                                          {"hardware_crate", "hardware"},
-                                                          {"luxury_item_crate", "luxury"},
-                                                          {"damaged_goods_crate", "trashed"},
-                                                          {"ore_crate", "ore"},
-                                                          {"alien_artifact_crate", "alien"},
-                                                          {"black_market_goods_crate", "black market"}};
+    static const std::map<std::string, std::string> names{
+        {"hard_plan_crate", "hardplan"},       {"scutter_crate", "scutter"},
+        {"technology_crate", "technology"},    {"furniture_crate", "furniture"},
+        {"furniture_plan_crate", "furniture"}, {"industrial_crate", "industrial"},
+        {"medical_supply_crate", "medical"},   {"food_supply_crate", "food"},
+        {"hardware_crate", "hardware"},        {"luxury_item_crate", "luxury"},
+        {"damaged_goods_crate", "trashed"},    {"ore_crate", "ore"},
+        {"alien_artifact_crate", "alien"},     {"black_market_goods_crate", "black market"}};
     const auto found = names.find(type);
     return "cargo types/" + (found == names.end() ? "dunno" : found->second) + ".tga";
 }
@@ -560,12 +618,21 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
                 out.push_back(s.texture.empty() ? nullptr
                                                 : &load_texture(parts_->textures, parts_->data, folder, s.texture));
     };
-    constexpr const char* kActors[] = {"scutter.ssm",   "salt hog.ssm", "grey.ssm",      "grekkatag.SSM",
-                                       "zedem.ssm",     "siren.ssm",    "malesiren.ssm", "gor.ssm",
-                                       "karmarama.ssm", "turk.ssm",     "gem slug.ssm"};  // by Figure::Model
+    // By Figure::Model: folder, file, and the one mesh of it, if it is not all of them.
+    constexpr const char* kActors[][3] = {
+        {"", "scutter.ssm", ""},   {"", "salt hog.ssm", ""}, {"", "grey.ssm", ""},
+        {"", "grekkatag.SSM", ""}, {"", "zedem.ssm", ""},    {"", "siren.ssm", ""},
+        {"", "malesiren.ssm", ""}, {"", "gor.ssm", ""},      {"", "karmarama.ssm", ""},
+        {"", "turk.ssm", ""},      {"", "gem slug.ssm", ""}, {"vermin/", "wreevilat.SSM", "wreevilat"}};
     for (int i = 0; i < Figure::kModels; ++i) {
-        parts_->actors[i] = load_ssm(read_file(parts_->data + kActors[i]));
-        pictures(parts_->actors[i], parts_->data, parts_->actor_pictures[i]);
+        const auto& [folder, file, only] = kActors[i];
+        Model& model = parts_->actors[i] = load_ssm(read_file(parts_->data + folder + file));
+        const std::string name = only;
+        if (!name.empty())
+            model.meshes.erase(std::remove_if(model.meshes.begin(), model.meshes.end(),
+                                              [&](const Mesh& mesh) { return mesh.name != name; }),
+                               model.meshes.end());
+        pictures(model, parts_->data + folder, parts_->actor_pictures[i]);
     }
     parts_->recycler = load_ssm(read_file(parts_->data + "Recycler/recycler.SSM"));
     for (const Mesh& mesh : parts_->recycler.meshes) {
@@ -575,8 +642,8 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
                               ? nullptr
                               : &load_texture(parts_->textures, parts_->data, parts_->data + "Recycler/", s.texture));
     }
-    for (const Mesh& mesh : load_ssm(read_file(parts_->data + "sickbay/medidroid.SSM")).meshes) {
-        if (mesh.name != "meddroid") continue;
+    for (const Mesh& mesh : load_ssm(read_file(parts_->data + "sickbay/sickbay double.SSM")).meshes) {
+        if (mesh.name != "medterminal") continue;
         parts_->droid = mesh;
         for (const Submesh& s : mesh.submeshes)
             parts_->droid_pictures.push_back(s.texture.empty() ? nullptr
@@ -632,6 +699,72 @@ const char* name_key(const std::string& race) {
 }
 }  // namespace
 
+namespace {
+
+// ponytail: assumption, vermin keep the half size the original gives them at birth.
+constexpr float kVerminScale = 0.5f;
+
+// The diseases with a picture in data/disease: alien spawn, cold and radiation sickness do not show.
+constexpr const char* kSkins[kDiseases] = {"ExplodyHead", "BlotchyGreen", "SpacePlague", nullptr,
+                                           nullptr,       nullptr,        "SolarFever",  "LunaPsychosis",
+                                           "Nymphitus",   "GutWorms",     "DroopEye",    "Hyperactivitus"};
+bool shows(int disease) {
+    return disease > 0 && kSkins[disease - 1];
+}
+
+// The two of a chat take turns every two seconds.
+const char* talks(int round, int until, int number, int partner) {
+    const bool first = ((until - round) / (2 * World::kRoundsPerSecond)) % 2 == 0;
+    return first == (number > partner) ? "talk" : "listen";
+}
+
+// Doctor or patient in a sick bay: on the way to a piece, or at it.
+void in_bay(const World& world, const Peep& p, float fraction, Figure& figure) {
+    const std::array<float, 2> at = world.inside(p), to = world.bay_spot(p, p.place), from = world.bay_spot(p, p.came);
+    figure.position = {at[0] * kCellSize, at[1] * kCellSize, 0};
+    const int way = world.bay_way(p);
+    if (p.stride < way) {
+        const float dx = to[0] - from[0], dy = to[1] - from[1], step = fraction / static_cast<float>(way);
+        figure.position.x += dx * step * kCellSize, figure.position.y += dy * step * kCellSize;
+        figure.heading = static_cast<int>(std::lround(std::atan2(-dx, dy) * 1024 / kPi)) & 2047;
+        figure.take = world.ill(p) ? "walksick" : "Walk";
+        return;
+    }
+    if (p.place < 0) return;
+    const Fitting& piece = world.rooms()[static_cast<size_t>(p.target)].at.fittings[static_cast<size_t>(p.place)];
+    const Peep* const other = world.at_piece(p.target, p.place, !p.patient);
+    const bool both = other && other->stride >= world.bay_way(*other);
+    const int busy = p.patient ? p.busy : both ? other->busy : 0;
+    int heading = 1024;  // towards the wall the piece stands at, before it is turned
+    figure.take = "Stand";
+    if (piece.type == "waiting_couch") {
+        heading = 0, figure.take = "sitting";  // looks into the room
+    } else if (piece.type == "health_charts" && !p.patient) {
+        heading = 1536;  // at the monitor
+        const std::vector<Medidroid>& droids = world.rooms()[static_cast<size_t>(p.target)].medidroids;
+        if (both && static_cast<size_t>(p.place) < droids.size()) {
+            const Medidroid& m = droids[static_cast<size_t>(p.place)];
+            if (m.state == Medidroid::State::kHome && m.count > 0) figure.take = "callpod";
+            if (m.state == Medidroid::State::kDiagnosis) figure.take = "typingpod";
+        }
+    } else if (piece.type == "dispenser") {
+        heading = p.patient ? 1024 : 512;
+        if (both) figure.take = p.patient ? "pressbutton" : "ponder";
+    } else if (piece.type == "medi_bed") {
+        heading = 1536;  // the patient has the bed behind it and lies back on it, the doctor faces it
+        if (both) figure.take = p.patient ? "table" : "heal";
+    } else if (piece.type == "x_ray_machine") {
+        // Between the plates, with half a turn after the first picture.
+        heading = 512;
+        const int skill = p.patient ? both ? other->talent[0] : 0 : p.talent[0];
+        if (p.patient && busy > World::piece_rounds(piece.type, skill) / 2) heading = 1536;
+        if (both && !p.patient) figure.take = "ponder";
+    }
+    figure.heading = (heading + piece.quarter_turns * 512) & 2047;
+}
+
+}  // namespace
+
 std::vector<Figure> figures(const World& world, float fraction) {
     std::vector<Figure> out;
     // Where it is between the cell it comes from and the one it walks to; true while under way.
@@ -682,16 +815,8 @@ std::vector<Figure> figures(const World& world, float fraction) {
             if (out_again) figure.heading = (figure.heading + 1024) & 2047;
             if (works) figure.heading = ((p.place & 3) * 512) & 2047;
             figure.take = works ? "fix" : "Walk";
-        } else if (room == "sick_bay" && p.place >= 0) {
-            const std::array<float, 2> at = world.inside(p);
-            const Fitting& piece =
-                world.rooms()[static_cast<size_t>(p.target)].at.fittings[static_cast<size_t>(p.place)];
-            figure.position = {at[0] * kCellSize, at[1] * kCellSize, 0};
-            const bool couch = piece.type == "waiting_couch";
-            // On the couch it looks into the room, at the charts towards the machine.
-            figure.heading = ((piece.quarter_turns + (couch ? 0 : 2)) * 512) & 2047;
-            const bool busy = !p.patient && world.at_piece(p.target, p.place, true);
-            figure.take = couch ? "sitting" : busy ? "operatepinger" : "Stand";
+        } else if (room == "sick_bay") {
+            in_bay(world, p, fraction, figure);
         } else if (room == "vendor") {
             // The exe, 0x47DF30: it presses the button, stands, and takes what comes out.
             constexpr int kPress = World::kRoundsPerSecond, kTake = World::kVendorRounds - World::kRoundsPerSecond / 2;
@@ -701,6 +826,35 @@ std::vector<Figure> figures(const World& world, float fraction) {
                 figure.since = (p.busy - (press ? 0 : kTake) + fraction) / World::kRoundsPerSecond;
             }
         }
+        if (p.partner && !walking && room.empty()) figure.take = talks(world.round(), p.chat, p.number, p.partner);
+        figure.disease = shows(p.skin) ? p.skin : 0;
+        figure.strength = static_cast<float>(p.strength) / 255;
+        out.push_back(figure);
+    }
+    for (const Vermin& v : world.vermin()) {
+        if (v.deck != Deck::kSub) continue;
+        Figure figure;
+        const bool walking = stand(v, figure);
+        figure.model = Figure::kVermin;
+        figure.key = "vermin";
+        figure.scale = kVerminScale;
+        figure.take = walking ? "walk" : v.partner ? talks(world.round(), v.chat, v.number, v.partner) : "stand";
+        const bool born = v.age < kClimbRounds;
+        if (born || v.diving) {
+            figure.take = born ? "climbout" : "diveunder";
+            figure.since = (static_cast<float>(born ? v.age : v.diving - 1) + fraction) / World::kRoundsPerSecond;
+        }
+        out.push_back(figure);
+    }
+    for (const Burst& b : world.bursts()) {
+        Figure figure;
+        figure.model = model_of(b.race);
+        figure.key = name_key(b.race);
+        figure.take = "Stand";
+        figure.position = {b.place[0] * kCellSize, b.place[1] * kCellSize, 0};
+        figure.heading = b.heading;
+        figure.disease = b.disease, figure.strength = 1;
+        figure.burst = static_cast<float>(world.round() - b.round) + fraction;
         out.push_back(figure);
     }
     return out;
@@ -1076,7 +1230,7 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
         }
     };
     for (const Figure& figure : figures) {
-        const Transform at{figure.position, static_cast<float>(figure.heading)};
+        const Transform at{figure.position, static_cast<float>(figure.heading), figure.scale};
         const size_t first = posed.size();
         const int number = static_cast<int>(parts_->things.size() + walking.size());
         walking.push_back({{figure.key},
@@ -1090,6 +1244,19 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
                 load_texture(parts_->textures, parts_->data, parts_->data + "Cargo/", crate_skin(figure.crate));
             put(parts_->crate, {&skin}, {at.apply(kCarryAt), at.turn, kCarryScale}, nullptr, -1);
         }
+        if (figure.disease && figure.strength > 0) {
+            // assumption: added to the skin, black in the picture is healthy; how the original mixes them is not read.
+            const Image& rash = load_glow(parts_->textures, parts_->data, parts_->data + "disease/",
+                                          std::string(kSkins[figure.disease - 1]) + ".tga");
+            for (size_t i = first, end = posed.size(); i < end; ++i) {
+                WorldTriangle t = posed[i];
+                t.texture = &rash, t.blend = true;
+                for (WorldCorner& c : t.c)
+                    for (float& light : c.light) light *= figure.strength;
+                posed.push_back(t);
+            }
+        }
+        if (figure.burst >= 0) scatter(posed, first, figure, parts_->textures);
         for (size_t i = first; i < posed.size(); ++i) posed[i].thing = number;
     }
     for (const WorldTriangle& t : posed) add(t);

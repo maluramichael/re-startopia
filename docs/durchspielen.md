@@ -29,9 +29,10 @@ Der Weg folgt dem Missionsskript, Schritt für Schritt in [mission1.md](mission1
 2882, acht Spielminuten. Kommt er zehn Spielminuten lang nicht weiter, endet der Lauf und nennt Runde, Stand des
 Skripts und was in der Hand ist.
 
-In Mission 2 baut er fünf Krankenstationen mit je einem Medidroiden und drei Warteplätzen, dazu fünf Lavotrons, drei
+In Mission 2 baut er fünf Krankenstationen mit je einem Diagnosegerät und drei Warteplätzen, dazu fünf Lavotrons, drei
 Automaten und drei Kojen, stellt acht Greys ein, nimmt jeden Notruf an, legt Medizinkisten auf die Krankenstationen
-und kauft beim Händler nichts. Bei Sieg ist er bei Runde 10347, knapp 29 Spielminuten.
+und kauft beim Händler nichts. Liegt der Plan des Medikamentenspenders vor, stellt er in jede neue Station einen. Bei
+Sieg ist er bei Runde 10608, gut 29 Spielminuten.
 
 In Mission 3 baut er nur, was aus Kisten kommt, dazu die Fabrik, deren Plan er beim Händler kauft. Er stellt einen
 Targ für den Comsensor und vier Salthogs für die Fabrik ein, bestellt dort Luxusgüter, kauft Waren unter vier Fünfteln

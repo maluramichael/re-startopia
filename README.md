@@ -41,7 +41,7 @@ All pictures are taken by the engine itself (`pwsh -File tools/shots.ps1`).
 - Missions 4 to 10, tutorials 2 to 5, the sandbox and multiplayer.
 - Mission 3 without the cargo hold and spoiling goods.
 - Names and several slots for saved games: there is one per mission and profile.
-- Mission 2 without its extras: vermin, contagious and exploding patients, the furniture that treats hard cases, and rooms on the entertainment deck.
+- Mission 2 without the rooms on the entertainment deck.
 - The entertainment deck and the bio deck, combat, research, factories and the rest of the economy. The trader only sells to you.
 - Sound effects and music during a mission (there is speech, and music in the menus).
 - The opening scene of the English credits; the credits themselves are under Options.
