@@ -4,11 +4,15 @@
 #include <cstdlib>
 #include <filesystem>
 #include <string>
+#include <vector>
 
 #include <re/test.h>
 
+#include "core/bytes.h"
 #include "gfx/bmp.h"
 #include "menu/front_end.h"
+#include "platform.h"
+#include "platform/files.h"
 #include "world/sandbox.h"
 
 using namespace startopia;
@@ -221,6 +225,7 @@ RE_TEST_DATA(front_end_pause_menu) {
         };
         const auto save = [&] { return click(326, 144); };
         const auto load = [&] { return click(326, 179); };
+        const auto list_back = [&] { return click(284, 390); };
         const auto options = [&] { return click(326, 214); };
         const auto quit_mission = [&] { return click(326, 249); };
         const auto quit_game = [&] { return click(326, 284); };
@@ -230,11 +235,15 @@ RE_TEST_DATA(front_end_pause_menu) {
 
         front.pause(false, false);
         check(front.screen() == Screen::kPause, at + "the pause menu");
-        check(save() == PauseChoice::kNone && load() == PauseChoice::kNone, at + "neither Save nor Load is offered");
+        check(save() == PauseChoice::kNone && load() == PauseChoice::kNone && front.screen() == Screen::kPause,
+              at + "neither Save nor Load is offered");
         front.offer_saves(true, false);
-        check(save() == PauseChoice::kSave && load() == PauseChoice::kNone, at + "only Save");
+        check(save() == PauseChoice::kNone && front.screen() == Screen::kSave, at + "Save opens its screen");
+        check(list_back() == PauseChoice::kNone && front.screen() == Screen::kPause, at + "back from Save");
+        check(load() == PauseChoice::kNone && front.screen() == Screen::kPause, at + "only Save");
         front.offer_saves(true, true);
-        check(load() == PauseChoice::kLoad, at + "Load");
+        check(load() == PauseChoice::kNone && front.screen() == Screen::kLoad, at + "Load opens its screen");
+        check(list_back() == PauseChoice::kNone && front.screen() == Screen::kPause, at + "back from Load");
 
         check(options() == PauseChoice::kNone && front.screen() == Screen::kDisplay, at + "Options");
         check(back() == PauseChoice::kNone && front.screen() == Screen::kPause, at + "back from Options");
@@ -285,6 +294,174 @@ RE_TEST_DATA(front_end_pause_menu) {
     front.click(326, 249);
     front.move(620, 460);
     checkpoints(front, "quitmission", {{201, 260, 0x08887C, 4}, {334, 260, 0x08887C, 4}});
+}
+
+// The screens of the saved games, clicked through like the original's: names, overwrite and delete with their
+// questions, more than a list shows.
+RE_TEST_DATA(front_end_save_and_load_screens) {
+    const std::string list = temp_folder() + "startopia-test-slots.txt", prefix = "save-slots-";
+    const auto files = [&] {
+        std::vector<std::string> out;
+        for (const std::string& file : files_in(temp_folder()))
+            if (file.compare(0, prefix.size(), prefix) == 0) out.push_back(temp_folder() + file);
+        return out;
+    };
+    // What an earlier run that failed left.
+    for (const std::string& file : files()) std::remove(file.c_str());
+    std::remove(list.c_str());
+
+    FrontEnd front(game_dir + "/app", "English", list);
+    front.click(262, 144);
+    for (const char c : std::string("slots\r")) front.type(c);
+    front.click(367, 382);
+    check(front.screen() == Screen::kMain && front.keeps_saves(), "a profile keeps saved games");
+
+    const auto click = [&](int x, int y) {
+        front.click(x, y);
+        return front.take_pause();
+    };
+    const auto save = [&] { return click(326, 144); };
+    const auto load = [&] { return click(326, 179); };
+    const auto remove_button = [&] { return click(393, 116); };
+    const auto row = [&](int i) { return click(300, 145 + 14 * i); };
+    const auto back = [&] { return click(288, 390); };
+    const auto forward = [&] { return click(372, 390); };
+    const auto yes = [&] { return click(254, 266); };
+    const auto no = [&] { return click(387, 266); };
+    const auto type = [&](const std::string& name) {
+        for (const char c : name) front.type(c);
+    };
+    const auto rows = [&] {
+        const std::vector<FrontEnd::Control> all = front.controls();
+        std::vector<std::string> out;
+        for (const FrontEnd::Control& c : all)
+            if (c.id == FrontEnd::Id::kRow) out.push_back(c.label);
+        return out;
+    };
+    const auto write = [&] { check(write_file(front.chosen_save(), {1}), "written"); };
+
+    front.pause(true, true);
+    save();
+    front.move(620, 460);
+    // Title, Delete, list, the box for the name; the arrow forward is dim while there is no name.
+    checkpoints(front, "save-empty",
+                {{341, 115, 0x08887C, 4}, {221, 346, 0x08897C, 4}, {300, 333, 0x08897C, 4}, {300, 361, 0x08897C, 4}});
+    check(rows().empty() && forward() == PauseChoice::kNone && front.screen() == Screen::kSave, "nothing to save as");
+    type("xyzz\b");
+    front.move(620, 460);
+    checkpoints(front, "save-typed", {{438, 346, 0x08897C, 4}});
+    check(front.save_name() == "xyz", "typed, and a letter taken back");
+    check(forward() == PauseChoice::kSave && front.chosen_save() == front.slot_file("xyz"), "saved under its name");
+    write();
+
+    // One saved game, as in the original's pictures: Load from the pause menu and "Play Saved Game".
+    front.pause(true, true);
+    load();
+    row(0);
+    front.move(620, 460);
+    checkpoints(front, "load-picked", {{410, 145, 0x22766B, 4}});
+    front.return_to_main();
+    front.click(326, 214);
+    front.move(620, 460);
+    checkpoints(front, "load-main", {{230, 300, 0x0A1F22, 4}});
+    back();
+    check(front.screen() == Screen::kMain, "back to the main menu");
+
+    front.pause(true, true);
+    save();
+    check(rows() == std::vector<std::string>{"xyz"} && front.save_name().empty(), "it is listed");
+    front.move(620, 460);
+    checkpoints(front, "save-listed", {{300, 145, 0x091C1B, 6}});
+    row(0);
+    check(front.save_name() == "xyz", "a row fills the box");
+    check(forward() == PauseChoice::kNone && front.screen() == Screen::kOverwriteSave, "asks before writing over");
+    front.move(620, 460);
+    checkpoints(front, "ask-overwrite", {{201, 260, 0x08887C, 4}, {334, 260, 0x08887C, 4}});
+    check(no() == PauseChoice::kNone && front.screen() == Screen::kSave && front.save_name().empty(), "No");
+    type("XYZ\r");
+    check(front.screen() == Screen::kOverwriteSave, "capitals name the same saved game, Enter saves too");
+    check(yes() == PauseChoice::kSave && front.chosen_save() == front.slot_file("xyz"), "Yes writes over it");
+
+    front.pause(true, true);
+    save();
+    for (const char* bad : {".a", "a.", "a:b", "   ", "what?"}) {
+        for (int i = 0; i < 40; ++i) front.type('\b');
+        type(std::string(bad) + "\r");
+        check(front.screen() == Screen::kSave && front.take_pause() == PauseChoice::kNone,
+              std::string("no name: ") + bad);
+    }
+    for (int i = 0; i < 40; ++i) front.type('\b');
+    type(std::string(40, 'a'));
+    check(front.save_name().size() == 32, "a name ends somewhere");
+
+    row(0);
+    remove_button();
+    front.move(620, 460);
+    checkpoints(front, "ask-delete", {{201, 260, 0x08887C, 4}});
+    check(front.screen() == Screen::kDeleteSave, "Delete asks");
+    no();
+    check(front.screen() == Screen::kSave && rows().size() == 1, "No keeps it");
+    row(0);
+    remove_button();
+    yes();
+    check(front.screen() == Screen::kSave && rows().empty() && files().empty(), "Yes deletes it");
+
+    // Fifteen saved games: a list shows twelve.
+    for (int i = 0; i < 15; ++i)
+        check(write_file(front.slot_file("game " + std::string(1, static_cast<char>('a' + i))), {1}), "a saved game");
+    back();
+    load();
+    check(front.screen() == Screen::kLoad && rows().size() == 12 && rows().front() == "game a", "by name");
+    front.wheel(-2);
+    check(rows().front() == "game c", "the wheel turns the list");
+    front.wheel(-100);
+    check(rows().front() == "game d" && rows().back() == "game o", "up to its end");
+    front.wheel(100);
+    click(432, 315);
+    check(rows().front() == "game d", "its bar too");
+    click(432, 140);
+    check(rows().front() == "game a", "and back");
+    check(forward() == PauseChoice::kNone && front.screen() == Screen::kLoad, "nothing picked yet");
+    row(1);
+    front.move(620, 460);
+    checkpoints(front, "load-many", {{410, 159, 0x22766B, 4}});
+    check(forward() == PauseChoice::kLoad && front.chosen_save() == front.slot_file("game b"), "loads the picked one");
+
+    front.pause(true, true);
+    load();
+    front.escape();
+    check(front.screen() == Screen::kPause, "Esc from the list");
+    save();
+    remove_button();
+    front.escape();
+    check(front.screen() == Screen::kPause, "Esc from a question");
+
+    // "Play Saved Game" of the main menu shows the same list.
+    front.return_to_main();
+    front.click(326, 214);
+    check(front.screen() == Screen::kLoad && rows().size() == 12, "the same saved games");
+    front.click(300, 145);
+    front.click(372, 390);
+    check(front.started_mission() == 0 && front.from_save() && front.chosen_save() == front.slot_file("game a"),
+          "a saved game is started");
+
+    front.return_to_main();
+    front.click(326, 319);
+    front.move(620, 460);
+    checkpoints(front, "quit-main", {{201, 260, 0x08887C, 4}, {334, 260, 0x08887C, 4}});
+    front.click(387, 266);
+    check(front.screen() == Screen::kMain && !front.quit(), "No");
+
+    // The saved games go with their profile.
+    front.click(284, 382);
+    front.click(300, 172);
+    front.click(388, 144);
+    check(front.screen() == Screen::kDeleteProfile, "asks");
+    front.move(620, 460);
+    checkpoints(front, "ask-profile", {{201, 260, 0x08887C, 4}});
+    front.click(254, 266);
+    check(front.profiles().empty() && files().empty(), "the profile is deleted with its saved games");
+    std::remove(list.c_str());
 }
 
 RE_TEST_DATA(front_end_sandbox) {

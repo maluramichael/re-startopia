@@ -1,6 +1,6 @@
-// The menus on the ship: from the start to the choice of a mission (profile, main menu, mission selection) and the
-// pause menu of a mission. No window: input goes in, a 640x480 picture and sound names come out, so tests can click
-// through it.
+// The menus on the ship: from the start to the choice of a mission (profile, main menu, mission selection), the
+// pause menu of a mission and the screens of the saved games. No window: input goes in, a 640x480 picture and sound
+// names come out, so tests can click through it.
 #pragma once
 #include <map>
 #include <string>
@@ -22,8 +22,11 @@ enum class Screen {
     kMain,
     kQuit,
     kMissions,
-    kLoad,
-    kSandbox,  // the rules of a sandbox game
+    kLoad,           // the saved games, from the main menu and the pause menu
+    kSave,           // the same with a box for the name, from the pause menu
+    kDeleteSave,     // "Are you sure", after Delete
+    kOverwriteSave,  // and before a saved game is written over
+    kSandbox,        // the rules of a sandbox game
     kDisplay,
     kPause,
     kPauseQuitMission,  // "Are you sure", after Quit Mission
@@ -50,6 +53,11 @@ struct Mission {
     int folder = 0;  // missions/<folder>, two digits
 };
 
+// A saved game of the chosen profile.
+struct SaveSlot {
+    std::string name, file;
+};
+
 // The folder of the mission after this one in the order of the campaign, 0: there is none that can be played yet.
 int next_mission(int folder);
 // Whether the campaign is over once the mission in this folder is won.
@@ -71,6 +79,8 @@ public:
     }
     // A typed character (Windows-1252), '\b' or '\r'.
     void type(char c);
+    // Turns the list on screen, away from the player is positive.
+    void wheel(int notches) { scroll_to(scroll_ - notches); }
     // The menu in a window laid out by a menu layout: the avatar and the nebula fill it, the widgets lie on the screen
     // the avatar holds. Mouse positions go in as design pixels (Layout::scene_x, scene_y). The pictures of the layers
     // stay until the next call.
@@ -112,11 +122,22 @@ public:
     }
     // The chosen profile has won that mission: the next one is open.
     void won(int folder);
-    // Where the chosen profile's saved game of a mission lies. Empty: nothing is kept.
+    // Saved games go into this folder (with the separator) instead of beside the list of profiles: without menus.
+    void keep_saves_in(std::string folder) { save_folder_ = std::move(folder); }
+    bool keeps_saves() const { return !save_base().empty(); }
+    // Where a saved game of that name is written.
+    std::string slot_file(const std::string& name) const;
+    // Where the one saved game of a mission lay before there were names. Such files stay in the list.
     std::string save_file(int folder) const;
-    // The missions the chosen profile has a saved game of.
-    std::vector<Mission> saves() const;
-    // Whether started_mission() is to go on from its saved game.
+    // The chosen profile's saved games, by name.
+    std::vector<SaveSlot> saves() const;
+    // The file Save or Load of the pause menu, or "Play Saved Game", is about.
+    const std::string& chosen_save() const { return chosen_; }
+    // It could not be loaded: nothing is picked any more.
+    void load_failed() { selected_save_ = -1; }
+    // What the box of the Save screen holds.
+    const std::string& save_name() const { return typed_; }
+    // Whether the player started a saved game (chosen_save) instead of a mission.
     bool from_save() const { return from_save_; }
     // What the sandbox screen is set to.
     const SandboxSettings& rules() const { return rules_; }
@@ -130,7 +151,7 @@ public:
 
     Screen screen() const { return screen_; }
     bool quit() const { return quit_; }
-    // Folder of the mission the player started, -1 before that.
+    // Folder of the mission the player started, -1 before that. 0 for a saved game: its file names the mission.
     int started_mission() const { return started_; }
     const std::vector<std::string>& profiles() const { return profiles_; }
     const std::string& profile() const { return current_; }
@@ -167,9 +188,11 @@ public:
         kQuitMission,
         kRule,    // the box of a sandbox rule: switches it or opens its list
         kSlider,  // and the bar beside it
-        kEntry    // of the open list
+        kEntry,   // of the open list
+        kDeleteSave,
+        kScroll  // the bar of a list that does not show all
     };
-    enum class Look { kWide, kSmall, kBack, kForward, kCheck, kRow, kBox, kBar, kEntry };
+    enum class Look { kWide, kSmall, kBack, kForward, kCheck, kRow, kBox, kBar, kEntry, kNone };
     struct Control {
         Id id;
         Look look;
@@ -201,6 +224,7 @@ private:
     void load_texts(const std::string& language);
     void leave_mission(Screen to) {
         started_ = -1;
+        scroll_ = 0;
         screen_ = to;
         paused_ = false;
         anim_ = {};
@@ -215,12 +239,23 @@ private:
     Sound act(Id id, int row);
     void add_profile();
     void save_profiles() const;
-    std::string save_file(const std::string& profile, int folder) const;
+    // What the names of the saved games' files begin with. Empty: nothing is kept.
+    std::string save_base() const { return save_base(current_); }
+    std::string save_base(const std::string& profile) const;
+    // Writes to that name, after the question if there is such a saved game already.
+    void save_as();
+    // The saved game of that name, whatever the case of its letters. nullptr: none.
+    const SaveSlot* slot(const std::string& name) const;
+    size_t rows(Screen screen) const;  // of its list
+    void scroll_to(int row);
     int& selected();  // the row of the list on screen
 
     std::string game_dir_, language_;
     std::map<std::string, std::string> texts_;
     std::string profile_file_, current_, typed_;
+    std::string save_folder_, chosen_;
+    std::vector<SaveSlot> slots_;  // as the Load and Save screens show them, read when one opens
+    int scroll_ = 0;               // the first row of the list on screen
     std::vector<std::string> profiles_;
     std::map<std::string, int> open_;  // by profile: how many missions of the campaign, 1 if it is not in here
     Image wide_, list_, cursor_;

@@ -16,6 +16,9 @@ std::string user_folder();
 // The names of the folders in a folder, in no order. None if it is missing.
 std::vector<std::string> folders_in(const std::string& path);
 
+// The same for the files.
+std::vector<std::string> files_in(const std::string& path);
+
 // Opens a document in the program the system has for it. false if it has none. Does nothing in background mode.
 bool open_document(const std::string& path);
 

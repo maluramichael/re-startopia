@@ -38,18 +38,30 @@ std::string user_folder() {
     return folder + "/";
 }
 
-std::vector<std::string> folders_in(const std::string& path) {
+namespace {
+
+std::vector<std::string> entries_in(const std::string& path, bool folders) {
     std::vector<std::string> out;
     DIR* folder = ::opendir(path.c_str());
     if (!folder) return out;
     while (const dirent* entry = ::readdir(folder)) {
         struct stat found;
         const std::string name = entry->d_name;
-        if (name[0] != '.' && ::stat((path + "/" + name).c_str(), &found) == 0 && S_ISDIR(found.st_mode))
+        if (name[0] != '.' && ::stat((path + "/" + name).c_str(), &found) == 0 && S_ISDIR(found.st_mode) == folders)
             out.push_back(name);
     }
     ::closedir(folder);
     return out;
+}
+
+}  // namespace
+
+std::vector<std::string> folders_in(const std::string& path) {
+    return entries_in(path, true);
+}
+
+std::vector<std::string> files_in(const std::string& path) {
+    return entries_in(path, false);
 }
 
 bool open_document(const std::string& path) {

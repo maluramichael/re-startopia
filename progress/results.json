@@ -56,6 +56,7 @@
   "front_end_in_another_language",
   "front_end_pause_menu",
   "front_end_sandbox",
+  "front_end_save_and_load_screens",
   "gfx_background_window",
   "gfx_d3d9_readback",
   "gfx_soft_blit",

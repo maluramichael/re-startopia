@@ -1,0 +1,106 @@
+# The screens of the saved games: Save and Load of the pause menu with their questions, "Play Saved Game", and the other
+# Yes/No screens of the menus. The long waits are for a loaded machine: a click during a fade is lost.
+# Pictures of the engine under the same names: tests/front_end_test.cpp with STARTOPIA_SHOTS.
+shot loading
+wait 80
+move 620 460
+wait 1
+shot profile
+wait 15
+click 262 144
+wait 8
+key a
+key b
+wait 1
+click 357 265
+wait 8
+click 367 382
+wait 10
+move 620 460
+wait 1
+click 325 143
+wait 12
+click 316 214
+wait 1
+click 367 389
+wait 60
+key esc
+wait 8
+click 325 144
+wait 8
+move 620 460
+wait 1
+shot save-empty
+key x
+key y
+key z
+wait 3
+move 620 460
+wait 1
+shot save-typed
+click 372 390
+wait 8
+move 620 460
+wait 1
+shot after-save
+key esc
+wait 8
+click 325 144
+wait 8
+move 620 460
+wait 1
+shot save-listed
+click 300 144
+wait 3
+click 372 390
+wait 8
+move 620 460
+wait 1
+shot ask-overwrite
+click 386 265
+wait 8
+click 394 116
+wait 8
+move 620 460
+wait 1
+shot ask-delete
+click 386 265
+wait 8
+click 288 390
+wait 8
+click 325 179
+wait 8
+click 300 144
+wait 3
+move 620 460
+wait 1
+shot load-picked
+click 288 390
+wait 8
+click 325 249
+wait 8
+click 254 265
+wait 15
+click 325 214
+wait 12
+move 620 460
+wait 1
+shot load-main
+click 288 390
+wait 12
+click 325 319
+wait 8
+move 620 460
+wait 1
+shot quit-main
+click 386 265
+wait 8
+click 284 382
+wait 8
+click 300 172
+wait 5
+click 388 144
+wait 8
+move 620 460
+wait 1
+shot ask-profile

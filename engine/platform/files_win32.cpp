@@ -30,17 +30,29 @@ std::string user_folder() {
     return folder + "\\";
 }
 
-std::vector<std::string> folders_in(const std::string& path) {
+namespace {
+
+std::vector<std::string> entries_in(const std::string& path, bool folders) {
     std::vector<std::string> out;
     WIN32_FIND_DATAA found = {};
     const HANDLE search = FindFirstFileA((path + "/*").c_str(), &found);
     if (search == INVALID_HANDLE_VALUE) return out;
     do {
-        if ((found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && found.cFileName[0] != '.')
+        if (((found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) == folders && found.cFileName[0] != '.')
             out.emplace_back(found.cFileName);
     } while (FindNextFileA(search, &found));
     FindClose(search);
     return out;
+}
+
+}  // namespace
+
+std::vector<std::string> folders_in(const std::string& path) {
+    return entries_in(path, true);
+}
+
+std::vector<std::string> files_in(const std::string& path) {
+    return entries_in(path, false);
 }
 
 bool open_document(const std::string& path) {

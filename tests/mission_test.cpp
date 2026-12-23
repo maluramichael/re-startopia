@@ -768,8 +768,8 @@ RE_TEST_DATA(saved_games_and_progress_of_a_profile) {
         check(front.missions().size() == 7, "mission 2 is still open");
         check(press(front, Id::kLoad) && rows(front) == 1 && !press(front, Id::kForward), "one saved game");
         check(press(front, Id::kRow, 0) && press(front, Id::kForward), "it is chosen and started");
-        check(front.started_mission() == 1 && front.from_save(), "from the saved game");
-        const auto loaded = StationPlay::load(dir, read_file(front.save_file(front.started_mission())));
+        check(front.from_save() && front.chosen_save() == file, "a file of the time before the names");
+        const auto loaded = StationPlay::load(dir, read_file(front.chosen_save()));
         check(loaded->world.round() == 500, "the mission goes on in its round");
         loaded->clock = 500.5 / World::kRoundsPerSecond;
         check(loaded->save() == saved, "as it was");

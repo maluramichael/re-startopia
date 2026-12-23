@@ -335,17 +335,9 @@ int run(const Options& o) {
     // (-station) it ends the program.
     int running = o.station;
     std::function<void(bool to_main)> leave = [&](bool) { window.close(); };
-    // One saved game per mission and profile; without menus (-station) one per mission in the player's folder. A hidden
-    // run and the autopilot neither read nor write any.
-    // ponytail: names and several per mission come with the original's screens for Save and Load.
-    const std::string saves = o.background || o.autopilot ? "" : user_folder();
-    const auto save_file = [&]() -> std::string {
-        if (menu) return front->save_file(running);
-        if (saves.empty()) return "";
-        char name[32];
-        std::snprintf(name, sizeof(name), "mission%02d.sav", running);
-        return saves + name;
-    };
+    // The saved games lie beside the profiles; without menus (-station) in the player's folder, which a hidden run and
+    // the autopilot neither read nor write.
+    if (front && !menu && !o.background && !o.autopilot) front->keep_saves_in(user_folder());
     // Puts a mission in place of what runs. Throws if it cannot be played, and leaves that as it is.
     const auto begin = [&](int mission) {
         // A sandbox is played by the rules of the menu; Restart keeps those of the game.
@@ -359,12 +351,11 @@ int run(const Options& o) {
         running = mission;
         renderer->forget_textures();
     };
-    const auto load_saved = [&](int mission) {
-        const std::string file = front ? front->save_file(mission) : save_file();
-        auto loaded = StationPlay::load(dir, read_file(file), language);
-        if (loaded->mission != mission) throw std::runtime_error("saved game: of another mission");
-        station = std::move(loaded);
-        running = mission;
+    // The saved game the menu has chosen, whatever mission it is of.
+    const auto load_saved = [&] {
+        station = StationPlay::load(dir, read_file(front->chosen_save()), language);
+        station->panel.note("general_Loaded");
+        running = station->mission;
         renderer->forget_textures();
     };
     const std::string sfx = dir + "/data/sfx/";
@@ -462,6 +453,9 @@ int run(const Options& o) {
             case Input::Kind::kChar:
                 front->type(input.c);
                 break;
+            case Input::Kind::kWheel:
+                front->wheel(input.wheel);
+                break;
             default:
                 break;
         }
@@ -485,17 +479,19 @@ int run(const Options& o) {
                 break;
             case PauseChoice::kSave:
                 // The menu stays open if it did not work.
-                if (write_file(save_file(), station->save()))
+                if (write_file(front->chosen_save(), station->save())) {
                     station->escape();
-                else
-                    re::log_line("cannot write %s", save_file().c_str());
+                    station->panel.note("general_Saved");
+                } else {
+                    re::log_line("cannot write %s", front->chosen_save().c_str());
+                }
                 break;
             case PauseChoice::kLoad:
                 try {
-                    load_saved(running);
+                    load_saved();
                 } catch (const std::exception& e) {
-                    re::log_line("%s: %s", save_file().c_str(), e.what());
-                    front->offer_saves(true, false);
+                    re::log_line("%s: %s", front->chosen_save().c_str(), e.what());
+                    front->load_failed();
                 }
                 break;
             case PauseChoice::kQuitMission:
@@ -514,9 +510,9 @@ int run(const Options& o) {
         station->set_layout(layout());
         switch (input.kind) {
             case Input::Kind::kEscape: {
-                const bool saving = !save_file().empty() && !station->exterior;
+                const bool saving = front->keeps_saves() && !station->exterior;
                 station->escape();
-                front->pause(saving, saving && path_exists(save_file()));
+                front->pause(saving, saving);
                 const Pointer p = window.pointer();
                 front->move(layout().scene_x(p.x), layout().scene_y(p.y));
                 window.redraw();
@@ -774,8 +770,8 @@ int run(const Options& o) {
             return;
         }
         if (input.kind == Input::Kind::kEscape) return window.close();
-        // The wheel is for the station; a mission that did not load ignores everything.
-        if (front->started_mission() >= 0 || input.kind >= Input::Kind::kWheel) return;
+        // A mission that did not load ignores everything.
+        if (front->started_mission() >= 0 || input.kind > Input::Kind::kWheel) return;
         front_input(input);
         if (front->quit()) {
             window.close();
@@ -783,7 +779,8 @@ int run(const Options& o) {
         }
         if (front->started_mission() >= 0) {
             const int mission = front->started_mission();
-            re::log_line("mission %02d chosen%s", mission, front->from_save() ? ", from its saved game" : "");
+            re::log_line("%s", front->from_save() ? front->chosen_save().c_str()
+                                                  : ("mission " + std::to_string(mission) + " chosen").c_str());
             music.stop();
             // The loading screen stands while the station is read.
             picture = decode_tga(read_file(dir + "/data/Screens/loading screen.tga"));
@@ -794,7 +791,7 @@ int run(const Options& o) {
             try {
                 if (mission > 30 && mission <= 34) throw std::runtime_error("this tutorial cannot be played yet");
                 if (front->from_save())
-                    load_saved(mission);
+                    load_saved();
                 else
                     begin(mission);
                 loading = false;

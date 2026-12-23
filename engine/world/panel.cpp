@@ -401,6 +401,8 @@ bool MissionPanel::cancel(MissionRun& script, int x, int y) {
 }
 
 void MissionPanel::update(const MissionRun& script, double seconds) {
+    now_ = seconds;
+    if (note_until_ < 0) note_until_ = seconds + 10;
     for (const Message& m : script.messages())
         if (m.number > listed_) {
             listed_ = m.number;
@@ -451,6 +453,24 @@ void MissionPanel::draw(const World& world, const MissionRun& script, std::vecto
     draw_tutorial(script, out);
     draw_message(script, out);
     draw_trade(world, script, out);
+    draw_note(out);
+}
+
+// The original's (exe 0x56AD40): 500 x 30 in the middle above the bottom edge, its colours read from its picture.
+void MissionPanel::draw_note(std::vector<Layer>& out) {
+    if (note_.empty() || now_ >= note_until_) return;
+    constexpr int kW = 500, kH = 30;
+    add(out, {(ui_.ui_width - kW) / 2, ui_.ui_height - 42, kW, kH}, element("note", note_, kW, kH, [&](Image& image) {
+            for (int y = 0; y < kH; ++y)
+                for (int x = 0; x < kW; ++x) {
+                    const int edge = std::min({x, y, kW - 1 - x, kH - 1 - y});
+                    image.at(x, y) = edge == 0   ? 0xFF5D827Au
+                                     : edge == 1 ? 0xFF1B2224u
+                                     : y < 5     ? 0xFF28704Fu
+                                                 : 0xFF2F9878u;
+                }
+            centred(font_, image, note_, kW / 2, 10, kWhite);
+        }));
 }
 
 void MissionPanel::draw_hud(const World& world, std::vector<Layer>& out) {

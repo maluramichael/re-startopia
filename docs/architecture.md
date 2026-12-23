@@ -108,12 +108,12 @@ A font is a TGA sheet with glyphs in rows of fixed height, starting at `!`; a gl
 
 ## Front end
 
-`menu/front_end` holds the screens (profiles, new and delete profile, main menu, quit question, missions, pause menu) and reacts to mouse and keys; it returns which button sound to play and, once a mission is started, its number. It knows nothing about windows, so tests click through it directly (mouse in design pixels, see [Windows and scaling](#windows-and-scaling)). Options leads to buttons of our own: window, size, interface scale, language, manual and credits. Sandbox leads to the rules of a sandbox game: a box, a bar or a list per row, at the pixels of the original. War and computer players are greyed out, there are none yet. Texts come from `text/<language>/FrontEnd.txt`, `Patch1.txt` and `option.txt`, our own ones from `menu/own_text` (see [Languages](#languages)). Profiles are one line each in `%APPDATA%\re-startopia\profiles.txt`: the name, a tab and how many missions of the campaign are won. A win opens the next mission of the profile, in the order of the campaign (folders 1, 2, 3, 11, 12, 5 to 9); the list shows only what the engine can play.
+`menu/front_end` holds the screens (profiles, new and delete profile, main menu, quit question, missions, pause menu, saved games) and reacts to mouse and keys; it returns which button sound to play and, once a mission is started, its number. It knows nothing about windows, so tests click through it directly (mouse in design pixels, see [Windows and scaling](#windows-and-scaling)). Options leads to buttons of our own: window, size, interface scale, language, manual and credits. Sandbox leads to the rules of a sandbox game: a box, a bar or a list per row, at the pixels of the original. War and computer players are greyed out, there are none yet. Texts come from `text/<language>/FrontEnd.txt`, `Patch1.txt` and `option.txt`, our own ones from `menu/own_text` (see [Languages](#languages)). Profiles are one line each in `%APPDATA%\re-startopia\profiles.txt`: the name, a tab and how many missions of the campaign are won. A win opens the next mission of the profile, in the order of the campaign (folders 1, 2, 3, 11, 12, 5 to 9); the list shows only what the engine can play.
 
 `menu/backdrop` draws what lies behind the widgets, as the original does: the flat picture `data/Screens/backdrop texture.tga.ddt` stretched over 640x480 (there is no 3D sky in the menus) and in front of it the whole avatar model `data/Avatar/avatar.SSM` through the rasteriser of `gfx/raster`. What looks like a station beside the screen is the avatar's own body.
 
 - Camera: at the origin of the model, looking along -y with z pointing down, focal length 340 pixels (the original passes 217600 / screen width). A pixel is sampled at its whole coordinates.
-- Each menu is one take of the avatar, held in its first frame: `rightarm1out` (profile, main menu, questions), `leftarm1out` (missions), `rightarm2out` (name box, the questions of the pause menu), `fullscreenpanel` (sandbox rules). The screen the arm holds lands on the widgets without any fitting.
+- Each menu is one take of the avatar, held in its first frame: `rightarm1out` (profile, main menu, questions), `leftarm1out` (missions, the Load and Save screens), `rightarm2out` (name box, every Yes/No question), `fullscreenpanel` (sandbox rules). The screen the arm holds lands on the widgets without any fitting.
 - Light: the three lamps of the file (position in the space of the joints, so y and z reversed; values 5 to 7 are the colour), diffuse per vertex. How strong each lamp is and the ambient light are fitted to the original's pictures; its own formula is not known. The lower inner bevel of the frame is brighter in the original.
 - The glass (`screen.tga`) gets a dark gradient fixed to the lines of the picture.
 
@@ -672,18 +672,25 @@ Esc in einer Mission öffnet das Pausenmenü auf dem Schiff der Menüs (`FrontEn
 Belegt am Original (Orakel und Exe):
 
 - Knöpfe wie im Hauptmenü: Save, Load, Options, Quit Mission, Quit StarTopia, Zurück-Pfeil (`0x596F70`). Die Zeile `ReplayMission` in `FrontEnd.txt` liest die Exe nicht: Restart Mission gibt es nur auf dem Endbildschirm der Mission.
-- Beide Quit-Knöpfe fragen erst: Yes und No auf dem breiten Schirm, den auch das Namensfeld benutzt (`rightarm2out`), mit `General.SureYouWantToLeave` bzw. `General.Sure` (`0x5976C0`). Quit Mission führt ins Hauptmenü.
+- Beide Quit-Knöpfe fragen erst: Yes und No auf dem breiten Schirm, den auch das Namensfeld benutzt (`rightarm2out`), mit `General.SureYouWantToLeave` bzw. `General.Sure` (`0x5976C0`). Quit Mission führt ins Hauptmenü. Derselbe Schirm fragt beim Quit des Hauptmenüs, beim Löschen eines Profils und bei den Spielständen.
 - Esc schließt das Menü von der ersten Seite, von Options und von der Nachfrage führt es auf die erste Seite zurück.
 - Über allem blinkt `Interface.Paused` aus `interface.txt` in `titlefont1`, in den obersten 50 Zeilen mittig, schwarz umrandet, 2048 ms an und 2048 ms aus (`0x6AC3F0`).
 - Das Menü kommt wie beim Spielstart aus dem Schwarz.
 
-Unsere Abweichungen: Save und Load schreiben und lesen sofort den einen Spielstand der Mission (Abschnitt „Spielstände“), das Original zeigt dafür eigene Seiten mit Plätzen; was gerade nicht geht, ist grau. Options führt auf unsere Seite für Fenster und Oberfläche, das Original auf Video, Audio und Controls. Ohne Menüs (`-station`) beendet Quit Mission das Programm. Der Titel hat harte Kanten, im Original sind sie weich.
+Unsere Abweichungen: Save und Load sind grau, solange nichts gespeichert werden kann (Sicht von außen). Options führt auf unsere Seite für Fenster und Oberfläche, das Original auf Video, Audio und Controls. Ohne Menüs (`-station`) beendet Quit Mission das Programm. Der Titel hat harte Kanten, im Original sind sie weich.
 
 In den Menüs vor der Mission schließt Esc weiter das Fenster. Das Fenster meldet Esc als `Input::Kind::kEscape`, nur ohne Eingabefunktion schließt es selbst.
 
 ## Spielstände
 
-Eigenes Format, nicht das des Originals. Eine Datei je Profil und Mission neben der Profildatei: `save-<Profil>-mission01.sav`, im Namen des Profils sind Sonderzeichen als `%xx` geschrieben (`FrontEnd::save_file`). „Play Saved Game“ im Hauptmenü listet die des Profils. Ohne Menüs (`-station`) heißt die Datei `mission01.sav`. Wer ein Profil löscht, löscht seine Spielstände mit. Plätze mit Namen fehlen noch.
+Eigenes Format, nicht das des Originals. Eine Datei je Spielstand neben der Profildatei: `save-<Profil>-slot-<Name>.sav`, in beiden Namen sind alle Zeichen außer Kleinbuchstaben und Ziffern als `%xx` geschrieben (`FrontEnd::slot_file`). Die Mission steht in der Datei. Ältere Stände ohne Namen (`save-<Profil>-mission01.sav`) bleiben in der Liste, unter dem Titel ihrer Mission. Ohne Menüs (`-station`) liegen die Dateien im Spielerordner. Wer ein Profil löscht, löscht seine Spielstände mit.
+
+**Die Seiten** (Orakel `tools/oracle/scenarios/saves.txt`, Exe `0x591910` Load, `0x59ABA0` Save):
+
+- **Save** (nur Pausenmenü): Titel `Pause.SaveGame`, Delete, Liste, Feld für den Namen, Zurück und Weiter. Ein Klick auf eine Zeile füllt nur das Feld. Weiter (oder Enter) ist blass, solange der Name nicht taugt: leer, nur Leerzeichen, Punkt am Anfang oder Ende, eines von `" * / : < > ? \ |` (`0x4E1130`). Gibt es den Namen schon (Groß und klein gleich), fragt `Save.SlotExists`. Nach dem Speichern geht es zurück in die Mission, unten steht zehn Sekunden „Saved.“ (`0x56AD40`).
+- **Delete** ist immer angeboten und fragt `Save.DeleteConfirm`, auch wenn es nichts zu löschen gibt: wie im Original.
+- **Load** (Pausenmenü und „Play Saved Game“): Titel `Pause.LoadGame`, alle Spielstände des Profils, gleich welcher Mission. Zeile wählen, Weiter. In der Mission steht danach „Loaded.“.
+- Angenommen, nicht belegt: höchstens 32 Zeichen je Name, die Liste nach Namen sortiert. Eigene Ergänzung: mehr als 12 Zeilen scrollen mit dem Mausrad oder einem Klick auf den Balken.
 
 - **Aufbau:** `RESTSAVE`, Version (`kSaveVersion`), Mission, Startwert des Bodens, Regeln der Sandbox, Zustand, Prüfsumme (FNV-1a über alles davor). Eine beschädigte Datei oder eine andere Version wird abgelehnt, die laufende Mission läuft dann weiter.
 - **Zustand:** Welt, Missionsskript (Variablen, abgeschaltete Blöcke, offene Meldungen, Händler), Stand des Meldungsfensters, Kamera, Missionsuhr. Was aus den Spieldaten kommt, steht nicht darin. Was die Hand hält (Blaupause, offener Grundriss), geht verloren, bezahlt ist davon nichts.

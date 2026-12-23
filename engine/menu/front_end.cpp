@@ -48,12 +48,76 @@ constexpr Rect kForwardSprite[3] = {{66, 111, 58, 51}, {192, 111, 58, 51}, {66, 
 constexpr Rect kBoxSprite{187, 239, 17, 17}, kCrossSprite{205, 239, 17, 17};
 constexpr Rect kListSprite{11, 1, 225, 189}, kScrollSprite{238, 4, 15, 182};  // atlas 32buttons-1
 
+// The screens with Yes and No side by side and a question over them: one screen of the original.
+bool asks(Screen s) {
+    return s == Screen::kDeleteProfile || s == Screen::kQuit || s == Screen::kPauseQuitMission ||
+           s == Screen::kPauseQuitGame || s == Screen::kDeleteSave || s == Screen::kOverwriteSave;
+}
+
 // The arm of the avatar that holds up a screen: a take of data/Avatar/avatar.SSM.
 const char* arm_of(Screen s) {
-    return s == Screen::kSandbox                          ? "fullscreenpanel"
-           : s == Screen::kMissions || s == Screen::kLoad ? "leftarm1out"
-           : s == Screen::kNewProfile || s == Screen::kPauseQuitMission || s == Screen::kPauseQuitGame ? "rightarm2out"
-                                                                                                       : "rightarm1out";
+    if (s == Screen::kSandbox) return "fullscreenpanel";
+    if (s == Screen::kMissions || s == Screen::kLoad || s == Screen::kSave) return "leftarm1out";
+    return s == Screen::kNewProfile || asks(s) ? "rightarm2out" : "rightarm1out";
+}
+
+// The Save screen: where its box for the name is (the sprite of a wide button) and Delete.
+constexpr Rect kSaveBox{221, 333, 219, 29}, kDeleteButton{340, 101, 106, 29};
+constexpr int kMaxSaveName = 32;
+
+std::string lower(std::string text) {
+    for (char& c : text)
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    return text;
+}
+
+// The names the original takes (exe 0x4E1130): none of what Windows keeps for itself, no dot at either end.
+bool valid_save_name(const std::string& name) {
+    return !name.empty() && name.front() != '.' && name.back() != '.' &&
+           name.find_first_of("\"*/:<>?\\|") == std::string::npos && name.find_first_not_of(' ') != std::string::npos;
+}
+
+// Whatever a file system could take amiss in a name is written as its number, capitals too: not every one tells them
+// from small letters.
+std::string in_file_name(const std::string& text) {
+    std::string out;
+    char part[4];
+    for (const char c : text) {
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
+            out += c;
+            continue;
+        }
+        std::snprintf(part, sizeof(part), "%%%02x", static_cast<unsigned>(static_cast<unsigned char>(c)));
+        out += part;
+    }
+    return out;
+}
+
+std::string from_file_name(const std::string& text) {
+    std::string out;
+    for (size_t i = 0; i < text.size(); ++i) {
+        if (text[i] == '%' && i + 2 < text.size()) {
+            out += static_cast<char>(std::strtol(text.substr(i + 1, 2).c_str(), nullptr, 16));
+            i += 2;
+        } else {
+            out += text[i];
+        }
+    }
+    return out;
+}
+
+// The files in the folder of `base` whose names go on from it with `more` and end as saved games: what follows
+// `more`, and the whole path.
+std::vector<std::pair<std::string, std::string>> saved_files(const std::string& base, const std::string& more) {
+    std::vector<std::pair<std::string, std::string>> out;
+    const size_t slash = base.find_last_of("/\\");
+    const std::string folder = slash == std::string::npos ? "" : base.substr(0, slash + 1);
+    const std::string prefix = base.substr(folder.size()) + more;
+    for (const std::string& file : files_in(folder.empty() ? "." : folder.substr(0, folder.size() - 1)))
+        if (file.size() > prefix.size() + 4 && file.compare(0, prefix.size(), prefix) == 0 &&
+            file.compare(file.size() - 4, 4, ".sav") == 0)
+            out.emplace_back(file.substr(prefix.size(), file.size() - prefix.size() - 4), folder + file);
+    return out;
 }
 
 // Timing of the original's animations, measured from its pictures (docs/architecture.md, Front end).
@@ -155,40 +219,68 @@ void FrontEnd::won(int folder) {
     save_profiles();
 }
 
-std::string FrontEnd::save_file(int folder) const {
-    return save_file(current_, folder);
-}
-
-// Beside the list of profiles. Whatever a file system could take amiss in a name is written as its number, capitals
-// too: not every one tells them from small letters.
-std::string FrontEnd::save_file(const std::string& profile, int folder) const {
+// Beside the list of profiles, one set of files for each.
+std::string FrontEnd::save_base(const std::string& profile) const {
+    if (!save_folder_.empty()) return save_folder_;
     if (profile_file_.empty() || profile.empty()) return "";
     const size_t slash = profile_file_.find_last_of("/\\");
-    std::string file = slash == std::string::npos ? "" : profile_file_.substr(0, slash + 1);
-    file += "save-";
-    char part[24];
-    for (const char c : profile) {
-        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
-            file += c;
-            continue;
-        }
-        std::snprintf(part, sizeof(part), "%%%02x", static_cast<unsigned>(static_cast<unsigned char>(c)));
-        file += part;
-    }
-    std::snprintf(part, sizeof(part), "-mission%02d.sav", folder);
-    return file + part;
+    const std::string folder = slash == std::string::npos ? "" : profile_file_.substr(0, slash + 1);
+    return folder + "save-" + in_file_name(profile) + "-";
 }
 
-std::vector<Mission> FrontEnd::saves() const {
-    std::vector<Mission> out;
-    for (int i = 0; i < static_cast<int>(std::size(kCampaign)); ++i) {
-        const std::string file = save_file(kCampaign[i]);
-        if (!file.empty() && path_exists(file))
-            out.push_back({text("Missions.Mish" + std::to_string(i + 1)), kCampaign[i]});
-    }
-    const std::string sandbox = save_file(kSandboxMission);
-    if (!sandbox.empty() && path_exists(sandbox)) out.push_back({text("Play.Sandbox"), kSandboxMission});
+std::string FrontEnd::save_file(int folder) const {
+    const std::string base = save_base();
+    if (base.empty()) return "";
+    char name[24];
+    std::snprintf(name, sizeof(name), "mission%02d.sav", folder);
+    return base + name;
+}
+
+std::string FrontEnd::slot_file(const std::string& name) const {
+    const std::string base = save_base();
+    return base.empty() ? "" : base + "slot-" + in_file_name(name) + ".sav";
+}
+
+std::vector<SaveSlot> FrontEnd::saves() const {
+    std::vector<SaveSlot> out;
+    const std::string base = save_base();
+    if (base.empty()) return out;
+    for (const auto& [name, file] : saved_files(base, "slot-")) out.push_back({from_file_name(name), file});
+    // A file of the time before the names goes by its mission.
+    const auto old = [&](int folder, const std::string& name) {
+        if (path_exists(save_file(folder))) out.push_back({name, save_file(folder)});
+    };
+    for (int i = 0; i < static_cast<int>(std::size(kCampaign)); ++i)
+        old(kCampaign[i], text("Missions.Mish" + std::to_string(i + 1)));
+    old(kSandboxMission, text("Play.Sandbox"));
+    std::sort(out.begin(), out.end(),
+              [](const SaveSlot& a, const SaveSlot& b) { return lower(a.name) < lower(b.name); });
     return out;
+}
+
+const SaveSlot* FrontEnd::slot(const std::string& name) const {
+    for (const SaveSlot& s : slots_)
+        if (lower(s.name) == lower(name)) return &s;
+    return nullptr;
+}
+
+void FrontEnd::save_as() {
+    if (slot(typed_)) {
+        screen_ = Screen::kOverwriteSave;
+    } else if (valid_save_name(typed_)) {
+        chosen_ = slot_file(typed_);
+        choice_ = PauseChoice::kSave;
+    }
+}
+
+size_t FrontEnd::rows(Screen screen) const {
+    if (screen == Screen::kProfile) return profiles_.size();
+    if (screen == Screen::kMissions) return missions().size();
+    return screen == Screen::kLoad || screen == Screen::kSave ? slots_.size() : 0;
+}
+
+void FrontEnd::scroll_to(int row) {
+    scroll_ = std::max(0, std::min(row, static_cast<int>(rows(screen_)) - kListRows));
 }
 
 int& FrontEnd::selected() {
@@ -210,9 +302,11 @@ std::vector<FrontEnd::Control> FrontEnd::controls(Screen screen) const {
         add(id, Look::kForward, {x, y, 52, 45}, "", enabled, -1);
     };
     const auto rows = [&](const Rect& list, const std::vector<std::string>& names) {
-        for (int i = 0; i < std::min<int>(kListRows, static_cast<int>(names.size())); ++i)
-            add(Id::kRow, Look::kRow, {list.x, list.y + 1 + kRowHeight * i, list.w - 21, kRowHeight}, names[i], true,
-                i);
+        const int count = static_cast<int>(names.size());
+        for (int i = scroll_; i < std::min(count, scroll_ + kListRows); ++i)
+            add(Id::kRow, Look::kRow, {list.x, list.y + 1 + kRowHeight * (i - scroll_), list.w - 21, kRowHeight},
+                names[i], true, i);
+        if (count > kListRows) add(Id::kScroll, Look::kNone, {list.x + list.w - 15, list.y, 15, list.h}, "", true, -1);
     };
     switch (screen) {
         case Screen::kProfile:
@@ -226,11 +320,6 @@ std::vector<FrontEnd::Control> FrontEnd::controls(Screen screen) const {
             back(Id::kCancel, 249, 244);
             forward(Id::kOk, 332, 244, !typed_.empty());
             break;
-        case Screen::kDeleteProfile:
-        case Screen::kQuit:
-            wide(Id::kYes, 235, "General.Yes");
-            wide(Id::kNo, 270, "General.No");
-            break;
         case Screen::kPause:
             add(Id::kSave, Look::kWide, {217, 130, 219, 29}, text("Pause.SaveGame"), can_save_, -1);
             add(Id::kLoad, Look::kWide, {217, 165, 219, 29}, text("Pause.LoadGame"), can_load_, -1);
@@ -239,8 +328,12 @@ std::vector<FrontEnd::Control> FrontEnd::controls(Screen screen) const {
             wide(Id::kQuitGame, 270, "Pause.ExitGame");
             back(Id::kBack, 258, 360);
             break;
+        case Screen::kDeleteProfile:
+        case Screen::kQuit:
         case Screen::kPauseQuitMission:
         case Screen::kPauseQuitGame:
+        case Screen::kDeleteSave:
+        case Screen::kOverwriteSave:
             add(Id::kYes, Look::kSmall, {200, 251, 106, 29}, text("General.Yes"), true, -1);
             add(Id::kNo, Look::kSmall, {333, 251, 106, 29}, text("General.No"), true, -1);
             break;
@@ -298,12 +391,18 @@ std::vector<FrontEnd::Control> FrontEnd::controls(Screen screen) const {
                     rule_text(sandbox_row(open_list_).entries[static_cast<size_t>(i)]), true, i);
             break;
         }
-        case Screen::kLoad: {
-            std::vector<std::string> titles;
-            for (const Mission& m : saves()) titles.push_back(m.title);
-            rows(kMissionList, titles);
+        case Screen::kLoad:
+        case Screen::kSave: {
+            std::vector<std::string> names(slots_.size());
+            std::transform(slots_.begin(), slots_.end(), names.begin(), [](const SaveSlot& s) { return s.name; });
+            // Delete stands there with nothing to delete too, as in the original.
+            if (screen == Screen::kSave)
+                add(Id::kDeleteSave, Look::kSmall, kDeleteButton, text("Save.Delete"), true, -1);
+            rows(kMissionList, names);
             back(Id::kBack, 262, 367);
-            forward(Id::kForward, 346, 367, selected_save_ >= 0 && selected_save_ < static_cast<int>(titles.size()));
+            forward(Id::kForward, 346, 367,
+                    screen == Screen::kSave ? slot(typed_) || valid_save_name(typed_)
+                                            : selected_save_ >= 0 && selected_save_ < static_cast<int>(names.size()));
             break;
         }
         case Screen::kMissions: {
@@ -369,7 +468,11 @@ Sound FrontEnd::act(Id id, int row) {
             screen_ = Screen::kDeleteProfile;
             return Sound::kStandard;
         case Id::kRow:
-            selected() = row;
+            // On the Save screen a row only fills the box.
+            if (screen_ == Screen::kSave)
+                typed_ = slots_[static_cast<size_t>(row)].name;
+            else
+                selected() = row;
             return Sound::kStandard;
         case Id::kOk:
             add_profile();
@@ -386,13 +489,23 @@ Sound FrontEnd::act(Id id, int row) {
                 quit_ = true;
                 return Sound::kForward;
             }
-            // Its saved games go with it: a new profile of that name starts anew.
-            for (const int folder : kCampaign) {
-                const std::string file = save_file(profiles_[selected_profile_], folder);
-                if (!file.empty()) std::remove(file.c_str());
+            if (screen_ == Screen::kOverwriteSave) {
+                if (const SaveSlot* found = slot(typed_)) {
+                    chosen_ = found->file;
+                    choice_ = PauseChoice::kSave;
+                }
+                screen_ = Screen::kSave;
+                return Sound::kForward;
             }
-            if (const std::string file = save_file(profiles_[selected_profile_], kSandboxMission); !file.empty())
-                std::remove(file.c_str());
+            if (screen_ == Screen::kDeleteSave) {
+                if (const SaveSlot* found = slot(typed_)) std::remove(found->file.c_str());
+                typed_.clear();
+                screen_ = Screen::kSave;
+                return Sound::kForward;
+            }
+            // Its saved games go with it: a new profile of that name starts anew.
+            if (const std::string base = save_base(profiles_[selected_profile_]); !base.empty())
+                for (const auto& saved : saved_files(base, "")) std::remove(saved.second.c_str());
             open_.erase(profiles_[selected_profile_]);
             profiles_.erase(profiles_.begin() + selected_profile_);
             selected_profile_ = -1;
@@ -400,7 +513,12 @@ Sound FrontEnd::act(Id id, int row) {
             screen_ = Screen::kProfile;
             return Sound::kForward;
         case Id::kNo:
-            screen_ = paused_ ? Screen::kPause : screen_ == Screen::kQuit ? Screen::kMain : Screen::kProfile;
+            if (screen_ == Screen::kDeleteSave || screen_ == Screen::kOverwriteSave) {
+                typed_.clear();
+                screen_ = Screen::kSave;
+            } else {
+                screen_ = paused_ ? Screen::kPause : screen_ == Screen::kQuit ? Screen::kMain : Screen::kProfile;
+            }
             return Sound::kBack;
         case Id::kForward:
             if (screen_ == Screen::kSandbox) {
@@ -409,9 +527,19 @@ Sound FrontEnd::act(Id id, int row) {
             } else if (screen_ == Screen::kProfile) {
                 current_ = profiles_[selected_profile_];
                 screen_ = Screen::kMain;
+            } else if (screen_ == Screen::kSave) {
+                save_as();
+            } else if (screen_ == Screen::kLoad) {
+                chosen_ = slots_.at(static_cast<size_t>(selected_save_)).file;
+                if (paused_) {
+                    choice_ = PauseChoice::kLoad;
+                } else {
+                    from_save_ = true;
+                    started_ = 0;
+                }
             } else {
-                from_save_ = screen_ == Screen::kLoad;
-                started_ = from_save_ ? saves().at(selected_save_).folder : missions()[selected_mission_].folder;
+                from_save_ = false;
+                started_ = missions()[selected_mission_].folder;
             }
             return Sound::kForward;
         case Id::kBack:
@@ -438,8 +566,18 @@ Sound FrontEnd::act(Id id, int row) {
             screen_ = Screen::kPauseQuitMission;
             return Sound::kStandard;
         case Id::kSave:
-            choice_ = PauseChoice::kSave;
+            typed_.clear();
+            screen_ = Screen::kSave;
+            return Sound::kForward;
+        case Id::kDeleteSave:
+            screen_ = Screen::kDeleteSave;
             return Sound::kStandard;
+        case Id::kScroll: {
+            // The row the pointer stands for, in the middle of what shows.
+            const Rect& list = screen_ == Screen::kProfile ? kProfileList : kMissionList;
+            scroll_to((mouse_y_ - list.y) * static_cast<int>(rows(screen_)) / list.h - kListRows / 2);
+            return Sound::kNone;
+        }
         case Id::kTutorials:
             tutorials_ = !tutorials_;
             selected_mission_ = -1;
@@ -448,10 +586,6 @@ Sound FrontEnd::act(Id id, int row) {
             user_missions_ = !user_missions_;
             return Sound::kStandard;  // none exist yet
         case Id::kLoad:
-            if (paused_) {
-                choice_ = PauseChoice::kLoad;
-                return Sound::kStandard;
-            }
             selected_save_ = -1;
             screen_ = Screen::kLoad;
             return Sound::kForward;
@@ -524,6 +658,7 @@ void FrontEnd::pause(bool can_save, bool can_load) {
     paused_for_ = 0;
     offer_saves(can_save, can_load);
     screen_ = Screen::kPause;
+    scroll_ = 0;
     pressed_ = Id::kNone;
     choice_ = PauseChoice::kNone;
     anim_ = {};
@@ -541,13 +676,18 @@ void FrontEnd::escape() {
 }
 
 void FrontEnd::type(char c) {
-    if (screen_ != Screen::kNewProfile || anim_.active) return;
+    const bool save = screen_ == Screen::kSave;
+    if ((screen_ != Screen::kNewProfile && !save) || anim_.active) return;
     const Screen before = screen_;
     if (c == '\b') {
         if (!typed_.empty()) typed_.pop_back();
     } else if (c == '\r') {
-        if (!typed_.empty()) add_profile();
-    } else if (static_cast<unsigned char>(c) >= ' ' && c != 127 && typed_.size() < kMaxName) {
+        if (save)
+            save_as();
+        else if (!typed_.empty())
+            add_profile();
+    } else if (static_cast<unsigned char>(c) >= ' ' && c != 127 &&
+               typed_.size() < static_cast<size_t>(save ? kMaxSaveName : kMaxName)) {
         typed_ += c;
     }
     changed(before);
@@ -588,7 +728,11 @@ void FrontEnd::set_animated(bool on) {
 
 // A screen change that the player made: with animation the old screen stays on show while the avatar moves.
 void FrontEnd::changed(Screen before) {
-    if (!animated_ || before == screen_) return;
+    if (before == screen_) return;
+    scroll_ = 0;
+    if (screen_ == Screen::kLoad || screen_ == Screen::kSave) slots_ = saves();
+    if (screen_ == Screen::kProfile) scroll_to(selected_profile_);
+    if (!animated_) return;
     anim_ = {true, false, before, arm_of(before), arm_of(screen_), 0};
 }
 
@@ -698,23 +842,44 @@ void FrontEnd::draw_rules(Image& target) const {
 }
 
 void FrontEnd::draw_widgets(Image& target, Screen screen) const {
-    if (screen == Screen::kProfile || screen == Screen::kMissions || screen == Screen::kLoad) {
+    if (screen == Screen::kProfile || screen == Screen::kMissions || screen == Screen::kLoad ||
+        screen == Screen::kSave) {
         const Rect& list = screen == Screen::kProfile ? kProfileList : kMissionList;
         draw_sprite(target, list_, kListSprite, list.x - 3, list.y - 3);
-        draw_sprite(target, list_, kScrollSprite, list.x + list.w - 15, list.y);
+        // The bar is as long as the share of the list that shows: the two ends of its picture.
+        const int count = static_cast<int>(rows(screen));
+        const int h = count > kListRows ? std::max(20, kScrollSprite.h * kListRows / count) : kScrollSprite.h;
+        const int top = count > kListRows ? (kScrollSprite.h - h) * scroll_ / (count - kListRows) : 0;
+        const int x = list.x + list.w - 15, upper = h / 2;
+        draw_sprite(target, list_, {kScrollSprite.x, kScrollSprite.y, kScrollSprite.w, upper}, x, list.y + top);
+        draw_sprite(target, list_,
+                    {kScrollSprite.x, kScrollSprite.y + kScrollSprite.h - (h - upper), kScrollSprite.w, h - upper}, x,
+                    list.y + top + upper);
+    }
+    // What the Load and the Save screen are, over their lists.
+    if (screen == Screen::kLoad) {
+        const std::string title = text("Pause.LoadGame");
+        font_.draw(target, title, 223 + (217 - font_.width(title)) / 2, 112, kWhite);
+    }
+    if (screen == Screen::kSave) {
+        const std::string title = text("Pause.SaveGame");
+        font_.draw(target, title, 215 + (107 - font_.width(title)) / 2, 110, kWhite);
+        draw_sprite(target, wide_, kWideSprite[0], kSaveBox.x - 3, kSaveBox.y - 3);
+        font_.draw(target, typed_ + "|", kSaveBox.x + 3, kSaveBox.y + 8, kWhite);
     }
     if (screen == Screen::kNewProfile) {
         framed(target, kNameBox, 0x08897C, 0x091D1C);
         font_.draw(target, typed_ + "|", kNameBox.x + 4, kNameBox.y + 8, kWhite);
     }
-    if (screen == Screen::kDeleteProfile || screen == Screen::kQuit) {
-        const std::string question = screen == Screen::kQuit ? text("General.Sure") : text("Profile.DeleteConfirm");
-        font_.draw(target, question, 327 - font_.width(question) / 2, 190, kWhite);
-    }
-    if (screen == Screen::kPauseQuitMission || screen == Screen::kPauseQuitGame) {
-        const std::string question =
-            screen == Screen::kPauseQuitGame ? text("General.Sure") : text("General.SureYouWantToLeave");
-        font_.draw(target, question, 322 - font_.width(question) / 2, 206, kWhite);
+    if (asks(screen)) {
+        const std::string question = text(screen == Screen::kDeleteProfile      ? "Profile.DeleteConfirm"
+                                          : screen == Screen::kPauseQuitMission ? "General.SureYouWantToLeave"
+                                          : screen == Screen::kDeleteSave       ? "Save.DeleteConfirm"
+                                          : screen == Screen::kOverwriteSave    ? "Save.SlotExists"
+                                                                                : "General.Sure");
+        // The profile's sits three pixels lower in the original's picture.
+        font_.draw(target, question, 322 - font_.width(question) / 2, screen == Screen::kDeleteProfile ? 209 : 206,
+                   kWhite);
     }
 
     if (screen == Screen::kSandbox) draw_rules(target);
@@ -767,11 +932,14 @@ void FrontEnd::draw_widgets(Image& target, Screen screen) const {
                 font_.draw(target, c.label, c.hit.x + 3, c.hit.y + 1, colour);
                 break;
             case Look::kRow:
-                if (c.row == (screen == Screen::kProfile ? selected_profile_
-                              : screen == Screen::kLoad  ? selected_save_
-                                                         : selected_mission_))
+                if (c.row == (screen == Screen::kProfile    ? selected_profile_
+                              : screen == Screen::kLoad     ? selected_save_
+                              : screen == Screen::kMissions ? selected_mission_
+                                                            : -1))
                     framed(target, c.hit, 0x298F81, 0x22766B);
                 font_.draw(target, c.label, c.hit.x + 3, c.hit.y + 1, kWhite);
+                break;
+            case Look::kNone:
                 break;
         }
         if (c.look == Look::kWide || c.look == Look::kSmall) {

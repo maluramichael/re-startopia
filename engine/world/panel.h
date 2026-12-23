@@ -68,6 +68,8 @@ public:
     void draw_label(const std::vector<std::string>& keys, int x, int y, std::vector<Layer>& out);
     // Sound files below the game folder, to be played once: the new message's chime and the spoken words.
     std::vector<std::string> take_sounds();
+    // Shows a text of the game ("general_Saved") in the line at the bottom for ten seconds.
+    void note(const std::string& key) { note_ = texts_.get(key), note_until_ = -1; }
 
     // The buttons of the win and lose screens.
     enum class End { kNone, kNextLevel, kReplay, kQuit };
@@ -127,6 +129,9 @@ private:
     void draw_tutorial(const MissionRun& script, std::vector<Layer>& out);
     void draw_message(const MissionRun& script, std::vector<Layer>& out);
     void draw_trade(const World& world, const MissionRun& script, std::vector<Layer>& out);
+    void draw_note(std::vector<Layer>& out);
+    std::string note_;
+    double note_until_ = 0, now_ = 0;  // the mission's clock; -1: from the next picture on
     void draw_end(const MissionRun& script, std::vector<Layer>& out);
     void add(std::vector<Layer>& out, const Rect& r, const Image& image) const;
 
