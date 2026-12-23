@@ -127,6 +127,7 @@ private:
     int crate_under(const Camera& camera, const World& world) const;  // index into the world's portables, -1: none
     int peep_under(const Camera& camera, const World& world) const;   // its number, -1: none
     int opened(const World& world) const;                             // the same, of the crate whose window is up
+    const PortablePlacement* crate(const World& world) const;  // the one in hand: from the buffer or on the floor
     bool unpack_opened(World& world);
     bool adjust(const Camera& camera, const World& world);
     std::optional<RoomPlacement> reshaped(const Camera& camera) const;  // the drawn plan while it is taken up
@@ -159,7 +160,8 @@ private:
         int ui_x, ui_y;  // of the pointer when its window came up
     };
     std::optional<Opened> opened_;
-    int editing_ = -1;  // index of that room, -1: draft_ is a new one
+    bool standing_ = false;  // that crate is being unpacked, instead of one from the buffer
+    int editing_ = -1;       // index of that room, -1: draft_ is a new one
     int factory_ = -1;
     std::string tool_;  // the piece to set down; none while the plan itself is still open
     std::vector<std::string> actions_, sounds_;

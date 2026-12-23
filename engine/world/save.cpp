@@ -78,13 +78,17 @@ static void archive(Archive& a, Arm& m) {
     a(m.doors, m.pending, m.shots, m.state, m.count, m.glow, m.angles, m.before, m.towards, m.collector, m.fired);
 }
 
+static void archive(Archive& a, Medidroid& m) {
+    a(m.state, m.patient, m.count, m.at, m.before, m.towards);
+}
+
 static void archive(Archive& a, Product& p) {
     a(p.type, p.content, p.price);
 }
 
 static void archive(Archive& a, Room& r) {
     a(r.at, r.size.along, r.size.across, r.running_cost, r.switched_on, r.power, r.priority, r.next_second, r.countdown,
-      r.work, r.work_needed, r.wear, r.uses, r.units, r.value, r.arm, r.queue, r.labour);
+      r.work, r.work_needed, r.wear, r.uses, r.units, r.value, r.arm, r.medidroids, r.queue, r.labour);
 }
 
 static void archive(Archive& a, Walker& w) {

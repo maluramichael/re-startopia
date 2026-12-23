@@ -112,6 +112,78 @@ void sprite(const Vec3& middle, float half, const std::array<float, 3>& colour, 
     clip_and_project({c[0], c[2], c[3]}, picture, out, true);
 }
 
+// A point of the grid in view coordinates.
+Vec3 seen_from(const Camera& camera, const Vec3& p) {
+    const Vec3 eye = camera.position, b = bend(p, eye.x), d{b.x, b.y - eye.y, b.z - eye.z};
+    return {dot(d, camera.right()), dot(d, camera.down()), dot(d, camera.forward())};
+}
+
+// The exe, 0x648EA0: the side of a cone from `from` along `axis`, seen from inside and outside. The picture has its
+// middle at the start and a circle of radius `part` around it at the end, turned by `turned`.
+struct Cone {
+    Vec3 from, axis;
+    float narrow, wide;  // its radius at the start and at the end
+    int sides;
+    float part, turned;
+};
+void draw_cone(const Camera& camera, const Cone& cone, const std::array<float, 3>& colour, const Image* picture,
+               std::vector<Triangle>& out) {
+    const Vec3 &from = cone.from, &axis = cone.axis;
+    const Vec3 first = unit(cross(axis, std::abs(axis.z) < std::abs(axis.x) ? Vec3{0, 0, 1} : Vec3{1, 0, 0}));
+    const Vec3 second = unit(cross(axis, first));
+    ViewCorner last[2], now[2];
+    for (int i = 0; i <= cone.sides; ++i) {
+        const float a = static_cast<float>(i) * 2 * kPi / static_cast<float>(cone.sides);
+        const Vec3 aside = first * std::cos(a) + second * std::sin(a);
+        now[0] = {seen_from(camera, from + aside * cone.narrow), 0.5f, 0.5f, colour};
+        now[1] = {seen_from(camera, from + axis + aside * cone.wide), 0.5f + cone.part * std::cos(a + cone.turned),
+                  0.5f + cone.part * std::sin(a + cone.turned), colour};
+        if (i) {
+            for (const bool back : {false, true}) {
+                clip_and_project({last[0], back ? last[1] : now[1], back ? now[1] : last[1]}, picture, out, true);
+                clip_and_project({last[0], back ? now[1] : now[0], back ? now[0] : now[1]}, picture, out, true);
+            }
+        }
+        last[0] = now[0], last[1] = now[1];
+    }
+}
+
+// The colours of the sparks under a crate, as 0xRRGGBB (the exe, 0x609460). With an angle of 2048ths: a blue that
+// swells and fades, from three quarters of the turn on yellow.
+uint32_t swelling(int angle) {
+    const auto x = static_cast<uint32_t>(std::lround(std::sin(static_cast<float>(angle) * kPi / 1024) * 65536));
+    return ((x * 0xEF & 0xFFFF00FF) | x) >> 8 | (x * 0xAF & 0xFFFF0000);
+}
+
+std::array<int, 3> channels(uint32_t colour) {
+    return {static_cast<int>(colour >> 16 & 255), static_cast<int>(colour >> 8 & 255), static_cast<int>(colour & 255)};
+}
+
+// The big sparks of the ring from birth to end, a colour for each of their rounds: yellow, then darker towards orange,
+// at last out within six rounds.
+constexpr int kSparkRounds = 20;
+std::array<std::array<int, 3>, kSparkRounds + 1> spark_colours() {
+    std::array<std::array<int, 3>, kSparkRounds + 1> out{};
+    uint32_t colour = 0;
+    int fade = 0;
+    for (int left = kSparkRounds; left > 0; --left) {
+        if (left >= 15) {
+            colour = swelling((80 - left) * 25);
+        } else if (left >= 6 && colour & 1) {
+            colour -= 0x0C1014;  // the borrow goes over into the next channel, as in the original
+        } else {
+            std::array<int, 3> c = channels(colour);
+            if (left < 6 && !fade) fade = std::max(1, std::max({c[0], c[1], c[2]}) / 6);
+            const std::array<int, 3> less =
+                left < 6 ? std::array<int, 3>{fade, fade, fade} : std::array<int, 3>{3, 4, 5};
+            for (size_t i = 0; i < c.size(); ++i) c[i] = std::max(0, c[i] - less[i]);
+            colour = static_cast<uint32_t>(c[0] << 16 | c[1] << 8 | c[2]);
+        }
+        out[static_cast<size_t>(kSparkRounds - left)] = channels(colour);
+    }
+    return out;
+}
+
 }  // namespace
 
 void Effects::Swing::step(Random& random) {
@@ -142,9 +214,9 @@ Effects::Effects(const std::string& data, std::map<std::string, Image>& textures
     bolt_ = &load_glow(textures, data, data, "litebolt.tga");
     spark_ = &load_glow(textures, data, data + "specialfx/", "glowbright.tga");
     dot_ = &load_glow(textures, data, data, "border.tga");
-    ring_light_ = &load_glow(textures, data, data, "whiteglow.tga");
     digits_ = &load_glow(textures, data, data + "papalmagnet/", "numbers.tga");
     flame_ = &load_glow(textures, data, data + "specialfx/", "cloudcircular.tga");
+    scan_ = &load_glow(textures, data, data + "specialfx/", "circular.tga");
     glow_ = &load_glow(textures, data, data, "glow.tga");
 
     // An icosahedron with its poles on z, every face cut into four, twice.
@@ -182,36 +254,72 @@ Effects::Effects(const std::string& data, std::map<std::string, Image>& textures
     }
 }
 
-// Seen in recordings of the original: a white pool of light under the crate with blue sparks, which turns orange and
-// goes out. ponytail: size and times by eye, the code behind it is not read.
+// The exe, 0x609460: for 20 rounds four pairs of sparks a round on a ring around the crate, a big one that lasts for 20
+// rounds and a bright one that flares up for five.
 void Effects::landing(const Camera& camera, const Vec3& place, float age, std::vector<Triangle>& out) const {
     if (age < 0 || age >= kLandingSeconds) return;
-    const Vec3 eye = camera.position;
-    const auto seen = [&](const Vec3& p) {
-        const Vec3 b = bend(p, eye.x), d{b.x, b.y - eye.y, b.z - eye.z};
-        return Vec3{dot(d, camera.right()), dot(d, camera.down()), dot(d, camera.forward())};
+    constexpr int kPairs = 4, kFlareRounds = 5;
+    // Three quarters of the crate's longer side, and how high the ring lies.
+    constexpr float kRadius = 86, kHeight = 40;
+    static const std::array<std::array<int, 3>, kSparkRounds + 1> kColours = spark_colours();
+    static const std::array<std::array<int, 3>, kFlareRounds + 1> kFlare = [] {
+        std::array<std::array<int, 3>, kFlareRounds + 1> flare{};
+        for (int i = 0; i < kFlareRounds; ++i)
+            flare[static_cast<size_t>(i)] = channels(swelling((kFlareRounds - i) * 204));
+        return flare;
+    }();
+    // From one round to the next the colours blend.
+    const auto shine = [](const auto& colours, float old) {
+        const auto i = static_cast<size_t>(old);
+        std::array<float, 3> mixed{};
+        for (size_t c = 0; c < mixed.size(); ++c) {
+            const auto now = static_cast<float>(colours[i][c]), next = static_cast<float>(colours[i + 1][c]);
+            mixed[c] = (now + (next - now) * (old - static_cast<float>(i))) / 255;
+        }
+        return mixed;
     };
-    constexpr float kHalf = 150;
-    const float left = 1 - age / kLandingSeconds, late = std::clamp((age - 2.5f) / 1.5f, 0.0f, 1.0f);
-    const float bright = std::min(1.0f, 2 * left);
-    const std::array<float, 3> colour{bright, bright * (0.95f - 0.5f * late), bright * (0.75f - 0.7f * late)};
-    ViewCorner c[4];
-    for (int i = 0; i < 4; ++i) {
-        const float x = i == 1 || i == 2 ? 1.0f : 0.0f, y = i >= 2 ? 1.0f : 0.0f;
-        c[i] = {seen({place.x + (2 * x - 1) * kHalf, place.y + (2 * y - 1) * kHalf, place.z - 3}), x, y, colour};
+    const float rounds = age * 6;
+    Random random{static_cast<uint32_t>(std::lround(place.x * 31 + place.y))};
+    for (int born = 0; born < kSparkRounds && static_cast<float>(born) <= rounds; ++born) {
+        const float old = rounds - static_cast<float>(born);
+        int turn = random.next(2047);
+        for (int i = 0; i < kPairs; ++i, turn += random.next(2047)) {
+            const float a = static_cast<float>(turn) * kPi / 1024, half = 35 + static_cast<float>(random.next(15));
+            const Vec3 at = seen_from(
+                camera, {place.x + kRadius * std::cos(a), place.y + kRadius * std::sin(a), place.z - kHeight});
+            if (old < static_cast<float>(kSparkRounds)) sprite(at, half, shine(kColours, old), glow_, out);
+            if (old < static_cast<float>(kFlareRounds)) sprite(at, 2.5f * half, shine(kFlare, old), spark_, out);
+        }
     }
-    clip_and_project({c[0], c[2], c[1]}, ring_light_, out, true);
-    clip_and_project({c[0], c[3], c[2]}, ring_light_, out, true);
-    // The sparks change ten times a second.
-    if (age > 2) return;
-    Random random{static_cast<uint32_t>(age * 10) * 7919u + static_cast<uint32_t>(place.x + place.y)};
-    for (int i = 0; i < 24; ++i) {
-        const float turn = static_cast<float>(random.next(1023)) * 2 * kPi / 1024,
-                    far = 60 + static_cast<float>(random.next(63));
-        const Vec3 p{place.x + far * std::cos(turn), place.y + far * std::sin(turn), place.z - random.next(127)};
-        const float shine = (1 - age / 2) * random.next(255) / 255.0f;
-        sprite(seen(p), 6 + static_cast<float>(random.next(15)), {0.3f * shine, 0.7f * shine, shine}, spark_, out);
+}
+
+// The exe, 0x5E3530.
+void Effects::treatment(const Camera& camera, const Vec3& droid, const Vec3& foot, float height, float radius,
+                        float left, std::vector<Triangle>& out) const {
+    if (left <= 0 || left >= 200) return;
+    constexpr int kSides = 10;
+    constexpr float kThin = 10, kTurn = kPi / 1024;
+    const bool blue = left > 100;
+    const float rest = blue ? left - 100 : left, done = 100 - rest;
+    // Both halves come within nine of a hundred steps, and go again.
+    const float bright = std::min({done * 31, 250.0f, rest * 31}) / 255;
+    if (blue) {
+        // One cone opens and closes while the other one stays wide, then that closes too.
+        const float part = done / 100, late = std::max(0.0f, 2 * part - 1);
+        const float first = part < 0.5f ? kThin + 100 * (1 + std::cos(2 * kPi * part)) : kThin,
+                    second = kThin + 100 * (1 + std::cos(kPi * late));
+        const Vec3 middle{foot.x, foot.y, foot.z - height / 2};
+        const std::array<float, 3> colour{0, bright * 0.6f, 1};
+        draw_cone(camera, {middle, droid - middle, first, kThin, kSides, 0.485f, rest * 90 * kTurn}, colour, flame_,
+                  out);
+        draw_cone(camera, {droid, middle - droid, kThin, second, kSides, 0.485f, rest * 60 * kTurn}, colour, flame_,
+                  out);
+        return;
     }
+    const float up = height * 0.5f * (1 + std::cos(kPi * done / 100));
+    const Vec3 at{foot.x, foot.y, foot.z - up};
+    draw_cone(camera, {droid, at - droid, radius, 1.2f * radius, kSides, 0.45f, rest * 60 * kTurn},
+              {bright, 0, bright / 8}, scan_, out);
 }
 
 // The exe, 0x6AE570: the numbers of its table at 0x753B64.
@@ -239,42 +347,18 @@ void Effects::number(const Camera& camera, const Vec3& place, int amount, float 
 void Effects::flame(const Camera& camera, const Vec3& from, const Vec3& axis, float glow, double round,
                     std::vector<Triangle>& out) const {
     if (glow <= 0) return;
-    constexpr int kSides = 16;
-    const Vec3 eye = camera.position;
-    const auto seen = [&](const Vec3& p) {
-        const Vec3 b = bend(p, eye.x), d{b.x, b.y - eye.y, b.z - eye.z};
-        return Vec3{dot(d, camera.right()), dot(d, camera.down()), dot(d, camera.forward())};
-    };
-    const Vec3 first = unit(cross(axis, std::abs(axis.z) < std::abs(axis.x) ? Vec3{0, 0, 1} : Vec3{1, 0, 0}));
-    const Vec3 second = unit(cross(axis, first));
     const std::array<float, 3> colour{glow * 31 / 255, glow * 127 / 255, 0};
     for (int layer = 0; layer < 3; ++layer) {
         // Angles in 2048ths of a turn; the clock is cut to one round of the slowest of them.
         const auto angle = [&](double speed) {
             return static_cast<float>(std::fmod(round * speed + layer * 256, 2048) * kPi / 1024);
         };
-        const float wide = 100 + 50 * std::sin(angle(8)), turned = angle(16);
         const float part = (0.75f + 0.25f * std::sin(angle(4))) * glow * 0.49f;
-        ViewCorner last[2], now[2];
-        for (int i = 0; i <= kSides; ++i) {
-            const float a = static_cast<float>(i) * 2 * kPi / kSides, c = std::cos(a), s = std::sin(a);
-            const Vec3 aside = first * c + second * s;
-            now[0] = {seen(from + aside * 20), 0.5f, 0.5f, colour};
-            now[1] = {seen(from + axis + aside * wide), 0.5f + part * std::cos(a + turned),
-                      0.5f + part * std::sin(a + turned), colour};
-            if (i) {
-                // Seen from inside and outside.
-                for (const bool back : {false, true}) {
-                    clip_and_project({last[0], back ? last[1] : now[1], back ? now[1] : last[1]}, flame_, out, true);
-                    clip_and_project({last[0], back ? now[1] : now[0], back ? now[0] : now[1]}, flame_, out, true);
-                }
-            }
-            last[0] = now[0], last[1] = now[1];
-        }
+        draw_cone(camera, {from, axis, 20, 100 + 50 * std::sin(angle(8)), 16, part, angle(16)}, colour, flame_, out);
     }
     if (glow <= 0.5f) return;
     const float bright = 2 * glow - 1;
-    sprite(seen(from + axis), 36, {bright * 63 / 255, bright, 0}, glow_, out);
+    sprite(seen_from(camera, from + axis), 36, {bright * 63 / 255, bright, 0}, glow_, out);
 }
 
 // The exe, 0x60A280: every round of the flight leaves a big spark and seven small ones, which fly apart and fade.

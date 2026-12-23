@@ -472,6 +472,72 @@ RE_TEST_DATA(station_the_recyclers_arm) {
     check(differ(look({pose}, "full"), turned) > 5000, "the pile and the doors");
 }
 
+// The droid of the health charts at a treatment: it flies to the doctor and to the patient, throws blue light on it and
+// then goes over it with a red one.
+RE_TEST_DATA(station_the_medidroid_treats) {
+    const std::string dir = game_dir + "/app";
+    MissionStart start = load_mission(dir, 1);
+    start.portables.clear();
+    World world(dir, 1, start);
+    const RoomPlacement bay{"sick_bay", 4, 3, Deck::kSub, 0, 5, 5, {{"door", 6, 7, 2}, {"health_charts", 6, 4, 0}}};
+    world.add_room(bay, room_footprint(bay));
+    world.add_peep({"grey", true, {3, 0, 0}});
+    Guest guest{"zedem_monk", false};
+    guest.needs[kBody] = 6000, guest.disease = 3;
+    world.add_peep(guest);
+    StationScene scene(dir, start);
+    std::vector<RoomPlacement> rooms;
+    for (const Room& room : world.rooms()) rooms.push_back(room.at);
+    scene.place(rooms, {}, {});
+    Camera camera;
+    camera.position = {6.5f * kCellSize, 10.5f * kCellSize, -1000};
+    camera.pitch = 230;
+    const auto look = [&](std::vector<MedidroidPose> poses, const char* name) {
+        scene.treat(std::move(poses));
+        const std::vector<Triangle> view = scene.view(camera, 100, false, {}, figures(world, 0));
+        Image out(kSceneWidth, kSceneHeight);
+        draw_scene(view, out);
+        if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
+            check(write_bmp(std::string(folder) + "/medidroid_" + name + ".bmp", out), name);
+        if (std::string(name) == "3_blue") same_on_the_card(view, out, "the droid's light");
+        return out;
+    };
+    const auto differ = [](const Image& a, const Image& b, int shift) {
+        int n = 0;
+        for (size_t i = 0; i < a.px.size(); ++i)
+            n += static_cast<int>(a.px[i] >> shift & 255) > static_cast<int>(b.px[i] >> shift & 255) + 40;
+        return n;
+    };
+    const auto until = [&](Medidroid::State state, int count) {
+        for (int round = 0; round < 3000; ++round) {
+            world.step();
+            const Medidroid& m = world.rooms().back().medidroids.at(1);
+            if (m.state == state && m.count >= count) return medidroids(world, 0);
+        }
+        check(false, "never got there");
+        return medidroids(world, 0);
+    };
+    using State = Medidroid::State;
+    until(State::kHome, 1);
+    check(look(medidroids(world, 0), "0_home").px == look({}, "0_unnamed").px, "without news it is at home");
+    const std::vector<MedidroidPose> beside = until(State::kDiagnosis, 1);
+    check(beside.at(0).at.z > -200 && beside[0].left <= 0, "down beside the doctor");
+    look(beside, "1_beside");
+    // The same moment without the light.
+    const auto dark = [](std::vector<MedidroidPose> poses) {
+        for (MedidroidPose& p : poses) p.left = 0;
+        return poses;
+    };
+    look(until(State::kTreats, 4), "2_flies");
+    const std::vector<MedidroidPose> first = until(State::kTreats, 13), second = until(State::kTreats, 32);
+    check(first[0].left > 100 && second[0].left < 100 && second[0].left > 0, "two halves");
+    const Image scan = look(second, "4_red"), unlit = look(dark(second), "4_dark");
+    const Image shine = look(first, "3_blue"), off = look(dark(first), "3_dark");
+    check(differ(shine, off, 0) > 500 && differ(shine, off, 16) == 0, "blue: " + std::to_string(differ(shine, off, 0)));
+    check(differ(scan, unlit, 16) > 200 && differ(scan, unlit, 8) == 0,
+          "red: " + std::to_string(differ(scan, unlit, 16)));
+}
+
 // Crates in the picture of what they hold, rubbish between them, the light of the beam and the prices over a place.
 RE_TEST_DATA(station_crates_look_like_what_they_hold) {
     const std::string dir = game_dir + "/app";
@@ -504,12 +570,13 @@ RE_TEST_DATA(station_crates_look_like_what_they_hold) {
         all.push_back({type, "", ++x, 10});
     look(all);
 
-    // Beamed down in round 60: the light is there from second 10 to 15.
+    // Beamed down in round 60: the light is there from second 10 on, for 40 rounds.
     const std::vector<PortablePlacement> landed{{"scutter_crate", "1", 8, 10, Deck::kSub, 0, 60}};
     check(differ(look(landed, 9.9), droid) < 200, "not before");
     const Image lit = look(landed, 10.5), prices = look(landed, 20, {{-500, 6.5f, 8.5f, 114}, {500, 9.5f, 8.5f, 114}});
     check(differ(lit, droid) > 5000, "the light under it");
-    check(differ(look(landed, 15.1), droid) < 200, "gone again");
+    check(differ(look(landed, 16), droid) > 1000, "still glowing");
+    check(differ(look(landed, 16.8), droid) < 200, "gone again");
     int red = 0, yellow = 0;
     for (const uint32_t p : prices.px) {
         const int r = p >> 16 & 255, g = p >> 8 & 255;
@@ -518,6 +585,10 @@ RE_TEST_DATA(station_crates_look_like_what_they_hold) {
     check(red > 100 && yellow > 100, "paid in red, earned in yellow");
     if (const char* folder = std::getenv("STARTOPIA_SHOTS")) {
         check(write_bmp(std::string(folder) + "/crate_landing.bmp", lit), "write");
+        for (const int tenths : {15, 30, 45, 60})
+            check(write_bmp(std::string(folder) + "/crate_landing_" + std::to_string(tenths) + ".bmp",
+                            look(landed, 10 + tenths / 10.0)),
+                  "write");
         check(write_bmp(std::string(folder) + "/crate_prices.bmp", prices), "write");
         check(write_bmp(std::string(folder) + "/crates.bmp", look(all)), "write");
     }
@@ -559,8 +630,26 @@ RE_TEST_DATA(station_crate_window) {
     check(!hand.crate_window(world), "the second right click closes it");
     hand.menu_press(camera, world);
     click_icon();
-    check(hand.unpacking() && world.buffer.size() == 1 && world.portables.size() == 1, "the plan's blueprint is out");
+    check(hand.unpacking() && world.buffer.empty() && world.portables.size() == 2, "the plan's blueprint is out");
+    check(!hand.crate_window(world), "the window is gone");
     hand.cancel(world);
+    check(!hand.unpacking() && world.portables.size() == 2, "taken back, the crate stands there still");
+
+    // With a full pattern buffer too, and the crate only goes once the room stands.
+    world.buffer.assign(kBufferSlots, {"food_crate", "", 0, 0});
+    point_at(7, 10);
+    hand.menu_press(camera, world);
+    click_icon();
+    const size_t rooms = world.rooms().size();
+    for (int y = 0; y < kSceneHeight && !hand.accept_button(world); y += 20)
+        for (int x = 0; x < kSceneWidth && !hand.accept_button(world); x += 20)
+            hand.point(x, y), hand.press(camera, world);
+    check(hand.accept_button(world).has_value() && world.portables.size() == 2, "laid, the crate waits");
+    const Rect accept = *hand.accept_button(world);
+    hand.point(accept.x + accept.w / 2, accept.y + accept.h / 2);
+    check(hand.press(camera, world) && world.rooms().size() == rooms + 1 && world.portables.size() == 1 &&
+              static_cast<int>(world.buffer.size()) == kBufferSlots,
+          "the room is laid out, the crate gone, the buffer as it was");
     const size_t droids = world.scuzzers().size();
     point_at(9, 10);
     hand.menu_press(camera, world);

@@ -233,23 +233,37 @@ bool World::put_down(size_t slot, Deck deck, int x, int y) {
     return true;
 }
 
-bool World::unpack(size_t slot, int x, int y, Deck deck, int quarter_turns) {
-    if (slot >= buffer.size()) return false;
-    if (buffer[slot].type == "technology_crate") {
-        discover(buffer[slot].content);
-    } else if (buffer[slot].type == "scutter_crate") {
-        if (!free_cell(deck, x, y)) return false;
+bool World::unpack(const PortablePlacement& crate, int x, int y, Deck deck, int quarter_turns) {
+    if (crate.type == "technology_crate") {
+        discover(crate.content);
+    } else if (crate.type == "scutter_crate") {
         Scuzzer s;
         s.deck = deck, s.x = s.from_x = x, s.y = s.from_y = y;
         s.battery = s.condition = data_.number("SCUTTER_BATTERY_SIZE");
         scuzzers_.push_back(s);
     } else {
-        if (buffer[slot].type != "hard_plan_crate") return false;
-        const RoomPlacement at{buffer[slot].content, x, y, deck, quarter_turns};
+        if (crate.type != "hard_plan_crate") return false;
+        const RoomPlacement at{crate.content, x, y, deck, quarter_turns};
         if (!can_place(at)) return false;
         add_site(at);
     }
+    return true;
+}
+
+bool World::unpack(size_t slot, int x, int y, Deck deck, int quarter_turns) {
+    if (slot >= buffer.size() || (buffer[slot].type == "scutter_crate" && !free_cell(deck, x, y)) ||
+        !unpack(buffer[slot], x, y, deck, quarter_turns))
+        return false;
     buffer.erase(buffer.begin() + static_cast<std::ptrdiff_t>(slot));
+    return true;
+}
+
+bool World::unpack_standing(size_t portable, int x, int y, Deck deck, int quarter_turns) {
+    if (portable >= portables.size()) return false;
+    const PortablePlacement crate = portables[portable];
+    if (crate.type == "scutter_crate") x = crate.x, y = crate.y, deck = crate.deck;
+    if (!unpack(crate, x, y, deck, quarter_turns)) return false;
+    remove_portable(portable);
     return true;
 }
 
@@ -306,12 +320,23 @@ void World::tag_price(int amount, const Room& room) {
         tag_price(amount, room.at.x + room.size.along / 2.0f, room.at.y + room.size.across / 2.0f);
 }
 
-bool World::build(size_t slot, const RoomPlacement& plan) {
-    if (slot >= buffer.size() || buffer[slot].type != "hard_plan_crate" || buffer[slot].content != plan.type ||
-        !room_scalable(plan.type) || !can_place(plan) || !sound(plan, plan.fittings) || !afford(price(plan.fittings)))
+bool World::build(const PortablePlacement& crate, const RoomPlacement& plan) {
+    if (crate.type != "hard_plan_crate" || crate.content != plan.type || !room_scalable(plan.type) ||
+        !can_place(plan) || !sound(plan, plan.fittings) || !afford(price(plan.fittings)))
         return false;
     add_site(plan);
+    return true;
+}
+
+bool World::build(size_t slot, const RoomPlacement& plan) {
+    if (slot >= buffer.size() || !build(buffer[slot], plan)) return false;
     buffer.erase(buffer.begin() + static_cast<std::ptrdiff_t>(slot));
+    return true;
+}
+
+bool World::build_standing(size_t portable, const RoomPlacement& plan) {
+    if (portable >= portables.size() || !build(portables[portable], plan)) return false;
+    remove_portable(portable);
     return true;
 }
 
@@ -320,6 +345,7 @@ bool World::refit(size_t room, const std::vector<Fitting>& fittings) {
         !afford(price(fittings, rooms_[room].at.fittings)))
         return false;
     rooms_[room].at.fittings = fittings;
+    rooms_[room].medidroids.clear();
     return true;
 }
 
@@ -484,6 +510,8 @@ void World::step() {
     energy.demand = energy.supply = 0;
     for (const int i : served_) run(rooms_[static_cast<size_t>(i)]);
     for (Scuzzer& s : scuzzers_) run(s);
+    for (size_t i = 0; i < rooms_.size(); ++i)
+        if (rooms_[i].at.type == "sick_bay" && rooms_[i].built()) tend(i);
     arrive();
     for (size_t i = 0; i < peeps_.size();)
         if (run(peeps_[i]))

@@ -98,6 +98,17 @@ struct RecyclerPose {
 // Those of the sub deck, so far into the world's next round (0 to 1).
 std::vector<RecyclerPose> recyclers(const World& world, float fraction);
 
+// The droid of a sick bay's health charts as it is drawn at one moment.
+struct MedidroidPose {
+    int x = 0, y = 0;            // of the charts, by which it is found
+    Vec3 at;                     // grid coordinates
+    float left = 0;              // of the treatment, 200 to 0
+    Vec3 patient;                // on the floor
+    int height = 0, radius = 0;  // of the patient, see PeepSize
+};
+// Likewise those of the sub deck.
+std::vector<MedidroidPose> medidroids(const World& world, float fraction);
+
 // The player's segments with the rooms and crates on it. Models and textures are read once.
 class StationScene {
 public:
@@ -111,6 +122,8 @@ public:
     void slide(int bulkhead);
     // What the recyclers do; one that is not named here is at rest.
     void work(std::vector<RecyclerPose> recyclers);
+    // Likewise the droids of the sick bays.
+    void treat(std::vector<MedidroidPose> medidroids);
     // The rooms, crates or litter changed: the picture is built again from them. segments: the player's, from 0 on;
     // bulkhead: how far the one to the newest has opened (World::bulkhead).
     void place(const std::vector<RoomPlacement>& rooms, const std::vector<PortablePlacement>& portables,

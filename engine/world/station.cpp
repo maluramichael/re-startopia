@@ -357,7 +357,8 @@ void furnish(Builder& scene, const std::string& data, const std::string& type, c
 
 // A room of free size is put together cell by cell from the pieces of one model, each made for one cell and the side
 // towards -y. Its floor lies lower than the station's.
-void build_free(Builder& scene, const std::string& data, const RoomPlacement& room) {
+// medidroids: gets the health charts whose droid flies.
+void build_free(Builder& scene, const std::string& data, const RoomPlacement& room, std::vector<Fitting>& medidroids) {
     const bool sick = room.type == "sick_bay";
     const std::string folder = data + (sick ? "sickbay/" : "bunk/"),
                       file = sick ? "sickbay double.SSM" : "bunk double.SSM";
@@ -377,7 +378,7 @@ void build_free(Builder& scene, const std::string& data, const RoomPlacement& ro
         if (piece.type == "bunk")
             scene.model(folder, file, where, {"bunk base", "bunk base/floor", "bunk pod", "bunk door", "bunk inner"});
         else if (piece.type == "health_charts")
-            scene.model(folder, "medidroid.SSM", where);
+            scene.model(folder, "medidroid.SSM", where, {"floor"}), medidroids.push_back(piece);
         else if (piece.type == "waiting_couch")
             scene.model(folder, file, where, {"waitingroomchair", "waitingroomchair/floor"});
         else if (extra)
@@ -515,7 +516,17 @@ struct StationScene::Parts {
     std::vector<RecyclerPose> poses;
     Model recycler;
     std::vector<std::vector<const Image*>> recycler_pictures;  // per mesh and submesh
+    std::vector<Fitting> charts;                               // each has a droid
+    std::vector<MedidroidPose> droids;
+    Mesh droid;
+    std::vector<const Image*> droid_pictures;
 
+    // Nothing: it is at home.
+    const MedidroidPose* droid_of(const Fitting& piece) const {
+        for (const MedidroidPose& p : droids)
+            if (p.x == piece.x && p.y == piece.y) return &p;
+        return nullptr;
+    }
     RecyclerPose pose_of(const Recycler& r) const {
         for (const RecyclerPose& p : poses)
             if (p.x == r.x && p.y == r.y) return p;
@@ -563,6 +574,14 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
             own.push_back(s.texture.empty()
                               ? nullptr
                               : &load_texture(parts_->textures, parts_->data, parts_->data + "Recycler/", s.texture));
+    }
+    for (const Mesh& mesh : load_ssm(read_file(parts_->data + "sickbay/medidroid.SSM")).meshes) {
+        if (mesh.name != "meddroid") continue;
+        parts_->droid = mesh;
+        for (const Submesh& s : mesh.submeshes)
+            parts_->droid_pictures.push_back(s.texture.empty() ? nullptr
+                                                               : &load_texture(parts_->textures, parts_->data,
+                                                                               parts_->data + "sickbay/", s.texture));
     }
     // The original draws it in 0x501E4F32: colour and alpha of the picture times these.
     Image& mark = parts_->mark = load_texture(parts_->textures, parts_->data, parts_->data + "hilite/", "border1.tga");
@@ -714,6 +733,41 @@ std::vector<RecyclerPose> recyclers(const World& world, float fraction) {
     return out;
 }
 
+std::vector<MedidroidPose> medidroids(const World& world, float fraction) {
+    std::vector<MedidroidPose> out;
+    const auto units = [](const std::array<int, 3>& p) {
+        return Vec3{static_cast<float>(p[0]) / 256, static_cast<float>(p[1]) / 256, -static_cast<float>(p[2]) / 256};
+    };
+    for (const Room& room : world.rooms()) {
+        if (room.at.deck != Deck::kSub) continue;
+        for (size_t i = 0; i < room.medidroids.size() && i < room.at.fittings.size(); ++i) {
+            const Fitting& piece = room.at.fittings[i];
+            if (piece.type != "health_charts") continue;
+            const Medidroid& m = room.medidroids[i];
+            const Vec3 from = units(m.before), to = units(m.at);
+            MedidroidPose pose;
+            pose.x = piece.x, pose.y = piece.y;
+            pose.at = {from.x + (to.x - from.x) * fraction, from.y + (to.y - from.y) * fraction,
+                       from.z + (to.z - from.z) * fraction};
+            const auto patient = std::find_if(world.peeps().begin(), world.peeps().end(),
+                                              [&](const Peep& p) { return p.number == m.patient; });
+            if (m.state == Medidroid::State::kTreats && m.count > 0 && patient != world.peeps().end()) {
+                pose.left = 200 * (1 - (static_cast<float>(m.count - 1) + fraction) / float{Medidroid::kTreatRounds});
+                const PeepSize size = peep_size(patient->race);
+                pose.height = size.height, pose.radius = size.radius;
+                pose.patient = units(m.towards);
+                pose.patient.z = 0;
+            }
+            out.push_back(pose);
+        }
+    }
+    return out;
+}
+
+void StationScene::treat(std::vector<MedidroidPose> medidroids) {
+    parts_->droids = std::move(medidroids);
+}
+
 void StationScene::work(std::vector<RecyclerPose> recyclers) {
     parts_->poses = std::move(recyclers);
 }
@@ -735,6 +789,7 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
     parts->blinking.clear();
     parts->things.clear();
     parts->recyclers.clear();
+    parts->charts.clear();
     // What has been built since these sizes belongs to the thing.
     const auto tag = [parts](Thing thing, std::vector<WorldTriangle>& list, size_t first, size_t moving) {
         const int number = static_cast<int>(parts->things.size());
@@ -822,7 +877,7 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
         if (room_scalable(room.type)) {
             for (int cy = room.y; built && cy < room.y + f.across; ++cy)
                 for (int cx = room.x; cx < room.x + f.along; ++cx) covered.at(cy * wide + cx) = true;
-            build_free(scene, data, room);
+            build_free(scene, data, room, parts->charts);
             tag({{text_key(room.type)}, room.x, room.y, f.along, f.across}, parts->triangles, first, moving);
             continue;
         }
@@ -972,6 +1027,34 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
                 emit(mesh, parts_->recycler_pictures[m], part.at, nullptr, parts_->lamps, posed);
                 for (size_t i = first; i < posed.size(); ++i) posed[i].thing = r.thing;
             }
+    for (const Fitting& piece : parts_->charts) {
+        // The exe, 0x5E3530: it hovers, one swing up and down and two slight ones around.
+        // assumption: at the 30 pictures a second the original's effects are meant for; it counts pictures there.
+        const double pictures = seconds * 30;
+        const auto swing = [&](int period) {
+            return static_cast<float>(std::sin(std::fmod(pictures, period) * 2 * kPi / period));
+        };
+        const MedidroidPose* const pose = parts_->droid_of(piece);
+        Transform at;
+        if (pose) {
+            at.offset = pose->at;
+        } else {
+            const std::array<int, 3> home = medidroid_home(piece);
+            at.offset = {static_cast<float>(home[0]) / 256, static_cast<float>(home[1]) / 256,
+                         -static_cast<float>(home[2]) / 256};
+        }
+        at.offset.z += 17 * swing(1024);
+        at.turn = static_cast<float>(piece.quarter_turns * 512) + 51 * swing(512);
+        at.tilt = 17 * swing(256);
+        const size_t first = posed.size();
+        emit(parts_->droid, parts_->droid_pictures, at, nullptr, parts_->lamps, posed);
+        for (size_t i = 0; i < parts_->things.size(); ++i) {
+            const Thing& room = parts_->things[i];
+            if (piece.x >= room.x && piece.x < room.x + room.along && piece.y >= room.y &&
+                piece.y < room.y + room.across)
+                for (size_t t = first; t < posed.size(); ++t) posed[t].thing = static_cast<int>(i);
+        }
+    }
     const auto put = [&](const Model& model, const std::vector<const Image*>& all, const Transform& at,
                          const char* take, float since) {
         size_t first = 0;
@@ -1081,6 +1164,10 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
         parts_->effects->shot(camera, {then[0].x + then[1].x, then[0].y + then[1].y, then[0].z + then[1].z},
                               *pose.collector, pose.since, out);
     }
+    for (const Fitting& piece : parts_->charts)
+        if (const MedidroidPose* const pose = parts_->droid_of(piece))
+            parts_->effects->treatment(camera, pose->at, pose->patient, static_cast<float>(pose->height),
+                                       static_cast<float>(pose->radius), pose->left, out);
     const auto age = [&](int round) { return static_cast<float>(seconds - round / double{World::kRoundsPerSecond}); };
     if (opening)
         for (const Parts::Landing& l : parts_->landings) parts_->effects->landing(camera, l.place, age(l.round), out);
