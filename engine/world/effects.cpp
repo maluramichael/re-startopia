@@ -258,7 +258,7 @@ Effects::Effects(const std::string& data, std::map<std::string, Image>& textures
 // rounds and a bright one that flares up for five.
 void Effects::landing(const Camera& camera, const Vec3& place, float age, std::vector<Triangle>& out) const {
     if (age < 0 || age >= kLandingSeconds) return;
-    constexpr int kPairs = 4, kFlareRounds = 5;
+    static constexpr int kPairs = 4, kFlareRounds = 5;
     // Three quarters of the crate's longer side, and how high the ring lies.
     constexpr float kRadius = 86, kHeight = 40;
     static const std::array<std::array<int, 3>, kSparkRounds + 1> kColours = spark_colours();
