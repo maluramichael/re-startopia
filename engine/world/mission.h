@@ -49,6 +49,7 @@ struct Fitting {
 
 // How far a room is drawn: 0 a hologram, 1 its scaffold, 2 its insides, 3 finished.
 constexpr int kStageBuilt = 3;
+constexpr int kStagePlan = -1;  // of a room that is still being furnished
 // What a factory can have in its queue (the exe, 0x47F460).
 constexpr size_t kFactoryQueue = 9;
 
@@ -88,7 +89,7 @@ struct RoomPlacement {
     // Only for a room of free size: the floor plan as drawn, and what is in it.
     int along = 0, across = 0;
     std::vector<Fitting> fittings;
-    int stage = kStageBuilt;
+    int stage = kStageBuilt;         // kStagePlan: only its furniture is drawn, over the blueprint
     std::vector<StoredCrate> cargo;  // of a cargo hold
 };
 

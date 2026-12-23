@@ -310,6 +310,9 @@ public:
     bool can_place(const RoomPlacement& at) const;
     // A floor cell of the segment with no room, lift or crate on it: a crate can be put down there.
     bool free_cell(Deck deck, int x, int y) const;
+    // The cells of a plan nothing can be built on: taken, at a wall or an end of a segment, or on the outline of
+    // another room.
+    std::vector<std::array<int, 2>> blocked_cells(const RoomPlacement& at) const;
     // The crate portables[portable] goes into the pattern buffer. false if that is full.
     bool beam_in(size_t portable);
     // The crate in buffer[slot] goes back onto the floor, whatever it is also into a recycler, medical supplies into a

@@ -74,7 +74,7 @@ public:
         set_scene_states();
         std::vector<SceneVertex> batch;
         const Image* bound = nullptr;
-        bool blending = false, ok = true;
+        bool blending = false, deep = false, ok = true;
         const auto flush = [&] {
             if (!bound || batch.empty()) return;
             IDirect3DTexture9* texture = scene_texture(*bound);
@@ -86,9 +86,9 @@ public:
         };
         for (const Triangle& t : frame.triangles) {
             // 16-bit index limits of old cards: a draw call stays below 64k vertices.
-            if (t.texture != bound || t.blend != blending || batch.size() > 60000) flush();
+            if (t.texture != bound || t.blend != blending || t.deep != deep || batch.size() > 60000) flush();
             bound = t.texture;
-            if (t.blend != blending) set_blending(blending = t.blend);
+            if (t.blend != blending || t.deep != deep) set_blending(blending = t.blend, deep = t.deep);
             for (const RasterVertex& v : t.v) {
                 const auto channel = [](float f) { return static_cast<int>(f < 1 ? f * 255 + 0.5f : 255.0f); };
                 batch.push_back(
@@ -216,12 +216,12 @@ private:
         device_->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
     }
 
-    // Triangle::blend: colour over what is there, no depth written, no texel left out.
-    void set_blending(bool on) {
+    // Triangle::blend: colour over what is there, no depth written unless asked for, no texel left out.
+    void set_blending(bool on, bool depth = false) {
         device_->SetRenderState(D3DRS_ALPHABLENDENABLE, on);
         device_->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
         device_->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
-        device_->SetRenderState(D3DRS_ZWRITEENABLE, !on);
+        device_->SetRenderState(D3DRS_ZWRITEENABLE, !on || depth);
         device_->SetRenderState(D3DRS_ALPHATESTENABLE, !on);
     }
 

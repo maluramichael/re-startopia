@@ -14,8 +14,6 @@ namespace startopia {
 namespace {
 
 constexpr int kFontCell = 12;
-// The sheet under the furniture lies on the floor, only so far above it that the floor does not show through.
-constexpr float kSheetHeight = 8;
 // A crate is this high; a click on its upper half still means it.
 constexpr float kCrateMiddle = 58;
 
@@ -313,7 +311,11 @@ std::vector<RoomPlacement> Hand::rooms(const World& world) const {
     std::vector<RoomPlacement> out;
     for (size_t i = 0; i < world.rooms().size(); ++i)
         if (static_cast<int>(i) != editing_) out.push_back(world.rooms()[i].at);
-    if (draft_ && !grab_ && !rigid_laid()) out.push_back(*draft_);  // taken up, it is the blueprint under the pointer
+    // Before it is confirmed a plan is all blueprint; then its furniture stands on it.
+    if (draft_ && !tool_.empty()) {
+        out.push_back(*draft_);
+        if (editing_ < 0) out.back().stage = kStagePlan;
+    }
     return out;
 }
 
@@ -428,12 +430,20 @@ std::optional<RoomPlacement> Hand::target(const Camera& camera, const World& wor
     return room;
 }
 
+namespace {
+Ghost plan_ghost(const World& world, const RoomPlacement& plan, const Footprint& f, bool fits) {
+    Ghost out{plan.x, plan.y, f.along, f.across, fits, Ghost::kPlan, plan};
+    if (!fits) out.blocked = world.blocked_cells(plan);
+    return out;
+}
+}  // namespace
+
 std::optional<Ghost> Hand::ghost(const Camera& camera, const World& world) const {
     // The drawn plan stays a blueprint until it is confirmed: empty it would not show at all.
     if (draft_ && tool_.empty()) {
         const RoomPlacement plan = reshaped(camera).value_or(*draft_);
         const Footprint f = room_footprint(plan);
-        return Ghost{plan.x, plan.y, f.along, f.across, world.can_place(plan)};
+        return plan_ghost(world, plan, f, world.can_place(plan));
     }
     if (draft_) {
         const std::optional<Fitting> next = piece(camera);
@@ -444,7 +454,9 @@ std::optional<Ghost> Hand::ghost(const Camera& camera, const World& world) const
             x0 = std::min(x0, cell[0]), x1 = std::max(x1, cell[0]);
             y0 = std::min(y0, cell[1]), y1 = std::max(y1, cell[1]);
         }
-        return Ghost{x0, y0, x1 - x0 + 1, y1 - y0 + 1, can_fit(*draft_, *next)};
+        RoomPlacement room = *draft_;
+        room.fittings = {*next};
+        return Ghost{x0, y0, x1 - x0 + 1, y1 - y0 + 1, can_fit(*draft_, *next), Ghost::kPiece, room};
     }
     if (unpacking_ && crate_selected(world, "scutter_crate")) {
         const std::optional<Vec3> at = pick(camera, x_, y_);
@@ -456,15 +468,14 @@ std::optional<Ghost> Hand::ghost(const Camera& camera, const World& world) const
     if (!room) return std::nullopt;
     const Footprint f = room_footprint(*room);
     const bool first = drawing_plan(world) && !corner_;
-    return Ghost{room->x, room->y, f.along, f.across,
-                 first ? world.free_cell(room->deck, room->x, room->y) : world.can_place(*room)};
+    return plan_ghost(world, *room, f, first ? world.free_cell(room->deck, room->x, room->y) : world.can_place(*room));
 }
 
 std::vector<Ghost> Hand::ghosts(const Camera& camera, const World& world) const {
     std::vector<Ghost> out;
     // A standing room that is opened again has its floor and needs no sheet.
     if (draft_ && !tool_.empty() && editing_ < 0)
-        out.push_back({draft_->x, draft_->y, draft_->along, draft_->across, world.can_place(*draft_), kSheetHeight});
+        out.push_back({draft_->x, draft_->y, draft_->along, draft_->across, true, Ghost::kConfirmed, *draft_});
     if (const std::optional<Ghost> held = ghost(camera, world)) out.push_back(*held);
     return out;
 }
@@ -510,6 +521,7 @@ bool Hand::press(const Camera& camera, World& world) {
                 if (world.can_place(draft)) {
                     tool_ = room_furniture(draft.type).at(0);
                     actions_.push_back("roompanelokbutton");
+                    return true;
                 }
                 return false;
             }

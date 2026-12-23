@@ -33,13 +33,21 @@ struct Lamp {
     float range;
 };
 
-// The height of the blueprint model's sheet above the floor.
-constexpr float kBlueprintHeight = 137;
-// The blueprint of a room about to be built: blue where it fits, red where not.
+// The height of a blueprint's sheet above the floor (the exe's BLUEPRINT_HEIGHT).
+constexpr float kBlueprintHeight = 10;
+// What is about to be built or set down: blue where it fits, red where not. Without a room only its cells are coloured.
 struct Ghost {
+    enum Look {
+        kCells,
+        kPlan,       // the sheet, the see-through model of the room on it and a rim one cell wide around it
+        kConfirmed,  // the same without the rim: the plan is being furnished, its pieces are drawn with the rooms
+        kPiece       // the only fitting of the room, in colour, over its coloured cells
+    };
     int x, y, along, across;  // cells
     bool fits;
-    float height = kBlueprintHeight;  // of the sheet above the floor
+    Look look = kCells;
+    std::optional<RoomPlacement> room = std::nullopt;
+    std::vector<std::array<int, 2>> blocked = {};  // the cells of a red plan that are in the way: they pulse
 };
 
 // Something the pointer can rest on: the parts of its name (keys of interface.txt, shown with ": " between them) and
@@ -174,6 +182,9 @@ public:
 
 private:
     struct Parts;
+    // sheet: gets the solid sheet; over: rim and model, to be drawn last in this order.
+    static void draw_ghost(Parts& parts, const Camera& camera, double seconds, const Ghost& ghost,
+                           std::vector<Triangle>& sheet, std::vector<Triangle>& over);
     std::unique_ptr<Parts> parts_;
 };
 
