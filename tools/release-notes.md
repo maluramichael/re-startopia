@@ -1,26 +1,23 @@
 re-startopia is a new engine for StarTopia (Mucky Foot, 2001). No compiler needed, but you need your own installed copy of StarTopia.
 
-## New since 0.1.0
+## New since 0.1.1
 
-- **Missions 2, 3 and 4** are playable to the win screen: the hospital, the trading post and the prison. A won mission opens the next one for your profile.
-- **Tutorial 1**, "Building and Beaming".
-- **Sandbox** with the settings page of the original: difficulty, events and goals.
-- **Saved games** per profile, also reachable with "Play Saved Game" in the main menu.
-- **Station:** the management window with alien list, map, droids and overview, promotion, the recycler, a cargo hold for goods that spoil, a star dock and a factory, a brig with security scuzzers, beaming scuzzers, furniture and the dead, meteors and starquakes.
-- **Menus:** Options in the pause menu, language, manual and credits with the opening scene.
-- **Autopilot:** it now wins missions 1 to 4, and you can watch it or record it as a video (recording needs ffmpeg in PATH and Direct3D 9).
-- The NOTICE file now names the sources of the Bink film decoder, the MultimediaWiki and FFmpeg.
+- **A new launcher** in the shared design of the re-* projects: a game box with Play on it, pages for game, picture, controls, autopilot and a workshop for test switches, usable with mouse, keyboard or controller. With your game folder the box shows the game's own loading screen. Your `startopia.ini` keeps working.
+- **Mission 5** is playable to the win screen: the laboratory, the analyser and the technology tree.
+- **Entertainment deck:** keys 1 and 2 switch decks, with motel, shops, Love Nest, plaza and lift.
+- **Named saved games** with the Save and Load screens of the original.
+- The setup and the zip add `OFL.txt`, the licence of the launcher's fonts.
 
-**Coming from 0.1.0:** install over the old version, your settings and profiles are kept. Saved games from 0.1.0 cannot be loaded, and 0.1.0 did not record which missions you had won, so you start again at mission 1.
+**Coming from 0.1.1:** install over the old version, your settings, profiles and won missions are kept. Saved games from 0.1.1 cannot be loaded.
 
 ## What is missing
 
 This is an early state, not a finished game.
 
-- Missions 5 to 10, tutorials 2 to 5 and multiplayer.
-- There are no computer players and no combat. The sandbox has no bio deck and no research.
-- Mission 2 lacks the rooms on the entertainment deck, mission 4 the Security Column.
-- Saved games have no names or slots: one per mission and profile.
+- Missions 6 to 10, tutorials 2 to 5 and multiplayer.
+- There are no computer players and no combat. The sandbox has no bio deck, and of its research speeds only "Instant" has an effect.
+- The entertainment deck has no bars, holosuite or larger hotels yet.
+- Mission 4 lacks the Security Column.
 - During a mission you hear speech, but no sound effects and no music.
 
 What exists is listed in [docs/progress.md](https://github.com/maluramichael/re-startopia/blob/master/docs/progress.md).
