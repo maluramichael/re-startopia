@@ -36,6 +36,14 @@ public:
     void landing(const Camera& camera, const Vec3& place, float age, std::vector<Triangle>& out) const;
     // An amount of energy that rises over a place and fades: what was paid in red, what came in yellow.
     void number(const Camera& camera, const Vec3& place, int amount, float age, std::vector<Triangle>& out) const;
+    // The green flame at the muzzle of the recycler's arm: a cone from `from` along `axis`. glow: 0 to 1; round: counts
+    // on with time, for its flicker.
+    void flame(const Camera& camera, const Vec3& from, const Vec3& axis, float glow, double round,
+               std::vector<Triangle>& out) const;
+    // The energy on its way from the arm to the collector's ball, so many rounds after the shot.
+    static constexpr float kShotRounds = 10, kShotTrail = 11;
+    void shot(const Camera& camera, const Vec3& from, const Vec3& collector, float age,
+              std::vector<Triangle>& out) const;
 
 private:
     // Swings between 0 and 1: two of them draw the ring.
@@ -50,7 +58,7 @@ private:
     };
 
     std::vector<Vec3> collectors_, nodes_;
-    const Image *plasma_, *shine_, *bolt_, *spark_, *dot_, *ring_light_, *digits_;
+    const Image *plasma_, *shine_, *bolt_, *spark_, *dot_, *ring_light_, *digits_, *flame_, *glow_;
     // The base shape of the ball, on the unit sphere and in the original's axes (y down, z across).
     std::vector<Vec3> sphere_;
     std::vector<std::array<int, 3>> faces_;

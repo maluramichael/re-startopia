@@ -65,7 +65,15 @@ static void archive(Archive& a, RoomPlacement& r) {
 }
 
 static void archive(Archive& a, PortablePlacement& p) {
-    a(p.type, p.content, p.x, p.y, p.deck, p.angle, p.landed);
+    a(p.type, p.content, p.x, p.y, p.deck, p.angle, p.landed, p.left_alone);
+}
+
+static void archive(Archive& a, Arm::Door& d) {
+    a(d.moving, d.position, d.speed);
+}
+
+static void archive(Archive& a, Arm& m) {
+    a(m.doors, m.pending, m.shots, m.state, m.count, m.glow, m.angles, m.before, m.towards, m.collector, m.fired);
 }
 
 static void archive(Archive& a, Product& p) {
@@ -74,7 +82,7 @@ static void archive(Archive& a, Product& p) {
 
 static void archive(Archive& a, Room& r) {
     a(r.at, r.size.along, r.size.across, r.running_cost, r.switched_on, r.power, r.priority, r.next_second, r.countdown,
-      r.work, r.work_needed, r.wear, r.uses, r.units, r.value, r.queue, r.labour);
+      r.work, r.work_needed, r.wear, r.uses, r.units, r.value, r.arm, r.queue, r.labour);
 }
 
 static void archive(Archive& a, Walker& w) {
@@ -89,7 +97,7 @@ static void archive(Archive& a, Scuzzer& s) {
 static void archive(Archive& a, Peep& p) {
     archive(a, static_cast<Walker&>(p));
     a(p.number, p.race, p.resident, p.needs, p.money, p.job, p.target, p.busy, p.since, p.place, p.talent, p.disease,
-      p.transport, p.patient, p.cured);
+      p.transport, p.patient, p.cured, p.crime, p.thieving);
 }
 
 static void archive(Archive& a, Litter& l) {

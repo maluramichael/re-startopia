@@ -300,6 +300,7 @@ Nicht gebaut: Frachtraum und Verderb der Waren, der zweite Nachbar, den das Skri
 | Laden, sobald der Akku unter `SCUTTER_BATTERY_LOW` oder der Zustand unter `SCUTTER_FIXEDNESS_LOW` liegt; am Recharger `SCUTTER_CHARGE_COST` für den Akku und noch einmal für den Zustand | `build changers`, Exe `0x442220` |
 | Müll sind Kisten der Art `junk` und `litter`, beide 10 E wert (`JUNK_DEFAULT_VALUE`); `junk_count` zählt beide | Exe `0x41B160`, `0x4F3F40` |
 | Ein Scuzzer trägt bis zu 10 Stück (`SCUTTER_MAX_JUNK`). Ist er voll und liegt noch Müll herum, leert er sich in einen Recycler, der läuft; gibt es keinen, räumt er weiter auf und das Aufgehobene ist verloren | Exe `0x442020`, `0x440470` |
+| Was der Spieler gerade abgelegt hat, rührt für `SCUZZER_LEAVE_CRATES_ALONE_TIME` (10, nur als Vorgabe in der Exe) x 6 Runden kein Scuzzer an | Exe `0x4D6B90`, `0x43F2F0` |
 | Beim Leeren wird nur die Stückzahl zurückgesetzt, nicht der Wert: jede Ladung bringt die Summe aller bisherigen. Ein Fehler des Originals, übernommen | Exe `0x4423B0` |
 | Durch ein Schott geht es nur zwischen den Flügeln, die Felder werden von der Mitte nach außen frei | Exe `0x4F9110` |
 | Ein Feld in zwei Runden, Laden 18 Runden, Aufheben 12 Runden, Leeren 3 Runden | vermutet |
@@ -307,7 +308,7 @@ Nicht gebaut: Frachtraum und Verderb der Waren, der zweite Nachbar, den das Skri
 
 Die Vorgaben der Tuning-Werte, die keine Datei nennt, stehen in der Exe an der Stelle, die den Namen anmeldet. Gezeichnet wird `data/scutter.ssm` (MkI) mit den Takes `stand`, `Walk`, `work`, `work2`, `sweep`, `throwobject`, `charge`, `boxstand`, `boxshuffle`, Müll ist je Stück ein Teil aus `data/Garbage/garbage.SSM` (Müllkisten) oder `vending garbage.SSM` (Abfall der Gäste), ausgewählt nach der Nummer (Exe `0x402EA0`). Die getragene Kiste sitzt zwischen den Händen des Modells, kleiner als am Boden; `SCUTTER_CARRY_X`, `_Y`, `_Z` (42, 225, 179) der Exe sind noch nicht gedeutet. Die Baustufen nehmen die Form des fertigen Modells mit den Bildern `data/building/3and1.tga` und `internals.tga`, das Hologramm ist das Modell durchscheinend; wie das Original sie auflegt, ist nicht gelesen.
 
-Nicht gebaut: Scuzzer MkII und MkIII, Security Scuzzer, die Oberfläche zum Befehlen (Kisten tragen geht über `World::carry`), Abnutzung durch Benutzer und neuer Müll (kommen mit den Bewohnern, Schritt 5), Mülleimer, die Schonfrist für Müll, den der Spieler gerade abgelegt hat, andere Decks als das Technikdeck.
+Nicht gebaut: Scuzzer MkII und MkIII, Security Scuzzer, die Oberfläche zum Befehlen (Kisten tragen geht über `World::carry`), Abnutzung durch Benutzer und neuer Müll (kommen mit den Bewohnern, Schritt 5), Mülleimer, andere Decks als das Technikdeck.
 
 ## Besucher und Bewohner
 
@@ -323,8 +324,7 @@ Nicht gebaut: Scuzzer MkII und MkIII, Security Scuzzer, die Oberfläche zum Befe
 | Skill, Dedication, Loyalty je 0 bis 5, gewürfelt bei der Ankunft: `rand % 22` mit Grenzen 6, 11, 15, 18, 20, niedrige Werte häufiger; das Skript (`place_peep ... skill N`) geht vor | Exe `0x435650`; der Startwert des Würfels ist hier fest, Beförderung (`0x4272A0`) ist nicht gebaut |
 | Im Lavotron und im Berth unsichtbar, am Dine-o-Mat Knopf, Warten, Nehmen | Exe `0x462B10`, `0x452760`, `0x47DF30` |
 | Vorderseite von Dine-o-Mat und Lavotron | Tür des Lavotron-Modells; Blickrichtung am Automaten aus Exe `0x47DF30`, `0x42AA10` |
-| Ein eingestellter Salt Hog ohne dringendes Bedürfnis arbeitet am Recycler, solange dort Müll wartet und ein Sammler läuft: bis zu vier zugleich, jeder an seiner Seite der Maschine. Je Durchgang nimmt er skill + 1 Stück und bringt ihren Wert in den Energiespeicher; dabei gilt `MOOD_INC_WORK` | Exe `0x43C8D0`, `0x46A540`, `0x46A820`, `0x46A8E0` |
-| Müll, den der Spieler auf den Recycler legt, wartet dort ebenso | Exe `0x46B480` |
+| Ein eingestellter Salt Hog ohne dringendes Bedürfnis arbeitet am Recycler, solange dort Müll wartet und ein Sammler läuft: bis zu vier zugleich, jeder an seiner Seite der Maschine. Je Durchgang nimmt er skill + 1 Stück, ihr Wert wartet auf den Schuss des Arms, siehe [Recycler](#recycler); dabei gilt `MOOD_INC_WORK` | Exe `0x43C8D0`, `0x46A540`, `0x46A820`, `0x46A8E0` |
 | Ein Durchgang am Recycler (`fix`) dauert 6 Runden | Länge des Takes; `MOOD_INC_WORK` je Sekunde ist vermutet |
 | Krank verliert ein Peep je Sekunde die Werte seiner Krankheit, siehe [Sick bay and diseases](#sick-bay-and-diseases) | Stimmungsdatei |
 | Eine Behandlung dauert 9 + 10 x (6 - skill) Bilder zu 1/30 s und danach 50 Runden, kostet 50 E und bringt `MOOD_INC_CURING`; gesund ab `CUTOFF_ILLNESS` | Exe `0x477850`, `0x47A260` |
@@ -335,7 +335,26 @@ Nicht gebaut: Scuzzer MkII und MkIII, Security Scuzzer, die Oberfläche zum Befe
 | Geld bei Ankunft: Mitte zwischen `POOREST` und `RICHEST` | Stimmungsdatei; die Verteilung ist vermutet |
 | Ein Platz am Dine-o-Mat und im Lavotron, 24 Runden am Automaten, ein Feld in zwei Runden, ohne Ziel ein Spaziergang | vermutet |
 
-Offen: Greys kommen in Mission 1 erst in der zweiten Etappe (`set grey_every 20`), die ohne Skript nicht erreicht wird. Soul, love, fun und drunkness haben noch keinen Raum. Der Arm des Recyclers, der die Energie auf den Sammler schießt, fehlt, sie kommt sofort an; kriminelle Salt Hogs zweigen noch nichts ab, und der Recycler nimmt nur Müll, keine Kisten oder Möbel. Die Türen von Lavotron und Koje bewegen sich nicht. Außerhalb der Schlange teilen sich Peeps beim Gehen ein Feld.
+Offen: Greys kommen in Mission 1 erst in der zweiten Etappe (`set grey_every 20`), die ohne Skript nicht erreicht wird. Soul, love, fun und drunkness haben noch keinen Raum. Die Türen von Lavotron und Koje bewegen sich nicht. Außerhalb der Schlange teilen sich Peeps beim Gehen ein Feld.
+
+## Recycler
+
+`world/recycler.cpp`. Alles, was der Spieler aus dem Puffer auf den Recycler legt, ist weg und wartet dort als Stückzahl und Wert (`Room::units`, `value`), auch wenn der Raum gerade keine Energie hat. Der Arm (`Arm`) bringt die Energie zum Sammler: `World::swing` rechnet je Runde 16 Schritte.
+
+| Regel | Beleg |
+| --- | --- |
+| Stück je Art: Müll 1, Ware und Unbekanntes 10, verdorbene Ware 5; Pläne, Technologie und Scuzzer Wert / 200, das kann 0 sein | Exe `0x46B480` |
+| Wert: `RecycleValue` von Raum, Möbel oder Scuzzer, Technologie wie ihr Raum, Ware Listenpreis x `CARGO_BUILD_GENERIC_PERCENT` | Exe `0x408E70` bis `0x408ED0`, `0x409140`; die Tabelle `0x7EADB0` füllt `0x46A099` |
+| Je Durchgang eines Salt Hogs geht die Klappe seiner Seite einmal auf und zu: 64 Schritte, je Runde einer, beim ersten Mal auf mit zweien. Ist sie zu, gilt das als ein Schuss | Exe `0x46B450`, `0x46A8E0` |
+| Der Arm dreht sich zum Sammler, zielt 12 Runden und schießt; dabei kommt alles an, was wartet. Dann 40 Schritte Pause, und ohne weiteren Schuss zurück in die Ruhelage | Exe `0x46A8E0` |
+| Welchen von mehreren Sammlern er nimmt: hier den ersten, der läuft | vermutet |
+| Flamme an der Mündung: drei Kegel mit `specialfx/cloudcircular.tga`, die Helligkeit wächst beim Zielen | Exe `0x61C15C`, `0x648EA0`; Aufnahme des Originals |
+| Der Schuss fliegt 10 Runden bis 512 über den Boden des Sammlers und zieht Funken nach | Exe `0x60A280`; das Verblassen der großen Funken ist vermutet |
+| Der Müllberg hebt sich mit der Stückzahl, höchstens um 345 | Exe `0x61BC10` |
+
+Kriminelle: Ankommende sind es zu `PEEP_CRIMINAL_PROBABILITY` Prozent, `place_peep ... criminal` immer, die Stufe wird gewürfelt (1 bis 127, Exe `0x435650`). Vor jeder Arbeit ist es mit Stufe / (`CRIMINAL_DOES_A_CRIME_EVERY_X_SECONDS` x 5) ein Verbrechen (`0x428010`). Der Salt Hog, auch ein Besucher, behält dann die Hälfte (`0x43C8D0`): sie wird ihm aus dem Energiespeicher ausgezahlt, und nur die andere Hälfte geht an den Arm. Der Station bleibt davon also nichts, wie im Original.
+
+Nicht gebaut: Peeps und Möbel auf den Recycler werfen (je 20 Stück, `RecycleValue`), weil sie sich noch nicht beamen lassen; der Diebstahl in der Fabrik und die Verbrechen der anderen Arten; die Geräusche des Arms.
 
 ## Sick bay and diseases
 

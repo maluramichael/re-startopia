@@ -84,6 +84,20 @@ struct Figure {
 // is left out.
 std::vector<Figure> figures(const World& world, float fraction);
 
+// A recycler as it is drawn at one moment.
+struct RecyclerPose {
+    int x = 0, y = 0;               // of its room, by which it is found
+    int units = 0;                  // what waits in it: the pile grows
+    std::array<int, 4> doors{};     // Arm::Door::position
+    std::array<float, 3> angles{};  // of the arm, 2048 per turn
+    float glow = 0;                 // of the muzzle, 0 to 1
+    std::array<float, 3> aimed{};   // the angles of the last shot
+    std::optional<Vec3> collector;  // what that went to, on the floor
+    float since = -1;               // rounds after it
+};
+// Those of the sub deck, so far into the world's next round (0 to 1).
+std::vector<RecyclerPose> recyclers(const World& world, float fraction);
+
 // The player's segments with the rooms and crates on it. Models and textures are read once.
 class StationScene {
 public:
@@ -95,6 +109,8 @@ public:
 
     // How far the bulkhead to the newest segment has opened, after place().
     void slide(int bulkhead);
+    // What the recyclers do; one that is not named here is at rest.
+    void work(std::vector<RecyclerPose> recyclers);
     // The rooms, crates or litter changed: the picture is built again from them. segments: the player's, from 0 on;
     // bulkhead: how far the one to the newest has opened (World::bulkhead).
     void place(const std::vector<RoomPlacement>& rooms, const std::vector<PortablePlacement>& portables,

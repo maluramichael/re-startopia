@@ -127,15 +127,16 @@ Frame StationPlay::view(double seconds, bool opening) {
     } else {
         const double into = seconds * World::kRoundsPerSecond - world.round();
         scene.slide(world.bulkhead());
+        const float share = static_cast<float>(std::max(0.0, std::min(1.0, into)));
+        scene.work(recyclers(world, share));
         const std::vector<Ghost> ghosts = hand.ghosts(shown_, world);
         // Label and marks are for the pointer over the station, not over a panel or a blueprint.
         std::optional<Aim> aim;
         if (pointed_ && !paused_ && ghosts.empty() && !over_interface(out.layers))
             aim = Aim{static_cast<float>(layout_.scene_x(mouse_x_)), static_cast<float>(layout_.scene_y(mouse_y_)),
                       true, std::nullopt};
-        out.triangles = scene.view(shown_, seconds, opening, ghosts,
-                                   figures(world, static_cast<float>(std::max(0.0, std::min(1.0, into)))),
-                                   world.price_tags(), aim ? &*aim : nullptr);
+        out.triangles = scene.view(shown_, seconds, opening, ghosts, figures(world, share), world.price_tags(),
+                                   aim ? &*aim : nullptr);
         const std::vector<std::string> name = aim && aim->thing ? aim->thing->keys : std::vector<std::string>();
         if (name != hovered_) hovered_ = name, hovered_since_ = seconds;
         if (!name.empty() && seconds - hovered_since_ >= kTooltipSeconds)

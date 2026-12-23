@@ -209,12 +209,11 @@ bool World::beam_in(size_t portable) {
 
 bool World::put_down(size_t slot, Deck deck, int x, int y) {
     if (slot >= buffer.size()) return false;
-    // Junk dropped onto a recycler waits in it for the salt hogs (the exe, 0x46B480).
-    // ponytail: the original takes everything there, crates and peeps as well.
+    // Whatever is dropped onto a recycler waits in it for the salt hogs, whether it has energy or not (the exe,
+    // 0x4D6B90).
     const Room* under = room_at(deck, x, y);
-    if (under && under->at.type == "recycler" && under->working() && buffer[slot].type == "junk") {
-        Room& recycler = rooms_[static_cast<size_t>(under - rooms_.data())];
-        ++recycler.units, recycler.value += kJunkValue;
+    if (under && under->at.type == "recycler" && under->built()) {
+        feed(rooms_[static_cast<size_t>(under - rooms_.data())], buffer[slot]);
         buffer.erase(buffer.begin() + static_cast<std::ptrdiff_t>(slot));
         ++revision_;
         return true;
@@ -228,6 +227,7 @@ bool World::put_down(size_t slot, Deck deck, int x, int y) {
     if (!free_cell(deck, x, y)) return false;
     PortablePlacement crate = buffer[slot];
     crate.deck = deck, crate.x = x, crate.y = y, crate.landed = round_;
+    crate.left_alone = round_ + tuned("SCUZZER_LEAVE_CRATES_ALONE_TIME", 10) * kRoundsPerSecond;
     portables.push_back(crate);
     buffer.erase(buffer.begin() + static_cast<std::ptrdiff_t>(slot));
     return true;
@@ -523,6 +523,7 @@ void World::run(Room& room) {
         }
     }
     room.power = std::max(0, std::min(255, room.power + (fed ? kPowerRate : -kPowerRate)));
+    if (room.at.type == "recycler") swing(room);
 }
 
 }  // namespace startopia

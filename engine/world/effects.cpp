@@ -144,6 +144,8 @@ Effects::Effects(const std::string& data, std::map<std::string, Image>& textures
     dot_ = &load_glow(textures, data, data, "border.tga");
     ring_light_ = &load_glow(textures, data, data, "whiteglow.tga");
     digits_ = &load_glow(textures, data, data + "papalmagnet/", "numbers.tga");
+    flame_ = &load_glow(textures, data, data + "specialfx/", "cloudcircular.tga");
+    glow_ = &load_glow(textures, data, data, "glow.tga");
 
     // An icosahedron with its poles on z, every face cut into four, twice.
     const float height = 1 / std::sqrt(5.0f), radius = 2 * height;
@@ -229,6 +231,73 @@ void Effects::number(const Camera& camera, const Vec3& place, int amount, float 
         const int column = cell % 4, row = cell / 4;
         sprite(at, half, colour, digits_, out, static_cast<float>(column) / 4, static_cast<float>(row) / 4, 0.25f);
         at.x += step;
+    }
+}
+
+// The exe, 0x61C15C and 0x648EA0: three cones on top of each other, each breathing and turning on its own, and from
+// half the glow on a light at the end.
+void Effects::flame(const Camera& camera, const Vec3& from, const Vec3& axis, float glow, double round,
+                    std::vector<Triangle>& out) const {
+    if (glow <= 0) return;
+    constexpr int kSides = 16;
+    const Vec3 eye = camera.position;
+    const auto seen = [&](const Vec3& p) {
+        const Vec3 b = bend(p, eye.x), d{b.x, b.y - eye.y, b.z - eye.z};
+        return Vec3{dot(d, camera.right()), dot(d, camera.down()), dot(d, camera.forward())};
+    };
+    const Vec3 first = unit(cross(axis, std::abs(axis.z) < std::abs(axis.x) ? Vec3{0, 0, 1} : Vec3{1, 0, 0}));
+    const Vec3 second = unit(cross(axis, first));
+    const std::array<float, 3> colour{glow * 31 / 255, glow * 127 / 255, 0};
+    for (int layer = 0; layer < 3; ++layer) {
+        // Angles in 2048ths of a turn; the clock is cut to one round of the slowest of them.
+        const auto angle = [&](double speed) {
+            return static_cast<float>(std::fmod(round * speed + layer * 256, 2048) * kPi / 1024);
+        };
+        const float wide = 100 + 50 * std::sin(angle(8)), turned = angle(16);
+        const float part = (0.75f + 0.25f * std::sin(angle(4))) * glow * 0.49f;
+        ViewCorner last[2], now[2];
+        for (int i = 0; i <= kSides; ++i) {
+            const float a = static_cast<float>(i) * 2 * kPi / kSides, c = std::cos(a), s = std::sin(a);
+            const Vec3 aside = first * c + second * s;
+            now[0] = {seen(from + aside * 20), 0.5f, 0.5f, colour};
+            now[1] = {seen(from + axis + aside * wide), 0.5f + part * std::cos(a + turned),
+                      0.5f + part * std::sin(a + turned), colour};
+            if (i) {
+                // Seen from inside and outside.
+                for (const bool back : {false, true}) {
+                    clip_and_project({last[0], back ? last[1] : now[1], back ? now[1] : last[1]}, flame_, out, true);
+                    clip_and_project({last[0], back ? now[1] : now[0], back ? now[0] : now[1]}, flame_, out, true);
+                }
+            }
+            last[0] = now[0], last[1] = now[1];
+        }
+    }
+    if (glow <= 0.5f) return;
+    const float bright = 2 * glow - 1;
+    sprite(seen(from + axis), 36, {bright * 63 / 255, bright, 0}, glow_, out);
+}
+
+// The exe, 0x60A280: every round of the flight leaves a big spark and seven small ones, which fly apart and fade.
+void Effects::shot(const Camera& camera, const Vec3& from, const Vec3& collector, float age,
+                   std::vector<Triangle>& out) const {
+    if (age < 0 || age >= kShotRounds + kShotTrail) return;
+    const Vec3 eye = camera.position;
+    const Vec3 way = Vec3{collector.x, collector.y, collector.z - kBallHeight} - from;
+    for (int step = 0; step < static_cast<int>(kShotRounds) && static_cast<float>(step) <= age; ++step) {
+        const float old = age - static_cast<float>(step);
+        const Vec3 at = from + way * (static_cast<float>(step) / kShotRounds);
+        Random random{static_cast<uint32_t>(step) * 7919u + static_cast<uint32_t>(std::abs(from.x + from.y))};
+        for (int i = 0; i < 8; ++i) {
+            const auto fly = [&] { return (static_cast<float>(random.next(0x7FFF)) / 16384.0f - 1) * 40 * old; };
+            const Vec3 off = i ? Vec3{fly(), fly(), fly()} : Vec3{};
+            const float left = 1 - old / (i ? 6 : kShotTrail);
+            if (left <= 0) continue;
+            const Vec3 b = bend(at + off, eye.x), d{b.x, b.y - eye.y, b.z - eye.z};
+            const std::array<float, 3> colour =
+                i ? std::array<float, 3>{0, left, 0} : std::array<float, 3>{0.5f * left, left, 0.5f * left};
+            sprite({dot(d, camera.right()), dot(d, camera.down()), dot(d, camera.forward())}, i ? 25.0f : 45.0f, colour,
+                   glow_, out);
+        }
     }
 }
 

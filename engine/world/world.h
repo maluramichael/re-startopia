@@ -39,6 +39,25 @@ struct Product {
     int price = 0;
 };
 
+// The recycler's energy and the arm on top of it that shoots it at a collector (docs/architecture.md, "Recycler").
+struct Arm {
+    enum class State { kRest, kAim, kReturn, kCool };
+    struct Door {
+        bool moving = false;          // somebody has thrown something in: it opens and shuts once
+        int position = 0, speed = 2;  // 0 to 63
+    };
+    static constexpr int kTurn = 2048 * 256;  // a full turn of the angles below
+    std::array<Door, 4> doors;                // by work place: north, east, south, west
+    int pending = 0;                          // energy that waits for the next shot
+    int shots = 0;                            // doors that have shut since the last ones
+    State state = State::kRest;
+    int count = 0;                                     // steps until it shoots, or has cooled down
+    int glow = 0;                                      // of the muzzle, 0 to 255
+    std::array<int, 3> angles{}, before{}, towards{};  // turn, lower and upper joint: now, a round ago, aimed at
+    int collector = -1;                                // the room it shoots at, an index into World::rooms
+    int fired = -1000;                                 // the round of the last shot
+};
+
 struct Room {
     RoomPlacement at;
     Footprint size;        // after its rotation
@@ -52,6 +71,7 @@ struct Room {
     int uses = 0;                        // how often a peep or scuzzer has used it
     // Recycler: the rubbish that waits in it, and the energy it is worth. Sick bay: treatments its supplies last for.
     int units = 0, value = 0;
+    Arm arm;  // recycler only
     // Factory: what it has to make, the first one in work, and the labour that has gone into that.
     std::vector<Product> queue;
     int labour = 0;
@@ -106,6 +126,8 @@ struct Peep : Walker {
     int transport = 1;                      // bit n: it counts in the script's "array curedsofar n"; bit 0 is everybody
     bool patient = false;                   // it goes to a sick bay, or is in one, to be cured and not to work there
     bool cured = false;                     // it has been counted as cured, which happens once
+    int crime = 0;                          // how much of a criminal it is, 0 to 127; 0: none
+    bool thieving = false;                  // what it does now it does as a crime
 };
 
 // Somebody the script's place_peep brings.
@@ -115,6 +137,7 @@ struct Guest {
     std::array<int, 3> talent{-1, -1, -1};                              // as Peep::talent
     std::array<int, kNeeds> needs{-1, -1, -1, -1, -1, -1, -1, -1, -1};  // -1: as everybody of the race
     int disease = 0, transport = 1;                                     // as in Peep
+    bool criminal = false;
 };
 
 struct Litter {
@@ -131,6 +154,8 @@ struct Energy {
 
 class Archive;
 class World;
+// The angles at which the recycler's arm points at the collector, as Arm::towards.
+std::array<int, 3> arm_aim(const Room& recycler, const Room& collector);
 // Whether it has gone into a room and is out of sight there: the lavotron, a bunk of the berth.
 bool hidden(const World& world, const Peep& p);
 
@@ -161,8 +186,8 @@ public:
     bool free_cell(Deck deck, int x, int y) const;
     // The crate portables[portable] goes into the pattern buffer. false if that is full.
     bool beam_in(size_t portable);
-    // The crate in buffer[slot] goes back onto the floor, junk also into a recycler and medical supplies into a sick
-    // bay. false if the cell is not free.
+    // The crate in buffer[slot] goes back onto the floor, whatever it is also into a recycler, and medical supplies
+    // into a sick bay. false if the cell is not free.
     bool put_down(size_t slot, Deck deck, int x, int y);
     // The hard plan crate in buffer[slot] becomes its room, at no cost, for the scuzzers to build. A scuzzer crate
     // becomes a scuzzer on the free cell, a technology crate its technology. false if the crate is none of these or
@@ -178,6 +203,8 @@ public:
     // What a crate is worth before a trader's percentage: a room's plans its CostToBuild, furniture its
     // CostToBuyFurniture, a scuzzer 1000, goods their CARGO_BASIC_RRP (the exe, 0x57F570). 0: nobody trades it.
     int list_price(const std::string& type, const std::string& content) const;
+    // What a crate is worth in a recycler (the exe's virtual slot 0x74 of the crates).
+    int recycle_value(const std::string& type, const std::string& content) const;
     // Whether a crate type is trade goods: it has no use on the station but to be sold.
     static bool goods(const std::string& type);
     // What a factory can make: goods, scuzzers and the plans of the rooms the player knows.
@@ -308,6 +335,10 @@ private:
     };  // from one cell to all others of its deck
 
     void run(Room& room);
+    // recycler.cpp
+    void feed(Room& room, const PortablePlacement& crate);  // it is gone, and waits there as units of a value
+    void swing(Room& room);                                 // a round of its doors and its arm
+    int tuned(const char* name, int otherwise) const;       // otherwise: the exe's own, where no file names it
     bool afford(int cost);
     void appear(Peep p, const std::vector<int>& needs);             // at the port
     static void tally(std::array<int, 32>& counts, const Peep& p);  // by the transports it belongs to
@@ -336,6 +367,7 @@ private:
     bool manned(int room) const;  // a Targ is at that comsensor
     std::vector<int> work_cells(const Room& room, int place) const;
     void recycle(Peep& p);
+    bool tempted(const Peep& p);  // a criminal, now and then
     std::vector<int> entrances(const Room& room) const;
     std::vector<int> ports(Deck deck) const;
     int places_of(const Room& room) const;

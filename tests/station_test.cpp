@@ -415,6 +415,63 @@ RE_TEST_DATA(station_both_segments) {
     same_on_the_card(both, open, "both segments");
 }
 
+// The recycler's arm at rest, turned to the collector with the flame at its muzzle, and the shot on its way.
+RE_TEST_DATA(station_the_recyclers_arm) {
+    const std::string dir = game_dir + "/app";
+    MissionStart start = load_mission(dir, 1);
+    start.portables.clear();
+    start.rooms = {{"collector", 2, 13, Deck::kSub, 1}, {"recycler", 6, 2, Deck::kSub, 0}};
+    StationScene scene(dir, start);
+    World world(dir, 1, start);
+    Camera camera;
+    camera.position = {3800, 4300, -1700};
+    camera.yaw = 200, camera.pitch = 170;
+    int number = 0;
+    const auto look = [&](std::vector<RecyclerPose> poses, const char* name) {
+        scene.work(std::move(poses));
+        Image out(kSceneWidth, kSceneHeight);
+        const std::vector<Triangle> view = scene.view(camera, 100);
+        draw_scene(view, out);
+        if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
+            check(write_bmp(std::string(folder) + "/recycler_" + std::to_string(number++) + "_" + name + ".bmp", out),
+                  name);
+        if (std::string(name) == "aimed") same_on_the_card(view, out, "the recycler's arm");
+        return out;
+    };
+    const auto green = [](const Image& image) {
+        int n = 0;
+        for (const uint32_t p : image.px) {
+            const int r = p >> 16 & 255, g = p >> 8 & 255, b = p & 255;
+            n += g > 90 && g > 2 * b && g > r + 40;
+        }
+        return n;
+    };
+    const auto differ = [](const Image& a, const Image& b) {
+        int n = 0;
+        for (size_t i = 0; i < a.px.size(); ++i) n += a.px[i] != b.px[i];
+        return n;
+    };
+    RecyclerPose pose = recyclers(world, 0).at(0);
+    check(pose.x == 6 && pose.y == 2 && pose.units == 0 && pose.glow == 0, "at rest");
+    const Image rest = look({pose}, "rest"), unnamed = look({}, "unnamed");
+    check(rest.px == unnamed.px, "without news it rests");
+    const std::array<int, 3> aim = arm_aim(world.rooms()[1], world.rooms()[0]);
+    for (size_t i = 0; i < aim.size(); ++i) pose.angles[i] = pose.aimed[i] = static_cast<float>(aim[i]) / 256;
+    const Image turned = look({pose}, "turned");
+    pose.glow = 0.9f;
+    const Image aimed = look({pose}, "aimed");
+    check(differ(rest, turned) > 1000, "the arm has turned: " + std::to_string(differ(rest, turned)));
+    check(green(aimed) > green(turned) + 300, "the flame: " + std::to_string(green(aimed) - green(turned)));
+    pose.collector = room_position(start.rooms[0]);
+    pose.since = 5;
+    const Image shot = look({pose}, "shot");
+    check(green(shot) > green(aimed) + 100, "the shot: " + std::to_string(green(shot) - green(aimed)));
+    pose.since = 22, pose.glow = 0;
+    check(look({pose}, "over").px == turned.px, "gone again");
+    pose.units = 340, pose.doors = {63, 30, 0, 0};
+    check(differ(look({pose}, "full"), turned) > 5000, "the pile and the doors");
+}
+
 // Crates in the picture of what they hold, rubbish between them, the light of the beam and the prices over a place.
 RE_TEST_DATA(station_crates_look_like_what_they_hold) {
     const std::string dir = game_dir + "/app";

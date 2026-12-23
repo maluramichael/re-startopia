@@ -28,10 +28,19 @@ constexpr float kCarryScale = 0.65f;
 
 struct Transform {
     Vec3 offset{};
-    int turn = 0;  // around the vertical axis, 2048 per turn; applied first
+    float turn = 0;  // around the vertical axis, 2048 per turn
     float scale = 1;
+    float pitch = 0, tilt = 0;  // around the model's y and x axis, applied before the turn
 
-    Vec3 rotate(const Vec3& p) const {
+    Vec3 rotate(Vec3 p) const {
+        if (pitch != 0) {
+            const float a = pitch * kPi / 1024, c = std::cos(a), s = std::sin(a);
+            p = {p.x * c + p.z * s, p.y, p.z * c - p.x * s};
+        }
+        if (tilt != 0) {
+            const float a = tilt * kPi / 1024, c = std::cos(a), s = std::sin(a);
+            p = {p.x, p.y * c + p.z * s, p.z * c - p.y * s};
+        }
         const float a = turn * kPi / 1024, c = std::cos(a), s = std::sin(a);
         return {p.x * c - p.y * s, p.x * s + p.y * c, p.z};
     }
@@ -273,6 +282,40 @@ private:
     std::map<std::string, Model>& models_;
 };
 
+// The parts of a recycler that move, each by the name of its mesh (the exe, 0x61BC10). room: where the model lies.
+struct RecyclerPart {
+    const char* mesh;
+    Transform at;
+};
+// The arm alone: its foot, the two joints and the ray, which shoots along its own -z.
+std::array<RecyclerPart, 4> recycler_arm(const Transform& room, const std::array<float, 3>& angles) {
+    const float turn = -(angles[0] + 512);
+    const Transform foot{room.apply({0, kCellSize, 0}), turn};
+    const auto on = [&](const Vec3& p) { return foot.apply(p); };
+    const Transform lower{on({0, 26, -451}), turn, 1, angles[1]};
+    const Transform upper{lower.apply({228, 0, 0}), turn, 1, angles[1] + angles[2]};
+    const Transform ray{upper.apply({-1, 1, 0}), turn, 1, angles[1] + angles[2]};
+    return {{{"arm base", {on({0, 0, -334}), turn}}, {"arm01", lower}, {"arm02", upper}, {"ray", ray}}};
+}
+std::vector<RecyclerPart> recycler_parts(const Transform& room, const RecyclerPose& pose) {
+    std::vector<RecyclerPart> out;
+    Transform pile = room;
+    pile.offset.z -= static_cast<float>(std::min(pose.units + 5, 345));
+    out.push_back({"junk pile", pile});
+    const Vec3 middle = room.apply({0, kCellSize, 0});
+    for (int i = 0; i < 4; ++i) {
+        const float open = static_cast<float>(pose.doors[static_cast<size_t>(i)]);
+        const Transform side{middle, i * 512.0f};
+        out.push_back({"door", {side.apply({0, -172 + open / 2, -238 - open / 4}), side.turn, 1, 0, open}});
+    }
+    for (const RecyclerPart& part : recycler_arm(room, pose.angles)) out.push_back(part);
+    return out;
+}
+// Where the flame starts, inside the ray, and how it goes on from there.
+std::array<Vec3, 2> muzzle(const Transform& ray) {
+    return {ray.apply({1, 50, 0}), ray.rotate({0, 0, -345})};
+}
+
 // Where each room's model lies. only: the meshes to draw, empty for all.
 struct RoomModel {
     const char *type, *folder, *file;
@@ -283,7 +326,8 @@ const RoomModel& room_model(const std::string& type) {
         {"collector", "Collector/", "collector.SSM", {}},
         {"collector_node", "flag/", "flag.SSM", {}},
         {"port", "Portal/", "portal.SSM", {}},
-        {"recycler", "Recycler/", "recycler.SSM", {}},
+        // The others move: recycler_parts().
+        {"recycler", "Recycler/", "recycler.SSM", {"junk yard", "junk yard inner", "below"}},
         {"satcom", "SatComs/", "satcoms.SSM", {}},
         {"dry_dock", "DryDock/", "drydock.SSM", {}},
         {"workshop", "Workshop/", "workshop.SSM", {}},
@@ -319,7 +363,7 @@ void build_free(Builder& scene, const std::string& data, const RoomPlacement& ro
                       file = sick ? "sickbay double.SSM" : "bunk double.SSM";
     const Footprint f = room_footprint(room);
     const auto at = [](int x, int y, int quarter_turns) {
-        return Transform{{(x + 0.5f) * kCellSize, (y + 0.5f) * kCellSize, 0}, quarter_turns * 512};
+        return Transform{{(x + 0.5f) * kCellSize, (y + 0.5f) * kCellSize, 0}, quarter_turns * 512.0f};
     };
 
     // Cells whose floor a piece of furniture brings itself.
@@ -463,6 +507,20 @@ struct StationScene::Parts {
         int round;
     };
     std::vector<Landing> landings;  // of the crates on the floor
+    struct Recycler {
+        int x, y, thing;
+        Transform at;
+    };
+    std::vector<Recycler> recyclers;  // the finished ones
+    std::vector<RecyclerPose> poses;
+    Model recycler;
+    std::vector<std::vector<const Image*>> recycler_pictures;  // per mesh and submesh
+
+    RecyclerPose pose_of(const Recycler& r) const {
+        for (const RecyclerPose& p : poses)
+            if (p.x == r.x && p.y == r.y) return p;
+        return {};
+    }
 };
 
 StationScene::~StationScene() = default;
@@ -497,6 +555,14 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
     for (int i = 0; i < Figure::kModels; ++i) {
         parts_->actors[i] = load_ssm(read_file(parts_->data + kActors[i]));
         pictures(parts_->actors[i], parts_->data, parts_->actor_pictures[i]);
+    }
+    parts_->recycler = load_ssm(read_file(parts_->data + "Recycler/recycler.SSM"));
+    for (const Mesh& mesh : parts_->recycler.meshes) {
+        std::vector<const Image*>& own = parts_->recycler_pictures.emplace_back();
+        for (const Submesh& s : mesh.submeshes)
+            own.push_back(s.texture.empty()
+                              ? nullptr
+                              : &load_texture(parts_->textures, parts_->data, parts_->data + "Recycler/", s.texture));
     }
     // The original draws it in 0x501E4F32: colour and alpha of the picture times these.
     Image& mark = parts_->mark = load_texture(parts_->textures, parts_->data, parts_->data + "hilite/", "border1.tga");
@@ -621,6 +687,37 @@ std::vector<Figure> figures(const World& world, float fraction) {
     return out;
 }
 
+std::vector<RecyclerPose> recyclers(const World& world, float fraction) {
+    std::vector<RecyclerPose> out;
+    for (const Room& room : world.rooms()) {
+        if (room.at.type != "recycler" || room.at.deck != Deck::kSub || !room.built()) continue;
+        const Arm& arm = room.arm;
+        RecyclerPose pose;
+        pose.x = room.at.x, pose.y = room.at.y, pose.units = room.units;
+        for (size_t i = 0; i < arm.doors.size(); ++i) pose.doors[i] = arm.doors[i].position;
+        for (size_t i = 0; i < arm.angles.size(); ++i) {
+            // The shorter way round.
+            int way = (arm.angles[i] - arm.before[i]) & (Arm::kTurn - 1);
+            if (way > Arm::kTurn / 2) way -= Arm::kTurn;
+            pose.angles[i] = (static_cast<float>(arm.before[i]) + static_cast<float>(way) * fraction) / 256;
+        }
+        pose.glow = static_cast<float>(arm.glow) / 256;
+        pose.since = static_cast<float>(world.round() - arm.fired) + fraction;
+        if (arm.collector >= 0) {
+            const Room& collector = world.rooms()[static_cast<size_t>(arm.collector)];
+            const std::array<int, 3> aim = arm_aim(room, collector);
+            for (size_t i = 0; i < aim.size(); ++i) pose.aimed[i] = static_cast<float>(aim[i]) / 256;
+            pose.collector = room_position(collector.at);
+        }
+        out.push_back(pose);
+    }
+    return out;
+}
+
+void StationScene::work(std::vector<RecyclerPose> recyclers) {
+    parts_->poses = std::move(recyclers);
+}
+
 void StationScene::slide(int bulkhead) {
     parts_->slid = static_cast<float>(bulkhead);
 }
@@ -637,6 +734,7 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
     parts->moving.clear();
     parts->blinking.clear();
     parts->things.clear();
+    parts->recyclers.clear();
     // What has been built since these sizes belongs to the thing.
     const auto tag = [parts](Thing thing, std::vector<WorldTriangle>& list, size_t first, size_t moving) {
         const int number = static_cast<int>(parts->things.size());
@@ -741,6 +839,16 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
         for (int cy = room.y; built && pit && cy < room.y + f.across && cy < kSegmentCellsAcross; ++cy)
             for (int cx = room.x; cx < room.x + f.along && cx < wide; ++cx) covered.at(cy * wide + cx) = true;
         scene.model(folder, model.file, at, model.only);
+        if (room.type == "recycler") {
+            Transform machine = at;
+            machine.offset = at.apply({0, kCellSize, 0});
+            scene.model(folder, model.file, machine, {"recycler"});
+            if (built)
+                parts->recyclers.push_back({room.x, room.y, static_cast<int>(parts->things.size()), at});
+            else
+                for (const RecyclerPart& part : recycler_parts(at, {}))
+                    scene.model(folder, model.file, part.at, {part.mesh});
+        }
         tag({{text_key(room.type)}, room.x, room.y, f.along, f.across}, parts->triangles, first, moving);
         // The merchant's ship lies in the dock while its captain trades.
         if (ship && built && room.type == "dry_dock") scene.model(folder, "ships.SSM", at, {"carrier", "cargopod"});
@@ -752,7 +860,7 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
         if (l.deck != Deck::kSub) continue;
         const size_t first = parts->triangles.size(), moving = parts->moving.size();
         rubbish(scene, data, false, l.number,
-                {{(l.x + 0.5f) * kCellSize, (l.y + 0.5f) * kCellSize, 0}, l.number * 700 % 2048});
+                {{(l.x + 0.5f) * kCellSize, (l.y + 0.5f) * kCellSize, 0}, static_cast<float>(l.number * 700 % 2048)});
         tag({{"Litter"}, l.x, l.y, 1, 1}, parts->triangles, first, moving);
     }
     parts->effects = std::make_unique<Effects>(data, parts->textures, std::move(collectors), std::move(nodes));
@@ -855,6 +963,15 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
         emit(m.mesh, m.pictures, m.at, &joints, parts_->lamps, posed);
         for (size_t i = first; i < posed.size(); ++i) posed[i].thing = m.thing;
     }
+    for (const Parts::Recycler& r : parts_->recyclers)
+        for (const RecyclerPart& part : recycler_parts(r.at, parts_->pose_of(r)))
+            for (size_t m = 0; m < parts_->recycler.meshes.size(); ++m) {
+                const Mesh& mesh = parts_->recycler.meshes[m];
+                if (mesh.name != part.mesh) continue;
+                const size_t first = posed.size();
+                emit(mesh, parts_->recycler_pictures[m], part.at, nullptr, parts_->lamps, posed);
+                for (size_t i = first; i < posed.size(); ++i) posed[i].thing = r.thing;
+            }
     const auto put = [&](const Model& model, const std::vector<const Image*>& all, const Transform& at,
                          const char* take, float since) {
         size_t first = 0;
@@ -876,7 +993,7 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
         }
     };
     for (const Figure& figure : figures) {
-        const Transform at{figure.position, figure.heading};
+        const Transform at{figure.position, static_cast<float>(figure.heading)};
         const size_t first = posed.size();
         const int number = static_cast<int>(parts_->things.size() + walking.size());
         walking.push_back({{figure.key},
@@ -888,7 +1005,7 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
         if (!figure.crate.empty()) {
             const Image& skin =
                 load_texture(parts_->textures, parts_->data, parts_->data + "Cargo/", crate_skin(figure.crate));
-            put(parts_->crate, {&skin}, {at.apply(kCarryAt), figure.heading, kCarryScale}, nullptr, -1);
+            put(parts_->crate, {&skin}, {at.apply(kCarryAt), at.turn, kCarryScale}, nullptr, -1);
         }
         for (size_t i = first; i < posed.size(); ++i) posed[i].thing = number;
     }
@@ -955,6 +1072,15 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
         if (light.rule.lit(seconds))
             for (const WorldTriangle& t : light.triangles) add(t);
     parts_->effects->add(camera, seconds, out);
+    for (const Parts::Recycler& r : parts_->recyclers) {
+        const RecyclerPose pose = parts_->pose_of(r);
+        const std::array<Vec3, 2> now = muzzle(recycler_arm(r.at, pose.angles)[3].at);
+        parts_->effects->flame(camera, now[0], now[1], pose.glow, seconds * World::kRoundsPerSecond, out);
+        if (!pose.collector) continue;
+        const std::array<Vec3, 2> then = muzzle(recycler_arm(r.at, pose.aimed)[3].at);
+        parts_->effects->shot(camera, {then[0].x + then[1].x, then[0].y + then[1].y, then[0].z + then[1].z},
+                              *pose.collector, pose.since, out);
+    }
     const auto age = [&](int round) { return static_cast<float>(seconds - round / double{World::kRoundsPerSecond}); };
     if (opening)
         for (const Parts::Landing& l : parts_->landings) parts_->effects->landing(camera, l.place, age(l.round), out);

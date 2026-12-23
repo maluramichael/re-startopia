@@ -32,6 +32,7 @@ add_library(startopia_engine STATIC
   world/peeps.cpp
   world/save.cpp
   world/script.cpp
+  world/recycler.cpp
   world/scuzzers.cpp
   world/station.cpp
   world/world.cpp)

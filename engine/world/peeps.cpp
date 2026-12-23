@@ -40,6 +40,12 @@ int talent(LevelRandom& dice) {
     return level;
 }
 
+// How much of a criminal somebody is who is one: around the middle more seldom (the exe, 0x435650).
+int crime_level(LevelRandom& dice) {
+    const int first = dice.next() & 0x7F, second = dice.next() & 0x7F;
+    return std::clamp(std::abs(first + second - 128), 1, 127);
+}
+
 // The lavotron and the berth are gone into, the dine-o-mat is used from in front of it.
 bool enters(const Room& room) {
     return room.at.type == "lavotron" || room.at.type == "berth";
@@ -259,6 +265,8 @@ void World::arrive() {
         if (ports(Deck::kSub).empty()) continue;
         Peep p;
         p.race = in.race;
+        const int criminals = tuned("PEEP_CRIMINAL_PROBABILITY", 0);  // of a hundred
+        if (criminals > 0 && dice_.next() % 100 < criminals) p.crime = crime_level(dice_);
         appear(p, {});
     }
 }
@@ -295,6 +303,7 @@ void World::add_peep(const Guest& guest) {
     p.resident = guest.resident;
     p.disease = guest.disease;
     p.transport = guest.transport | 1;
+    if (guest.criminal) p.crime = crime_level(dice_);
     appear(p, {guest.needs.begin(), guest.needs.end()});
 }
 
@@ -417,8 +426,13 @@ std::vector<int> World::work_cells(const Room& room, int place) const {
     return {side[side.size() / 2]};
 }
 
-// The exe, 0x43C8D0. ponytail: the energy goes straight to the store, without the arm that shoots it at a collector;
-// and nobody steals half of it, as criminals do.
+// The exe, 0x428010: the more of a criminal, the sooner.
+bool World::tempted(const Peep& p) {
+    return p.crime > 0 && dice_.next() % (tuned("CRIMINAL_DOES_A_CRIME_EVERY_X_SECONDS", 120) * 5) < p.crime;
+}
+
+// The exe, 0x43C8D0. What is recycled waits for the arm. A thief keeps half: as in the original it is paid that half
+// out of the store, and only the other half goes to the arm, so that the station gains nothing by it.
 void World::recycle(Peep& p) {
     Room& room = rooms_[static_cast<size_t>(p.target)];
     const int way = walk_in(p);
@@ -429,13 +443,24 @@ void World::recycle(Peep& p) {
     if (++p.busy < way) return;
     const int worked = p.busy - way;
     if (worked > 0 && worked % kRecycleRounds == 0 && room.units > 0) {
-        const int taken = std::min(room.units, p.talent[0] + 1), energy_each = room.value / room.units;
-        energy.stored += taken * energy_each;
-        room.units -= taken, room.value -= taken * energy_each;
+        const int taken = std::min(room.units, p.talent[0] + 1);
+        int gained = taken * (room.value / room.units);
+        room.units -= taken, room.value -= gained;
+        if (p.thieving) {
+            gained /= 2;
+            p.money += gained;
+            const int lost = std::min(gained, energy.stored);
+            energy.stored -= lost;
+            tag_price(-lost, inside(p)[0], inside(p)[1]);
+        }
+        room.arm.doors.at(static_cast<size_t>(p.place & 3)).moving = true;
+        room.arm.pending += gained;
         ++room.uses;
         use(static_cast<size_t>(p.target));
+        p.thieving = tempted(p);  // every take is work of its own
     }
-    if (worked % kRecycleRounds == 0 && (!p.resident || p.disease || !recycles(room) || wish(p)[0] >= 0))
+    if (worked % kRecycleRounds == 0 &&
+        ((!p.resident && !p.thieving) || p.disease || !recycles(room) || wish(p)[0] >= 0))
         p.busy = -std::max(1, way);
 }
 
@@ -478,11 +503,14 @@ void World::choose(Peep& p) {
             }
             return;
         }
-        if (!p.resident || p.race != "salt_hog") return;
+        if (p.race != "salt_hog") return;
+        // ponytail: of the crimes only this one is built; the original's salt hog goes to the factory every other time.
+        p.thieving = tempted(p);
+        if (!p.resident && !p.thieving) return;
         const Ways from = ways(p.deck, p.x, p.y);
         for (int i = 0; i < static_cast<int>(rooms_.size()); ++i) {
             const Room& r = rooms_[static_cast<size_t>(i)];
-            if (r.at.deck != p.deck || !has_work(r)) continue;
+            if (r.at.deck != p.deck || !(p.thieving ? recycles(r) : has_work(r))) continue;
             for (int place = 0; place < kWorkPlaces; ++place) {
                 const std::vector<int> cells = work_cells(r, place);
                 if (std::any_of(peeps_.begin(), peeps_.end(),
@@ -711,7 +739,7 @@ bool World::run(Peep& p) {
         return true;
     }
     if (workplace(room.at.type)) {
-        const int there = p.resident && has_work(room) ? approach(p, work_cells(room, p.place)) : -1;
+        const int there = (p.resident || p.thieving) && has_work(room) ? approach(p, work_cells(room, p.place)) : -1;
         if (there > 0) p.job = Peep::Job::kUse, p.busy = 0;
         if (there < 0) p.job = Peep::Job::kIdle, p.place = -1;
         return true;

@@ -419,6 +419,8 @@ void MissionRun::place_peep(World& world, const Words& w) {
         const std::string word = lower(w[i]);
         if (word == "resident") {
             guest.resident = true;
+        } else if (word == "criminal") {
+            guest.criminal = true;
         } else if (word == "skill" || word == "loyalty" || word == "dedication") {
             guest.talent[word == "skill" ? 0 : word == "dedication" ? 1 : 2] = number(++i);
         } else if (word == "mood") {

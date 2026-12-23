@@ -47,6 +47,7 @@ struct PortablePlacement {
     Deck deck = Deck::kSub;
     int angle = 0;       // 2048 per turn
     int landed = -1000;  // the round it was beamed down in, for the light around it
+    int left_alone = 0;  // the round up to which no scuzzer clears it away: the player has just put it down
 };
 
 // Energy that came or went somewhere: the number that rises over the place (docs/architecture.md, "Interface").

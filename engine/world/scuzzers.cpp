@@ -73,8 +73,9 @@ bool World::passes(int x, int to_x, int y) const {
 bool World::rubbish(Deck deck, int cell) const {
     const auto here = [&](const auto& l) { return l.deck == deck && at(l.x, l.y) == cell; };
     return std::any_of(litter_.begin(), litter_.end(), here) ||
-           std::any_of(portables.begin(), portables.end(),
-                       [&](const PortablePlacement& p) { return p.type == "junk" && here(p); });
+           std::any_of(portables.begin(), portables.end(), [&](const PortablePlacement& p) {
+               return p.type == "junk" && round_ >= p.left_alone && here(p);
+           });
 }
 
 bool World::charger_ready(Deck deck) const {
@@ -207,7 +208,7 @@ void World::choose(Scuzzer& s) {
     };
     for (const Litter& l : litter_) lies(l.deck, l.x, l.y);
     for (const PortablePlacement& p : portables)
-        if (p.type == "junk") lies(p.deck, p.x, p.y);
+        if (p.type == "junk" && round_ >= p.left_alone) lies(p.deck, p.x, p.y);
     // Only a full scuzzer that has more to fetch goes to the recycler. Without one it cleans on, and what it picks up
     // is lost (the exe, 0x440470).
     if (s.junk >= kMaxJunk && !lying.empty())

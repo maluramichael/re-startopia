@@ -8,6 +8,7 @@
 
 #include <re/test.h>
 
+#include "core/archive.h"
 #include "platform.h"
 #include "world/cv.h"
 #include "world/world.h"
@@ -31,7 +32,8 @@ std::string made_up_game() {
         "[ROOM Collector Node]\r\nRunningCostPerMapSquare = -5000\r\n"
         "[ROOM Cargo Bay]\r\nRunningCostPerMapSquare = 100\r\n"
         "[ROOM Port]\r\nRunningCostPerMapSquare = 1\r\n[ROOM Charger]\r\nRunningCostPerMapSquare = 0\r\n"
-        "[ROOM Vendor]\r\nRunningCostPerMapSquare = 50\r\n[ROOM Lavotron]\r\nRunningCostPerMapSquare = 50\r\n"
+        "[ROOM Vendor]\r\nRunningCostPerMapSquare = 50\r\nRecycleValue = 1250\r\n[PEEP Scutter]\r\nRecycleValue = "
+        "250\r\n[ROOM Lavotron]\r\nRunningCostPerMapSquare = 50\r\n"
         "[ROOM Recycler]\r\nRunningCostPerMapSquare = 1\r\n"
         "[ROOM Berth]\r\nRunningCostPerMapSquare = 50\r\nCostToAddDoor = 400\r\n"
         "[FURN Bunk]\r\nCostToBuyFurniture = 500\r\nRecycleValue = 125\r\n[DISEASE Cold]\r\nContagion = 5.000000\r\n");
@@ -39,6 +41,8 @@ std::string made_up_game() {
           "BUILD MODIFIER DATA\r\nBUILD SLONGS:\r\n"
           "COLLECTOR_NODE_SPEND          What a node takes: each time.          25\r\n"
           "COLLECTOR_NODE_STORE                                                 30\r\n"
+          "CARGO_BASIC_RRP_0001                                              1000\r\n"
+          "CARGO_BUILD_GENERIC_PERCENT                                         75\r\n"
           "ROOM_MIN_SIZE     Smallest a room is allowed to be                    3\r\n"
           "ROOM_MAX_SIZE     Largest a room is allowed to be                    16\r\n"
           "FURNITURE_DETERIORATION_FIX_RATE                                     10\r\n"
@@ -432,21 +436,22 @@ RE_TEST(world_salt_hogs_work_at_the_recycler) {
     check(recycler.units == 7, "a visitor does not work");
 
     check(world.hire(world.peeps()[0].number), "hired");
-    // The node takes energy from the store as well: only what a round adds counts.
     std::vector<int> brought;
-    bool seen = false, inside = true;
-    for (int i = 0, before = world.energy.stored; i < 400; ++i, before = world.energy.stored) {
-        const int units = recycler.units;
+    bool waits = true, inside = true;
+    for (int i = 0; i < 400; ++i) {
+        const int units = recycler.units, pending = recycler.arm.pending;
         world.step();
-        if (recycler.units < units) brought.push_back(units - recycler.units);
-        if (world.energy.stored > before) seen = seen || world.energy.stored - before == 30;
+        if (recycler.units < units) {
+            brought.push_back(units - recycler.units);
+            waits = waits && recycler.arm.pending == pending + 10 * brought.back();
+        }
         const Peep& p = world.peeps()[0];
         if (p.job == Peep::Job::kUse && p.busy > world.walk_in(p)) {
             const std::array<float, 2> at = world.inside(p);
             inside = inside && at[0] > 5 && at[0] < 11 && at[1] > 4 && at[1] < 12 && !hidden(world, p);
         }
     }
-    check(brought == std::vector<int>({3, 3, 1}) && seen, "three pieces at a time, ten each");
+    check(brought == std::vector<int>({3, 3, 1}) && waits, "three pieces at a time, ten each, for the arm");
     check(recycler.units == 0 && recycler.value == 0 && inside, "all used up, in sight at the machine");
     check(world.peeps()[0].job != Peep::Job::kUse, "then it goes");
 
@@ -464,6 +469,132 @@ RE_TEST(world_salt_hogs_work_at_the_recycler) {
         most = std::max(most, places.size());
     }
     check(most == 4, "four work: " + std::to_string(most));
+}
+
+// Whatever is dropped onto it is gone, for as many units and as much energy as the exe says (0x46B480), even while it
+// has no energy itself.
+RE_TEST(world_the_recycler_takes_everything) {
+    MissionStart start = two_rooms(5000);
+    start.rooms.push_back({"recycler", 5, 4, Deck::kSub, 0});
+    World world(made_up_game(), 1, start);
+    const Room& recycler = world.rooms()[2];
+    const auto fed = [&](const char* type, const char* content) {
+        const int units = recycler.units, value = recycler.value;
+        world.buffer.push_back({type, content, 0, 0, Deck::kSub, 0});
+        check(world.put_down(world.buffer.size() - 1, Deck::kSub, 6, 6) && world.buffer.empty(), type);
+        return std::array<int, 2>{recycler.units - units, recycler.value - value};
+    };
+    using Got = std::array<int, 2>;
+    check(fed("junk", "") == Got{1, 10}, "junk");
+    check(fed("industrial_crate", "") == Got{10, 750}, "goods for what the factory asks for them");
+    check(fed("hard_plan_crate", "vendor") == Got{6, 1250}, "the plan of a room for its RecycleValue");
+    check(fed("technology_crate", "@vendor") == Got{6, 1250}, "a technology like the plan of its room");
+    check(fed("scutter_crate", "1") == Got{1, 250}, "a scuzzer");
+    check(fed("furniture_crate", "bunk") == Got{0, 125}, "too little for a unit, as in the original");
+    check(fed("bomb_crate", "") == Got{10, 0}, "what is worth nothing");
+    check(world.portables.empty(), "nothing lies about");
+}
+
+// The energy waits until the arm has turned to the collector (the exe, 0x46A8E0).
+RE_TEST(world_the_recyclers_arm_brings_the_energy) {
+    MissionStart start = two_rooms(5000);
+    start.rooms[1].type = "port";  // no node, which would take energy
+    start.rooms[1].x = 9, start.rooms[1].y = 24;
+    start.rooms.push_back({"recycler", 5, 2, Deck::kSub, 0});
+    World world(made_up_game(), 1, start);
+    for (int i = 0; i < 6; ++i) {
+        world.buffer.push_back({"junk", "", 0, 0, Deck::kSub, 0});
+        world.put_down(0, Deck::kSub, 6, 6);
+    }
+    world.add_peep({"salt_hog", true, {5, 0, 0}});
+    const Room &collector = world.rooms()[0], &recycler = world.rooms()[2];
+    const Arm& arm = recycler.arm;
+    check(rounds_until(world, [&] { return arm.pending == 60; }) > 0 && world.energy.stored == 5000, "it waits");
+    const auto doors = [&] {
+        return std::count_if(arm.doors.begin(), arm.doors.end(), [](const Arm::Door& d) { return d.moving; });
+    };
+    check(doors() == 1 && arm.state == Arm::State::kRest, "the door of its place");
+    // Open at two a round the first time, shut at one.
+    const int door = rounds_until(world, [&] { return arm.state == Arm::State::kAim; });
+    check(door >= 90 && door <= 100 && doors() == 0, "the door: " + std::to_string(door));
+    // Saved while it turns, it goes on alike.
+    steps(world, 5);
+    Bytes file;
+    Archive out(file);
+    world.archive(out);
+    World loaded(made_up_game(), 1, start);
+    Reader reader(file);
+    Archive in(reader);
+    loaded.archive(in);
+    int glow = 0;
+    const int turned = rounds_until(world, [&] {
+        glow = std::max(glow, arm.glow);
+        return world.energy.stored > 5000;
+    });
+    check(turned > 7 && turned < 60 && glow > 128, "the arm: " + std::to_string(turned));
+    check(world.energy.stored == 5060 && arm.pending == 0 && arm.fired == world.round(), "all in one shot");
+    steps(loaded, turned);
+    check(loaded.energy.stored == 5060 && loaded.rooms()[2].arm.fired == arm.fired &&
+              loaded.rooms()[2].arm.angles == arm.angles,
+          "the saved one in the same round");
+    const std::array<int, 3> aim = arm_aim(recycler, collector);
+    for (size_t i = 0; i < aim.size(); ++i) check(std::abs(arm.angles[i] - aim[i]) < 128, "at the collector");
+    check(rounds_until(world, [&] { return arm.state == Arm::State::kRest && arm.angles[1] < 129; }) > 0, "and back");
+    steps(world, 200);
+    check(world.energy.stored == 5060 && arm.state == Arm::State::kRest, "once");
+
+    // Straight along the ring to a collector to the east, and the short way round to one behind segment 0.
+    Room from = recycler, to = collector;
+    to.at.x = from.at.x + 10, to.size = from.size, to.at.y = from.at.y;
+    check(arm_aim(from, to)[0] == 512 * 256, "east");
+    to.at.x = kRingCells - 10;
+    check(arm_aim(from, to)[0] == 1536 * 256, "west");
+}
+
+// A criminal salt hog works for itself, now and then: half of what it recycles comes out of the store (0x43C8D0).
+RE_TEST(world_criminal_salt_hogs_steal_at_the_recycler) {
+    MissionStart start = two_rooms(5000);
+    start.rooms[1].type = "port";
+    start.rooms[1].x = 9, start.rooms[1].y = 24;
+    start.rooms.push_back({"recycler", 5, 2, Deck::kSub, 0});
+    World world(made_up_game(), 1, start);
+    for (int i = 0; i < 90; ++i) {
+        world.buffer.push_back({"junk", "", 0, 0, Deck::kSub, 0});
+        world.put_down(0, Deck::kSub, 6, 6);
+    }
+    Guest thief{"salt_hog", false, {5, 0, 0}};
+    thief.criminal = true;
+    world.add_peep(thief);
+    const int number = world.peeps()[0].number, money = world.peeps()[0].money;
+    check(world.peeps()[0].crime > 0 && world.peeps()[0].crime < 128, "a criminal");
+    world.peep(number)->crime = 600;  // always tempted
+    const Room& recycler = world.rooms()[2];
+    check(rounds_until(world, [&] { return recycler.units < 90; }) > 0, "without being hired");
+    check(recycler.units == 84 && world.peep(number)->money == money + 30, "thirty for itself");
+    check(world.energy.stored == 4970 && recycler.arm.pending == 30, "out of the store, the rest is shot");
+    check(!world.price_tags().empty() && world.price_tags().back().amount == -30, "the number over it");
+    // An honest one, or a criminal that is not at it, brings all.
+    world.peep(number)->crime = 0;
+    world.peep(number)->thieving = false;
+    world.hire(number);
+    const int units = recycler.units, pending = recycler.arm.pending, stored = world.energy.stored;
+    check(rounds_until(world, [&] { return recycler.units < units; }) > 0, "hired it goes on");
+    check(recycler.arm.pending == pending + 60 && world.energy.stored == stored, "all of it");
+}
+
+// Ten seconds unless a file names SCUZZER_LEAVE_CRATES_ALONE_TIME (0x4D6B90, 0x43F2F0).
+RE_TEST(world_scuzzers_leave_alone_what_was_just_put_down) {
+    World world(made_up_game(), 1, two_rooms(1000));
+    add_scuzzer(world, 8, 20);
+    world.buffer.push_back({"junk", "", 0, 0, Deck::kSub, 0});
+    check(world.put_down(0, Deck::kSub, 9, 20), "put down beside it");
+    steps(world, 59);
+    check(world.scuzzers()[0].job == Scuzzer::Job::kIdle && world.portables.size() == 1, "left alone");
+    const int after = rounds_until(world, [&] { return world.portables.empty(); });
+    check(after > 0 && after < 30, "then cleared away: " + std::to_string(after));
+    world.add_portable({"junk", "", 9, 20, Deck::kSub, 0});
+    steps(world, 2);
+    check(world.scuzzers()[0].job == Scuzzer::Job::kClean, "what the player did not put there at once");
 }
 
 // The segment behind the bulkhead: walked to between the leaves once they are far enough apart, and built in.
