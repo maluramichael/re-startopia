@@ -621,8 +621,9 @@ void crate_model(Builder& scene, const std::string& data, const PortablePlacemen
 // Where a crate stands in the shelves, seen from the origin of the hold's model (the exe, 0x576BE0): six columns, the
 // rows from the top down, each a little further out than the one above.
 Vec3 cargo_place(int slot) {
-    const auto column = static_cast<float>(slot % kCargoColumns), row = static_cast<float>(slot / kCargoColumns);
-    return {-359.3f + 146 * column, 11 * row - 570, 168 * row - 873};
+    const int column = slot % kCargoColumns, row = slot / kCargoColumns;
+    return {-359.3f + 146.0f * static_cast<float>(column), static_cast<float>(11 * row - 570),
+            static_cast<float>(168 * row - 873)};
 }
 
 struct StationScene::Parts {

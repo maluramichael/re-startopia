@@ -2,6 +2,7 @@
 // this order: charge itself, carry a crate, build, repair, dump its rubbish, clean or stow cargo; among equals the
 // nearest one.
 #include <algorithm>
+#include <utility>
 
 #include "world/world.h"
 
@@ -184,6 +185,7 @@ bool World::stowable(const PortablePlacement& p) const {
 }
 
 bool World::lay_down(Scuzzer& s, int cell) {
+    if (!s.load) return false;
     if (!free_cell(s.deck, grid_x(cell), grid_y(cell))) {
         const Ways from = ways(s.deck, s.x, s.y);
         cell = -1;
@@ -193,9 +195,10 @@ bool World::lay_down(Scuzzer& s, int cell) {
                 cell = c;
         if (cell < 0) return false;
     }
-    s.load->x = grid_x(cell), s.load->y = grid_y(cell);
-    portables.push_back(*s.load);
+    PortablePlacement crate = std::move(*s.load);
     s.load.reset();
+    crate.x = grid_x(cell), crate.y = grid_y(cell);
+    portables.push_back(std::move(crate));
     ++revision_;
     return true;
 }
