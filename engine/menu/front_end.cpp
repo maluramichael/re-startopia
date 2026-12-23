@@ -20,6 +20,10 @@ namespace {
 // Screen positions of the original at 640x480, taken from its code and checked against its pictures.
 constexpr Rect kProfileList{217, 165, 218, 183}, kMissionList{221, 137, 218, 183}, kNameBox{208, 203, 218, 29};
 constexpr int kRowHeight = 14, kListRows = 12, kFontCell = 12, kMaxName = 20;
+// The sandbox screen, measured in the original's pictures: a line every 21 pixels from y 41, the value's box and the
+// bar of a slider beside it.
+constexpr int kRuleTop = 41, kRuleStep = 21, kRuleLabel = 135;
+constexpr Rect kRuleBox{335, 0, 106, 15}, kRuleBar{449, 0, 106, 15};
 // "Paused" over the pause menu (exe 0x6AC3F0): in titlefont1, centred in the top 50 lines, black around white, 2048 ms
 // on and 2048 ms off.
 constexpr int kTitleCell = 42, kTitleTop = 4;
@@ -46,7 +50,8 @@ constexpr Rect kListSprite{11, 1, 225, 189}, kScrollSprite{238, 4, 15, 182};  //
 
 // The arm of the avatar that holds up a screen: a take of data/Avatar/avatar.SSM.
 const char* arm_of(Screen s) {
-    return s == Screen::kMissions || s == Screen::kLoad                                                ? "leftarm1out"
+    return s == Screen::kSandbox                          ? "fullscreenpanel"
+           : s == Screen::kMissions || s == Screen::kLoad ? "leftarm1out"
            : s == Screen::kNewProfile || s == Screen::kPauseQuitMission || s == Screen::kPauseQuitGame ? "rightarm2out"
                                                                                                        : "rightarm1out";
 }
@@ -67,6 +72,7 @@ void dim(Image& image, double k, bool alpha) {
 }
 
 constexpr uint32_t kTeal = 0x30C69E, kDimTeal = 0x113C32, kWhite = 0xFFFFFF;
+constexpr uint32_t kEdge = 0x08897C, kInside = 0x071B18, kList = 0x023D35;  // of the sandbox screen's boxes
 
 void fill(Image& target, const Rect& r, uint32_t rgb) {
     for (int y = std::max(0, r.y); y < std::min(target.h, r.y + r.h); ++y)
@@ -112,7 +118,7 @@ void FrontEnd::load_texts(const std::string& language) {
     language_ = language;
     texts_.clear();
     for (const std::string& from : {std::string("English"), language})
-        for (const char* name : {"FrontEnd.txt", "Patch1.txt", "interface.txt"}) {
+        for (const char* name : {"FrontEnd.txt", "Patch1.txt", "option.txt", "interface.txt"}) {
             const std::string file = game_dir_ + "/text/" + from + "/" + name;
             if (!path_exists(file)) continue;
             for (const TextLine& line : parse_text(read_file(file)))
@@ -176,6 +182,8 @@ std::vector<Mission> FrontEnd::saves() const {
         if (!file.empty() && path_exists(file))
             out.push_back({text("Missions.Mish" + std::to_string(i + 1)), kCampaign[i]});
     }
+    const std::string sandbox = save_file(kSandboxMission);
+    if (!sandbox.empty() && path_exists(sandbox)) out.push_back({text("Play.Sandbox"), kSandboxMission});
     return out;
 }
 
@@ -261,6 +269,31 @@ std::vector<FrontEnd::Control> FrontEnd::controls(Screen screen) const {
             back(Id::kBack, 258, 360);
             break;
         }
+        case Screen::kSandbox: {
+            for (int i = 0; i < kSandboxRows; ++i) {
+                const SandboxRow& rule = sandbox_row(i);
+                const size_t at = static_cast<size_t>(i);
+                const int y = kRuleTop + kRuleStep * i;
+                // ponytail: there are no computer players yet, so none to choose and none to fight.
+                const bool there = i != kRowWar && i != kRowAis;
+                const std::string value = rule.kind == SandboxRow::Kind::kList
+                                              ? rule_text(rule.entries[rules_.choice[at]])
+                                              : rule_text(rules_.on[at] ? "On" : "Off");
+                add(Id::kRule, Look::kBox, {kRuleBox.x, y, kRuleBox.w, kRuleBox.h}, value, there, i);
+                if (rule.kind == SandboxRow::Kind::kSlider)
+                    add(Id::kSlider, Look::kBar, {kRuleBar.x, y, kRuleBar.w, kRuleBar.h},
+                        std::to_string(rules_.value(i)), true, i);
+            }
+            back(Id::kBack, 262, 404);
+            forward(Id::kForward, 345, 404, true);
+            // The open list lies over the rules below it, so it comes last.
+            for (int i = 0; open_list_ >= 0 && i < sandbox_row(open_list_).count; ++i)
+                add(Id::kEntry, Look::kEntry,
+                    {kRuleBox.x + 1, kRuleTop + kRuleStep * open_list_ + 16 + kRowHeight * i, kRuleBox.w - 2,
+                     kRowHeight},
+                    rule_text(sandbox_row(open_list_).entries[static_cast<size_t>(i)]), true, i);
+            break;
+        }
         case Screen::kLoad: {
             std::vector<std::string> titles;
             for (const Mission& m : saves()) titles.push_back(m.title);
@@ -284,8 +317,9 @@ std::vector<FrontEnd::Control> FrontEnd::controls(Screen screen) const {
 }
 
 const FrontEnd::Control* FrontEnd::find(const std::vector<Control>& list, int x, int y) const {
-    for (const Control& c : list)
-        if (c.enabled && c.hit.contains(x, y)) return &c;
+    // From the top: what was added last lies over the rest.
+    for (auto c = list.rbegin(); c != list.rend(); ++c)
+        if (c->enabled && c->hit.contains(x, y)) return &*c;
     return nullptr;
 }
 
@@ -309,6 +343,7 @@ Sound FrontEnd::release(int x, int y) {
     const Control* c = find(list, x, y);
     const bool hit = c && c->id == pressed_ && c->row == pressed_row_;
     pressed_ = Id::kNone;
+    if (!anim_.active && !c && screen_ == Screen::kSandbox) open_list_ = -1;  // a click beside the list closes it
     if (!hit || anim_.active) return Sound::kNone;
     const Screen before = screen_;
     const Sound sound = act(c->id, c->row);
@@ -317,6 +352,10 @@ Sound FrontEnd::release(int x, int y) {
 }
 
 Sound FrontEnd::act(Id id, int row) {
+    if (open_list_ >= 0 && id != Id::kEntry) {  // a click beside the list only closes it
+        open_list_ = -1;
+        return Sound::kNone;
+    }
     switch (id) {
         case Id::kNew:
             typed_.clear();
@@ -348,6 +387,8 @@ Sound FrontEnd::act(Id id, int row) {
                 const std::string file = save_file(profiles_[selected_profile_], folder);
                 if (!file.empty()) std::remove(file.c_str());
             }
+            if (const std::string file = save_file(profiles_[selected_profile_], kSandboxMission); !file.empty())
+                std::remove(file.c_str());
             open_.erase(profiles_[selected_profile_]);
             profiles_.erase(profiles_.begin() + selected_profile_);
             selected_profile_ = -1;
@@ -358,7 +399,10 @@ Sound FrontEnd::act(Id id, int row) {
             screen_ = paused_ ? Screen::kPause : screen_ == Screen::kQuit ? Screen::kMain : Screen::kProfile;
             return Sound::kBack;
         case Id::kForward:
-            if (screen_ == Screen::kProfile) {
+            if (screen_ == Screen::kSandbox) {
+                from_save_ = false;
+                started_ = kSandboxMission;
+            } else if (screen_ == Screen::kProfile) {
                 current_ = profiles_[selected_profile_];
                 screen_ = Screen::kMain;
             } else {
@@ -374,7 +418,8 @@ Sound FrontEnd::act(Id id, int row) {
             else if (screen_ == Screen::kProfile)
                 quit_ = true;
             else
-                screen_ = screen_ == Screen::kMissions || screen_ == Screen::kLoad || screen_ == Screen::kDisplay
+                screen_ = screen_ == Screen::kMissions || screen_ == Screen::kLoad || screen_ == Screen::kDisplay ||
+                                  screen_ == Screen::kSandbox
                               ? Screen::kMain
                               : Screen::kProfile;
             return Sound::kBack;
@@ -406,8 +451,28 @@ Sound FrontEnd::act(Id id, int row) {
             selected_save_ = -1;
             screen_ = Screen::kLoad;
             return Sound::kForward;
-        // ponytail: these lead nowhere yet; sandbox and multiplayer are cards of their own.
         case Id::kSandbox:
+            open_list_ = -1;
+            screen_ = Screen::kSandbox;
+            return Sound::kForward;
+        case Id::kRule:
+            if (sandbox_row(row).kind == SandboxRow::Kind::kList)
+                open_list_ = row;
+            else
+                rules_.on[static_cast<size_t>(row)] = !rules_.on[static_cast<size_t>(row)];
+            return Sound::kStandard;
+        case Id::kSlider: {
+            // The bar stands for the whole range: the position under the pointer.
+            const int last = sandbox_row(row).count - 1;
+            const int at = ((mouse_x_ - kRuleBar.x) * last * 2 + kRuleBar.w - 1) / ((kRuleBar.w - 1) * 2);
+            rules_.choice[static_cast<size_t>(row)] = static_cast<uint8_t>(std::max(0, std::min(last, at)));
+            return Sound::kStandard;
+        }
+        case Id::kEntry:
+            rules_.choice[static_cast<size_t>(open_list_)] = static_cast<uint8_t>(row);
+            open_list_ = -1;
+            return Sound::kStandard;
+        // ponytail: this leads nowhere yet; multiplayer is a card of its own.
         case Id::kMulti:
             return Sound::kStandard;
         // ponytail: only the display of the original's options, on buttons of our own.
@@ -610,6 +675,24 @@ void FrontEnd::draw_title(Image& target) const {
     title_.draw(target, title, x, kTitleTop, kWhite);
 }
 
+std::string FrontEnd::rule_text(const std::string& key) const {
+    // The 1.1 patch's rules are in Patch1.txt.
+    const std::string name = "OPTION." + key;
+    return texts_.count(name) ? text(name) : text("Patch1." + key);
+}
+
+void FrontEnd::draw_box(Image& target, const Rect& r, const std::string& value, uint32_t colour, bool list) const {
+    framed(target, r, kEdge, kInside);
+    const int room = r.w - (list ? 18 : 0);
+    font_.draw(target, value, r.x + (room + 1 - font_.width(value)) / 2, r.y + 2, colour);
+    for (int i = 0; list && i < 7; ++i) fill(target, {r.x + r.w - 18 + i, r.y + 4 + i, 14 - 2 * i, 1}, kEdge);
+}
+
+void FrontEnd::draw_rules(Image& target) const {
+    for (int i = 0; i < kSandboxRows; ++i)
+        font_.draw(target, rule_text(sandbox_row(i).text), kRuleLabel, kRuleTop + kRuleStep * i + 2, kTeal);
+}
+
 void FrontEnd::draw_widgets(Image& target, Screen screen) const {
     if (screen == Screen::kProfile || screen == Screen::kMissions || screen == Screen::kLoad) {
         const Rect& list = screen == Screen::kProfile ? kProfileList : kMissionList;
@@ -630,6 +713,7 @@ void FrontEnd::draw_widgets(Image& target, Screen screen) const {
         font_.draw(target, question, 322 - font_.width(question) / 2, 206, kWhite);
     }
 
+    if (screen == Screen::kSandbox) draw_rules(target);
     for (const Control& c : controls(screen)) {
         const bool over = c.enabled && c.hit.contains(mouse_x_, mouse_y_);
         const int state = over && c.id == pressed_ && c.row == pressed_row_ ? 2 : over ? 1 : 0;
@@ -655,6 +739,29 @@ void FrontEnd::draw_widgets(Image& target, Screen screen) const {
                 font_.draw(target, c.label, c.hit.x + 21, c.hit.y + 1, colour);
                 break;
             }
+            case Look::kBox:
+            case Look::kBar:
+                draw_box(target, c.hit, c.label, colour,
+                         c.look == Look::kBox && sandbox_row(c.row).kind == SandboxRow::Kind::kList);
+                if (c.look == Look::kBar) {  // the marks above and below the bar
+                    const int at = c.hit.x + rules_.choice[static_cast<size_t>(c.row)] * (c.hit.w - 1) /
+                                                 (sandbox_row(c.row).count - 1);
+                    const int centre = std::max(c.hit.x + 3, std::min(c.hit.x + c.hit.w - 4, at));
+                    const int bottom = c.hit.y + c.hit.h - 1;
+                    for (const auto& [dy, half] : {std::pair<int, int>{-2, 3}, {-1, 3}, {1, 1}, {2, 0}}) {
+                        fill(target, {centre - half, c.hit.y + dy, 2 * half + 1, 1}, kEdge);
+                        fill(target, {centre - half, bottom - dy, 2 * half + 1, 1}, kEdge);
+                    }
+                }
+                break;
+            case Look::kEntry:
+                if (c.row == 0)
+                    framed(target,
+                           {c.hit.x - 1, c.hit.y - 1, kRuleBox.w, sandbox_row(open_list_).count * kRowHeight + 2},
+                           kEdge, kList);
+                if (over) fill(target, c.hit, kEdge);
+                font_.draw(target, c.label, c.hit.x + 3, c.hit.y + 1, colour);
+                break;
             case Look::kRow:
                 if (c.row == (screen == Screen::kProfile ? selected_profile_
                               : screen == Screen::kLoad  ? selected_save_

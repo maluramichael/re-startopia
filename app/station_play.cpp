@@ -20,15 +20,21 @@ MissionStart without_crates(MissionStart start) {
     return start;
 }
 
+// A mission has no rules to choose.
+ScriptOptions options_of(int number, const SandboxSettings& rules) {
+    return number == kSandboxMission ? rules.options() : ScriptOptions{};
+}
+
 }  // namespace
 
 StationPlay::StationPlay(const std::string& game_dir, int number, bool outside, const std::string& language,
-                         std::optional<uint32_t> seed)
+                         std::optional<uint32_t> seed, const SandboxSettings& rules)
     : mission(number),
       level_seed(seed.value_or(static_cast<uint32_t>(clock_now() / 1000000))),
-      start(without_crates(load_mission(game_dir, number))),
+      sandbox(rules),
+      start(without_crates(load_mission(game_dir, number, options_of(number, rules)))),
       world(game_dir, number, start),
-      script(game_dir, number),
+      script(game_dir, number, options_of(number, rules)),
       scene(game_dir, start, level_seed),
       hand(game_dir, language),
       panel(game_dir, language),
@@ -60,14 +66,15 @@ Bytes StationPlay::save() {
     Bytes state;
     Archive a(state);
     archive(a);
-    return seal_save({mission, level_seed}, state);
+    return seal_save({mission, level_seed, sandbox}, state);
 }
 
 std::unique_ptr<StationPlay> StationPlay::load(const std::string& game_dir, const Bytes& file,
                                                const std::string& language) {
     Bytes state;
     const SaveHeader header = open_save(file, state);
-    auto play = std::make_unique<StationPlay>(game_dir, header.mission, false, language, header.level_seed);
+    auto play =
+        std::make_unique<StationPlay>(game_dir, header.mission, false, language, header.level_seed, header.sandbox);
     Reader in(state);
     Archive a(in);
     play->archive(a);

@@ -11,6 +11,7 @@
 #include "gfx/frame.h"
 #include "gfx/layout.h"
 #include "menu/backdrop.h"
+#include "world/sandbox.h"
 
 namespace startopia {
 
@@ -22,6 +23,7 @@ enum class Screen {
     kQuit,
     kMissions,
     kLoad,
+    kSandbox,  // the rules of a sandbox game
     kDisplay,
     kPause,
     kPauseQuitMission,  // "Are you sure", after Quit Mission
@@ -114,6 +116,8 @@ public:
     std::vector<Mission> saves() const;
     // Whether started_mission() is to go on from its saved game.
     bool from_save() const { return from_save_; }
+    // What the sandbox screen is set to.
+    const SandboxSettings& rules() const { return rules_; }
     // Plays the original's animations: the picture comes up from black, and when a screen is held by the other arm
     // of the avatar the ship opens and closes around it. Off, a screen change shows at once (tests). Turning it on
     // starts the opening.
@@ -158,16 +162,19 @@ public:
         kManual,
         kCredits,
         kSave,
-        kQuitMission
+        kQuitMission,
+        kRule,    // the box of a sandbox rule: switches it or opens its list
+        kSlider,  // and the bar beside it
+        kEntry    // of the open list
     };
-    enum class Look { kWide, kSmall, kBack, kForward, kCheck, kRow };
+    enum class Look { kWide, kSmall, kBack, kForward, kCheck, kRow, kBox, kBar, kEntry };
     struct Control {
         Id id;
         Look look;
         Rect hit;  // on screen; the sprite starts 3 pixels up and left of it
         std::string label;
         bool enabled;
-        int row;  // kRow: index in the list
+        int row;  // kRow: index in the list; kRule, kSlider: SandboxRowName; kEntry: of the open list
     };
 
     // What can be clicked on the screen that shows now.
@@ -199,6 +206,9 @@ private:
     void changed(Screen before);
     void draw_title(Image& target) const;
     void draw_widgets(Image& target, Screen screen) const;
+    void draw_rules(Image& target) const;
+    void draw_box(Image& target, const Rect& r, const std::string& value, uint32_t colour, bool list) const;
+    std::string rule_text(const std::string& key) const;
     const Control* find(const std::vector<Control>& list, int x, int y) const;
     Sound act(Id id, int row);
     void add_profile();
@@ -227,6 +237,8 @@ private:
     int mouse_x_ = 0, mouse_y_ = 0;
     Id pressed_ = Id::kNone;
     int pressed_row_ = -1;
+    SandboxSettings rules_;
+    int open_list_ = -1;  // the sandbox rule whose list is open
     bool tutorials_ = true, user_missions_ = false, quit_ = false;
     int started_ = -1;
     bool from_save_ = false;

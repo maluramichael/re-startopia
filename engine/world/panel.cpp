@@ -122,7 +122,10 @@ const std::map<std::string, std::string>& Texts::file(const std::string& name) {
 
 std::string Texts::get(const std::string& key) {
     const auto [prefix, rest] = split(lower(key));
-    const auto& texts = file(prefix == "general" ? "GeneralMessages.txt" : prefix + ".txt");
+    // The patch's file is "Patch1.txt" in English and "patch1.txt" in the other languages.
+    const auto& texts = file(prefix == "general"                                 ? "GeneralMessages.txt"
+                             : prefix == "patch1" && !file("Patch1.txt").empty() ? "Patch1.txt"
+                                                                                 : prefix + ".txt");
     const auto found = texts.find(rest);
     return found == texts.end() ? "" : found->second;
 }
@@ -239,7 +242,11 @@ bool MissionPanel::press(World& world, MissionRun& script, int x, int y) {
         for (int i = 0; i < 2; ++i) {
             if (!end_button(i).contains(x, y)) continue;
             end_shown_ = false, end_dismissed_ = true;
-            end_ = won_ ? (i == 0 ? End::kNone : End::kNextLevel) : (i == 0 ? End::kReplay : End::kQuit);
+            // A sandbox has no next level.
+            end_ = won_ ? (i == 0             ? End::kNone
+                           : script.sandbox() ? End::kQuit
+                                              : End::kNextLevel)
+                        : (i == 0 ? End::kReplay : End::kQuit);
         }
         return true;
     }
@@ -421,6 +428,7 @@ void MissionPanel::draw(const World& world, const MissionRun& script, std::vecto
     if (map_) draw_map(world, out);
     draw_hud(world, out);
     draw_counters(world, script, out);
+    draw_goals(world, script, out);
     draw_column(script, out);
     draw_tutorial(script, out);
     draw_message(script, out);
@@ -558,6 +566,34 @@ void MissionPanel::draw_map(const World& world, std::vector<Layer>& out) {
                     for (size_t i = 0; i < 4; ++i) pixel |= sum[i] / (kFine * kFine) << (8 * i);
                 }
         }));
+}
+
+// What a sandbox game is played for, at the top as in the original; the line of the time left is an assumption.
+void MissionPanel::draw_goals(const World& world, const MissionRun& script, std::vector<Layer>& out) {
+    int y = 32;
+    const auto line = [&](const std::string& name, const std::string& text) {
+        const int w = font_.width(text) + 1;
+        add(out, {(ui_.ui_width - w) / 2, y, w, 12},
+            element("goal " + name, text, w, 12, [&](Image& image) { font_.draw(image, text, 0, 0, kWhite); }));
+        y += 13;
+    };
+    const auto goal = [&](const char* option, const char* key, int now) {
+        const int target = script.option(option);
+        if (!target) return;
+        std::string label = texts_.get(key);
+        if (!label.empty() && label.back() != ':') label += ':';
+        line(option, label + " " + std::to_string(now) + "/" + std::to_string(target));
+    };
+    goal("opt_winenergy", "option_energy", world.energy.stored);
+    goal("opt_winterritory", "option_territory", world.segment_decks());
+    goal("opt_winresearch", "option_research", world.discoveries());
+    goal("opt_winscore", "option_score", script.score(world));
+    if (const int minutes = script.option("opt_wintimer")) {
+        const int left = std::max(0, minutes * 60 - world.round() / World::kRoundsPerSecond);
+        char time[16];
+        std::snprintf(time, sizeof(time), " %d:%02d", left / 60, left % 60);
+        line("time", texts_.get("patch1_timelimit") + time);
+    }
 }
 
 // Assumption: the original's place for them is not known; here they stand below the decks.
@@ -729,12 +765,16 @@ void MissionPanel::draw_end(const MissionRun& script, std::vector<Layer>& out) {
             draw_sprite(image, back, {0, 0, back.w, back.h}, 0, 0);
             centred(font_, image, texts_.interface_text(won_ ? "Winner" : "Loser"), 320, 130, kYellow);
             int y = 154;
-            for (const std::string& line : wrap(texts_.get(script.result_key()), 250)) {
+            std::string text = texts_.get(script.result_key());
+            if (const size_t at = text.find("%d"); at != std::string::npos)
+                text.replace(at, 2, std::to_string(script.final_score()));
+            for (const std::string& line : wrap(text, 250)) {
                 centred(font_, image, line, 320, y, kYellow);
                 y += kLineHeight + 1;
             }
             font_.draw(image, texts_.interface_text(won_ ? "Resume" : "Replay"), 512, 211, kYellow);
-            font_.draw(image, texts_.interface_text(won_ ? "NextLevel" : "Quit"), 522, 245, kYellow);
+            font_.draw(image, texts_.interface_text(won_ && !script.sandbox() ? "NextLevel" : "Quit"), 522, 245,
+                       kYellow);
         }));
 }
 

@@ -24,8 +24,9 @@ namespace startopia {
 struct StationPlay {
     // outside: the station from outside instead of the first segment, as the original shows it from the bio deck.
     // language: the folder of text/ the interface reads. number: of the mission. seed: of the floor, else the clock's.
+    // rules: of a sandbox game (number kSandboxMission), else not read.
     StationPlay(const std::string& game_dir, int number, bool outside = false, const std::string& language = "English",
-                std::optional<uint32_t> seed = std::nullopt);
+                std::optional<uint32_t> seed = std::nullopt, const SandboxSettings& rules = {});
 
     // The running mission as a file, and the mission of such a file as it was. What the hand holds (a blueprint, an
     // open floor plan) is not kept: nothing of it has been paid. load() throws if the file is damaged or of another
@@ -81,7 +82,8 @@ struct StationPlay {
 
     const int mission;
     const uint32_t level_seed;  // the floor is laid with it
-    MissionStart start;         // without its crates: the script sets them down
+    const SandboxSettings sandbox;
+    MissionStart start;  // without its crates: the script sets them down
     World world;
     MissionRun script;
     StationScene scene;

@@ -2,40 +2,16 @@
 
 #include <algorithm>
 #include <cctype>
-#include <cstdio>
 #include <stdexcept>
 
-#include "formats/text.h"
+#include "world/script.h"
 
 namespace startopia {
 namespace {
 
-using Words = std::vector<std::string>;
-
 std::string lower(std::string s) {
     for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return s;
-}
-
-// Blank separated, quotes removed, ";" starts a comment.
-Words words(const std::string& line) {
-    Words out;
-    std::string word;
-    bool quoted = false;
-    for (const char c : line) {
-        if (c == '"') {
-            quoted = !quoted;
-        } else if (!quoted && c == ';') {
-            break;
-        } else if (!quoted && (c == ' ' || c == '\t')) {
-            if (!word.empty()) out.push_back(word);
-            word.clear();
-        } else {
-            word += c;
-        }
-    }
-    if (!word.empty()) out.push_back(word);
-    return out;
 }
 
 int number(const Words& w, size_t i) {
@@ -87,49 +63,10 @@ void apply(MissionStart& start, const Words& w) {
         start.rooms.push_back({lower(w.at(6)), number(w, 1), number(w, 2), deck(w, 5), quarters});
     } else if (command == "placeportable") {
         start.portables.push_back(placed_portable(w));
+    } else if (command == "load_builds" || command == "load_class" || command == "load_moods") {
+        start.loads.emplace_back(command, number(w, 1));
     }
 }
-
-struct Block {
-    std::string label;
-    std::vector<Words> commands;
-};
-
-void read_blocks(const std::string& game_dir, const std::string& file, std::vector<Block>& blocks, int depth) {
-    if (depth > 4) throw std::runtime_error("mission scripts include each other: " + file);
-    std::string label;
-    bool inside = false;
-    for (const TextLine& line : parse_text(read_file(game_dir + "/" + file))) {
-        if (!line.key.empty()) continue;  // conditions
-        const std::string& text = line.value;
-        const size_t close = text.find('}');
-        if (text[0] == '{' && close != std::string::npos) {
-            std::string included = text.substr(1, close - 1);
-            std::replace(included.begin(), included.end(), '\\', '/');
-            read_blocks(game_dir, included, blocks, depth + 1);
-            continue;
-        }
-        if (text[0] == ':') {
-            label = lower(words(text).at(0));
-            continue;
-        }
-        const Words w = words(text);
-        if (w.empty()) continue;
-        const std::string first = lower(w[0]);
-        if (first == "then") {
-            blocks.push_back({label, {}});
-            inside = true;
-        } else if (first == "end") {
-            inside = false;
-        } else if (inside) {
-            blocks.back().commands.push_back(w);
-        }
-    }
-}
-
-}  // namespace
-
-namespace {
 
 // The exe's table of room types (entries of 0x41 bytes from 0x785F89): the size facing north and the decks, bit 0 sub,
 // bit 1 mid, bit 2 bio.
@@ -186,15 +123,16 @@ Footprint room_footprint(const RoomPlacement& room) {
     return f;
 }
 
-MissionStart load_mission(const std::string& game_dir, int number_of_mission) {
-    char file[64];
-    std::snprintf(file, sizeof(file), "missions/%02d/mish%02d.txt", number_of_mission, number_of_mission);
-    std::vector<Block> blocks;
-    read_blocks(game_dir, file, blocks, 0);
-
+MissionStart load_mission(const std::string& game_dir, int number_of_mission, const ScriptOptions& options) {
     MissionStart start;
+    if (number_of_mission == kSandboxMission) {
+        // What a working collector holds in a sandbox (the exe, 0x4A1FA0).
+        constexpr int kHolds[] = {200000, 100000, 50000};
+        const auto energy = options.find("opt_energy");
+        start.collector_holds = kHolds[energy == options.end() ? 1 : energy->second];
+    }
     bool opened = false;
-    for (const Block& block : blocks) {
+    for (const ScriptBlock& block : load_mission_script(game_dir, number_of_mission, options)) {
         const bool camera = std::any_of(block.commands.begin(), block.commands.end(),
                                         [](const Words& w) { return lower(w[0]) == "cam_pos"; });
         if (block.label != ":autorun" && (opened || !camera)) continue;

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <fstream>
 #include <numeric>
 #include <stdexcept>
 
@@ -35,12 +36,15 @@ size_t after_at(const Words& w) {
     return w.size();
 }
 
-constexpr const char* kCommands[] = {"title",        "disallow",      "place_room", "placeroom", "exterior_graphics",
-                                     "clear",        "placeportable", "set",        "discover",  "place_peep",
-                                     "say",          "say2",          "sayx",       "unsayx",    "cam_pos",
-                                     "unlock",       "trader",        "incoming",   "trigger",   "win",
-                                     "lose",         "addenergy",     "disable",    "allow",     "status_message",
-                                     "show_counter", "tutorial",      "pbuffer",    "evaporate"};
+constexpr const char* kCommands[] = {
+    "title",        "disallow",      "place_room", "placeroom",     "exterior_graphics",
+    "clear",        "placeportable", "set",        "discover",      "place_peep",
+    "say",          "say2",          "sayx",       "unsayx",        "cam_pos",
+    "unlock",       "trader",        "incoming",   "trigger",       "win",
+    "lose",         "addenergy",     "disable",    "allow",         "status_message",
+    "show_counter", "tutorial",      "pbuffer",    "evaporate",     "multitrigger",
+    "load_builds",  "load_class",    "load_moods", "meteor_shower", "quake",
+    "evacuate"};
 
 int need_named(const std::string& name) {
     constexpr const char* kNames[] = {"mind",  "body", "soul",   "love",       "nourishment",
@@ -55,6 +59,28 @@ int need_named(const std::string& name) {
 bool of_use(const Goods& g) {
     if (g.type == "hard_plan_crate") return room_known(g.content);
     return g.type == "scutter_crate" || World::goods(g.type);
+}
+
+// One value of a command that may be a calculation in brackets, from w[i] on; i ends on its last word.
+Words one_value(const Words& w, size_t& i) {
+    Words value{w.at(i)};
+    for (int open = value[0] == "("; open > 0; open += value.back() == "(" ? 1 : value.back() == ")" ? -1 : 0)
+        value.push_back(w.at(++i));
+    return value;
+}
+
+// The exe's numbers of the races, as "place_peep" may name them; 5 is the first.
+constexpr const char* kRaces[] = {"salt_hog",   "grey",     "gor",   "targ",       "karmarama",
+                                  "zedem_monk", "turakken", "siren", "male_siren", "gem_slug"};
+
+// The free cell nearest to (x, y), by rings around it. false if there is none.
+bool free_near(const World& world, Deck deck, int& x, int& y) {
+    const int cx = x, cy = y;
+    for (int radius = 0; radius < kSegmentCellsAcross; ++radius)
+        for (y = cy - radius; y <= cy + radius; ++y)
+            for (x = cx - radius; x <= cx + radius; ++x)
+                if (world.free_cell(deck, x, y)) return true;
+    return false;
 }
 
 // Average of a need or the number of the peeps the words ask for: "race grey allset resident mood mind roger".
@@ -86,11 +112,12 @@ int peep_statistic(const World& world, const Words& w) {
 
 }  // namespace
 
-MissionRun::MissionRun(const std::string& game_dir, int mission) {
+MissionRun::MissionRun(const std::string& game_dir, int mission, const ScriptOptions& options) : options_(options) {
     char folder[32];
     std::snprintf(folder, sizeof(folder), "/missions/%02d/", mission);
     folder_ = game_dir + folder;
-    for (ScriptBlock& read : load_mission_script(game_dir, mission)) {
+    shared_ = game_dir + "/missions/00/";
+    for (ScriptBlock& read : load_mission_script(game_dir, mission, options)) {
         Block block;
         block.label = read.label;
         for (const Words& condition : read.conditions) block.conditions.push_back(parse_term(condition));
@@ -134,6 +161,24 @@ void MissionRun::step(World& world) {
                        std::none_of(messages_.begin(), messages_.end(),
                                     [&](const Message& m) { return m.id == tutorial_->number; }))))
         finish_tutorial();
+    // A sandbox ends when its time is up, a minute being 360 rounds (the exe, 0x4ADD40).
+    const int minutes = option("opt_wintimer");
+    if (minutes && result_ == Result::kRunning && world.round() >= minutes * 60 * World::kRoundsPerSecond) {
+        result_ = Result::kWon;  // alone on the station, the best score is the player's
+        result_key_ = "patch1_timeupwin";
+        final_score_ = score(world);
+    }
+}
+
+int MissionRun::option(const std::string& name) const {
+    const auto found = options_.find(name);
+    return found == options_.end() ? 0 : found->second;
+}
+
+int MissionRun::score(const World& world) const {
+    // Assumption: of the segments only those bought after the first one count.
+    return world.energy.stored + 1000 * static_cast<int>(world.peeps().size()) +
+           20000 * (world.discoveries() + world.segments() - 1);
 }
 
 void MissionRun::run(World& world, size_t block) {
@@ -152,7 +197,7 @@ bool MissionRun::command(World& world, size_t block, const Words& w) {
         say(world, w, end + 1, later);
     } else if (name == "set") {
         set(world, lower(w.at(1)), Words(w.begin() + 2, w.end()));
-    } else if (name == "trigger") {
+    } else if (name == "trigger" || name == "multitrigger") {  // multitrigger: in every player's script
         const std::string label = lower(w.at(1));
         for (size_t i = 0; i < blocks_.size(); ++i)
             if (blocks_[i].label == label && depth_ < 4) {
@@ -191,14 +236,20 @@ bool MissionRun::command(World& world, size_t block, const Words& w) {
             } else if (word == "within") {
                 m.expires = world.round() + arg(++i) / kTurnsPerRound;
             } else if (word == "icon" || word == "skill") {
-                ++i;
+                one_value(w, ++i);
             } else if (word != "broadcast") {
                 m.keys.push_back(word);
             }
         }
         post(m);
     } else if (name == "placeportable") {
-        const PortablePlacement p = placed_portable(w);
+        PortablePlacement p = placed_portable(w);
+        // Where one stands already, the next goes beside it, as the original sets a sandbox's crates down.
+        const bool taken = std::any_of(world.portables.begin(), world.portables.end(), [&](const PortablePlacement& o) {
+            return o.deck == p.deck && o.x == p.x && o.y == p.y;
+        });
+        int x = p.x, y = p.y;
+        if (p.type != "litter" && taken && free_near(world, p.deck, x, y)) p.x = x, p.y = y;
         if (p.type == "litter")
             world.drop_litter(p.deck, p.x, p.y);
         else
@@ -210,7 +261,10 @@ bool MissionRun::command(World& world, size_t block, const Words& w) {
     } else if (name == "cam_pos") {
         camera_ = std::array<int, 5>{arg(1), arg(2), arg(3), arg(4), arg(5)};
     } else if (name == "unlock") {
-        world.offer_segment(arg(1) - world.first_segment());
+        for (size_t i = 1; i < w.size(); ++i) world.offer_segment(arg(i) - world.first_segment());
+    } else if (name == "meteor_shower" || name == "quake") {
+        // ponytail: counted only, nothing is damaged yet.
+        ++variables_[name];
     } else if (name == "allow" || name == "disallow") {
         if (lower(w.at(1)) == "decks") world.lock(deck_named(lower(w.at(2))), name == "disallow");
     } else if (name == "status_message") {
@@ -275,14 +329,20 @@ int MissionRun::variable(const std::string& name) const {
 int MissionRun::value(const World& world, const Words& w) const {
     const std::string& name = w[0];
     if (name == "turn") return world.round() * kTurnsPerRound;
+    if (name.rfind("opt_", 0) == 0) return option(name);
+    if (name == "players") return 1;
+    if (name == "sandbox_score") return score(world);
+    if (name == "discovery_count") return world.discoveries();
+    if (name == "decksegmentcount") return world.segment_decks();
     if (name == "cargoexists") return world.cargo(w[1], w[2]);
     if (name == "pbuffer_size") return static_cast<int>(world.buffer.size());
     if (name == "peepstat") return peep_statistic(world, w);
     if (name == "array") {
         const int i = std::stoi(w[2]);
-        if (w[1] == "ownsubdeck") {
+        if (w[1] == "ownsubdeck" || w[1] == "ownmiddeck" || w[1] == "ownbiodeck") {
             const int own = i - world.first_segment();
-            return own >= 0 && own < world.segments() ? 1 : 0;  // the player is number 1
+            const Deck deck = w[1] == "ownsubdeck" ? Deck::kSub : w[1] == "ownmiddeck" ? Deck::kMid : Deck::kBio;
+            return own >= 0 && own < world.segments() && !world.locked(deck) ? 1 : 0;  // the player is number 1
         }
         if (w[1] == "curedsofar") return world.cured(i);
         if (w[1] == "deathssofar") return world.deaths(i);
@@ -413,10 +473,17 @@ void MissionRun::post(Message message) {
 // may be a calculation.
 void MissionRun::place_peep(World& world, const Words& w) {
     Guest guest;
-    guest.race = lower(w.at(1));
     const auto number = [&](size_t i) { return std::stoi(w.at(i)); };
-    for (size_t i = 2; i < w.size(); ++i) {
+    size_t i = 1;
+    guest.race = lower(w.at(i));
+    if (guest.race == "(" || number_word(guest.race)) {
+        const int race = eval(world, *parse_term(one_value(w, i))) - 5;
+        if (race < 0 || race >= static_cast<int>(std::size(kRaces))) throw std::runtime_error("unknown race number");
+        guest.race = kRaces[race];
+    }
+    while (++i < w.size()) {
         const std::string word = lower(w[i]);
+        if (word == "saboteur" || word == "assasin") ++variables_[word];
         if (word == "resident") {
             guest.resident = true;
         } else if (word == "criminal") {
@@ -426,9 +493,7 @@ void MissionRun::place_peep(World& world, const Words& w) {
         } else if (word == "mood") {
             const int need = need_named(lower(w.at(i + 1)));
             i += 2;
-            Words value{w.at(i)};
-            for (int open = value[0] == "("; open > 0; open += value.back() == "(" ? 1 : value.back() == ")" ? -1 : 0)
-                value.push_back(w.at(++i));
+            const Words value = one_value(w, i);
             guest.needs[static_cast<size_t>(need)] = std::max(0, eval(world, *parse_term(value)));
         } else if (word == "infected") {
             guest.disease = number(++i);
@@ -437,7 +502,8 @@ void MissionRun::place_peep(World& world, const Words& w) {
             guest.transport |= 1 << number(i);
         }
     }
-    world.add_peep(guest);
+    // ponytail: "spy" is the enemy player's agent, who does not exist yet; saboteurs and assassins come as anyone.
+    if (guest.race != "spy") world.add_peep(guest);
 }
 
 // w from `from` on is "say [!] [important] [arona] [n] key ...".
@@ -504,7 +570,7 @@ void MissionRun::reopen() {
 }
 
 void MissionRun::trader(World& world, const Words& w) {
-    const Bytes bytes = read_file(folder_ + w.at(1));
+    const Bytes bytes = read_file((std::ifstream(folder_ + w.at(1)) ? folder_ : shared_) + w.at(1));
     const std::string text(bytes.begin(), bytes.end());
     Trade trade;
     trade.departs = world.round() + std::stoi(w.at(2)) * World::kRoundsPerSecond;
@@ -587,18 +653,14 @@ bool MissionRun::buy(World& world, size_t item) {
     Goods& g = trade_->goods[item];
     if (!g.stock || world.energy.stored < g.price) return false;
     // It is beamed down where the script sets its own crates down, or as near to that as there is room.
-    for (int radius = 0; radius < kSegmentCellsAcross; ++radius)
-        for (int y = 18 - radius; y <= 18 + radius; ++y)
-            for (int x = 12 - radius; x <= 12 + radius; ++x) {
-                if (!world.free_cell(Deck::kSub, x, y)) continue;
-                world.energy.stored -= g.price;
-                world.tag_price(-g.price, x + 0.5f, y + 0.5f);
-                trade_->cash += g.price;
-                --g.stock, ++g.bought;
-                world.add_portable({g.type, g.content, x, y, Deck::kSub, 0});
-                return true;
-            }
-    return false;
+    int x = 12, y = 18;
+    if (!free_near(world, Deck::kSub, x, y)) return false;
+    world.energy.stored -= g.price;
+    world.tag_price(-g.price, x + 0.5f, y + 0.5f);
+    trade_->cash += g.price;
+    --g.stock, ++g.bought;
+    world.add_portable({g.type, g.content, x, y, Deck::kSub, 0});
+    return true;
 }
 
 // The exe, 0x57F840 and 0x580DF0: what was bought from it, it takes back for what it got; else its own price, while it

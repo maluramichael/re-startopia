@@ -103,7 +103,8 @@ double ClassData::real(const std::string& tuning_name) const {
     return std::stod(found->second);
 }
 
-ClassData load_class_data(const std::string& game_dir, int mission) {
+ClassData load_class_data(const std::string& game_dir, int mission,
+                          const std::vector<std::pair<std::string, int>>& loads) {
     ClassData data;
     for (const int folder : {0, mission}) {
         char classes[64], tuning[64];
@@ -115,6 +116,19 @@ ClassData load_class_data(const std::string& game_dir, int mission) {
         char moods[64];
         std::snprintf(moods, sizeof(moods), "/missions/%02d/moods in%02d.txt", folder, folder);
         read_moods(data, game_dir + moods);
+    }
+    for (const auto& [command, folder] : loads) {
+        char path[64];
+        const char* file = command == "load_class"    ? "/missions/%02d/Class Data In%02d.txt"
+                           : command == "load_builds" ? "/missions/%02d/build changers in%02d.txt"
+                                                      : "/missions/%02d/moods in%02d.txt";
+        std::snprintf(path, sizeof(path), file, folder, folder);
+        if (command == "load_class")
+            read_classes(data, game_dir + path);
+        else if (command == "load_builds")
+            read_tuning(data, game_dir + path);
+        else
+            read_moods(data, game_dir + path);
     }
     // Body is the scuzzer's condition, nourishment its battery.
     const std::vector<int>& scutter = data.mood("MOOD_INC_DEFAULT", "scutter");

@@ -19,12 +19,17 @@ bool number_word(const std::string& s) {
     return !s.empty() && std::all_of(s.begin(), s.end(), [](unsigned char c) { return std::isdigit(c) != 0; });
 }
 
-void read_blocks(const std::string& game_dir, const std::string& file, std::vector<ScriptBlock>& out, int depth) {
+struct Line {
+    std::string file, text;
+};
+
+// The lines of a file without its comments, each include replaced by what it names: one inside a block adds commands
+// to it, one between blocks adds blocks.
+void read_lines(const std::string& game_dir, const std::string& file, const ScriptOptions& options,
+                std::vector<Line>& out, int depth) {
     if (depth > 4) throw std::runtime_error("mission scripts include each other: " + file);
     const Bytes bytes = read_file(game_dir + "/" + file);
     const std::string text(bytes.begin(), bytes.end());
-    enum class In { kNothing, kConditions, kCommands } in = In::kNothing;
-    std::string label;
     bool commented = false;  // inside "/* ... */", which spans whole blocks (mission 3)
     for (size_t at = 0; at < text.size();) {
         size_t end = text.find('\n', at);
@@ -39,13 +44,32 @@ void read_blocks(const std::string& game_dir, const std::string& file, std::vect
             continue;
         }
         const size_t close = line.find('}');
-        if (line[0] == '{' && close != std::string::npos) {
-            std::string included = line.substr(1, close - 1);
-            std::replace(included.begin(), included.end(), '\\', '/');
-            read_blocks(game_dir, included, out, depth + 1);
+        if (line[0] != '{' || close == std::string::npos) {
+            out.push_back({file, line});
             continue;
         }
-        const Words w = script_words(line);
+        std::string included = line.substr(1, close - 1);
+        const size_t bar = included.find('|');
+        if (bar != std::string::npos) {
+            const size_t is = included.find('=', bar);
+            if (is == std::string::npos) throw std::runtime_error("unreadable include in " + file + ": " + line);
+            const auto found = options.find(lower(included.substr(bar + 1, is - bar - 1)));
+            if ((found == options.end() ? 0 : found->second) != std::stoi(included.substr(is + 1))) continue;
+            included.resize(bar);
+        }
+        std::replace(included.begin(), included.end(), '\\', '/');
+        read_lines(game_dir, included, options, out, depth + 1);
+    }
+}
+
+void read_blocks(const std::string& game_dir, const std::string& file, const ScriptOptions& options,
+                 std::vector<ScriptBlock>& out) {
+    std::vector<Line> lines;
+    read_lines(game_dir, file, options, lines, 0);
+    enum class In { kNothing, kConditions, kCommands } in = In::kNothing;
+    std::string label;
+    for (const Line& line : lines) {
+        const Words w = script_words(line.text);
         if (w.empty()) continue;
         if (w[0][0] == ':') {
             label = lower(w[0]);
@@ -67,7 +91,7 @@ void read_blocks(const std::string& game_dir, const std::string& file, std::vect
         } else if (in == In::kCommands) {
             out.back().commands.push_back(w);
         } else {
-            throw std::runtime_error("outside of a block in " + file + ": " + line);
+            throw std::runtime_error("outside of a block in " + line.file + ": " + line.text);
         }
     }
     if (in != In::kNothing) throw std::runtime_error("a block is not closed in " + file);
@@ -226,16 +250,17 @@ Words script_words(const std::string& line) {
     return out;
 }
 
-std::vector<ScriptBlock> load_script(const std::string& game_dir, const std::string& file) {
+std::vector<ScriptBlock> load_script(const std::string& game_dir, const std::string& file,
+                                     const ScriptOptions& options) {
     std::vector<ScriptBlock> out;
-    read_blocks(game_dir, file, out, 0);
+    read_blocks(game_dir, file, options, out);
     return out;
 }
 
-std::vector<ScriptBlock> load_mission_script(const std::string& game_dir, int mission) {
+std::vector<ScriptBlock> load_mission_script(const std::string& game_dir, int mission, const ScriptOptions& options) {
     char file[64];
     std::snprintf(file, sizeof(file), "missions/%02d/mish%02d.txt", mission, mission);
-    return load_script(game_dir, file);
+    return load_script(game_dir, file, options);
 }
 
 std::unique_ptr<Term> parse_term(const Words& words, size_t from) {

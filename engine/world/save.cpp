@@ -25,7 +25,7 @@ Bytes seal_save(SaveHeader header, const Bytes& state) {
     Bytes file(std::begin(kMagic), std::end(kMagic));
     Archive a(file);
     int version = kSaveVersion;
-    a(version, header.mission, header.level_seed);
+    a(version, header.mission, header.level_seed, header.sandbox.choice, header.sandbox.on);
     file.insert(file.end(), state.begin(), state.end());
     uint32_t sum = checksum(file.data(), file.size());
     a(sum);
@@ -41,7 +41,9 @@ SaveHeader open_save(const Bytes& file, Bytes& state) {
     a(version);
     if (version != kSaveVersion) a.fail("of version " + std::to_string(version));
     SaveHeader header;
-    a(header.mission, header.level_seed);
+    a(header.mission, header.level_seed, header.sandbox.choice, header.sandbox.on);
+    for (int row = 0; row < kSandboxRows; ++row)
+        if (header.sandbox.choice[static_cast<size_t>(row)] >= sandbox_row(row).count) a.fail("of unknown rules");
     const size_t begin = in.pos();
     if (file.size() < begin + sizeof(uint32_t)) a.fail("cut off");
     const size_t end = file.size() - sizeof(uint32_t);
@@ -153,7 +155,7 @@ void MissionRun::archive(Archive& a) {
     if (blocks != static_cast<int>(blocks_.size())) a.fail("of another mission script");
     for (Block& block : blocks_) a(block.disabled);
     a(variables_, arrivals_, messages_, trade_, camera_, result_, result_key_, numbers_, counters_, dice_.state,
-      tutorial_, cursor_);
+      tutorial_, cursor_, final_score_);
 }
 
 void MissionPanel::archive(Archive& a) {
