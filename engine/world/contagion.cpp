@@ -29,7 +29,8 @@ int heading_of(int dx, int dy) {
 
 std::string disease_class(int disease) {
     std::string name = disease_name(disease);
-    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return std::tolower(c); });
+    std::transform(name.begin(), name.end(), name.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return "disease " + name;
 }
 
