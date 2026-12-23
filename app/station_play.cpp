@@ -243,9 +243,9 @@ void StationPlay::cancel() {
 // The camera keeps its height and looks at the peep.
 void StationPlay::visit(const Peep& p) {
     const Vec3 ahead = camera.forward();
-    const float far = -camera.position.z / std::max(0.2f, ahead.z);
-    camera.glide_over((static_cast<float>(p.x) + 0.5f) * kCellSize - ahead.x * far,
-                      (static_cast<float>(p.y) + 0.5f) * kCellSize - ahead.y * far);
+    const float reach = -camera.position.z / std::max(0.2f, ahead.z);
+    camera.glide_over((static_cast<float>(p.x) + 0.5f) * kCellSize - ahead.x * reach,
+                      (static_cast<float>(p.y) + 0.5f) * kCellSize - ahead.y * reach);
 }
 
 bool StationPlay::merchant_docked() const {
