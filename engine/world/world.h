@@ -541,8 +541,6 @@ public:
     const std::vector<CrateShow>& crate_shows() const { return crate_shows_; }
     // The crate the player holds the plan of, nullptr: none. That one opens, any other closes again.
     void hold_open(const PortablePlacement* crate);
-    // The crates that just stand there: portables without those a show draws.
-    std::vector<PortablePlacement> resting() const;
     void tag_price(int amount, float x, float y, Deck deck = Deck::kSub);
 
     // Somebody used the room: it wears, and a scuzzer repairs it from FURNITURE_DETERIORATION_FIXIT on.

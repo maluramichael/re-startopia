@@ -1752,12 +1752,18 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
         const Image& spark = load_glow(parts_->textures, parts_->data, parts_->data, "spark01.tga");
         for (const Parts::Landing& l : parts_->landings) {
             const float alpha = age(l.round) / kBeamGhostSeconds;
-            if (!l.count || alpha >= 1 || alpha < 0) continue;
+            // An open one is drawn from the model that opens, below.
+            const bool shut = std::none_of(parts_->open.begin(), parts_->open.end(), [&](const CratePose& c) {
+                const Vec3 at = portable_position(c.crate);
+                return std::string(c.take) != "folddown" && at.x == l.place.x && at.y == l.place.y;
+            });
+            if (!l.count || (shut && (alpha >= 1 || alpha < 0))) continue;
             for (; next < l.first; ++next) add(parts_->opening[next]);
             next += l.count;
-            beam_ghost({parts_->opening.begin() + static_cast<std::ptrdiff_t>(l.first),
-                        parts_->opening.begin() + static_cast<std::ptrdiff_t>(next)},
-                       l.place, alpha, spark, parts_->textures, posed);
+            if (shut)
+                beam_ghost({parts_->opening.begin() + static_cast<std::ptrdiff_t>(l.first),
+                            parts_->opening.begin() + static_cast<std::ptrdiff_t>(next)},
+                           l.place, alpha, spark, parts_->textures, posed);
         }
         for (; next < parts_->opening.size(); ++next) add(parts_->opening[next]);
     }
@@ -1970,11 +1976,11 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
             parts_->effects->ball(camera, {figure.position.x, figure.position.y, -figure.marked}, figure.restless, out);
     for (const SecurityPose::Shot& s : parts_->security.shots) parts_->effects->laser(camera, s.from, s.to, s.age, out);
     for (const SecurityPose::Blast& b : parts_->security.blasts) parts_->effects->blast(camera, b.at, b.age, out);
+    if (opening)
+        for (const Parts::Landing& l : parts_->landings) parts_->effects->landing(camera, l.place, age(l.round), out);
     for (const CratePose& c : parts_->open)
         if (c.crate.type == "hard_plan_crate")
             parts_->effects->sheet(camera, portable_position(c.crate), c.rounds, c.sheet, c.fade, out);
-    if (opening)
-        for (const Parts::Landing& l : parts_->landings) parts_->effects->landing(camera, l.place, age(l.round), out);
     for (const PriceTag& p : prices)
         if (p.deck == parts_->deck)
             parts_->effects->number(camera, {p.x * kCellSize, p.y * kCellSize, -static_cast<float>(p.lift)}, p.amount,

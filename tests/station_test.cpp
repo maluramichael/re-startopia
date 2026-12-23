@@ -607,7 +607,7 @@ RE_TEST_DATA(station_crate_is_beamed_in_and_opens) {
     camera.pitch = 250;
     world.add_portable({"hard_plan_crate", "port", 8, 10, Deck::kSub, 0});
     const auto look = [&](double seconds, const char* name = nullptr) {
-        scene.place(start.rooms, world.resting(), {});
+        scene.place(start.rooms, world.portables, {});
         const double into = seconds * World::kRoundsPerSecond - world.round();
         scene.unpack(crate_poses(world, static_cast<float>(std::max(0.0, into))));
         Image out(kSceneWidth, kSceneHeight);
@@ -624,14 +624,22 @@ RE_TEST_DATA(station_crate_is_beamed_in_and_opens) {
 
     const int ghost = cyan(look(0.9, "crate_ghost"));
     look(0.3, "crate_ghost_early"), look(1.6, "crate_ghost_late");
-    const int solid = cyan(look(2.5, "crate_solid"));
+    const Image landed = look(2.5, "crate_solid");
+    const int solid = cyan(landed);
     check(ghost > solid + 150, "cyan while it is beamed: " + std::to_string(ghost) + " and " + std::to_string(solid));
+
+    const auto white = [](const Image& picture) {
+        return static_cast<int>(std::count_if(picture.px.begin(), picture.px.end(),
+                                              [](uint32_t p) { return (p >> 8 & 255) > 240 && (p & 255) > 200; }));
+    };
+    world.hold_open(&world.portables[0]);
+    check(white(look(2.5)) > white(landed) / 2 && white(landed) > 500, "open, the light under it stays");
+    world.hold_open(nullptr);
 
     while (world.round() < 60) world.step();
     const Image closed = look(10, "crate_closed");
-    const int revision = world.revision();
     world.hold_open(&world.portables[0]);
-    check(world.crate_shows().size() == 1 && world.resting().empty() && world.revision() > revision, "it opens");
+    check(world.crate_shows().size() == 1, "it opens");
     check(cyan(look(10.1, "crate_opening_1")) < cyan(look(10.35, "crate_opening_2")) + 1, "the sheet grows");
     while (world.round() < 66) world.step();
     world.hold_open(&world.portables[0]);
@@ -642,7 +650,7 @@ RE_TEST_DATA(station_crate_is_beamed_in_and_opens) {
     world.hold_open(nullptr);
     look(11.2, "crate_closing");
     for (int i = 0; i < kCrateClosing; ++i) world.step();
-    check(world.crate_shows().empty() && world.resting().size() == 1, "closed, it stands as before");
+    check(world.crate_shows().empty() && world.portables.size() == 1, "closed, it stands as before");
 
     world.hold_open(&world.portables[0]);
     while (world.round() < 80) world.step();

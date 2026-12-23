@@ -624,6 +624,57 @@ RE_TEST_DATA(mission_panel_moves_the_camera) {
     check(station.panel.camera_button().y == closed.y, "and away again");
 }
 
+// A crate unpacked through its window in the running game: it opens under its sheet and closes when the plan is put
+// away.
+RE_TEST_DATA(mission_crate_window_opens_the_crate) {
+    Window window("test", 640, 480, true);
+    StationPlay station(game_dir + "/app", 1);
+    station.set_layout(make_layout(640, 480, 0, true, false));
+    station.clock = 0;
+    station.keys = CameraInput();
+    int tick = 0;
+    const auto run = [&](int ticks) {
+        for (const int end = tick + ticks; tick < end; ++tick) {
+            station.clock = (tick + 0.5) / 24;
+            station.run(window);
+        }
+        station.settle(*station.clock);
+    };
+    const auto shot = [&](const char* name) {
+        Image out(kSceneWidth, kSceneHeight);
+        compose(station.view(*station.clock, true), out);
+        if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
+            check(write_bmp(std::string(folder) + "/" + name + ".bmp", out), "write");
+    };
+    run(2);
+    World& world = station.world;
+    const PortablePlacement crate{"hard_plan_crate", "port", 8, 10, Deck::kSub, 0};
+    world.add_portable(crate);
+    station.camera.position = {crate.x * kCellSize, (crate.y + 3) * kCellSize, -900};
+    station.camera.pitch = 250;
+    run(2);
+    shot("play_crate_beamed");
+    run(46);  // solid; a little later the mission's first message comes up and takes the clicks
+    const auto at = screen_of(station.seen(), {(crate.x + 0.5f) * kCellSize, (crate.y + 0.5f) * kCellSize, -50});
+    check(at.has_value(), "in sight");
+    station.point((*at)[0], (*at)[1]);  // in a window of the design size these are its pixels
+    shot("play_crate_closed");
+    station.cancel();
+    run(1);
+    const std::optional<Rect> icon = station.hand.crate_icon(world);
+    check(icon.has_value() && world.crate_shows().empty(), "its window, the crate still shut");
+    if (!icon) return;
+    station.point(icon->x + icon->w / 2, icon->y + icon->h / 2);
+    station.press();
+    station.point(150, 180);  // the blueprint follows the pointer: away from the crate
+    run(24);
+    check(world.crate_shows().size() == 1 && !world.crate_shows()[0].used, "open");
+    shot("play_crate_open");
+    station.cancel();
+    run(24);
+    check(world.crate_shows().empty(), "closed again");
+}
+
 // Save and Load of the pause menu, through the file on disk. The menu itself: front_end_pause_menu.
 RE_TEST_DATA(saved_game_from_the_pause_menu) {
     const std::string dir = game_dir + "/app";

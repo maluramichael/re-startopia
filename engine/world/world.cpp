@@ -404,9 +404,9 @@ void World::hold_open(const PortablePlacement* crate) {
             held = true, ++show;
         } else if (std::any_of(portables.begin(), portables.end(),
                                [&](const PortablePlacement& p) { return same_cell(p, show->crate); })) {
-            show->ends = round_, ++revision_, ++show;
+            show->ends = round_, ++show;
         } else {
-            show = crate_shows_.erase(show), ++revision_;  // somebody has taken it away
+            show = crate_shows_.erase(show);  // somebody has taken it away
         }
     }
     if (!crate || held) return;
@@ -419,16 +419,6 @@ void World::hold_open(const PortablePlacement* crate) {
                                       [&](const CrateShow& s) { return !s.used && same_cell(s.crate, *crate); }),
                        crate_shows_.end());
     crate_shows_.push_back({*crate, round_});
-    ++revision_;
-}
-
-std::vector<PortablePlacement> World::resting() const {
-    std::vector<PortablePlacement> out;
-    for (const PortablePlacement& p : portables)
-        if (std::none_of(crate_shows_.begin(), crate_shows_.end(),
-                         [&](const CrateShow& s) { return !s.used && same_cell(s.crate, p); }))
-            out.push_back(p);
-    return out;
 }
 
 // A room as the player places it: nothing of it stands until the scuzzers have built it.
@@ -694,14 +684,12 @@ void World::step() {
         balance_.earned.back() = energy.earned, balance_.spent.back() = energy.spent;
         energy.earned = energy.spent = 0;
     }
-    const size_t shows = crate_shows_.size();
     crate_shows_.erase(std::remove_if(crate_shows_.begin(), crate_shows_.end(),
                                       [&](const CrateShow& s) {
                                           return s.ends >= 0 &&
                                                  round_ >= s.ends + (s.used ? kCrateFolding : kCrateClosing);
                                       }),
                        crate_shows_.end());
-    if (crate_shows_.size() != shows) ++revision_;
     price_tags_.erase(std::remove_if(price_tags_.begin(), price_tags_.end(),
                                      [&](const PriceTag& tag) { return round_ - tag.round >= kPriceTagRounds; }),
                       price_tags_.end());

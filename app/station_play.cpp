@@ -303,7 +303,7 @@ void StationPlay::tell_script() {
 void StationPlay::redraw() {
     drawn_ = world.revision();
     docked_ = merchant_docked();
-    scene.place(hand.rooms(world), world.resting(), world.litter(), world.span(), docked_, deck);
+    scene.place(hand.rooms(world), world.portables, world.litter(), world.span(), docked_, deck);
     camera.max_x = world.span().end_cell() * kCellSize - 356;
     camera.min_x = world.span().first_cell() * kCellSize + 512;
 }
