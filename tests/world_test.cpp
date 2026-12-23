@@ -952,6 +952,46 @@ RE_TEST(world_cargo_hold_keeps_goods) {
     check(loaded.cargo("ore_crate") == kCargoSlots - 2, "saved with the station");
 }
 
+// A crate that lies in a hold is brought to its place by the droid, saved and loaded on the way there; an auction
+// without bidders gives back what was offered.
+RE_TEST(world_cargo_droid_sorts_and_auctions) {
+    World world(made_up_game(), 1, two_rooms(1000));
+    const RoomPlacement at{"cargo_bay", 7, 0, Deck::kSub, 0};
+    world.add_room(at, room_footprint(at));
+    world.add_room({"charger", 12, 6, Deck::kSub, 0}, room_footprint(RoomPlacement{"charger"}));
+    const size_t hold = world.rooms().size() - 2;
+    check(rounds_until(world, [&] { return world.hold_for(Deck::kSub) == static_cast<int>(hold); }) >= 0, "it works");
+    check(world.store(hold, {"ore_crate", ""}), "stored");
+    const CargoDroid& droid = world.rooms()[hold].droid;
+    check(world.rooms()[hold].at.cargo[0].waiting && droid.state == CargoDroid::State::kRest, "not yet in its place");
+    check(rounds_until(world, [&] { return droid.state == CargoDroid::State::kStows; }, 300) > 0, "the droid has it");
+
+    Bytes file;
+    Archive out(file);
+    world.archive(out);
+    World loaded(made_up_game(), 1, two_rooms(1000));
+    Reader reader(file);
+    Archive in(reader);
+    loaded.archive(in);
+    const Room& after = loaded.rooms()[hold];
+    check(after.droid.state == CargoDroid::State::kStows && after.droid.at == droid.at && after.at.cargo[0].waiting,
+          "saved on the way");
+    check(rounds_until(loaded, [&] { return !after.at.cargo[0].waiting; }, 300) > 0, "and there");
+    check(rounds_until(loaded, [&] { return after.droid.state == CargoDroid::State::kRest; }, 300) > 0, "home again");
+    const Vec3 shelf = cargo_place(after.at.cargo[0].slot);
+    check(std::abs(shelf.x) < 400 && shelf.z < 0, "a place in the shelves");
+
+    // 40 seconds, AUCTION_SECONDS.
+    loaded.buffer.push_back({"hard_plan_crate", "vendor"});
+    check(!loaded.auction(1) && loaded.auction(0) && loaded.buffer.empty() && loaded.auctions().size() == 1, "offered");
+    steps(loaded, 40 * World::kRoundsPerSecond - 1);
+    check(loaded.auctions().size() == 1 && loaded.take_unsold() == 0, "it runs");
+    steps(loaded, 2);
+    check(loaded.auctions().empty() && loaded.take_unsold() == 1 && loaded.cargo("hard_plan_crate", "vendor") == 1 &&
+              after.at.cargo.size() == 2,
+          "nobody bids: back into the hold");
+}
+
 // Scuzzers bring in what has stood on the floor for half a minute.
 RE_TEST(world_scuzzers_stow_cargo) {
     World world(made_up_game(), 1, two_rooms(1000));
@@ -972,7 +1012,13 @@ RE_TEST(world_scuzzers_stow_cargo) {
               },
               600) > 0,
           "stowed");
-    check(carried > 0 && world.portables.size() == 1 && world.scuzzers()[0].job == Scuzzer::Job::kIdle, "carried");
+    // It has put the crate down behind the open barrier and is on its way out; the droid takes it from there.
+    const Room& hold = world.rooms().back();
+    check(carried > 0 && world.portables.size() == 1 && cargo[0].waiting, "carried");
+    check(hold.droid.barrier == CargoDroid::kBarrierOpen && hold.droid.handed == cargo[0].slot, "through the barrier");
+    check(rounds_until(world, [&] { return !cargo[0].waiting; }, 300) > 0, "sorted into the shelves");
+    check(rounds_until(world, [&] { return hold.droid.barrier == 0; }, 50) >= 0, "the barrier is shut again");
+    check(world.scuzzers()[0].job == Scuzzer::Job::kIdle, "and the scuzzer is done");
     world.add_portable({"ore_crate", "", 10, 16, Deck::kSub, 0});
     steps(world, 170);
     check(world.portables.size() == 2, "a new crate is left alone at first");

@@ -60,6 +60,7 @@ Station | Crates and the pattern buffer | world_crates_go_through_the_buffer,sta
 Station | Crates fade in when beamed down and open with their animation | station_crate_is_beamed_in_and_opens
 Station | Fixed rooms of mission 1 placed like the original | world_room_fits_like_the_original,station_mission_1_crates_become_rooms
 Station | Cargo hold and spoilage | world_goods_spoil_on_the_floor,world_cargo_hold_keeps_goods,world_scuzzers_stow_cargo,mission_3_trades_from_the_cargo_hold,mission_3_is_lost_with_a_rotten_plan,station_cargo_hold
+Station | Cargo droid and barrier, five kinds of cargo, offering goods for auction (nobody bids yet) | world_cargo_droid_sorts_and_auctions,world_scuzzers_stow_cargo,station_cargo_hold
 Station | Engineering deck facilities | -
 Station | Motel, shops, Love Nest, plaza bench and lamp on the entertainment deck | mission_2_entertainment_deck,mission_2_traders_offer_all_their_goods,mission_2_decks_in_view
 Station | The other entertainment deck facilities | -

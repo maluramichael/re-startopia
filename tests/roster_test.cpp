@@ -364,6 +364,9 @@ RE_TEST_DATA(station_cargo_hold) {
     play.shot("cargo_hold_before");
     world.add_room(at, room_footprint(at));
     const size_t hold = world.rooms().size() - 1;
+    world.energy.stored = 100000;  // the mission's own would not last: an unpowered hold stands still
+    for (int i = 0; i < 600 && !world.rooms()[hold].working(); ++i) world.step();
+    check(world.rooms()[hold].working(), "it has power");
     play.run(24);
     const Image empty = play.shot("cargo_hold_empty");
     const char* const kinds[] = {"ore_crate", "food_supply_crate", "luxury_item_crate", "industrial_crate"};
@@ -372,7 +375,20 @@ RE_TEST_DATA(station_cargo_hold) {
         crate.rot = i < 8 ? 0.0f : 0.95f;
         check(world.store(hold, crate), "stored");
     }
-    play.run(24);
+    // The droid brings them to their places one after the other.
+    const std::vector<StoredCrate>& cargo = world.rooms()[hold].at.cargo;
+    const auto in_place = [&] {
+        return std::count_if(cargo.begin(), cargo.end(), [](const StoredCrate& s) { return !s.waiting; });
+    };
+    // The world by itself: with the script, VAL's messages would hold the game up.
+    for (int i = 0; i < 300 && world.rooms()[hold].droid.state != CargoDroid::State::kStows; ++i) world.step();
+    check(world.rooms()[hold].droid.state == CargoDroid::State::kStows, "the droid has one");
+    for (int i = 0; i < 2; ++i) world.step();
+    play.run(1);
+    play.shot("cargo_hold_sorting");
+    for (int i = 0; i < 2000 && in_place() < 16; ++i) world.step();
+    play.run(1);
+    check(in_place() == 16, "all sorted: " + std::to_string(in_place()));
     const Image filled = play.shot("cargo_hold_filled");
     check(differing(empty, filled, {0, 0, 640, 480}) > 2000, "the crates are to be seen");
 
@@ -383,11 +399,43 @@ RE_TEST_DATA(station_cargo_hold) {
     play.press();
     check(station.hand.hold() == static_cast<int>(hold), "a click opens its window");
     play.shot("cargo_hold_window");
-    const Rect first = Hand::row(0, 4);
+    // Five kinds to choose from; these all are the fifth. Below "back" one row each.
+    const Rect freight = Hand::category_row(4);
+    station.point(freight.x + 5, freight.y + 5);
+    play.press();
+    check(station.hand.category() == 4, "the fifth kind");
+    play.shot("cargo_hold_list");
+    const Rect first = Hand::row(1, 5);
     station.point(first.x + 5, first.y + 5);
     play.press();
     check(world.buffer.size() == 1 && world.rooms()[hold].at.cargo.size() == 15, "a click on a row beams one out");
     check(world.buffer.size() == 1 && world.buffer[0].rot < 0.5f, "the fresher one");
+
+    // With it in hand the middle slot of the panel auctions it.
+    const Rect slot = Hand::slot(0), field = Hand::button(Hand::kEdit);
+    station.point(slot.x + 5, slot.y + 5);
+    play.press();
+    check(station.hand.selected() == 0 && station.hand.hold() == static_cast<int>(hold), "in hand, window still up");
+    station.point(field.x + 5, field.y + 5);
+    play.press();
+    check(world.buffer.empty() && world.auctions().size() == 1, "under the hammer");
+    play.shot("cargo_hold_auction");
+
+    // A scuzzer brings one from the floor: the barrier opens and it drives in.
+    station.cancel();
+    station.camera.position = {11.5f * kCellSize, 7.0f * kCellSize, -2200};
+    station.camera.yaw = 300, station.camera.pitch = 300;
+    world.buffer.push_back({"scutter_crate", "1", 0, 0, Deck::kSub, 0});
+    check(world.unpack(world.buffer.size() - 1, 11, 9, Deck::kSub, 0), "a scuzzer unpacked");
+    world.add_portable({"ore_crate", "", 8, 8, Deck::kSub, 0});
+    world.energy.stored = 100000;
+    const Room& built = world.rooms()[hold];
+    for (int i = 0; i < 3000 && built.droid.barrier < CargoDroid::kBarrierOpen; ++i) world.step();
+    check(built.droid.barrier == CargoDroid::kBarrierOpen, "the barrier opens");
+    for (int i = 0; i < 600 && world.scuzzers()[0].busy < World::kStowDrop; ++i) world.step();
+    check(world.scuzzers()[0].busy == World::kStowDrop, "the scuzzer drives in");
+    play.run(1);
+    play.shot("cargo_hold_barrier");
 }
 
 // The bulkhead before the first segment too has its button once the script offers it, and the camera may go there.

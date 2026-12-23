@@ -139,6 +139,7 @@ void MissionRun::step(World& world) {
         if (p.fuse && p.landed == world.round()) warn("general_bomb01");
     for (const Blast& b : world.blasts())
         if (b.round == world.round() && !b.meteor) warn("general_explode01");
+    for (int unsold = world.take_unsold(); unsold > 0; --unsold) warn("auction_receivednobids");
     for (size_t i = 0; i < messages_.size();) {
         const Message& m = messages_[i];
         if (m.sticky || m.expires < 0 || world.round() < m.expires) {

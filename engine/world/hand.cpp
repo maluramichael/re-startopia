@@ -34,6 +34,28 @@ Rect panel_at(int ui_width, int ui_height) {
 
 // Kinds of cargo on a page of the hold's window.
 constexpr size_t kHoldRows = 14;
+// Its five kinds, as the original has them (tutorial 3): the picture, the label and what the pointer says.
+struct Category {
+    const char *icon, *label, *hint;
+};
+constexpr Category kCategories[] = {{"32cargo_hardplan", "BuildHardplan", "CargobayHardplan"},
+                                    {"32cargo_furnitureplan", "BuildFurnitureplan", "CargobayFurnitureplan"},
+                                    {"32cargo_technology", "BuildTechnology", "CargobayTechnologyplan"},
+                                    {"32cargo_scuzzer", "BuildDroids", "CargobayScuzzerplan"},
+                                    {"32cargo_luxury_item", "BuildCargo", "CargobayCargo"}};
+constexpr int kCategoryCount = static_cast<int>(std::size(kCategories)), kCategoryHigh = 32;
+
+int category_of(const std::string& type) {
+    if (type == "hard_plan_crate") return 0;
+    if (type == "furniture_crate" || type == "furniture_plan_crate") return 1;
+    if (type == "technology_crate") return 2;
+    return type == "scutter_crate" ? 3 : 4;
+}
+
+// A picture of the pattern buffer at half its size.
+const Image& half(const Image& image) {
+    return image.smaller.empty() ? image : image.smaller.front();
+}
 
 // The alien panel: its upper parts, and where the box with the application hangs.
 constexpr int kAlienHigh = 250, kCvAt = 214;
@@ -120,6 +142,11 @@ Rect Hand::button(Button which, int ui_width, int ui_height) {
     }
 }
 
+Rect Hand::category_row(int index, int ui_width, int ui_height) {
+    const Rect panel = panel_at(ui_width, ui_height);
+    return {panel.x, panel.y - 4 - (kCategoryCount - index) * kCategoryHigh, kWindowWide, kCategoryHigh};
+}
+
 Rect Hand::row(int index, int rows, int ui_width, int ui_height) {
     const Rect panel = panel_at(ui_width, ui_height);
     return {panel.x, panel.y - 4 - (rows - index) * kRowHigh, kWindowWide, kRowHigh};
@@ -176,7 +203,7 @@ void Hand::show(Deck deck) {
     deck_ = deck;
     draft_.reset(), corner_.reset(), grab_.reset(), opened_.reset();
     menu_ = standing_ = false;
-    peep_ = factory_ = hold_ = editing_ = room_ = -1;
+    peep_ = factory_ = hold_ = category_ = editing_ = room_ = -1;
     door_.reset();
 }
 
@@ -231,13 +258,18 @@ void Hand::show_peep(const World& world, int number) {
 std::string Hand::hint(const World& world) const {
     for (const auto& [which, key] : {std::pair(kHire, "PeepHire"), {kFire, "PeepFire"}, {kPromote, "PeepPromote"}})
         if (shown(world, which) && button(which, ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) return key;
+    if (hold_ >= 0) {
+        if (button(kEdit, ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) return "CargobayAuction";
+        for (int i = 0; category_ < 0 && i < kCategoryCount; ++i)
+            if (category_row(i, ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) return kCategories[i].hint;
+    }
     return "";
 }
 
 void Hand::cancel(const World& world) {
     const bool anything = opened(world) >= 0 || selected_ >= 0 || peep_ >= 0 || unpacking_ || draft_ || menu_ ||
                           factory_ >= 0 || hold_ >= 0 || room_ >= 0 || door_;
-    factory_ = hold_ = room_ = -1;
+    factory_ = hold_ = category_ = room_ = -1;
     door_.reset();
     page_ = 0;
     selected_ = -1;
@@ -663,23 +695,8 @@ bool Hand::press(const Camera& camera, World& world) {
         }
         if (panel_at(ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) return false;
     }
-    if (hold_ >= 0) {
-        const std::vector<Shelf> kinds = shelves(world);
-        const size_t from = static_cast<size_t>(page_) * kHoldRows;
-        const int shown = static_cast<int>(std::min(kHoldRows, kinds.size() - from)),
-                  rows = shown + (kinds.size() > kHoldRows);
-        for (int i = 0; i < rows; ++i) {
-            if (!row(i, rows, ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) continue;
-            if (i == shown) {
-                page_ = from + kHoldRows < kinds.size() ? page_ + 1 : 0;
-                return false;
-            }
-            const bool taken = world.take_out(static_cast<size_t>(hold_), kinds[from + static_cast<size_t>(i)].slot);
-            if (taken && shown == 1 && page_ > 0) --page_;
-            return taken;
-        }
-        if (panel_at(ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) return false;
-    }
+    if (hold_ >= 0)
+        if (const std::optional<bool> done = press_hold(world)) return *done;
     // The rest of an open window takes the click.
     if ((draft_ && !grab_) || menu_) {
         const std::vector<std::string> offered = menu_ ? orders(world) : pieces(world);
@@ -736,8 +753,11 @@ bool Hand::press(const Camera& camera, World& world) {
             unpack(world);
             return world.revision() != revision || world.buffer.size() != crates;
         }
+        // The hold's window stays: what is taken from the buffer may go into its auction field.
+        const int hold = hold_, category = category_;
         cancel(world);
         menu_ = false;
+        hold_ = hold, category_ = category;
         if (i < static_cast<int>(world.buffer.size())) {
             selected_ = i;
             if (world.buffer[static_cast<size_t>(i)].type == kBeamedPiece)
@@ -873,10 +893,48 @@ void Hand::draw_factory(const World& world, std::vector<Layer>& out) {
     draw_panel(title, out);
 }
 
+std::optional<bool> Hand::press_hold(World& world) {
+    const auto on = [&](const Rect& r) { return r.contains(ui_x_, ui_y_); };
+    if (selected_ >= 0 && !unpacking_ && on(button(kEdit, ui_.ui_width, ui_.ui_height))) {
+        if (!world.auction(static_cast<size_t>(selected_))) return false;
+        selected_ = -1, turns_ = 0;
+        return true;
+    }
+    if (category_ < 0) {
+        for (int i = 0; i < kCategoryCount; ++i) {
+            if (!on(category_row(i, ui_.ui_width, ui_.ui_height))) continue;
+            category_ = i, page_ = 0;
+            return false;
+        }
+    } else {
+        const std::vector<Shelf> kinds = shelves(world);
+        const size_t from = static_cast<size_t>(page_) * kHoldRows;
+        const int shown = static_cast<int>(std::min(kHoldRows, kinds.size() - std::min(from, kinds.size()))),
+                  rows = 1 + shown + (kinds.size() > kHoldRows);
+        for (int i = 0; i < rows; ++i) {
+            if (!on(row(i, rows, ui_.ui_width, ui_.ui_height))) continue;
+            if (!i) {
+                category_ = -1, page_ = 0;
+            } else if (i == shown + 1) {
+                page_ = from + kHoldRows < kinds.size() ? page_ + 1 : 0;
+            } else {
+                const bool taken =
+                    world.take_out(static_cast<size_t>(hold_), kinds[from + static_cast<size_t>(i - 1)].slot);
+                if (taken && shown == 1 && page_ > 0) --page_;
+                return taken;
+            }
+            return false;
+        }
+    }
+    if (on(panel_at(ui_.ui_width, ui_.ui_height))) return false;
+    return std::nullopt;
+}
+
 std::vector<Hand::Shelf> Hand::shelves(const World& world) const {
     std::vector<Shelf> out;
     if (hold_ < 0) return out;
     for (const StoredCrate& stored : world.rooms()[static_cast<size_t>(hold_)].at.cargo) {
+        if (category_of(stored.crate.type) != category_) continue;
         const auto same = std::find_if(out.begin(), out.end(), [&](const Shelf& s) {
             return s.crate.type == stored.crate.type && s.crate.content == stored.crate.content;
         });
@@ -895,19 +953,59 @@ std::vector<Hand::Shelf> Hand::shelves(const World& world) const {
 
 void Hand::draw_hold(const World& world, std::vector<Layer>& out) {
     if (hold_ < 0) return;
-    const std::vector<Shelf> kinds = shelves(world);
-    const size_t from = static_cast<size_t>(page_) * kHoldRows;
-    const int shown = static_cast<int>(std::min(kHoldRows, kinds.size() - from)),
-              rows = shown + (kinds.size() > kHoldRows);
-    for (int i = 0; i < shown; ++i) {
-        const Shelf& kind = kinds[from + static_cast<size_t>(i)];
-        draw_row(row(i, rows, ui_.ui_width, ui_.ui_height), crate_name(kind.crate), kind.count, false, out);
+    const std::vector<StoredCrate>& cargo = world.rooms()[static_cast<size_t>(hold_)].at.cargo;
+    if (category_ < 0) {
+        for (int i = 0; i < kCategoryCount; ++i) {
+            const Category& kind = kCategories[i];
+            const Rect r = category_row(i, ui_.ui_width, ui_.ui_height);
+            const int count = static_cast<int>(std::count_if(
+                cargo.begin(), cargo.end(), [&](const StoredCrate& s) { return category_of(s.crate.type) == i; }));
+            Image& image = pictures_["kind " + std::to_string(i) + " " + std::to_string(count)];
+            if (image.px.empty()) {
+                image = Image(r.w, r.h);
+                for (uint32_t& pixel : image.px) pixel = kListBack;
+                const Image& icon = half(art(std::string("Pattern Buffer Icons/") + kind.icon));
+                draw_sprite(image, icon, {0, 0, icon.w, icon.h}, 2, 0);
+                const std::string number = std::to_string(count), label = texts_.interface_text(kind.label);
+                font_.draw(image, number, 2 + (kCategoryHigh - font_.width(number)) / 2, (r.h - kFontCell) / 2, kWhite);
+                font_.draw(image, label, 40 + (r.w - 40 - font_.width(label)) / 2, (r.h - kFontCell) / 2, kCyan);
+            }
+            out.push_back({&image, ui_.place(r)});
+        }
+    } else {
+        const std::vector<Shelf> kinds = shelves(world);
+        const size_t from = std::min(static_cast<size_t>(page_) * kHoldRows, kinds.size());
+        const int shown = static_cast<int>(std::min(kHoldRows, kinds.size() - from)),
+                  rows = 1 + shown + (kinds.size() > kHoldRows);
+        const auto line = [&](int i, const std::string& text) {
+            const Rect r = row(i, rows, ui_.ui_width, ui_.ui_height);
+            Image& image = pictures_["cargo " + text];
+            if (image.px.empty()) {
+                image = Image(r.w, r.h);
+                for (uint32_t& pixel : image.px) pixel = kListBack;
+                font_.draw(image, text, 6, 0, kCyan);
+            }
+            out.push_back({&image, ui_.place(r)});
+        };
+        // The way back is ours: how the original goes back to the five is not read.
+        line(0, "<<  " + texts_.interface_text(kCategories[category_].label));
+        for (int i = 0; i < shown; ++i) {
+            const Shelf& kind = kinds[from + static_cast<size_t>(i)];
+            line(1 + i, std::to_string(kind.count) + "  " + crate_name(kind.crate));
+        }
+        if (rows > shown + 1) line(rows - 1, ">>  " + std::to_string(page_ + 1));
     }
-    if (rows > shown) draw_row(row(shown, rows, ui_.ui_width, ui_.ui_height), ">>", page_ + 1, false, out);
-    draw_panel(texts_.interface_text("CargoBay") + " " +
-                   std::to_string(world.rooms()[static_cast<size_t>(hold_)].at.cargo.size()) + " / " +
-                   std::to_string(kCargoSlots),
-               out);
+    draw_panel(
+        texts_.interface_text("CargoBay") + " " + std::to_string(cargo.size()) + " / " + std::to_string(kCargoSlots),
+        out);
+    // What is being auctioned shows in the field.
+    if (!world.auctions().empty()) {
+        const PortablePlacement& crate = world.auctions().front().crate;
+        const Image& icon = half(art(std::string("Pattern Buffer Icons/") + cargo_icon(crate.type, crate.content)));
+        Rect r = button(kEdit, ui_.ui_width, ui_.ui_height);
+        r = {r.x + (r.w - icon.w) / 2, r.y + (r.h - icon.h) / 2, icon.w, icon.h};
+        out.push_back({&icon, ui_.place(r)});
+    }
 }
 
 void Hand::draw_panel(const std::string& title, std::vector<Layer>& out) {

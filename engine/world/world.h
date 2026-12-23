@@ -7,8 +7,10 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
+#include "formats/ssm.h"  // Vec3
 #include "world/class_data.h"
 #include "world/floor.h"
 #include "world/mission.h"
@@ -106,6 +108,30 @@ struct Medidroid {
     std::array<int, 3> at{}, before{}, towards{};
 };
 
+// The droid that sorts a cargo hold into its shelves, and the barrier its scuzzers wait at (cargo.cpp; the exe,
+// 0x5752D0 and 0x576460).
+struct CargoDroid {
+    enum class State { kRest, kReturns, kFetches, kStows };
+    static constexpr int kBarrierOpen = 540, kBarrierStep = 40;  // 2048 per turn, BARRIER_MAX_OPEN_ANGLE
+    static constexpr int kUnit = 256;                            // of the numbers below in a model unit
+    State state = State::kRest;
+    int slot = -1;    // of the crate it works on
+    int handed = -1;  // of the crate a scuzzer has put down inside the barrier
+    int cursor = 0;   // the slot it looks at next
+    // In the frame of the hold's model: now, a round ago, where it flies to. It starts where the exe puts it
+    // (0x575190).
+    std::array<int, 3> at{46 * kUnit, -300 * kUnit, -10 * kUnit}, before = at, towards = at;
+    int turn = 0, turn_before = 0, turn_towards = 0;  // 2048 * kUnit per turn
+    int reach = 0, reach_before = 0;                  // how far the crate is out of the droid
+    int barrier = 0, barrier_before = 0;              // 0: shut, kBarrierOpen: open
+};
+
+// Something beamed into the field of a cargo hold's window, until its time is up.
+struct Auction {
+    PortablePlacement crate;
+    int ends = 0;  // the round
+};
+
 struct Room {
     RoomPlacement at;
     Footprint size;        // after its rotation
@@ -129,6 +155,7 @@ struct Room {
     // Laboratory: what is on its analyser, "": nothing, and the round in which the last of it was found out.
     std::string studies;
     int found = -1000;
+    CargoDroid droid;  // cargo hold only
 
     bool built() const { return work >= work_needed; }
     bool working() const { return built() && power > 127; }
@@ -345,6 +372,9 @@ public:
     static constexpr int kRoundsPerSecond = 6;
     // ponytail: the scuzzers' speed is not measured in the original; a cell in two rounds looks like it.
     static constexpr int kRoundsPerCell = 2;
+    // Stowing at a hold's barrier, Scuzzer::busy: 1 it waits for the barrier, from 2 on it drives in, at kStowDrop it
+    // puts the crate down, then it drives out for kStowDrive rounds.
+    static constexpr int kStowDrive = 3, kStowDrop = 2 + kStowDrive;
     // ponytail: the original waits for the end of each take at the machine.
     static constexpr int kVendorRounds = 24;
     // How long a customer stays in a shop (the exe, 0x476F60).
@@ -416,6 +446,11 @@ public:
     bool take_out(size_t room, int slot);
     // One of the crates in the holds is gone. false if there is none of that kind.
     bool use_up(const std::string& type, const std::string& content);
+    // buffer[slot] is beamed into the auction field. false if there is nothing on that slot.
+    bool auction(size_t slot);
+    const std::vector<Auction>& auctions() const { return auctions_; }
+    // Auctions that have ended without a bid since the last call: MissionRun tells the player.
+    int take_unsold() { return std::exchange(unsold_, 0); }
     // What a factory can make: goods, scuzzers and the plans of the rooms and furniture the player knows.
     // ponytail: assumption, the original's list is not read.
     std::vector<Product> products() const;
@@ -618,7 +653,10 @@ private:
     int tuned(const char* name, int otherwise) const;       // otherwise: the exe's own, where no file names it
     // cargo.cpp
     enum class Kept { kOpen, kHold, kStill };  // on the floor, in a hold, in the pattern buffer or in somebody's arms
-    void spoil();                              // a round of all crates
+    void sort_cargo(size_t room);              // a round of its droid and barrier
+    bool barrier_wanted(size_t room) const;    // a scuzzer is passing it, or its crate still lies there
+    void end_auctions();
+    void spoil();                                    // a round of all crates
     bool spoil(PortablePlacement& crate, Kept how);  // true: it looks different now
     void ruin(PortablePlacement& crate) const;       // now it is damaged goods
     int gate(const Room& hold) const;                // the cell a scuzzer hands a crate over from
@@ -794,6 +832,8 @@ private:
     std::vector<Order> orders_;
     std::vector<PriceTag> price_tags_;
     std::vector<CrateShow> crate_shows_;
+    std::vector<Auction> auctions_;
+    int unsold_ = 0;
     int numbers_ = 0;                           // handed out to peeps, litter and orders
     LevelRandom dice_{kOracleLevelSeed};        // for the talents
     LevelRandom chance_{kOracleLevelSeed + 1};  // for chats and vermin: they leave the draws of dice_ alone
@@ -801,6 +841,7 @@ private:
     LevelRandom decay_{kOracleLevelSeed + 3};   // for what spoils, likewise
     LevelRandom fall_{kOracleLevelSeed + 4};    // for meteors and who flees, likewise
     LevelRandom study_{kOracleLevelSeed + 5};   // for the laboratories, likewise
+    LevelRandom shelve_{kOracleLevelSeed + 6};  // for the shelf a crate gets, likewise
     int revision_ = 0;
     std::vector<int> served_;  // indices into rooms_, in the order they get energy
     // One cell per deck, along the ring and across: the index into rooms_, -1 if free.
@@ -811,6 +852,12 @@ private:
     int offered_ = 0;  // a bit a segment, by our number & 15
     int node_spend_ = 0, node_seconds_ = 0, first_segment_ = 0, collector_holds_ = 0, research_halves_ = 2;
 };
+
+// Where a crate stands in the shelves, seen from the origin of the hold's model (the exe, 0x576BE0).
+Vec3 cargo_place(int slot);
+// A round of a droid's flight towards a point, in 256ths of a model unit: four steps, each a sixteenth of the way left
+// and never more than so many units (the exe, 0x49EE90). true if it has been there since the last round.
+bool droid_flies(std::array<int, 3>& at, const std::array<int, 3>& towards, int fastest);
 
 // A brig as the autopilot and the tests draw it: two rows of so many cells with a passage between them and its doors at
 // both ends, on the first spot it fits; furnished. nothing: there is no place for it.

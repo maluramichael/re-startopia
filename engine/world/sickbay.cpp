@@ -12,34 +12,11 @@ namespace {
 constexpr int kUnit = 256, kCell = 256;  // of Medidroid::at in a model unit, model units in a cell
 // The droid's height at home and beside its doctor (the exe, 0x4786D0 and 0x41A190).
 constexpr int kHomeHeight = 384, kAtDoctor = 160, kInFront = 128;
-// Its flight (0x49EE90): four steps a round, each a sixteenth of the way left and never more than ten units.
-constexpr int kStepsPerRound = 4, kFastest = 10 * kUnit;
+constexpr int kFastest = 10;  // units a step of its flight
 // The Grey's takes "callpod" and "typingpod", 9 and 10 frames of 30 a second, in whole rounds.
 constexpr int kCallRounds = 2, kTypeRounds = 2;
 // What a treatment costs a visitor: no file of the game sets the sick bay's price, so this is the exe's own (0x46C700).
 constexpr int kTreatmentPrice = 200;
-
-// true if it has been there since the last round.
-bool fly(Medidroid& m) {
-    m.before = m.at;
-    bool there = true;
-    for (int step = 0; step < kStepsPerRound; ++step) {
-        std::array<int, 3> way{};
-        double square = 0;
-        for (size_t i = 0; i < way.size(); ++i) {
-            // Counted in whole units, as in the original.
-            way[i] = m.towards[i] / kUnit - static_cast<int>(std::floor(m.at[i] / double{kUnit}));
-            square += static_cast<double>(way[i]) * way[i];
-        }
-        const int left = static_cast<int>(std::lround(std::sqrt(square)));
-        if (!left) continue;
-        there = false;
-        const int step_length = std::min(left * 16, kFastest);
-        for (size_t i = 0; i < way.size(); ++i) m.at[i] += way[i] * step_length / left;
-    }
-    if (there) m.at = m.towards;  // less than a unit is left
-    return there;
-}
 
 }  // namespace
 
@@ -83,7 +60,8 @@ void World::tend(size_t index) {
             m.towards = {static_cast<int>(at[0] * kCell) * kUnit, static_cast<int>(at[1] * kCell) * kUnit,
                          height * kUnit};
         };
-        const bool there = fly(m);
+        m.before = m.at;
+        const bool there = droid_flies(m.at, m.towards, kFastest);
         // Doctor or patient are gone: it breaks off.
         const bool same = lying && lying->number == m.patient;
         if (m.state != State::kHome && m.state != State::kReturns && (!doctor || !same)) {

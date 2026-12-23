@@ -426,7 +426,6 @@ const RoomModel& room_model(const std::string& type) {
         {"satcom", "SatComs/", "satcoms.SSM", {}},
         {"dry_dock", "DryDock/", "drydock.SSM", {}},
         {"workshop", "Workshop/", "workshop.SSM", {}},
-        // ponytail: its droid and barrier stand still; in the original the droid sorts the crates.
         {"cargo_bay", "Cargo/", "cargo.SSM", {}},
         {"charger", "Charger/", "charger.ssm", {}},
         {"vendor", "Vending/", "vending.SSM", {}},
@@ -643,7 +642,14 @@ RigidRoom build_rigid(Builder& scene, const std::string& data, const RoomPlaceme
     const bool pit = scene.pit(folder, model.file, pit_centre);
     const Vec3 shift = at.rotate(pit_centre);
     at.offset = {at.offset.x - shift.x, at.offset.y - shift.y, 0};
-    scene.model(folder, model.file, at, model.only);
+    std::vector<std::string> only = model.only;
+    // Once it is built its droid and barrier move: StationScene::view().
+    if (room.type == "cargo_bay" && room.stage >= kStageBuilt) {
+        only = {"cargo base1", "below"};
+        for (int slot = 0; slot < kCargoSlots; ++slot)
+            only.push_back(std::to_string(slot / 10) + std::to_string(slot % 10));
+    }
+    scene.model(folder, model.file, at, only);
     if (room.type == "recycler") {
         Transform machine = at;
         machine.offset = at.apply({0, kCellSize, 0});
@@ -752,14 +758,6 @@ void crate_model(Builder& scene, const std::string& data, const PortablePlacemen
     scene.skin.clear();
 }
 
-// Where a crate stands in the shelves, seen from the origin of the hold's model (the exe, 0x576BE0): six columns, the
-// rows from the top down, each a little further out than the one above.
-Vec3 cargo_place(int slot) {
-    const int column = slot % kCargoColumns, row = slot / kCargoColumns;
-    return {-359.3f + 146.0f * static_cast<float>(column), static_cast<float>(11 * row - 570),
-            static_cast<float>(168 * row - 873)};
-}
-
 struct StationScene::Parts {
     std::string data;
     std::vector<FloorCell> floor;
@@ -791,6 +789,10 @@ struct StationScene::Parts {
         Transform at;
     };
     std::vector<Recycler> recyclers;  // the finished ones
+    std::vector<Recycler> holds;      // and cargo holds
+    std::vector<HoldPose> sorting;
+    Model cargo;                                            // the model of the hold, for its droid and barrier
+    std::vector<std::vector<const Image*>> cargo_pictures;  // per mesh and submesh
     std::vector<RecyclerPose> poses;
     Model recycler;
     std::vector<std::vector<const Image*>> recycler_pictures;  // per mesh and submesh
@@ -861,6 +863,14 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
             own.push_back(s.texture.empty()
                               ? nullptr
                               : &load_texture(parts_->textures, parts_->data, parts_->data + "Recycler/", s.texture));
+    }
+    parts_->cargo = load_ssm(read_file(parts_->data + "Cargo/cargo.SSM"));
+    for (const Mesh& mesh : parts_->cargo.meshes) {
+        std::vector<const Image*>& own = parts_->cargo_pictures.emplace_back();
+        for (const Submesh& s : mesh.submeshes)
+            own.push_back(s.texture.empty()
+                              ? nullptr
+                              : &load_texture(parts_->textures, parts_->data, parts_->data + "Cargo/", s.texture));
     }
     parts_->prison = load_ssm(read_file(parts_->data + kPrisonFolder + kPrisonFile));
     for (const Mesh& mesh : parts_->prison.meshes) {
@@ -1031,6 +1041,17 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
         const bool walking = stand(s, figure);
         figure.crate = s.load ? s.load->type : "";
         using Job = Scuzzer::Job;
+        // Stowing: from the gate 384 units into the hold, puts the crate down and comes out again (the exe, 0x441AA0).
+        if (s.job == Job::kStow && s.busy > 1 && s.target >= 0 && s.target < static_cast<int>(world.rooms().size())) {
+            // busy 2 to kStowDrop on the way in, after that on the way out.
+            const float way = s.busy < World::kStowDrop ? static_cast<float>(s.busy - 2) + fraction
+                              : s.busy == World::kStowDrop
+                                  ? World::kStowDrive
+                                  : World::kStowDrop + World::kStowDrive + 1 - s.busy - fraction;
+            const float share = std::max(0.0f, std::min(1.0f, way / World::kStowDrive));
+            const bool from_left = s.x < world.rooms()[static_cast<size_t>(s.target)].at.x;
+            figure.position.x += (from_left ? 384 : -384) * share;
+        }
         figure.take = walking                                        ? (!figure.crate.empty() ? "boxshuffle" : "Walk")
                       : s.job == Job::kBuild                         ? "work"
                       : s.job == Job::kRepair                        ? "work2"
@@ -1298,6 +1319,48 @@ void StationScene::unpack(std::vector<CratePose> crates) {
     parts_->open = std::move(crates);
 }
 
+std::vector<HoldPose> cargo_holds(const World& world, float fraction, Deck deck) {
+    std::vector<HoldPose> out;
+    constexpr float kUnit = CargoDroid::kUnit;
+    const auto between = [&](int before, int now) {
+        return (static_cast<float>(before) + static_cast<float>(now - before) * fraction) / kUnit;
+    };
+    for (const Room& room : world.rooms()) {
+        if (room.at.type != "cargo_bay" || room.at.deck != deck || !room.built()) continue;
+        const CargoDroid& d = room.droid;
+        HoldPose pose;
+        pose.x = room.at.x, pose.y = room.at.y;
+        pose.droid = {between(d.before[0], d.at[0]), between(d.before[1], d.at[1]), between(d.before[2], d.at[2])};
+        // The exe, 0x61C980: waiting it hovers. assumption: at 30 pictures a second, it counts pictures there.
+        if (d.state == CargoDroid::State::kRest) {
+            const float pictures = (static_cast<float>(world.round()) + fraction) * 30 / World::kRoundsPerSecond;
+            pose.droid.z += 17 * std::sin(std::fmod(pictures, 1024.0f) * 2 * kPi / 1024);
+        }
+        int way = (d.turn - d.turn_before) & (2048 * CargoDroid::kUnit - 1);
+        if (way > 1024 * CargoDroid::kUnit) way -= 2048 * CargoDroid::kUnit;
+        pose.turn = between(d.turn_before, d.turn_before + way);
+        pose.barrier =
+            static_cast<float>(d.barrier_before) + static_cast<float>(d.barrier - d.barrier_before) * fraction;
+        pose.reach = between(d.reach_before, d.reach);
+        for (const StoredCrate& stored : room.at.cargo) {
+            if (!stored.waiting) continue;
+            // On the droid once it is beside the crate, until it is in its place.
+            const bool taken = d.state == CargoDroid::State::kStows ||
+                               (d.state == CargoDroid::State::kFetches && d.reach < d.reach_before);
+            if (stored.slot == d.slot && taken)
+                pose.carried = stored.crate.type;
+            else if (stored.slot == d.handed)
+                pose.handed = stored.crate.type;
+        }
+        out.push_back(std::move(pose));
+    }
+    return out;
+}
+
+void StationScene::sort(std::vector<HoldPose> holds) {
+    parts_->sorting = std::move(holds);
+}
+
 void StationScene::treat(std::vector<MedidroidPose> medidroids) {
     parts_->droids = std::move(medidroids);
 }
@@ -1450,7 +1513,10 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
             for (int cx = room.x; cx < room.x + f.along && cx < high; ++cx) covered.at(cy * wide + cx - low) = true;
         if (built && room.type == "recycler")
             parts->recyclers.push_back({room.x, room.y, static_cast<int>(parts->things.size()), at});
+        if (built && room.type == "cargo_bay")
+            parts->holds.push_back({room.x, room.y, static_cast<int>(parts->things.size()), at});
         for (const StoredCrate& stored : room.cargo) {
+            if (stored.waiting) continue;  // the droid has it, or has yet to fetch it
             Transform shelf = at;
             shelf.offset = at.apply(cargo_place(stored.slot));
             crate_model(scene, data, stored.crate, shelf, parts->triangles, parts->textures);
@@ -1801,6 +1867,44 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
                 emit(mesh, parts_->recycler_pictures[m], part.at, nullptr, parts_->lamps, posed);
                 for (size_t i = first; i < posed.size(); ++i) posed[i].thing = r.thing;
             }
+    for (const Parts::Recycler& hold : parts_->holds) {
+        const auto news = std::find_if(parts_->sorting.begin(), parts_->sorting.end(),
+                                       [&](const HoldPose& p) { return p.x == hold.x && p.y == hold.y; });
+        // Without news the droid sits where it was built, behind its shut barrier.
+        HoldPose pose;
+        pose.droid = {46, -300, -10};
+        if (news != parts_->sorting.end()) pose = *news;
+        const size_t first = posed.size();
+        Transform droid = hold.at;
+        droid.offset = hold.at.apply(pose.droid);
+        droid.turn += pose.turn;
+        // The barrier swings up about the beam of its post (BARRIER_PIVOT_Y/Z; the exe, 0x61C730).
+        Transform barrier = hold.at;
+        barrier.tilt = -pose.barrier;
+        const Vec3 pivot{0, 447, -196};
+        Transform swung;
+        swung.tilt = barrier.tilt;
+        const Vec3 moved = swung.rotate(pivot);
+        barrier.offset = hold.at.apply({pivot.x - moved.x, pivot.y - moved.y, pivot.z - moved.z});
+        for (size_t m = 0; m < parts_->cargo.meshes.size(); ++m) {
+            const Mesh& mesh = parts_->cargo.meshes[m];
+            if (mesh.name == "cargo droid")
+                emit(mesh, parts_->cargo_pictures[m], droid, nullptr, parts_->lamps, posed);
+            else if (mesh.name == "barrier")
+                emit(mesh, parts_->cargo_pictures[m], barrier, nullptr, parts_->lamps, posed);
+        }
+        const auto crate = [&](const std::string& type, const Vec3& at, float turn) {
+            const Image& skin = load_texture(parts_->textures, parts_->data, parts_->data + "Cargo/", crate_skin(type));
+            for (const Mesh& mesh : parts_->crate.meshes)
+                emit(mesh, std::vector<const Image*>(mesh.submeshes.size(), &skin), {at, turn}, nullptr, parts_->lamps,
+                     posed);
+        };
+        // CARGO_POD_OFFSET_X/Y/Z = 0, 84, -182, and as far out as it has it.
+        if (!pose.carried.empty()) crate(pose.carried, droid.apply({0, 182 + pose.reach, 84}), droid.turn);
+        // Where the droid takes it, on the floor.
+        if (!pose.handed.empty()) crate(pose.handed, hold.at.apply({-271, 132, 0}), hold.at.turn);
+        for (size_t i = first; i < posed.size(); ++i) posed[i].thing = hold.thing;
+    }
     for (const Fitting& piece : parts_->charts) {
         // The exe, 0x5E3530: it hovers, one swing up and down and two slight ones around.
         // assumption: at the 30 pictures a second the original's effects are meant for; it counts pictures there.

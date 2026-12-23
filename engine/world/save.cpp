@@ -68,7 +68,16 @@ static void archive(Archive& a, PortablePlacement& p) {
 }
 
 static void archive(Archive& a, StoredCrate& s) {
-    a(s.crate, s.slot);
+    a(s.crate, s.slot, s.waiting);
+}
+
+static void archive(Archive& a, CargoDroid& d) {
+    a(d.state, d.slot, d.handed, d.cursor, d.at, d.before, d.towards, d.turn, d.turn_before, d.turn_towards, d.reach,
+      d.reach_before, d.barrier, d.barrier_before);
+}
+
+static void archive(Archive& a, Auction& u) {
+    a(u.crate, u.ends);
 }
 
 static void archive(Archive& a, RoomPlacement& r) {
@@ -94,7 +103,7 @@ static void archive(Archive& a, Product& p) {
 static void archive(Archive& a, Room& r) {
     a(r.at, r.size.along, r.size.across, r.running_cost, r.switched_on, r.power, r.priority, r.next_second, r.countdown,
       r.work, r.work_needed, r.wear, r.uses, r.units, r.value, r.arm, r.medidroids, r.queue, r.labour, r.studies,
-      r.found);
+      r.found, r.droid);
 }
 
 static void archive(Archive& a, Walker& w) {
@@ -162,7 +171,8 @@ void World::archive(Archive& a) {
     a(energy.stored, energy.available, energy.demand, energy.supply, portables, buffer);
     a(locked_, techs_, studied_, discoveries_, study_.state, cured_, deaths_, arrived_, departed_, rooms_, scuzzers_,
       peeps_, litter_, numbers_, dice_.state, vermin_, vermin_born_, bursts_, chance_.state, rehabs_, escapes_, blasts_,
-      watch_.state, decay_.state, quake_.round, quake_.segment, quake_.deck, fright_, fall_.state);
+      watch_.state, decay_.state, quake_.round, quake_.segment, quake_.deck, fright_, fall_.state, shelve_.state,
+      auctions_, unsold_);
     a.list(showers_, [&](Shower& s) {
         a(s.deck, s.segment, s.left);
         a.list(s.falling, [&](Meteor& m) { a(m.x, m.y, m.distance); });

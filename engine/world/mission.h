@@ -84,6 +84,7 @@ constexpr int kCargoSlots = 36, kCargoColumns = 6;
 struct StoredCrate {
     PortablePlacement crate;
     int slot = 0;
+    bool waiting = false;  // the droid has not brought it to its place yet
 };
 
 struct RoomPlacement {

@@ -388,11 +388,14 @@ Gekauftes geht in einen Frachtraum mit freiem Platz, sonst auf den Boden (Exe `0
 | From a half on the mould shows: `degen_trashed.tga` over the picture of the crate | exe `0x635C70`; the strength in eighths is ours |
 | The hold is a room of 4 x 5 cells, not of free size. It has to stand at one of the two long walls of the hull with its back to it (`room_at_wall`) | exe `0x46D520`, flag 8 |
 | It has 36 places in six rows of shelves | exe `0x576BE0`, `CARGO_*` in the tuning |
-| Scuzzers stow what has stood on the floor for 180 rounds and nobody wants elsewhere (`Scuzzer::Job::kStow`), from the cell beside the barrier | exe `0x440940`, `0x43F2F0`, `0x5762E0` |
-| A click on the hold, left or right, opens a list of what is in it (the tutorial's "findroom cargo_bay" is the right one), a click on a row beams one of them into the pattern buffer. A crate from the buffer dropped onto the hold goes in | recordings of tutorial 3; the original's window has five kinds to choose from, ours is one list |
+| Scuzzers stow what has stood on the floor for 180 rounds and nobody wants elsewhere (`Scuzzer::Job::kStow`). At the cell beside the barrier one waits for it to open (40 of 2048 units a round up to 540), drives 384 units in, puts the crate down and backs out | exe `0x440940`, `0x441AA0`, `0x43F2F0` |
+| A click on the hold, left or right, opens its window (the tutorial's "findroom cargo_bay" is the right one) with five kinds to choose from: hardplans, equipment (furniture and its plans), technology, droids and basic cargo, each with its number. A kind lists what lies there of it, a click on a row beams one into the pattern buffer. A crate from the buffer dropped onto the hold goes in | recordings of tutorial 3 |
+| A crate that comes in gets a free place picked by chance and lies waiting. The droid fetches the one a scuzzer has just put down, else looks at one place a round; it flies with 22 units a step (four steps a round) and turns by a sixteenth of the way left, draws the crate in beside it and pushes it into the shelf. Without power it stands still | exe `0x5752D0`, `0x575800`, `0x576460`, `0x576640`, `0x5750F0` |
+| Droid and barrier are the meshes `cargo droid` and `barrier` of `cargo.SSM`; the crate rides `CARGO_POD_OFFSET_*` in front of it, the barrier swings about `BARRIER_PIVOT_Y`/`_Z`; resting, the droid bobs by 17 units | exe `0x61C980`, `0x61C730` |
+| With something from the pattern buffer in hand a click on the middle slot of the window's panel auctions it for `AUCTION_SECONDS` (40). Only other players bid; with none of them it goes back into a hold, or the buffer, and VAL says that nobody bid | exe `0x573690`, `0x573C30` |
 | No flag hangs behind it | recordings of tutorial 3 |
 
-Assumed: the shelves are filled from the bottom up. In the original a droid sorts the crates in, one after another. Missing: that droid and the barrier moving, and the auction.
+Assumed: the row "<<" that leads back to the five kinds (the recording does not show the way back) and that the droid's picture rate in the exe is 30 a second. Missing: bidders in an auction (they come with the computer players of mission 6) and the sound of droid and barrier.
 
 The segments (`World::span`): 0 is the one the mission starts with, those before it count down from -1, and so do their cells. The script's numbers go around the whole ring; `World::segment_numbered` turns them into ours the short way round. Either neighbour can be opened once `unlock` has offered it, with the button a right click on the bulkhead brings up.
 

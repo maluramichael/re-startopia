@@ -191,10 +191,11 @@ bool World::wanted(const Scuzzer& s) const {
                            });
             return false;
         case Scuzzer::Job::kStow:
-            return s.load || (hold_for(s.deck) >= 0 &&
-                              std::any_of(portables.begin(), portables.end(), [&](const PortablePlacement& p) {
-                                  return p.deck == s.deck && at(p.x, p.y) == s.target && stowable(p);
-                              }));
+            return s.load || s.busy > 0 ||
+                   (hold_for(s.deck) >= 0 &&
+                    std::any_of(portables.begin(), portables.end(), [&](const PortablePlacement& p) {
+                        return p.deck == s.deck && at(p.x, p.y) == s.target && stowable(p);
+                    }));
         default:
             return false;
     }
@@ -374,7 +375,7 @@ void World::work(Scuzzer& s) {
             break;
         }
         case Scuzzer::Job::kStow: {
-            if (!s.load) {
+            if (!s.load && !s.busy) {
                 const auto crate = std::find_if(portables.begin(), portables.end(), [&](const PortablePlacement& p) {
                     return p.deck == s.deck && at(p.x, p.y) == s.target;
                 });
@@ -384,8 +385,23 @@ void World::work(Scuzzer& s) {
                 ++revision_;
                 return;
             }
-            if (!store(static_cast<size_t>(s.target), *s.load)) return;  // run() finds it another place
-            s.load.reset();
+            // At the barrier (the exe, 0x441AA0): it waits until it is free and open, drives in, puts the crate down
+            // where the droid takes it and drives out again.
+            const size_t room = static_cast<size_t>(s.target);
+            CargoDroid& droid = rooms_[room].droid;
+            if (!s.busy) {
+                if (!barrier_wanted(room)) s.busy = 1;
+                return;
+            }
+            if (s.busy == 1 && droid.barrier < CargoDroid::kBarrierOpen) return;
+            if (++s.busy < kStowDrop) return;
+            if (s.busy == kStowDrop) {
+                if (!store(room, *s.load)) return;  // run() finds it another place
+                droid.handed = rooms_[room].at.cargo.back().slot;
+                s.load.reset();
+                return;
+            }
+            if (s.busy <= kStowDrop + kStowDrive) return;
             break;
         }
         default:
@@ -433,6 +449,7 @@ void World::run(Scuzzer& s) {
         const Room& hold = rooms_[static_cast<size_t>(s.target)];
         if (!hold.working() || hold.at.cargo.size() >= kCargoSlots) {
             const int other = hold_for(s.deck);
+            s.busy = 0;
             if (other < 0) {
                 s.load->left_alone = round_ + kStowAfter;
                 if (lay_down(s, at(s.x, s.y))) s.job = Scuzzer::Job::kIdle;
@@ -442,6 +459,7 @@ void World::run(Scuzzer& s) {
         }
     }
 
+    if (s.job == Scuzzer::Job::kStow && !s.load && s.busy) return work(s);  // on its way out of the barrier
     const int there = approach(s, places(s));
     if (there > 0) {
         // Turned to what it works on.

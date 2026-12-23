@@ -140,6 +140,19 @@ struct MedidroidPose {
 // Likewise those of a deck.
 std::vector<MedidroidPose> medidroids(const World& world, float fraction, Deck deck = Deck::kSub);
 
+// The droid and barrier of a cargo hold as they are drawn at one moment, in the frame of the hold's model.
+struct HoldPose {
+    int x = 0, y = 0;     // of its room, by which it is found
+    Vec3 droid;           //
+    float turn = 0;       // 2048 per turn
+    float barrier = 0;    // how far up, 2048 per turn
+    std::string carried;  // the type of the crate on the droid, "": none
+    float reach = 0;      // how far out that is
+    std::string handed;   // of the one a scuzzer has put down inside the barrier, "": none
+};
+// Likewise those of a deck.
+std::vector<HoldPose> cargo_holds(const World& world, float fraction, Deck deck = Deck::kSub);
+
 // The brigs, their cells, laser shots and explosions of a deck as they are drawn at one moment.
 struct SecurityPose {
     struct Cell {
@@ -182,6 +195,8 @@ public:
     void unpack(std::vector<CratePose> crates);
     // Likewise the droids of the sick bays.
     void treat(std::vector<MedidroidPose> medidroids);
+    // And of the cargo holds; one that is not named here has its droid and barrier where they were built.
+    void sort(std::vector<HoldPose> holds);
     // And of the brigs; without it their cells stand open and the fences are off.
     void guard(SecurityPose security);
     // The rooms, crates or litter changed: the picture is built again from them. segments: the player's. deck: the one

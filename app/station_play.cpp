@@ -155,6 +155,7 @@ Frame StationPlay::view(double seconds, bool opening) {
         const float share = static_cast<float>(std::max(0.0, std::min(1.0, into)));
         scene.work(recyclers(world, share));
         scene.treat(medidroids(world, share, deck));
+        scene.sort(cargo_holds(world, share, deck));
         scene.unpack(crate_poses(world, share, deck));
         scene.guard(security(world, share, deck));
         const std::vector<Ghost> ghosts = hand.ghosts(shown_, world);

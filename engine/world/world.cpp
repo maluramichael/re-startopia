@@ -712,6 +712,9 @@ void World::step() {
     for (Scuzzer& s : scuzzers_) run(s);
     for (size_t i = 0; i < rooms_.size(); ++i)
         if (rooms_[i].at.type == "sick_bay" && rooms_[i].built()) tend(i);
+    for (size_t i = 0; i < rooms_.size(); ++i)
+        if (rooms_[i].at.type == "cargo_bay" && rooms_[i].built()) sort_cargo(i);
+    end_auctions();
     arrive();
     for (size_t i = 0; i < peeps_.size();)
         if (run(peeps_[i]))

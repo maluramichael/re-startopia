@@ -89,9 +89,14 @@ public:
     // The factory whose window is up, an index into the world's rooms, -1: none. Its rows are the world's products()
     // and below them, while something is ordered, "take the last order back".
     int factory() const { return factory_; }
-    // Likewise the cargo hold, -1: none. Its rows are what lies in it, a kind each with its number, and a click beams
-    // one of them into the pattern buffer; the last row turns the page if there are more than fit.
+    // Likewise the cargo hold, -1: none. It offers the five kinds of cargo (category()); the rows of one are what lies
+    // in the hold of it, a kind each with its number, and a click beams one into the pattern buffer. The first row goes
+    // back, the last one turns the page if there are more than fit. A click on the middle slot of its panel
+    // (button(kEdit)) with something from the buffer in hand auctions that.
     int hold() const { return hold_; }
+    int category() const { return category_; }  // of the open hold's window, -1: the five themselves
+    // Where one of the five stands.
+    static Rect category_row(int index, int ui_width = kScreenWidth, int ui_height = kScreenHeight);
     // The crate on the floor whose plan is in hand or lies to be accepted, nullptr: none.
     const PortablePlacement* open_crate(const World& world) const {
         return standing_ && opened(world) >= 0 ? &world.portables[static_cast<size_t>(opened(world))] : nullptr;
@@ -167,7 +172,8 @@ private:
         PortablePlacement crate;  // the least spoiled of its kind
         int slot, count;
     };
-    std::vector<Shelf> shelves(const World& world) const;  // all kinds in the open hold
+    std::vector<Shelf> shelves(const World& world) const;  // all kinds of the chosen category in the open hold
+    std::optional<bool> press_hold(World& world);          // as press(); nothing: the click was not on its window
     void draw_hold(const World& world, std::vector<Layer>& out);
     void draw_panel(const std::string& title, std::vector<Layer>& out);  // the foot of a list with only Decline
     void draw_alien(const World& world, std::vector<Layer>& out);
@@ -193,7 +199,7 @@ private:
     std::optional<Opened> opened_;
     bool standing_ = false;  // that crate is being unpacked, instead of one from the buffer
     int editing_ = -1;       // index of that room, -1: draft_ is a new one
-    int factory_ = -1, hold_ = -1, page_ = 0;
+    int factory_ = -1, hold_ = -1, category_ = -1, page_ = 0;
     int room_ = -1;  // the room whose window is up
     struct Door {
         int segment;     // behind the bulkhead
