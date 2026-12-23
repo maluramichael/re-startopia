@@ -36,6 +36,7 @@ add_library(startopia_engine STATIC
   world/script.cpp
   world/recycler.cpp
   world/scuzzers.cpp
+  world/sickbay.cpp
   world/station.cpp
   world/world.cpp)
 target_include_directories(startopia_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

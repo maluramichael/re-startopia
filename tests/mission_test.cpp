@@ -270,6 +270,7 @@ private:
         scene_.place(hand_.rooms(world), world.portables, world.litter(), world.segments(), world.bulkhead());
         Frame frame;
         frame.scale = layout_.scale, frame.x = layout_.x, frame.y = layout_.y;
+        scene_.treat(medidroids(world, 0));
         frame.triangles = scene_.view(camera, 0, true, {}, figures(world, 0));
         panel.draw(world, script, frame.layers);
         Image picture(layout_.width, layout_.height);
@@ -359,7 +360,8 @@ struct Play {
                     if (mission == 2 && !treated && room.at.type == "sick_bay") {
                         const int index = static_cast<int>(&room - world.rooms().data());
                         const Peep *patient = world.at_piece(index, 1, true), *doctor = world.at_piece(index, 1, false);
-                        treated = patient && doctor && patient->busy > 5;
+                        treated = patient && doctor && room.medidroids[1].state == Medidroid::State::kTreats &&
+                                  room.medidroids[1].count > 5;
                         if (treated) pictures.sick_bay(world, script, panel, room);
                     }
             }

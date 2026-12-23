@@ -212,6 +212,9 @@ the enemy's `spy` is not set down. Where a script sets a crate on a crate, it go
 draw the original's art at one design pixel per art pixel, scaled by the interface factor of `gfx/layout`, and take
 clicks in the same coordinates. The panel gets a click first, then the hand.
 
+A crate opened by its window is unpacked where it stands: it needs no slot, stays on the floor until its room is laid
+out and is only closed again if the plan is put away (exe `0x407D20`). Assumed: the cell under it stays taken until then.
+
 `world/roster` is the management window behind the button with the alien: residents or visitors with talents, price or
 rank and mood. A click on a heading sorts, a click on the same one turns the order round; an icon at the bottom lets a
 race in or out, a double click leaves only that race. A click on a row opens the alien panel, where it is hired, fired
@@ -389,9 +392,11 @@ Nicht gebaut: Peeps und Möbel auf den Recycler werfen (je 20 Stück, `RecycleVa
 | Rule | Source |
 | --- | --- |
 | Diseases have the numbers 1 to 12 of the exe's own list, `infected 5` is the cold. Each lowers the values by its `MOOD_INC_DISEASE_*` a second | exe `0x5C44D0`, mood file |
-| A treatment takes 9 + 10 x (6 - skill) frames of 30 a second at the pod and 50 rounds of the droid | exe `0x41A190` |
-| Then `MOOD_INC_CURING`; with a body of `CUTOFF_ILLNESS` or more the patient is cured and pays 200, else `MOOD_BAD_CURE` and it comes again | exe `0x4796E0`; that the patient pays then is assumed |
-| A medical crate put on a sick bay lasts for 20 treatments, without one each costs 50 energy | exe `0x47A260` |
+| The doctor calls the droid down beside itself, types at it 6 - skill times (10 frames of 30 a second each), then it hovers over the patient's head and works for 50 rounds, the flight included. The patient is let go once the droid is home again; if doctor or patient are gone it breaks off (`World::tend` in `world/sickbay`) | exe `0x41A190` |
+| The droid waits 384 above the middle of the charts and stands 160 high beside the doctor, 128 towards the wall. It flies in four steps a round, each a sixteenth of the way left and at most 10 units | exe `0x4786D0`, `0x49EE90` |
+| Then `MOOD_INC_CURING`; with a body of `CUTOFF_ILLNESS` or more the patient is cured and pays 200, else `MOOD_BAD_CURE` and it comes again. Residents pay nothing | exe `0x4796E0`, price `0x46C700` |
+| A visitor whose mood is above six tenths adds what is above as a share of the price, in every room that costs something | exe `0x426810` |
+| A medical crate lasts for 20 treatments. If the sick bay has none, it takes one from the pattern buffer, else each treatment costs 50 energy. Without that energy too the patient is cured all the same and pays nothing | exe `0x47A260` |
 | A body below `CUTOFF_DIE` is death | exe `0x430ED0` |
 | The numbers after `infected` say which transports a peep belongs to; `curedsofar`, `deathssofar`, `arrivalssofar` and `departuressofar` count each apart | script and exe |
 | Values at arrival lie at random between `MOOD_AT_BIRTH` and `MOOD_AT_BIRTH2`, the script's `mood` goes before them | exe `0x4BCFA0` |
@@ -429,7 +434,8 @@ Of the models placed at the start of mission 1 only the wall flag has joints; co
 | plasma ball, 512 above the collector | a sphere of 162 corners, pushed out by 16 wandering blobs: first `eplasma.tga` with a colour per corner from its normal, then `eplasmaenvmap.tga` added | `0x606150` |
 | lightning | every 11th corner that comes within 530 of one of the pit's four posts throws a bolt there: a jagged strip of `litebolt.tga` and 30 sparks of `glowbright.tga` or `border.tga` | `0x606410` |
 | amount over a place | the energy sign and the digits of `numbers.tga`, red if paid and yellow if earned; rises 50 a second from 256, grows and fades within 5 s (`World::price_tags`) | `0x6AE570` |
-| light under a crate that was beamed down | `whiteglow.tga`, white, then orange, with sparks; read from recordings, not from the exe | - |
+| light under a crate that was beamed down | for 20 rounds four pairs of sparks a round on a ring of 86 around it, 40 high: a big `glow.tga` that lasts 20 rounds, yellow and white, then orange, and a bright `glowbright.tga` that flares up blue for five | `0x609460` |
+| light of the droid in the sick bay | for half the treatment two blue cones of `cloudcircular.tga` between droid and patient that open and close, then a red one of `circular.tga` that goes over the patient from head to foot | `0x5E3530` |
 | ring over the node | 255 squares of `border.tga`, the path of two swings that turn around at random strengths | `0x5D2730` |
 
 The ball is a pure function of the clock: fitted to two traced pictures, the recomputed corners are off by 0.003 model units. Its size follows the collector's energy (200 at full, the mission starts with three quarters). Lightning and ring live on chance and the original advances them per drawn picture; the engine takes new chances 30 times a second, seeded, so the same moment gives the same picture. The point lights of collector and node belong to the lamps in [Light](#light).

@@ -759,7 +759,6 @@ RE_TEST_DATA(world_illness_and_cure) {
     check(alone.deaths(0) == 1 && alone.deaths(1) == 1 && alone.cured(0) == 0, "untreated it dies");
     check(seconds > 60 && seconds < 2000, "after " + std::to_string(seconds) + " s");
 
-    check(World::treatment_rounds(0) == 64 && World::treatment_rounds(5) == 54, "a better doctor is quicker");
     World world(dir, 1, start);
     const RoomPlacement bay{"sick_bay", 4, 3, Deck::kSub, 0, 5, 5, {{"door", 6, 7, 2}, {"health_charts", 6, 4, 0}}};
     world.add_room(bay, room_footprint(bay));
@@ -771,7 +770,7 @@ RE_TEST_DATA(world_illness_and_cure) {
     };
     for (int round = 0; round < 3000 && !world.cured(0); ++round) steps(world, 1), count();
     check(world.cured(0) == 1 && world.cured(1) == 1 && world.deaths(0) == 0, "cured");
-    check(treated == 1 && world.price_tags().size() == 2 && world.price_tags()[1].amount == 200, "one treatment");
+    check(treated == 1 && world.price_tags().size() >= 2 && world.price_tags()[1].amount == 200, "one treatment");
     check(world.peep(2)->disease == 0 && world.peep(2)->needs[kBody] > 9000, "and healthy");
 
     // A salt hog gets 2000 a time and needs more than one.
@@ -780,6 +779,92 @@ RE_TEST_DATA(world_illness_and_cure) {
     world.add_peep(guest);
     for (int round = 0; round < 3000 && world.cured(0) < 2; ++round) steps(world, 1), count();
     check(world.cured(0) == 2 && treated >= 3, "treatments: " + std::to_string(treated));
+}
+
+// The droid of the health charts: it waits above them, comes down to the doctor, treats the patient over its head and
+// is home again before the patient may go.
+RE_TEST_DATA(world_medidroid_flies) {
+    const std::string dir = game_dir + "/app";
+    const RoomPlacement bay{"sick_bay", 4, 3, Deck::kSub, 0, 5, 5, {{"door", 6, 7, 2}, {"health_charts", 6, 4, 0}}};
+    using State = Medidroid::State;
+    // Rounds from the call to the cure, by the doctor's skill.
+    const auto treat = [&](int skill, bool dies) {
+        World world(dir, 1, load_mission(dir, 1));
+        world.add_room(bay, room_footprint(bay));
+        world.add_peep({"grey", true, {skill, 0, 0}});
+        Guest guest{"zedem_monk", false};
+        guest.needs[kBody] = 6000, guest.disease = 3;
+        world.add_peep(guest);
+        const std::array<int, 3> home = medidroid_home(bay.fittings[1]);
+        const auto droid = [&] { return world.rooms().back().medidroids.at(1); };
+        std::vector<State> states{State::kHome};
+        int rounds = 0, fastest = 0;
+        for (int round = 0; round < 3000 && !world.cured(); ++round) {
+            steps(world, 1);
+            const Medidroid m = droid();
+            if (m.state != states.back()) states.push_back(m.state);
+            rounds += m.state != State::kHome;
+            for (size_t i = 0; i < 3; ++i) fastest = std::max(fastest, std::abs(m.at[i] - m.before[i]) / 256);
+            if (m.state == State::kTreats && m.count == 45) {
+                const Peep& patient = *world.peep(m.patient);
+                check(!patient.resident && m.at[2] / 256 == peep_size("zedem_monk").height, "over the patient's head");
+                if (dies) world.peep(m.patient)->needs[kBody] = 0;
+            }
+            if (dies && states.size() > 4) {
+                check(states.back() == State::kReturns && droid().patient == -1, "the patient dies, it breaks off");
+                return 0;
+            }
+        }
+        check(states == std::vector<State>{State::kHome, State::kCalled, State::kDiagnosis, State::kTreats,
+                                           State::kReturns, State::kHome},
+              "one after the other");
+        check(droid().at == home, "home again");
+        check(fastest > 30 && fastest <= 40, "never more than 40 units a round: " + std::to_string(fastest));
+        return rounds;
+    };
+    const int slow = treat(0, false), quick = treat(5, false);
+    check(slow - quick == 10, "a better doctor is quicker: " + std::to_string(slow) + ", " + std::to_string(quick));
+    treat(3, true);
+}
+
+// What a treatment uses up, and what a visitor pays for it.
+RE_TEST_DATA(world_treatment_is_paid) {
+    const std::string dir = game_dir + "/app";
+    const RoomPlacement bay{"sick_bay", 4, 3, Deck::kSub, 0, 5, 5, {{"door", 6, 7, 2}, {"health_charts", 6, 4, 0}}};
+    struct Paid {
+        std::vector<int> amounts;
+        int money, crates;
+    };
+    const auto treat = [&](int energy, int mind, bool crate) {
+        World world(dir, 1, load_mission(dir, 1));
+        world.add_room(bay, room_footprint(bay));
+        world.energy.stored = energy;
+        if (crate) world.buffer.push_back({"medical_supply_crate", "", 0, 0});
+        world.add_peep({"grey", true, {3, 0, 0}});
+        Guest guest{"zedem_monk", false};
+        guest.needs[kBody] = 6000, guest.needs[kMind] = mind, guest.disease = 3;
+        world.add_peep(guest);
+        const int before = world.peep(2)->money;
+        Paid paid;
+        for (int round = 0; round < 3000 && !world.cured(); ++round) steps(world, 1);
+        check(world.cured() == 1 && world.peep(2)->disease == 0, "cured");
+        for (const PriceTag& tag : world.price_tags())
+            if (tag.round == world.round()) paid.amounts.push_back(tag.amount);
+        paid.money = before - world.peep(2)->money;
+        paid.crates = static_cast<int>(world.buffer.size());
+        if (crate) check(world.rooms().back().units == 19, "the crate lasts for 19 more");
+        return paid;
+    };
+    const Paid plain = treat(10000, 3000, false);
+    check(plain.amounts == std::vector<int>{-50, 200} && plain.money == 200, "50 energy for it, 200 from the visitor");
+    const Paid glad = treat(10000, 10000, false);
+    check(glad.amounts.size() == 3 && glad.amounts[2] > 40 && glad.amounts[2] <= 80 &&
+              glad.money == 200 + glad.amounts[2],
+          "in a good mood it adds something");
+    const Paid stocked = treat(10000, 3000, true);
+    check(stocked.amounts == std::vector<int>{200} && stocked.crates == 0, "a crate from the buffer goes first");
+    const Paid broke = treat(0, 3000, false);
+    check(broke.amounts.empty() && broke.money == 0, "without energy it is cured and pays nothing");
 }
 
 RE_TEST(world_hire_and_fire) {

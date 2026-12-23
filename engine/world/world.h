@@ -58,6 +58,17 @@ struct Arm {
     int fired = -1000;                                 // the round of the last shot
 };
 
+// The diagnosis droid that belongs to health charts (sickbay.cpp). It hovers above them until a Grey calls it.
+struct Medidroid {
+    enum class State { kHome, kCalled, kDiagnosis, kTreats, kReturns };
+    static constexpr int kTreatRounds = 50;
+    State state = State::kHome;
+    int patient = -1;  // number of the peep it is there for
+    int count = 0;     // rounds of that state
+    // Along the ring, across and above the floor, in 256ths of a model unit: now, a round ago, where it flies to.
+    std::array<int, 3> at{}, before{}, towards{};
+};
+
 struct Room {
     RoomPlacement at;
     Footprint size;        // after its rotation
@@ -72,6 +83,8 @@ struct Room {
     // Recycler: the rubbish that waits in it, and the energy it is worth. Sick bay: treatments its supplies last for.
     int units = 0, value = 0;
     Arm arm;  // recycler only
+    // Sick bay: one for each of the fittings, those of the health charts are used. Empty: all are at home.
+    std::vector<Medidroid> medidroids;
     // Factory: what it has to make, the first one in work, and the labour that has gone into that.
     std::vector<Product> queue;
     int labour = 0;
@@ -134,6 +147,8 @@ struct Peep : Walker {
 constexpr int kRankMost = 5;
 // The rank a peep holds itself worth: the mean of its talents, never less than what it has.
 int expected_rank(const Peep& p);
+// Its needs move by so much, within their limits.
+void change(Peep& p, const std::vector<int>& by);
 
 // Somebody the script's place_peep brings.
 struct Guest {
@@ -161,6 +176,13 @@ class Archive;
 class World;
 // The angles at which the recycler's arm points at the collector, as Arm::towards.
 std::array<int, 3> arm_aim(const Room& recycler, const Room& collector);
+// How high the head of a race is and how wide it is, in model units.
+struct PeepSize {
+    int height, radius;
+};
+PeepSize peep_size(const std::string& race);
+// Where the droid of these health charts waits, as Medidroid::at.
+std::array<int, 3> medidroid_home(const Fitting& charts);
 // Whether it has gone into a room and is out of sight there: the lavotron, a bunk of the berth.
 bool hidden(const World& world, const Peep& p);
 
@@ -198,6 +220,9 @@ public:
     // becomes a scuzzer on the free cell, a technology crate its technology. false if the crate is none of these or
     // there is no place for it.
     bool unpack(size_t slot, int x, int y, Deck deck, int quarter_turns);
+    // The same for the crate portables[portable], which stays on the floor until then: it needs no free slot. A scuzzer
+    // steps out where its crate stands.
+    bool unpack_standing(size_t portable, int x, int y, Deck deck, int quarter_turns);
     // Finished rooms of one type: the mission's port_count, berth_count, lavotron_count, vendor_count, charger_count.
     int count(const std::string& type) const;
     int standing(const std::string& type) const;  // those still being built as well
@@ -238,8 +263,6 @@ public:
     bool order(const RoomPlacement& at);
     // The script's place_peep: it comes out of the port.
     void add_peep(const Guest& guest);
-    // How long a doctor of that skill treats a patient before the cure takes effect.
-    static int treatment_rounds(int skill);
     // The script's arrays curedsofar, deathssofar, arrivalssofar and departuressofar: by transport, 0 counts everybody.
     int cured(int transport = 0) const { return cured_.at(static_cast<size_t>(transport)); }
     int deaths(int transport = 0) const { return deaths_.at(static_cast<size_t>(transport)); }
@@ -305,6 +328,7 @@ public:
     // The hard plan crate in buffer[slot] becomes the room `plan`, for the price of its contents. false if the crate is
     // none for it, the room does not fit, is not furnished, or the energy is not there.
     bool build(size_t slot, const RoomPlacement& plan);
+    bool build_standing(size_t portable, const RoomPlacement& plan);  // portables[portable] likewise
     // New contents for the standing room rooms()[room]. false under the same conditions.
     bool refit(size_t room, const std::vector<Fitting>& fittings);
 
@@ -394,6 +418,13 @@ private:
     int bay_for(const Peep& p) const;
     int bay_place(const Peep& p) const;
     void attend(Peep& p);
+    // sickbay.cpp
+    void tend(size_t room);          // a round of the droids of a sick bay
+    bool take_supplies(Room& room);  // for one treatment. false if there are none and no energy for them
+    void discharge(Peep& p);         // after the treatment
+    void pay(Peep& p, const Room& room, int price);  // a visitor, and what it adds if it is in a good mood
+    bool unpack(const PortablePlacement& crate, int x, int y, Deck deck, int quarter_turns);
+    bool build(const PortablePlacement& crate, const RoomPlacement& plan);
     void tag_price(int amount, const Room& room);
     void add_site(const RoomPlacement& at);
 

@@ -128,18 +128,25 @@ std::vector<std::string> Hand::pieces() const {
     return out;
 }
 
+const PortablePlacement* Hand::crate(const World& world) const {
+    if (standing_) return opened(world) >= 0 ? &world.portables[static_cast<size_t>(opened(world))] : nullptr;
+    return selected_ >= 0 && selected_ < static_cast<int>(world.buffer.size())
+               ? &world.buffer[static_cast<size_t>(selected_)]
+               : nullptr;
+}
+
 bool Hand::crate_selected(const World& world, const char* type) const {
-    return selected_ >= 0 && selected_ < static_cast<int>(world.buffer.size()) &&
-           world.buffer[static_cast<size_t>(selected_)].type == type;
+    const PortablePlacement* const chosen = crate(world);
+    return chosen && chosen->type == type;
 }
 
 bool Hand::plan_selected(const World& world) const {
-    return crate_selected(world, "hard_plan_crate") && room_known(world.buffer[static_cast<size_t>(selected_)].content);
+    return crate_selected(world, "hard_plan_crate") && room_known(crate(world)->content);
 }
 
 std::string Hand::plan_type(const World& world) const {
     if (!order_.empty()) return order_;
-    return plan_selected(world) ? world.buffer[static_cast<size_t>(selected_)].content : "";
+    return plan_selected(world) ? crate(world)->content : "";
 }
 
 bool Hand::drawing_plan(const World& world) const {
@@ -200,6 +207,7 @@ void Hand::cancel(const World& world) {
     selected_ = -1;
     peep_ = -1;
     opened_.reset();
+    standing_ = false;
     unpacking_ = false;
     turns_ = 0;
     corner_.reset();
@@ -242,7 +250,7 @@ int Hand::opened(const World& world) const {
 }
 
 std::optional<Rect> Hand::crate_window(const World& world) const {
-    if (!opened_ || opened(world) < 0) return std::nullopt;
+    if (!opened_ || standing_ || opened(world) < 0) return std::nullopt;
     // The icon under the pointer, the window inside the picture.
     return Rect{std::max(0, std::min(ui_.ui_width - 128, opened_->ui_x - 64)),
                 std::max(0, std::min(ui_.ui_height - 128, opened_->ui_y - 64)), 128, 128};
@@ -269,19 +277,23 @@ void Hand::menu_press(const Camera& camera, const World& world) {
     actions_.push_back("findportable " + p.type + (p.content.empty() ? "" : " " + p.content));
 }
 
-// ponytail: the crate goes through the pattern buffer, so that needs a free slot; the original unpacks it where it is.
+// As in the original (0x407D20) the crate stays where it is until its room stands; without one it is only closed again.
 bool Hand::unpack_opened(World& world) {
-    const PortablePlacement crate = world.portables[static_cast<size_t>(opened(world))];
-    if (!world.beam_in(static_cast<size_t>(opened(world)))) return false;
-    opened_.reset();
+    const size_t index = static_cast<size_t>(opened(world));
+    const std::string type = world.portables[index].type;
     peep_ = -1;
     turns_ = 0;
-    selected_ = static_cast<int>(world.buffer.size()) - 1;
-    if (crate.type == "scutter_crate")
-        world.unpack(static_cast<size_t>(selected_), crate.x, crate.y, crate.deck, 0), selected_ = -1;
+    if (type == "scutter_crate" || type == "technology_crate") {
+        const bool done = world.unpack_standing(index, 0, 0, Deck::kSub, 0);
+        opened_.reset();
+        return done;
+    }
+    standing_ = true;
+    if (plan_selected(world))
+        unpacking_ = true;
     else
-        unpack(world);
-    return true;
+        opened_.reset(), standing_ = false;  // nothing in it that could be unpacked
+    return false;
 }
 
 std::vector<RoomPlacement> Hand::rooms(const World& world) const {
@@ -462,9 +474,11 @@ bool Hand::press(const Camera& camera, World& world) {
             if (!draft_) return false;
             const RoomPlacement& draft = *draft_;
             if (rigid_laid()) {
-                const bool built = order_.empty() ? world.unpack(static_cast<size_t>(selected_), draft.x, draft.y,
-                                                                 draft.deck, draft.quarter_turns)
-                                                  : world.order(draft);
+                const bool built = !order_.empty() ? world.order(draft)
+                                   : standing_     ? world.unpack_standing(static_cast<size_t>(opened(world)), draft.x,
+                                                                           draft.y, draft.deck, draft.quarter_turns)
+                                                   : world.unpack(static_cast<size_t>(selected_), draft.x, draft.y,
+                                                                  draft.deck, draft.quarter_turns);
                 if (built) cancel(world), actions_.push_back("roompanelokbutton");
                 return built;
             }
@@ -480,6 +494,8 @@ bool Hand::press(const Camera& camera, World& world) {
                 built = world.order(draft);
             else if (editing_ >= 0)
                 built = world.refit(static_cast<size_t>(editing_), draft.fittings);
+            else if (standing_)
+                built = world.build_standing(static_cast<size_t>(opened(world)), draft);
             else
                 built = world.build(static_cast<size_t>(selected_), draft);
             if (built) cancel(world), actions_.push_back("roompanelokbutton");
@@ -524,9 +540,8 @@ bool Hand::press(const Camera& camera, World& world) {
     if (const std::optional<Rect> window = crate_window(world)) {
         const std::optional<Rect> icon = crate_icon(world);
         if (icon && icon->contains(ui_x_, ui_y_)) {
-            const bool unpacked = unpack_opened(world);
-            if (!opened_) actions_.push_back("opencratebutton");
-            return unpacked;
+            actions_.push_back("opencratebutton");
+            return unpack_opened(world);
         }
         if (window->contains(ui_x_, ui_y_)) return false;
         opened_.reset();
@@ -842,9 +857,8 @@ void Hand::draw(const World& world, std::vector<Layer>& out) {
             picture((marked ? "*slot " : " slot ") + what, slot(i), "", icon, kWhite, marked ? kMarkBack : kSlotBack));
     }
     // What the chosen crate holds, or the room of the menu's blueprint.
-    if (selected_ >= 0 && selected_ < static_cast<int>(world.buffer.size())) {
-        const PortablePlacement& crate = world.buffer[static_cast<size_t>(selected_)];
-        const std::string name = crate_name(crate);
+    if (const PortablePlacement* const chosen = crate(world)) {
+        const std::string name = crate_name(*chosen);
         const Rect at{40, ui_.ui_height - 44, 146, 18};
         add(at, picture("what " + name, at, name, nullptr, kCyan, kListBack));
     }

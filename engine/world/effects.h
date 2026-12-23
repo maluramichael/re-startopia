@@ -31,8 +31,8 @@ public:
 
     // Appends what the camera sees of them so many seconds into the mission; goes after the solid triangles.
     void add(const Camera& camera, double seconds, std::vector<Triangle>& out) const;
-    // The light around a crate that was beamed down so many seconds ago, for kLandingSeconds.
-    static constexpr float kLandingSeconds = 5;
+    // The light around a crate that was beamed down so many seconds ago, for kLandingSeconds: 40 rounds.
+    static constexpr float kLandingSeconds = 40 / 6.0f;
     void landing(const Camera& camera, const Vec3& place, float age, std::vector<Triangle>& out) const;
     // An amount of energy that rises over a place and fades: what was paid in red, what came in yellow.
     void number(const Camera& camera, const Vec3& place, int amount, float age, std::vector<Triangle>& out) const;
@@ -40,6 +40,11 @@ public:
     // on with time, for its flicker.
     void flame(const Camera& camera, const Vec3& from, const Vec3& axis, float glow, double round,
                std::vector<Triangle>& out) const;
+    // What the droid of the health charts throws on its patient: at first two blue cones, then a red one that goes over
+    // it from head to foot. droid: the droid's place, foot: the patient's on the floor; left: of the treatment, 200 to
+    // 0.
+    void treatment(const Camera& camera, const Vec3& droid, const Vec3& foot, float height, float radius, float left,
+                   std::vector<Triangle>& out) const;
     // The energy on its way from the arm to the collector's ball, so many rounds after the shot.
     static constexpr float kShotRounds = 10, kShotTrail = 11;
     void shot(const Camera& camera, const Vec3& from, const Vec3& collector, float age,
@@ -58,7 +63,7 @@ private:
     };
 
     std::vector<Vec3> collectors_, nodes_;
-    const Image *plasma_, *shine_, *bolt_, *spark_, *dot_, *ring_light_, *digits_, *flame_, *glow_;
+    const Image *plasma_, *shine_, *bolt_, *spark_, *dot_, *digits_, *flame_, *scan_, *glow_;
     // The base shape of the ball, on the unit sphere and in the original's axes (y down, z across).
     std::vector<Vec3> sphere_;
     std::vector<std::array<int, 3>> faces_;

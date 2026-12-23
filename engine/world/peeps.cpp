@@ -27,8 +27,6 @@ constexpr Service kServices[] = {
 constexpr const char* kDiseases[] = {"EXPLODYHEAD", "BLOTCHYGREEN",      "SPACEPLAGUE", "ALIENSPAWN",
                                      "COMMONCOLD",  "RADIATIONSICKNESS", "SOLARFEVER",  "LUNAPSYCHOSIS",
                                      "NYMPHITUS",   "GUTWORMS",          "DROOPEYE",    "HYPERACTIVITUS"};
-// What a treatment costs a visitor: no file of the game sets the sick bay's price, so this is the exe's own (0x46C700).
-constexpr int kTreatmentPrice = 200;
 // Rounds after which who waits for a free piece in the sick bay looks round for another one.
 constexpr int kPatience = 30;
 
@@ -86,12 +84,12 @@ const Service* service(const std::string& room) {
     return nullptr;
 }
 
+}  // namespace
+
 void change(Peep& p, const std::vector<int>& by) {
     for (size_t i = 0; i < by.size() && i < p.needs.size(); ++i)
         p.needs[i] = std::max(0, std::min(kNeedMost, p.needs[i] + by[i]));
 }
-
-}  // namespace
 
 int expected_rank(const Peep& p) {
     return std::max(p.rank, (p.talent[0] + p.talent[1] + p.talent[2]) / 3);
@@ -635,18 +633,9 @@ int World::bay_for(const Peep& p) const {
     return best;
 }
 
-// CGrey::Work, 0x41A190: the Grey calls the droid (9 frames of 30 a second), types at the pod 6 - skill times (10
-// frames each), then the droid works off 200 in steps of 4.
-// ponytail: without the droid's flight to the patient and back.
-int World::treatment_rounds(int skill) {
-    const int frames = 9 + 10 * (6 - skill);
-    return (frames * kRoundsPerSecond + 29) / 30 + 200 / 4;
-}
-
-// A round in the sick bay (the exe, 0x4796E0 and 0x41A190): the patient is examined and healed in one go, and is cured
-// if its body is well enough then. If not it comes again.
-// ponytail: without the furniture that treats the hard cases, the disease fading out, and what is contagious or
-// explodes.
+// A round in the sick bay (the exe, 0x4796E0 and 0x41A190). What the doctor does with the patient at the charts is up
+// to the droid, see tend(). ponytail: without the furniture that treats the hard cases, the disease fading out, and
+// what is contagious or explodes.
 void World::attend(Peep& p) {
     Room& room = rooms_[static_cast<size_t>(p.target)];
     const auto leave = [&] { p.job = Peep::Job::kIdle, p.place = -1, p.busy = 0; };
@@ -667,34 +656,7 @@ void World::attend(Peep& p) {
         const int charts = worse ? -1 : bay_place(p);
         if (charts >= 0 && room.at.fittings[static_cast<size_t>(charts)].type == "health_charts")
             p.place = charts, p.busy = 0;
-        return;
     }
-    const Peep* const doctor = at_piece(p.target, p.place, false);
-    if (!doctor || ++p.busy < treatment_rounds(doctor->talent[0])) return;
-    // Without medical supplies it takes energy, and waits for it.
-    constexpr int kCost = kCrateWorth / kCrateUses;
-    if (room.units > 0)
-        --room.units;
-    else if (afford(kCost))
-        tag_price(-kCost, room);
-    else
-        return;
-    change(p, data_.mood("MOOD_INC_CURING", p.race));
-    ++room.uses;
-    use(static_cast<size_t>(p.target));
-    if (p.needs[kBody] >= data_.mood("CUTOFF_ILLNESS", p.race)[0]) {
-        if (!p.cured) tally(cured_, p);
-        p.cured = true;
-        p.disease = 0;
-        if (!p.resident) {
-            p.money = std::max(0, p.money - kTreatmentPrice);
-            energy.stored += kTreatmentPrice;
-            tag_price(kTreatmentPrice, room);
-        }
-    } else {
-        change(p, data_.mood("MOOD_BAD_CURE", p.race));
-    }
-    leave();
 }
 
 void World::tally(std::array<int, 32>& counts, const Peep& p) {
@@ -823,10 +785,7 @@ bool World::run(Peep& p) {
     if (!p.resident) {
         char price[32];
         std::snprintf(price, sizeof(price), "ROOM_ENERGY_USE_COST_%04d", service(room.at.type)->number);
-        const int cost = data_.number(price);
-        p.money -= cost;
-        energy.stored += cost;
-        tag_price(cost, room);
+        pay(p, room, data_.number(price));
     }
     p.job = Peep::Job::kUse;
     p.busy = 0;
