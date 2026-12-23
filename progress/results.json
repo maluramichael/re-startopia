@@ -2,8 +2,10 @@
  "cases": [
   "app_pause_menu",
   "app_plays_the_films",
+  "app_records_the_autopilot",
   "app_rolls_the_credits",
   "app_shot",
+  "app_showcase_runs_to_the_end",
   "autopilot_wins_mission_1",
   "autopilot_wins_mission_2",
   "autopilot_wins_mission_3",
