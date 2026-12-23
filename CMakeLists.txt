@@ -63,8 +63,10 @@ include(cmake/ReWarnings.cmake)
 
 add_subdirectory(engine)
 add_subdirectory(app)
-if(WIN32)
+if(WIN32 OR APPLE)
   add_subdirectory(launcher)
+endif()
+if(WIN32 OR APPLE)  # on the Mac only the check of the game folder
   add_subdirectory(setup)
 endif()
 add_subdirectory(tests)

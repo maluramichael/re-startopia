@@ -1,5 +1,9 @@
 #include "game_check.h"
 
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
+
 namespace startopia {
 
 const std::vector<std::string>& game_files() {
@@ -14,14 +18,20 @@ const std::vector<std::string>& game_files() {
 
 std::string missing_file(const std::string& folder) {
     for (const std::string& file : game_files()) {
+#ifdef _WIN32
         WIN32_FILE_ATTRIBUTE_DATA found = {};
         if (!GetFileAttributesExA((folder + "/" + file).c_str(), GetFileExInfoStandard, &found) ||
             (found.nFileSizeLow == 0 && found.nFileSizeHigh == 0))
             return file;
+#else
+        struct stat found = {};
+        if (stat((folder + "/" + file).c_str(), &found) != 0 || found.st_size == 0) return file;
+#endif
     }
     return {};
 }
 
+#ifdef _WIN32
 std::string reg_get(HKEY root, const std::string& path, const char* name, REGSAM view) {
     HKEY key = nullptr;
     if (RegOpenKeyExA(root, path.c_str(), 0, KEY_READ | view, &key) != ERROR_SUCCESS) return {};
@@ -55,5 +65,10 @@ std::string shop_game(const std::string& test_key) {
         if (!folder.empty() && game_found(trimmed(folder))) return trimmed(folder);
     return {};
 }
+#else
+std::string shop_game(const std::string&) {
+    return {};
+}
+#endif
 
 }  // namespace startopia

@@ -72,7 +72,7 @@ pwsh -File tools/build.ps1 -NoTest
 
 The launcher finds a GOG or Steam copy of the game by itself, otherwise choose the game folder. Press **Play**. It writes `startopia.ini` beside the programs. Without the launcher: `.local\bin\startopia.exe -game "C:\path\to\StarTopia"`.
 
-A native macOS build for development, without the launcher: `sh tools/build-mac.sh -t`, see [docs/macos.md](docs/macos.md).
+A native macOS build for development, with the launcher: `sh tools/build-mac.sh -t`, see [docs/macos.md](docs/macos.md).
 
 ## Controls
 

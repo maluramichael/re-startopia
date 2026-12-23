@@ -230,7 +230,8 @@ bool Launcher::launcher_switch(const std::string& name, const std::function<std:
 
 // The launcher's own folder, the developer layout beside .local/bin, then a GOG or Steam copy.
 std::vector<std::string> Launcher::folder_candidates() {
-    return {dir(), join_path(join_path(parent_dir(dir()), "game"), "app"), from_ansi(shop_game(shops_))};
+    return {dir(), join_path(dir(), "app"), join_path(join_path(parent_dir(dir()), "game"), "app"),
+            from_ansi(shop_game(shops_))};
 }
 
 FolderState Launcher::check_folder(const std::string& folder) {

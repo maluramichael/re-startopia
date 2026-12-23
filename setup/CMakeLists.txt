@@ -1,6 +1,9 @@
 # Whether a folder holds a StarTopia: the setup and the launcher ask the same way.
 add_library(startopia_setup_check STATIC game_check.cpp)
 target_include_directories(startopia_setup_check PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+if(NOT WIN32)
+  return()  # the Mac needs only the check of the game folder, for the launcher
+endif()
 target_link_libraries(startopia_setup_check PUBLIC advapi32)
 
 # re-startopia-setup.exe (docs/installer.md): carries startopia.exe, the launcher, LICENSE, NOTICE and the licence of

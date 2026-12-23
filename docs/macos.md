@@ -37,7 +37,7 @@ CMake picks the file, the rest of the code knows only the header.
 | Folders, error message (`platform/files.h`) | `files_win32.cpp` | `files_posix.cpp` |
 | Graphics card (`gfx/renderer.h`) | `d3d9_renderer.cpp` | none (`d3d9_none.cpp`): software |
 
-`core/clock.h` is the clock of both. Launcher, setup and the comparison with the original (`tools/oracle`) are Windows only.
+`core/clock.h` is the clock of both. The launcher is built on both (`re-startopia-launcher`, on macOS with a window by SDL). Setup and the comparison with the original (`tools/oracle`) are Windows only.
 
 ## What differs
 
@@ -57,5 +57,5 @@ Progress is recorded from full test runs on Windows (`.local/bin`), since the fe
 ## Known gaps
 
 - No Direct3D-like renderer on the graphics card.
-- No app bundle, no signature, no launcher.
+- No app bundle, no signature.
 - Typing with the real keyboard, sound and the mouse capture were not tried by hand; the tests feed events to SDL's dummy driver.

@@ -1,7 +1,9 @@
 // Whether a folder holds a StarTopia and where a shop put one: the launcher and the setup ask the same way. Paths in
 // the ANSI code page of Windows, as the engine opens them.
 #pragma once
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 #include <string>
 #include <vector>
@@ -22,8 +24,10 @@ inline bool game_found(const std::string& folder) {
 // HKCU below that key.
 std::string shop_game(const std::string& test_key = std::string());
 
+#ifdef _WIN32
 // A string value of the registry, empty if it is missing. view: KEY_WOW64_64KEY for the 64-bit entries.
 std::string reg_get(HKEY root, const std::string& path, const char* name, REGSAM view = 0);
+#endif
 
 // A folder as typed: no quotes or blanks around it and no slash at the end.
 std::string trimmed(std::string path);
