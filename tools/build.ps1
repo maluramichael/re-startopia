@@ -48,6 +48,8 @@ New-Item -ItemType Directory -Force $stage | Out-Null
 Copy-Item (Join-Path $bin "startopia.exe"), (Join-Path $bin "re-startopia-launcher.exe") $stage
 Copy-Item (Join-Path $repo "LICENSE") (Join-Path $stage "LICENSE.txt")
 Copy-Item (Join-Path $repo "NOTICE") (Join-Path $stage "NOTICE.txt")
+# The fonts the launcher embeds come with their licence.
+Copy-Item (Join-Path $build "_deps/anvil-src/third_party/archivo/OFL.txt") (Join-Path $stage "OFL.txt")
 Copy-Item (Join-Path $repo "setup/portable-readme.txt") (Join-Path $stage "README.txt")
 $zip = Join-Path $bin "re-startopia-$number-portable.zip"
 Compress-Archive -Path $stage -DestinationPath $zip -Force

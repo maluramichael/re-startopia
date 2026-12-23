@@ -1,10 +1,8 @@
-// The launcher: every switch and every ini key has a control, its command line is what the engine reads, and the window
-// writes startopia.ini and starts the game. Windows are invisible (background), the player's ini is never touched.
+// The launcher: every switch and every ini key has a control, its command line is what the engine reads, startopia.ini
+// stays the player's file, and the game starts with what was chosen. Windows are invisible (background), the player's
+// ini is never touched.
 #include <windows.h>
 
-#include <shellapi.h>
-
-#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -16,63 +14,85 @@
 
 #include <re/test.h>
 
-#include "model.h"
+#include "game_check.h"
 #include "options.h"
 #include "platform/settings.h"
+#include "re/launcher/command.h"
+#include "re/launcher/system.h"
 #include "stand_in_game.h"
+#include "startopia.h"
 
 using namespace startopia;
 using re::test::check;
+namespace ui = re::launcher::ui;
 
 namespace {
 
 std::string temp_file(const std::string& name) {
     char temp[MAX_PATH];
     check(GetTempPathA(MAX_PATH, temp) > 0, "temp folder");
-    const std::string path = temp + name;
+    const std::string path = temp + std::to_string(GetCurrentProcessId()) + "_" + name;
     DeleteFileA(path.c_str());
     return path;
 }
 
 std::string read_text(const std::string& path) {
-    std::ifstream in(path);
+    std::ifstream in(path, std::ios::binary);
     return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
-size_t index_of(const std::string& id) {
-    for (size_t i = 0; i < launcher::fields().size(); ++i)
-        if (id == launcher::fields()[i].id) return i;
-    check(false, "no field " + id);
-    return 0;
-}
+// The launcher without a window: a folder of its own, a stand-in game and a named ini.
+struct Rig {
+    ui::BoxView view{launcher::theme()};
+    launcher::Launcher launcher{launcher::info(), view};
+    std::string dir, game, ini;
 
-// The arguments the engine gets for these values, split as Windows splits them and read by the engine's parser.
-Options engine_reads(const std::vector<std::string>& values) {
-    const std::string line = "startopia.exe" + launcher::arguments(values);
-    const std::wstring wide(line.begin(), line.end());  // the test's values are ASCII
-    int count = 0;
-    wchar_t** split = CommandLineToArgvW(wide.c_str(), &count);
-    check(split != nullptr, "command line split");
-    std::vector<std::string> args;
-    for (int i = 0; split && i < count; ++i) {
-        const std::wstring arg = split[i];
-        std::string narrow;
-        for (const wchar_t c : arg) narrow += static_cast<char>(c);
-        args.push_back(narrow);
+    // args empty: -data names the stand-in game.
+    explicit Rig(const std::string& stored = std::string(), std::vector<std::string> args = {}) {
+        static int count = 0;
+        dir = temp_file("rig" + std::to_string(++count));
+        CreateDirectoryA(dir.c_str(), nullptr);
+        game = stand_in_game(dir);
+        ini = dir + "\\startopia.ini";
+        DeleteFileA(ini.c_str());
+        if (!stored.empty()) std::ofstream(ini, std::ios::binary) << stored;
+        if (args.empty()) args = {"-data", game};
+        args.insert(args.begin(), {"-background", "-ini", ini});
+        view.attach(launcher);
+        launcher.start(dir, args);
     }
-    LocalFree(static_cast<void*>(split));
-    std::vector<const char*> argv;
-    argv.reserve(args.size());
-    for (const std::string& a : args) argv.push_back(a.c_str());
-    return parse(static_cast<int>(argv.size()), argv.data());
+    std::string value(const char* id) const { return launcher.model.value(id); }
+    void set(const char* id, const std::string& value) { check(launcher.set(id, value), std::string("set ") + id); }
+
+    // The command line as the engine reads it.
+    Options engine_reads() {
+        const std::vector<std::string> args = re::launcher::split_command_line(launcher.command_preview());
+        std::vector<const char*> argv;
+        argv.reserve(args.size());
+        for (const std::string& a : args) argv.push_back(a.c_str());  // the first is the program
+        // The tests run in background mode, which the parser would take over: here only the switches count.
+        const std::string mode = re::launcher::env_value("STARTOPIA_BACKGROUND");
+        re::launcher::set_env("STARTOPIA_BACKGROUND", "0");
+        Options out = parse(static_cast<int>(argv.size()), argv.data());
+        re::launcher::set_env("STARTOPIA_BACKGROUND", mode);
+        return out;
+    }
+};
+
+// A value of a key=value file as the engine reads it, empty if it is not there.
+std::string stored(const std::string& ini, const std::string& key) {
+    std::string value;
+    for (const auto& line : load_lines(ini))
+        if (line.first == key) value = line.second;
+    return value;
 }
 
 // Runs the launcher and says its exit code; the limit is as generous as for the engine (gfx_test.cpp).
-DWORD run_launcher(const std::string& args, const char* cwd = nullptr) {
+DWORD run_launcher(const std::string& args) {
     std::string command = std::string("\"") + STARTOPIA_LAUNCHER + "\" " + args;
     STARTUPINFOA startup = {sizeof(startup)};
     PROCESS_INFORMATION process = {};
-    if (!CreateProcessA(nullptr, &command[0], nullptr, nullptr, FALSE, 0, nullptr, cwd, &startup, &process))
+    if (!CreateProcessA(nullptr, &command[0], nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &process))
         return STILL_ACTIVE;
     if (WaitForSingleObject(process.hProcess, 6 * 60 * 1000) != WAIT_OBJECT_0) {
         TerminateProcess(process.hProcess, 1);
@@ -86,68 +106,67 @@ DWORD run_launcher(const std::string& args, const char* cwd = nullptr) {
     return code;
 }
 
-struct Search {
-    DWORD process;
-    HWND window;
-};
-
 }  // namespace
 
 RE_TEST(launcher_has_a_control_for_every_switch_and_setting) {
     const std::string parser = read_text(std::string(STARTOPIA_SOURCE) + "/app/options.cpp");
     const std::regex comparison("a == \"(-[a-z][a-z-]*)\"");
-    std::set<std::string> switches, offered;
+    std::set<std::string> switches;
     for (std::sregex_iterator it(parser.begin(), parser.end(), comparison), end; it != end; ++it)
         switches.insert((*it)[1]);
-    std::set<std::string> ids, one_time;
-    for (const launcher::Field& field : launcher::fields()) {
-        check(ids.insert(field.id).second, std::string("one field ") + field.id);
-        if (field.flag && field.flag[0]) offered.insert(field.flag);
-        if (!field.remember) one_time.insert(field.id);
-    }
     check(switches.size() >= 15, "the parser's switches found");
-    for (const std::string& s : switches) check(offered.count(s) == 1, "the launcher offers " + s);
-    for (const std::string& s : offered) check(switches.count(s) == 1, "the engine knows " + s);
-    for (const auto& entry : entries(Settings())) {
-        const std::string id = entry.first == "width" || entry.first == "height" ? "resolution" : entry.first;
-        check(ids.count(id) == 1, "the launcher has the setting " + entry.first);
+
+    Rig rig;
+    for (const std::string& s : rig.launcher.model.uncovered_switches({switches.begin(), switches.end()}))
+        check(false, "the launcher offers " + s);
+    std::set<std::string> one_time, keys;
+    for (const re::launcher::Control& control : rig.launcher.model.controls()) {
+        check(!control.has_arg || control.arg.name.empty() || switches.count(control.arg.name),
+              "the engine knows " + control.arg.name);
+        if (control.has_arg && control.ini.empty()) one_time.insert(control.id);
+        for (const re::launcher::IniRef& ref : control.ini) keys.insert(ref.key);
     }
+    for (const auto& entry : entries(Settings()))
+        check(keys.count(entry.first) == 1, "the launcher has the setting " + entry.first);
     check(one_time == std::set<std::string>{"station", "outside", "pause", "texture", "shot", "quit", "background",
                                             "playintro", "credits", "autopilot", "showcase", "showcase_window",
                                             "showcase_speed", "showcase_sound", "showcase_hold", "showcase_record"},
           "only these count for one start");
+    check(ui::theme_problems(launcher::theme()).empty(), "the colours can be read");
 }
 
 RE_TEST(launcher_command_line_is_read_by_the_engine) {
-    std::vector<std::string> values = launcher::load("");
-    const auto set_field = [&](const char* id, const std::string& value) { values[index_of(id)] = value; };
-    set_field("game", "C:\\Games\\Star \"Topia\"\\");
-    set_field("language", "German");
-    set_field("profiles", "my profiles.txt");
-    set_field("window", "borderless");
-    set_field("resolution", "1920x1080");
-    set_field("ui_scale", "2");
-    set_field("integer_scale", "0");
-    set_field("borders", "black");
-    set_field("renderer", "gdi");
-    set_field("station", "3");
-    set_field("outside", "1");
-    set_field("pause", "1");
-    set_field("texture", "data/a b.ddt");
-    set_field("shot", "a picture.bmp");
-    set_field("quit", "1");
-    set_field("background", "1");
-    set_field("autopilot", "1");
-    set_field("playintro", "3");
-    set_field("credits", "20");
-    set_field("showcase", "1");
-    set_field("showcase_window", "10,20,800,600");
-    set_field("showcase_speed", "max");
-    set_field("showcase_sound", "1");
-    set_field("showcase_hold", "1");
-    const Options o = engine_reads(values);
-    check(o.game == "C:\\Games\\Star \"Topia\"\\" && o.language == "German" && o.profiles == "my profiles.txt",
-          "paths");
+    Rig rig;
+    const Options plain = rig.engine_reads();
+    check(plain.game == rig.game && plain.station == 0 && !plain.quit && plain.shot.empty() && !plain.background &&
+              plain.skip_intro && plain.play_intro < 0 && plain.speed == 1 && plain.profiles.empty(),
+          "defaults");
+
+    rig.set("language", "German");
+    rig.set("profiles", "my profiles.txt");
+    rig.set("window", "borderless");
+    rig.set("resolution", "1920x1080");
+    rig.set("ui_scale", "2");
+    rig.set("integer_scale", "0");
+    rig.set("borders", "black");
+    rig.set("renderer", "gdi");
+    rig.set("station", "3");
+    rig.set("outside", "1");
+    rig.set("pause", "1");
+    rig.set("texture", "data/a b.ddt");
+    rig.set("shot", "a picture.bmp");
+    rig.set("quit", "1");
+    rig.set("background", "1");
+    rig.set("autopilot", "1");
+    rig.set("playintro", "3");
+    rig.set("credits", "20");
+    rig.set("showcase", "1");
+    rig.set("showcase_window", "10,20,800,600");
+    rig.set("showcase_speed", "max");
+    rig.set("showcase_sound", "1");
+    rig.set("showcase_hold", "1");
+    const Options o = rig.engine_reads();
+    check(o.language == "German" && o.profiles == "my profiles.txt", "paths");
     check(o.skip_intro && o.renderer == "gdi" && o.station == 3 && o.outside && o.pause, "switches");
     check(o.texture == "data/a b.ddt" && o.shot == "a picture.bmp" && o.quit && o.background && o.autopilot &&
               o.play_intro == 3 && o.credits == 20,
@@ -155,93 +174,121 @@ RE_TEST(launcher_command_line_is_read_by_the_engine) {
     check(o.showcase && o.showcase_hold && o.showcase_sound && o.speed == 1 && o.tile[0] == 10 && o.tile[2] == 800 &&
               o.tile[3] == 600,
           "showcase switches, at 1x with sound");
-    set_field("showcase_sound", "0");
-    check(engine_reads(values).speed == 0, "as fast as it can");
-    set_field("showcase_record", "a video.mp4");
-    const Options filmed = engine_reads(values);
+    rig.set("showcase_sound", "0");
+    check(rig.engine_reads().speed == 0, "as fast as it can");
+    rig.set("showcase_record", "a video.mp4");
+    const Options filmed = rig.engine_reads();
     check(filmed.record == "a video.mp4" && !filmed.showcase && filmed.autopilot, "a video has no window to watch");
     Settings s;
     for (const auto& entry : o.settings) set(s, entry.first, entry.second);
     check(s.window == WindowMode::kBorderless && s.width == 1920 && s.height == 1080 && s.ui_scale == 2 &&
               !s.integer_scale && !s.blur_borders,
           "display settings");
+}
 
-    const Options plain = engine_reads(launcher::load(""));
-    check(plain.game.empty() && plain.station == 0 && !plain.quit && plain.shot.empty() && plain.skip_intro &&
-              plain.play_intro < 0,
-          "defaults");
+// What would leave a game behind that nothing ends, or do nothing, stays off the command line.
+RE_TEST(launcher_passes_only_what_can_work) {
+    Rig rig;
+    rig.set("background", "1");
+    rig.set("outside", "1");
+    rig.set("pause", "1");
+    const Options o = rig.engine_reads();
+    check(!o.background && !o.outside && !o.pause, "no hidden game, no mission switches without a mission");
+    rig.set("autopilot", "1");
+    check(rig.engine_reads().background, "the autopilot ends the run");
 }
 
 RE_TEST(launcher_keeps_the_ini) {
-    const std::string ini = temp_file("launcher_model.ini");
-    std::ofstream(ini) << "# mine\nmusic=3\nwidth=800\nheight=600\nborders=nonsense\nlanguage=French\nshot=x.bmp\n";
-    std::vector<std::string> values = launcher::load(ini);
-    check(values[index_of("resolution")] == "800x600" && values[index_of("borders")] == "blur", "engine keys");
-    check(values[index_of("language")] == "French" && values[index_of("shot")].empty(), "own keys, no one-time ones");
-    values[index_of("resolution")] = "";
-    values[index_of("station")] = "1";
-    check(launcher::save(ini, values), "saved");
-    const std::string text = read_text(ini);
-    check(text.find("# mine\nmusic=3\n") == 0 && text.find("shot=x.bmp") != std::string::npos, "other lines kept");
+    const std::string before =
+        "# mine\r\nmusic=3\r\nwidth=800\r\nheight=600\r\nborders=nonsense\r\nwindow=window\r\nlanguage=French\r\n"
+        "shot=x.bmp\r\nui_scale=4\r\n";
+    Rig rig(before);
+    check(rig.value("resolution") == "800x600" && rig.value("ui_scale") == "4", "engine keys");
+    check(rig.value("borders") == "blur" && rig.value("window") == "windowed", "read as the engine reads them");
+    check(rig.value("language") == "French" && rig.value("shot").empty(), "own keys, no one-time ones");
+    check(rig.launcher.save() && read_text(rig.ini) == before, "nothing changed, nothing written");
+
+    rig.set("resolution", "0x0");
+    rig.set("station", "1");
+    rig.set("mouse_capture", "0");
+    check(rig.launcher.save(), "saved");
+    const std::string text = read_text(rig.ini);
+    check(text.find("# mine\r\nmusic=3\r\n") == 0 && text.find("borders=nonsense\r\n") != std::string::npos &&
+              text.find("shot=x.bmp\r\n") != std::string::npos,
+          "other lines kept: " + text);
     check(text.find("station=") == std::string::npos, "one-time fields not saved");
-    const Settings s = load_settings(ini);
-    check(s.width == 0 && s.height == 0, "automatic size");
+    const Settings s = load_settings(rig.ini);
+    check(s.width == 0 && s.height == 0 && !s.mouse_capture, "automatic size: " + text);
+
+    Rig odd("width=1234\r\nheight=555\r\n");
+    check(odd.value("resolution") == "1234x555", "a size that is no display mode is kept");
+    Rig half("width=800\r\nheight=0\r\n");
+    check(half.value("resolution") == "0x0", "half a size is the automatic one");
 }
 
-// The window itself: every field is a control with the id 100 + its index.
-RE_TEST(launcher_window_has_every_field) {
-    const std::string ini = temp_file("launcher_window.ini");
-    std::string command = std::string("\"") + STARTOPIA_LAUNCHER + "\" -background -ini \"" + ini + "\"";
-    STARTUPINFOA startup = {sizeof(startup)};
-    PROCESS_INFORMATION process = {};
-    check(CreateProcessA(nullptr, &command[0], nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &process) != 0,
-          "launcher started");
-    Search search = {process.dwProcessId, nullptr};
-    // Shown is the last thing before the message loop, so a visible window is complete.
-    for (int tries = 0; tries < 3000 && !search.window; ++tries, Sleep(100))
-        EnumWindows(
-            [](HWND window, LPARAM param) -> BOOL {
-                auto& s = *reinterpret_cast<Search*>(param);
-                DWORD process_id = 0;
-                GetWindowThreadProcessId(window, &process_id);
-                char name[64] = {};
-                GetClassNameA(window, name, sizeof(name));
-                if (process_id == s.process && std::string(name) == "re-startopia-launcher" && IsWindowVisible(window))
-                    s.window = window;
-                return !s.window;
-            },
-            reinterpret_cast<LPARAM>(&search));
-    check(search.window != nullptr, "launcher window");
-    if (search.window) {
-        check(MonitorFromWindow(search.window, MONITOR_DEFAULTTONULL) == nullptr, "on no monitor");
-        for (size_t i = 0; i < launcher::fields().size(); ++i)
-            check(GetDlgItem(search.window, 100 + static_cast<int>(i)) != nullptr,
-                  std::string("control of ") + launcher::fields()[i].id);
-        PostMessageA(search.window, WM_CLOSE, 0, 0);
+RE_TEST(launcher_refuses_what_the_engine_would_not_take) {
+    const std::string before = "music=3\r\n";
+    Rig rig(before);
+    const std::pair<const char*, const char*> wrong[] = {{"resolution", "800 x 600"}, {"station", "two"},
+                                                         {"playintro", "a"},          {"credits", "1.5"},
+                                                         {"borders", "purple"},       {"showcase_window", "1,2,0,0"}};
+    for (const auto& [id, value] : wrong) {
+        rig.launcher.reset_defaults();
+        rig.launcher.set(id, value);
+        check(!rig.launcher.problems(false).empty(), std::string(id) + " = " + value);
     }
-    if (WaitForSingleObject(process.hProcess, 60 * 1000) != WAIT_OBJECT_0) TerminateProcess(process.hProcess, 1);
-    CloseHandle(process.hThread);
-    CloseHandle(process.hProcess);
+    rig.launcher.reset_defaults();
+    rig.launcher.set("borders", "purple");
+    check(!rig.launcher.save() && read_text(rig.ini) == before, "Save writes nothing while a value is wrong");
+
+    const std::string missing = rig.game + "\\data\\Avatar\\avatar.SSM";
+    DeleteFileA(missing.c_str());
+    rig.launcher.recheck();
+    check(!rig.launcher.folder_state().ok &&
+              rig.launcher.folder_state().text.find("data/Avatar/avatar.SSM") != std::string::npos,
+          "an incomplete game is named: " + rig.launcher.folder_state().text);
 }
 
-// -set goes into the controls, -save reads them back into the file.
+RE_TEST(launcher_lists_the_languages_of_the_copy) {
+    Rig rig;
+    for (const char* folder : {"\\text", "\\text\\English", "\\text\\German"})
+        CreateDirectoryA((rig.game + folder).c_str(), nullptr);
+    rig.launcher.reload();
+    const re::launcher::Control* language = rig.launcher.model.find("language");
+    check(language->choices.size() == 2 && language->choices[1].value == "German", "the folders of text");
+}
+
+// Every page draws, at the usual size and in the smallest window.
+RE_TEST(launcher_box_shows_every_page) {
+    Rig rig;
+    std::vector<std::string> pages;
+    for (const re::launcher::Page& page : rig.launcher.model.visible_pages()) pages.push_back(page.id);
+    check(pages == std::vector<std::string>{"game", "picture", "controls", "autopilot", "workshop"}, "the pages");
+    for (const std::pair<int, int> size : {std::pair<int, int>{960, 640}, {640, 480}}) {
+        rig.view.resize(size.first, size.second, 1);
+        for (const std::string& page : pages) {
+            rig.view.show(page, std::string());
+            check(rig.view.render().width() == size.first, "drawn: " + page);
+        }
+    }
+}
+
+// -set goes into the controls, -save writes them into the file.
 RE_TEST(launcher_saves_what_its_controls_say) {
     const std::string ini = temp_file("launcher_save.ini");
     std::ofstream(ini) << "width=1234\nheight=555\n";
     check(run_launcher("-ini \"" + ini +
                        "\" -set window=fullscreen -set ui_scale=3 -set integer_scale=0 -set borders=black "
-                       "-set renderer=gdi -set mouse_capture=0 -set skip_intro=0 -set \"profiles=p q.txt\" "
-                       "-set borders=nonsense -save -quit") == 0,
+                       "-set renderer=gdi -set mouse_capture=0 -set skip_intro=0 -set \"profiles=p q.txt\" -save "
+                       "-quit") == 0,
           "launcher -save");
     const Settings s = load_settings(ini);
     check(s.window == WindowMode::kFullscreen && s.width == 1234 && s.height == 555 && s.ui_scale == 3 &&
               !s.integer_scale && !s.blur_borders && !s.mouse_capture,
           "display settings written, a size that is no display mode kept");
-    const std::string text = read_text(ini);
-    check(text.find("renderer=gdi\n") != std::string::npos && text.find("skip_intro=0\n") != std::string::npos &&
-              text.find("profiles=p q.txt\n") != std::string::npos &&
-              text.find("language=English\n") != std::string::npos,
+    check(stored(ini, "renderer") == "gdi" && stored(ini, "skip_intro") == "0" && stored(ini, "profiles") == "p q.txt",
           "own keys written");
+    check(run_launcher("-ini \"" + ini + "\" -set nonsense=1 -quit") == 2, "an unknown setting");
 }
 
 // A GOG or Steam copy, registered in the user's registry below a key of this run (-shops), fills the empty field.
@@ -258,53 +305,42 @@ RE_TEST(launcher_finds_a_shop_copy) {
                        static_cast<DWORD>(value.size()) + 1);
         RegCloseKey(handle);
     };
-    char temp[MAX_PATH] = {};
-    check(GetTempPathA(MAX_PATH, temp) > 0, "temp folder");
-    const std::string root = std::string(temp) + "re-startopia-shop-test";
+    const std::string root = temp_file("shop");
     CreateDirectoryA(root.c_str(), nullptr);
-    const std::string game = stand_in_game(root), ini = temp_file("launcher_shop_" + run + ".ini");
-    // Beside the launcher and in its working folder lies no game, as on a player's PC.
-    const std::string args = "-ini \"" + ini + "\" -shops \"" + key + "\" -save -quit";
+    const std::string game = stand_in_game(root);
+    const auto found = [&](const std::string& stored) { return Rig(stored, {"-shops", key}).value("game_dir"); };
 
-    check(launcher::shop_game(key).empty(), "no shop, no folder");
-    check(run_launcher(args, root.c_str()) == 0 && read_text(ini).find("game=\n") != std::string::npos,
-          "without a shop copy the field stays empty");
-
+    check(shop_game(key).empty() && found("").empty(), "no shop, no folder");
     set_value(steam, "InstallLocation", game + "\\");
-    check(launcher::shop_game(key) == game, "Steam");
+    check(shop_game(key) == game, "Steam");
     set_value(gog, "path", root);
-    check(launcher::shop_game(key) == game, "a registered folder without the game is passed over");
+    check(shop_game(key) == game, "a registered folder without the game is passed over");
     set_value(gog, "path", game);
     set_value(steam, "InstallLocation", root);
-    check(launcher::shop_game(key) == game, "GOG");
+    check(shop_game(key) == game, "GOG");
+    check(found("") == game, "the launcher takes the shop copy");
+    Rig mine;
+    check(found("game=" + mine.game + "\r\n") == mine.game, "the player's folder stays");
 
-    DeleteFileA(ini.c_str());
-    check(run_launcher(args, root.c_str()) == 0 && read_text(ini).find("game=" + game + "\n") != std::string::npos,
-          "the launcher takes the shop copy");
-    std::ofstream(ini) << "game=C:\\mine\n";
-    check(run_launcher(args, root.c_str()) == 0 && read_text(ini).find("game=C:\\mine\n") != std::string::npos,
-          "the player's folder stays");
-
-    DeleteFileA(ini.c_str());
     for (std::string path : {gog, steam})  // the leaf and every key above it that is empty now
         while (path.size() > key.size() - 1 && RegDeleteKeyA(HKEY_CURRENT_USER, path.c_str()) == ERROR_SUCCESS)
             path.erase(path.find_last_of('\\'));
 }
 
 // -play: the launcher starts the game with the chosen settings, which draws one frame and ends.
-// STARTOPIA_SHOTS=<folder> keeps pictures of the launcher's tabs.
+// STARTOPIA_SHOTS=<folder> keeps pictures of the launcher's views.
 RE_TEST_DATA(launcher_starts_the_game) {
     const std::string dir = game_dir + "/app", shot = temp_file("launcher_play.bmp"),
                       ini = temp_file("launcher_play.ini");
-    check(run_launcher("-ini \"" + ini + "\" -set \"game=" + dir +
+    check(run_launcher("-ini \"" + ini + "\" -data \"" + dir +
                        "\" -set language=German -set renderer=gdi -set resolution=800x600 -set \"shot=" + shot +
                        "\" -background -play") == 0,
           "launcher -play");
     check(read_text(shot).compare(0, 2, "BM") == 0, "the game drew a picture");
-    check(read_text(ini).find("language=German\n") != std::string::npos, "the choice is kept");
+    check(stored(ini, "language") == "German", "the choice is kept");
     if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
-        for (int tab = 0; tab < 4; ++tab)
-            check(run_launcher("-set \"game=" + dir + "\" -tab " + std::to_string(tab) + " -shot \"" + folder +
-                               "/launcher-" + std::to_string(tab) + ".bmp\" -quit") == 0,
+        for (const char* tab : {"", "game", "picture", "controls", "autopilot", "workshop"})
+            check(run_launcher("-data \"" + dir + "\" -size 960x640" + (*tab ? std::string(" -tab ") + tab : "") +
+                               " -shot \"" + folder + "/launcher-" + (*tab ? tab : "start") + ".png\" -quit") == 0,
                   "picture of the launcher");
 }

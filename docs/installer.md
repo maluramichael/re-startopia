@@ -4,10 +4,10 @@ Stand: 22.12.2026. Vorlage: re-playbook, Handbuch Kapitel 12, und das Setup von 
 
 ## Was das Setup tut
 
-`re-startopia-setup.exe` (Quellen in `setup/`) ist ein Win32-Programm mit einem Dialog, gebaut wie die Engine (v141_xp, statische Runtime, Subsystem 5.01, Manifest `asInvoker`). Es enthält `startopia.exe`, den Launcher, `LICENSE` und `NOTICE` als `RCDATA`, keine Spieldateien.
+`re-startopia-setup.exe` (Quellen in `setup/`) ist ein Win32-Programm mit einem Dialog, gebaut wie die Engine (v141_xp, statische Runtime, Subsystem 5.01, Manifest `asInvoker`). Es enthält `startopia.exe`, den Launcher, `LICENSE`, `NOTICE` und die Lizenz der Launcher-Schriften (`OFL.txt`) als `RCDATA`, keine Spieldateien.
 
-1. **Spielordner finden:** zuerst die letzte Wahl (`game` in der `startopia.ini` der Installation, dann `GameDir` im eigenen Apps-Eintrag), dann GOG (`HKLM\SOFTWARE\GOG.com\Games\1207659100`, Wert `path`), dann Steam (`HKLM\...\Uninstall\Steam App 243040`, Wert `InstallLocation`, 64-Bit-Sicht), sonst "Browse...". Die beiden Händler-Schlüssel liest `shop_game` in `launcher/model.cpp`, auch für den Launcher: ist sein Feld leer und liegt kein Spiel neben ihm, trägt er den Ordner ein.
-2. **Daten prüfen** (`missing_file` in `launcher/model.cpp`, auch für den Launcher): sechs Dateien, die die Engine für Menü und Mission 1 liest, müssen da und nicht leer sein. Kein Hash: die Engine liest nur Daten, `startopia.exe` des Originals ist ihr egal.
+1. **Spielordner finden:** zuerst die letzte Wahl (`game` in der `startopia.ini` der Installation, dann `GameDir` im eigenen Apps-Eintrag), dann GOG (`HKLM\SOFTWARE\GOG.com\Games\1207659100`, Wert `path`), dann Steam (`HKLM\...\Uninstall\Steam App 243040`, Wert `InstallLocation`, 64-Bit-Sicht), sonst "Browse...". Die beiden Händler-Schlüssel liest `shop_game` in `setup/game_check.cpp`, auch für den Launcher: ist kein Ordner gespeichert und liegt kein Spiel neben ihm, trägt er den Ordner ein.
+2. **Daten prüfen** (`game_files` in `setup/game_check.cpp`, auch für den Launcher): sechs Dateien, die die Engine für Menü und Mission 1 liest, müssen da und nicht leer sein. Kein Hash: die Engine liest nur Daten, `startopia.exe` des Originals ist ihr egal.
 3. **Installieren** nach `%LOCALAPPDATA%\Programs\re-startopia` (oder in den gewählten Ordner): Programme, Lizenzdateien, Kopie des Setups, `startopia.ini` mit dem Spielordner (andere Zeilen bleiben), Verknüpfung "RE Startopia" auf den Launcher im Startmenü und auf Wunsch auf dem Desktop, Apps-Eintrag unter `HKCU`. Ein Zielordner mit `data` wird abgelehnt, sonst würde die `startopia.exe` des Originals überschrieben.
 4. **Deinstallieren** (Knopf oder Apps-Eintrag): Programme, Lizenzdateien, `startopia.log`, Verknüpfungen und Apps-Eintrag weg. `startopia.ini` bleibt, dann bleibt auch der Ordner; Profile und Spielstände unter `%APPDATA%\re-startopia` fasst das Setup nicht an. Die laufende Setup-Kopie löscht ein verstecktes `cmd`, gestartet erst nach der letzten Meldung.
 
@@ -17,7 +17,7 @@ Für Tests: `/testroot <ordner>` legt Programm, Startmenü, Desktop und Apps-Ein
 
 ## Portable Zip
 
-`tools/build.ps1` packt `re-startopia-<version>-portable.zip`: ein Ordner mit Engine, Launcher, `LICENSE.txt`, `NOTICE.txt` und `README.txt` (`setup/portable-readme.txt`). Keine Registry, kein Startmenü.
+`tools/build.ps1` packt `re-startopia-<version>-portable.zip`: ein Ordner mit Engine, Launcher, `LICENSE.txt`, `NOTICE.txt`, `OFL.txt` und `README.txt` (`setup/portable-readme.txt`). Keine Registry, kein Startmenü.
 
 ## Release
 

@@ -122,7 +122,7 @@ Game | Sound effects and music | -
 Extras | Autopilot through mission 1 | autopilot_wins_mission_1
 Extras | Autopilot through mission 2 | autopilot_wins_mission_2
 Extras | Autopilot through mission 3 | autopilot_wins_mission_3
-Extras | Launcher | launcher_has_a_control_for_every_switch_and_setting,launcher_command_line_is_read_by_the_engine,launcher_keeps_the_ini,launcher_window_has_every_field,launcher_saves_what_its_controls_say,launcher_finds_a_shop_copy,launcher_starts_the_game
+Extras | Launcher | launcher_has_a_control_for_every_switch_and_setting,launcher_command_line_is_read_by_the_engine,launcher_keeps_the_ini,launcher_passes_only_what_can_work,launcher_refuses_what_the_engine_would_not_take,launcher_lists_the_languages_of_the_copy,launcher_box_shows_every_page,launcher_saves_what_its_controls_say,launcher_finds_a_shop_copy,launcher_starts_the_game
 Extras | Autopilot through mission 4 | autopilot_wins_mission_4
 Extras | Autopilot through mission 5 | autopilot_wins_mission_5
 Extras | Autopilot to watch in a window | app_showcase_runs_to_the_end

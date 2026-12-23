@@ -6,7 +6,7 @@ does not change it.
 
 1. Extract this folder anywhere you can write to (not into the StarTopia folder, not into
    Program Files). Do not run the exe from inside the zip. Windows XP or newer.
-2. Start re-startopia-launcher.exe. On the Game tab, "Game folder" is the folder that holds
+2. Start re-startopia-launcher.exe. "Game folder" below the box is the folder that holds
    data, missions and text; the launcher fills it in for a GOG or Steam installation.
 3. Press Play.
 
@@ -20,4 +20,4 @@ Windows SmartScreen may warn about the unsigned files the first time: "More info
 "Run anyway".
 
 Bugs, questions: https://github.com/maluramichael/re-startopia
-License: Apache-2.0, see LICENSE.txt and NOTICE.txt.
+License: Apache-2.0, see LICENSE.txt and NOTICE.txt. The fonts of the launcher: OFL.txt.

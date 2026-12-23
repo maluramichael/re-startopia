@@ -18,20 +18,13 @@
 
 #include <re/background.h>
 
-#include "model.h"
+#include "game_check.h"
 #include "platform/settings.h"
 #include "resource.h"
 #include "winui.h"
 
 namespace startopia::setup {
 namespace {
-
-using launcher::game_found;
-using launcher::missing_file;
-using launcher::quote;
-using launcher::reg_get;
-using launcher::shop_game;
-using launcher::trimmed;
 
 const char kTitle[] = "RE Startopia Setup";
 const char kAppsKey[] = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\re-startopia";
@@ -47,6 +40,24 @@ struct Places {
 };
 
 Places g_places;
+
+// One argument, quoted by the rules of CommandLineToArgvW.
+std::string quote(const std::string& value) {
+    std::string out = "\"";
+    size_t backslashes = 0;
+    for (const char c : value) {
+        if (c == '\\') {
+            ++backslashes;
+            continue;
+        }
+        // Backslashes count double only in front of a quote.
+        out.append(c == '"' ? backslashes * 2 + 1 : backslashes, '\\');
+        backslashes = 0;
+        out += c;
+    }
+    out.append(backslashes * 2, '\\');
+    return out + "\"";
+}
 
 void note(const std::string& line) {
     char temp[MAX_PATH] = {};
@@ -180,8 +191,11 @@ bool install(const std::string& game, const std::string& dir, bool desktop, std:
     const struct {
         const char* name;
         int id;
-    } files[] = {
-        {kEngine, IDR_ENGINE}, {kLauncher, IDR_LAUNCHER}, {"LICENSE.txt", IDR_LICENSE}, {"NOTICE.txt", IDR_NOTICE}};
+    } files[] = {{kEngine, IDR_ENGINE},
+                 {kLauncher, IDR_LAUNCHER},
+                 {"LICENSE.txt", IDR_LICENSE},
+                 {"NOTICE.txt", IDR_NOTICE},
+                 {"OFL.txt", IDR_FONTS}};
     for (const auto& file : files)
         if (!write_payload(dir + "\\" + file.name, file.id)) {
             error = "Could not write " + dir + "\\" + file.name + ". Is RE Startopia still running?";
@@ -246,7 +260,8 @@ bool uninstall(std::string& error, std::string& pending) {
             return false;
         }
     }
-    for (const char* name : {"LICENSE.txt", "NOTICE.txt", "startopia.log"}) DeleteFileA((dir + "\\" + name).c_str());
+    for (const char* name : {"LICENSE.txt", "NOTICE.txt", "OFL.txt", "startopia.log"})
+        DeleteFileA((dir + "\\" + name).c_str());
     DeleteFileA((g_places.start_menu + kLink).c_str());
     DeleteFileA((g_places.desktop + kLink).c_str());
     RegDeleteKeyA(HKEY_CURRENT_USER, g_places.key.c_str());

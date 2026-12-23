@@ -13,7 +13,7 @@ An own engine that reads the data of the player's StarTopia installation. No cod
 | `engine/world` | the simulation (`world`, `scuzzers`, `class_data`, see [Simulation](#simulation)), the start of a mission (`mission`), the first station segment (`station`) and the station from outside (`exterior`) as 3D scenes, the game camera (`camera`) | `formats`, `gfx` |
 | `engine/platform` | the window with its modes, mouse and keyboard, including background mode; `startopia.ini` (`settings`); sound output (waveOut); folders (`files`). Win32 and, for macOS, SDL ([macos.md](macos.md)) | anvil (`re/background.h`, `re/sdl`) |
 | `app` | `startopia.exe`: command line (`options`), wiring, the station while played (`station_play`: camera ticks and game rounds), the films before the menu (`films`), the autopilot of `-autopilot` (`autopilot`), its caption and video for `-showcase` (`showcase`, see [durchspielen.md](durchspielen.md)) | `engine` |
-| `launcher` | `re-startopia-launcher.exe`: one table (`model`) with a row per switch and ini key, a window built from it | `engine`, `app/options` |
+| `launcher` | `re-startopia-launcher.exe`: the controls of this game (`startopia.cpp`: one per switch and ini key, the game folder, the title picture from the player's loading screen) on the launcher of anvil (core and window "Big Box") | anvil (`re/launcher`), `engine`, `setup/game_check` |
 | `tests` | `startopia_test.exe` on anvil's test frame | `engine` |
 
 Shared code of the sibling projects comes from [anvil](https://github.com/maluramichael/anvil), fetched by CMake on a fixed tag.
@@ -676,7 +676,7 @@ Not built: the station map of the original's HUD.
 
 ## Invariants
 
-- Every switch of `app/options.cpp` and every key of `startopia.ini` has a row in the launcher's table; `tests/launcher_test.cpp` fails otherwise.
+- Every switch of `app/options.cpp` and every key of `startopia.ini` has a control in the launcher; `tests/launcher_test.cpp` fails otherwise.
 - A reader accepts a file only if it consumes it completely and all indices are in range. Errors are exceptions.
 - Everything runs without taking the focus and without sound when `STARTOPIA_BACKGROUND` is set.
 - XP SP3 is the minimum: toolset v141_xp, static runtime, `tools/xp_check.py` checks the imports.

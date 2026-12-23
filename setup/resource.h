@@ -12,3 +12,4 @@
 #define IDR_LAUNCHER 2001
 #define IDR_LICENSE 2002
 #define IDR_NOTICE 2003
+#define IDR_FONTS 2004

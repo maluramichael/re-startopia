@@ -15,7 +15,7 @@ Eigene Engine für StarTopia (Mucky Foot, 2001) in C++. Sie liest die Original-S
 - Lange Such-, Analyse-, Build- und Parallelläufe nur in einem Windows-Job mit harter Grenze: `uv run tools/limited.py <Prozess-GB> <Gesamt-GB> <Sekunden> <Befehl>`, in Python `from guard import limit`.
 - Prozesse nur über die eigene PID beenden, nie nach Namensmuster.
 - Spieldaten liegen unter `.local/game/` im Hauptarbeitsbaum.
-- Neuer Schalter (`app/options.cpp`) oder ini-Schlüssel: im selben Commit eine Zeile in `launcher/model.cpp`.
+- Neuer Schalter (`app/options.cpp`) oder ini-Schlüssel: im selben Commit ein Regler in `launcher/startopia.cpp`. Fenster, Aussehen und Widgets des Launchers liegen in anvil und werden dort geändert.
 
 ## Wo was liegt
 

@@ -29,7 +29,7 @@ An own engine for StarTopia (Mucky Foot, 2001), written in C++ for Windows XP an
 - **Entertainment deck.** Keys 1 and 2 or the deck buttons switch decks. Scuzzers and aliens take the lift up to a motel, a general shop, a music shop, a Love Nest run by a Siren, and plaza benches and lamps.
 - **Watch it play itself.** `-autopilot` goes from the first menu to the win screen of mission 1 (with `-station 2`, `3` or `11` through mission 2, 3 or 4, `-station 12` through mission 5) with pointer, buttons and keys only, without helps. `-showcase` shows that run in a window that leaves your focus alone, `-showcase-record` films it in Full HD with sound.
 - **Modern screens.** Any window size up to 4K and beyond, window, borderless or full screen, a wider 3D view on wide screens and a scaled interface. Direct3D 9 with a software fallback.
-- **A launcher** with every setting and start switch of the engine.
+- **A launcher** with every setting and start switch of the engine. It finds a GOG or Steam copy, and with a game folder its box shows the game's own loading screen.
 
 ![The station of mission 1 while it runs](docs/images/station.jpg)
 
@@ -37,7 +37,9 @@ An own engine for StarTopia (Mucky Foot, 2001), written in C++ for Windows XP an
 | --- | --- | --- |
 | Hire the Salt Hogs who arrive | Draw a berth, then furnish it | The station from outside |
 
-All pictures are taken by the engine itself (`pwsh -File tools/shots.ps1`).
+![The launcher](docs/images/launcher.png)
+
+All pictures are taken by the engine and the launcher themselves (`pwsh -File tools/shots.ps1`).
 
 ## Not there yet
 

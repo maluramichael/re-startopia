@@ -21,3 +21,8 @@ The tables are data of the format, not work of FFmpeg: the game's own
 binkw32.dll holds them as well. docs/architecture.md says part by part what
 came from where. Bink is a format of RAD Game Tools; this project is not
 connected with them.
+
+The launcher (re-startopia-launcher.exe) is built on anvil
+(https://github.com/maluramichael/anvil, Apache-2.0) and embeds the Archivo
+fonts (SIL Open Font License 1.1, see OFL.txt beside the programs) and uses
+stb_truetype (public domain).

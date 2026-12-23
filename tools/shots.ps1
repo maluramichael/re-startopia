@@ -21,3 +21,17 @@ foreach ($pair in @{ station = "gallery_station"; hire = "alien_panel"; berth = 
 	try { $picture.Save((Join-Path $repo "docs/images/$($pair.Key).jpg"), $codec, $quality) }
 	finally { $picture.Dispose() }
 }
+
+# The launcher: a stand-in folder with every file it asks for, so that it shows our own title drawing and not the
+# loading screen of the game. Named relatively, so that no path of this computer stands in the picture.
+$stand = Join-Path $shots "StarTopia"
+foreach ($file in "data/Screens/backdrop texture.tga.ddt", "data/Screens/loading screen.tga", "data/JohnTestFont1.tga",
+	"data/Avatar/avatar.SSM", "data/sfx/music/menu.TFA", "missions/01/mish01.txt") {
+	$path = Join-Path $stand $file
+	New-Item -ItemType Directory -Force (Split-Path -Parent $path) | Out-Null
+	Set-Content -Path $path -Value "x" -NoNewline
+}
+$launcher = Start-Process (Join-Path $repo ".local/bin/re-startopia-launcher.exe") -WorkingDirectory $shots -PassThru `
+	-ArgumentList "-data StarTopia -size 960x640 -shot `"$(Join-Path $repo "docs/images/launcher.png")`" -quit"
+if (-not $launcher.WaitForExit(60000)) { $launcher.Kill(); throw "the launcher did not end" }
+if ($launcher.ExitCode -ne 0) { throw "launcher picture failed: $($launcher.ExitCode)" }
