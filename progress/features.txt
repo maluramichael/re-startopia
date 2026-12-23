@@ -109,7 +109,7 @@ Missions | Mission 10: The Siren Agency | -
 
 Modes | Tutorial panels and their conditions | tutorial_1_is_finished,tutorial_scripts_load
 Modes | Tutorial 1: Building and Beaming | tutorial_1_is_finished
-Modes | Tutorial 2: Advanced Building and Aliens | -
+Modes | Tutorial 2: Advanced Building and Aliens | tutorial_2_is_finished
 Modes | Tutorial 3: Cargo and Trading | -
 Modes | Tutorial 4: Biodeck Basics | -
 Modes | Tutorial 5: Combat and Conquest | -

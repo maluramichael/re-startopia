@@ -660,6 +660,7 @@ private:
     void discharge(Peep& p);         // after the treatment
     void pay(Peep& p, const Room& room, int price);  // a visitor, and what it adds if it is in a good mood
     bool unpack(const PortablePlacement& crate, int x, int y, Deck deck, int quarter_turns);
+    void add_scuzzer(Deck deck, int x, int y, bool police);
     bool build(const PortablePlacement& crate, const RoomPlacement& plan);
     void tag_price(int amount, const Room& room);
     void add_site(const RoomPlacement& at);

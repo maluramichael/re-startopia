@@ -390,7 +390,7 @@ RE_TEST_DATA(station_cargo_hold) {
     check(world.buffer.size() == 1 && world.buffer[0].rot < 0.5f, "the fresher one");
 }
 
-// The bulkhead before the first segment opens with a click too once the script offers it, and the camera may go there.
+// The bulkhead before the first segment too has its button once the script offers it, and the camera may go there.
 RE_TEST_DATA(station_left_bulkhead) {
     Player play(game_dir, 3);
     StationPlay& station = play.station;
@@ -404,7 +404,14 @@ RE_TEST_DATA(station_left_bulkhead) {
         const std::optional<std::array<int, 2>> on =
             screen_of(station.camera, {0.5f * kCellSize, 15.5f * kCellSize, 0});
         check(on.has_value(), "in view");
-        if (on) station.point((*on)[0], (*on)[1]), play.press();
+        if (!on) return;
+        station.point((*on)[0], (*on)[1]);
+        station.cancel();
+        if (const std::optional<Rect> button = station.hand.door_button()) {
+            const re::ViewRect v = station.layout().place(*button);
+            station.point(v.x + v.w / 2, v.y + v.h / 2);
+            play.press();
+        }
     };
     click();
     check(world.segments() == 1, "not offered yet");

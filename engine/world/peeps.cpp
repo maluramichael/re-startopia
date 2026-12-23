@@ -411,6 +411,12 @@ void World::appear(Peep p, const std::vector<int>& needs) {
 }
 
 void World::add_peep(const Guest& guest) {
+    // The script's droids are no peeps (tutorial 2 builds with the one it places).
+    if (guest.at && (guest.race == "scutter" || guest.race == "police_scutter")) {
+        add_scuzzer(Deck::kSub, guest.at->at(0), guest.at->at(1), guest.race == "police_scutter");
+        ++revision_;
+        return;
+    }
     Peep p;
     p.talent = guest.talent;
     p.race = guest.race;

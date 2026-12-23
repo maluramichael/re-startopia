@@ -204,8 +204,8 @@ Die Skripte `30` bis `34` führen mit `tutorial "tutorial_tutorialNN" set <Varia
 | `special <Wert>` | der Skriptwert ist nicht 0 |
 | `special placeroom [n]` | der Zeiger hat den Zustand (`0x9BF8A0`): ohne `n` oder 0 = Plan liegt und wartet auf Accept (`0x56`), 1 = Plan am Zeiger (`0x55`), 2 = erste Ecke gesetzt (`0x57`), 3 = Seite oder Ecke aufgenommen (`0x58`). Die Bedeutung der Zustände ist aus den Tutorialtexten erschlossen. |
 | `message N` | die Meldung mit der Nummer N ist weg |
-| `"Knopfname"` | der Knopf wird gedrückt (`opencratebutton`, `roompanelokbutton`) |
-| `findportable`, `findpeep`, `findroom` | das Fenster dazu geht auf; gibt es nichts Passendes, gilt die rechte Taste |
+| `"Knopfname"` | der Knopf wird gedrückt (`opencratebutton`, `roompanelokbutton`, `addfurniturebutton`, `segmentdoor`) |
+| `findportable`, `findpeep`, `findroom` | das Fenster dazu geht auf (Exe `0x56CB20`, `0x56DDC0`, `0x56DB90`); gibt es nichts Passendes, gilt die rechte Taste |
 
 Das Panel steht wie im Original mittig, 0,175 der Bildhöhe von oben, mit weißer Linie zum Ziel (Kiste, Knopf). Aussehen nach Aufnahmen des Originals von Hand gezeichnet. `pbuffer <Variable>` schreibt die Zahl der Kisten im Puffer in die Variable (vermutet aus der Verwendung), `evaporate <Typ> <n>` entfernt Kisten.
 
@@ -313,7 +313,9 @@ Offen: ob das Original eine Kiste als Hindernis zählt, ließ sich nicht prüfen
 
 **Bogen beim Einrichten:** Solange ein neuer Raum eingerichtet wird, liegt sein blauer Bogen auf dem Boden, die Möbel stehen darüber (im Video des Tutorials 2 zu sehen). Er liegt wie jede Blaupause 10 Einheiten über dem Boden. Ein fertiger Raum, der wieder geöffnet wird, hat seinen eigenen Boden und bekommt keinen Bogen (Annahme).
 
-**Einrichten:** Danach setzt man Kojen und Türen in den Plan, ein Klick auf ein Stück nimmt es wieder heraus, Accept baut, Cancel verwirft ohne Kosten. Ein Klick auf eine fertige Koje öffnet sie wieder.
+**Einrichten:** Danach setzt man Kojen und Türen in den Plan, ein Klick auf ein Stück nimmt es wieder heraus, Accept baut, Cancel verwirft ohne Kosten. Eine fertige Koje öffnet der Knopf ihres Raumfensters wieder (Rechtsklick auf den Raum).
+
+**Room window, bulkhead button, single pieces** (recordings of tutorial 2 and manual): a right click on a standing room of free size brings up its window, the green cube in the middle of its three slots (`32newmain`) opens it for furnishing again. The original has a window for every room, with power and demolish beside it; ours only where there is something to furnish. A right click on a closed bulkhead the script has offered brings up the large button (`door icons/32unlock`), a left click on it opens the segment. A bench or a lamp comes straight out of a `furniture_plan_crate`, also onto the engineering deck: the first click lays its blueprint, the second sets it up at once, without a scuzzer. Not built: segments cost nothing (the exe has `SEGMENT_FROM_SCRATCH_COST`), bench and lamp cannot be turned by dragging, and the build menu offers them on the entertainment deck only (assumption).
 
 | Regel | Beleg |
 | --- | --- |
@@ -389,7 +391,7 @@ Gekauftes geht in einen Frachtraum mit freiem Platz, sonst auf den Boden (Exe `0
 
 Assumed: the shelves are filled from the bottom up. In the original a droid sorts the crates in, one after another. Missing: that droid and the barrier moving, and the auction.
 
-The segments (`World::span`): 0 is the one the mission starts with, those before it count down from -1, and so do their cells. The script's numbers go around the whole ring; `World::segment_numbered` turns them into ours the short way round. Either neighbour can be opened once `unlock` has offered it, with a click on the bulkhead.
+The segments (`World::span`): 0 is the one the mission starts with, those before it count down from -1, and so do their cells. The script's numbers go around the whole ring; `World::segment_numbered` turns them into ours the short way round. Either neighbour can be opened once `unlock` has offered it, with the button a right click on the bulkhead brings up.
 
 ## Scuzzers
 

@@ -39,14 +39,15 @@ public:
     // click on an edge or a corner takes those sides along with the pointer, a click inside it the whole plan, and the
     // next click sets it down if it still fits; Accept goes on to the furniture. There the chosen piece is set down
     // with a click, a click on a piece takes it out, and Accept builds the room. A click on a standing room of free
-    // size opens it again, one on a piece of furniture in it beams that up, as one on a scuzzer or a body does. A click
-    // on the closed bulkhead at the end of the player's segments opens it once the script offers that.
+    // size beams up the piece of furniture there, as one on a scuzzer or a body does. A click on the edit button of a
+    // room's window opens the room again, one on the large button of a bulkhead opens the segment behind it.
     bool press(const Camera& camera, World& world);
     // Drops the blueprint, closes what is open and lets go of the slot; nothing is paid. With nothing of that: the
     // build menu opens (the original's right click on the floor).
     void cancel(const World& world);
     // The right button at the pointer: on a crate on the floor its window comes up, with the icon that unpacks it, on a
-    // peep the alien panel. A second one closes that. Anywhere else: cancel().
+    // peep the alien panel, on a standing room of free size its window, on a closed bulkhead the button that opens it,
+    // once the script offers that. A second one closes that. Anywhere else: cancel().
     void menu_press(const Camera& camera, const World& world);
     void show_peep(const World& world, int number);  // the alien panel for that peep
     // The deck in view: that is where things are put and picked. Closes what belongs to the deck left behind.
@@ -107,12 +108,18 @@ public:
 
     // kHire hires the chosen visitor, kFire fires the chosen resident, kPromote gives it the next rank. kAccept and
     // kDecline are those of the build window.
-    enum Button { kUnpack, kRotate, kCancel, kAccept, kHire, kFire, kDecline, kPromote };
+    enum Button { kUnpack, kRotate, kCancel, kAccept, kHire, kFire, kDecline, kPromote, kEdit };
     // Where the Accept button of the build window is, while it is shown.
     std::optional<Rect> accept_button(const World& world) const {
         if (!shown(world, kAccept)) return std::nullopt;
         return button(kAccept, ui_.ui_width, ui_.ui_height);
     }
+    // Where the edit button of a room's window and the button over a bulkhead are, while they are shown.
+    std::optional<Rect> edit_button() const {
+        if (room_ < 0) return std::nullopt;
+        return button(kEdit, ui_.ui_width, ui_.ui_height);
+    }
+    std::optional<Rect> door_button() const;
     // Where they are in a window this many interface pixels large.
     static Rect slot(int index, int ui_width = kScreenWidth, int ui_height = kScreenHeight);
     static Rect button(Button which, int ui_width = kScreenWidth, int ui_height = kScreenHeight);
@@ -123,6 +130,8 @@ private:
     bool shown(const World& world, Button which) const;
     bool plan_selected(const World& world) const;
     bool knowledge_selected(const World& world) const;
+    bool single_piece(const World& world) const;  // the crate in hand holds a bench or a lamp
+    bool build_rigid(World& world);               // the laid blueprint of fixed size
     bool crate_selected(const World& world, const char* type) const;
     std::string plan_type(const World& world) const;  // of the blueprint: the crate's or the menu's
     bool drawing_plan(const World& world) const;
@@ -181,6 +190,12 @@ private:
     bool standing_ = false;  // that crate is being unpacked, instead of one from the buffer
     int editing_ = -1;       // index of that room, -1: draft_ is a new one
     int factory_ = -1, hold_ = -1, page_ = 0;
+    int room_ = -1;  // the room whose window is up
+    struct Door {
+        int segment;     // behind the bulkhead
+        int ui_x, ui_y;  // of the pointer when its button came up
+    };
+    std::optional<Door> door_;
     std::string tool_;  // the piece to set down; none while the plan itself is still open
     std::vector<std::string> actions_, sounds_;
     std::string dir_;

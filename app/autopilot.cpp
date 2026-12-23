@@ -598,11 +598,21 @@ bool Autopilot::start_something(const StationPlay& play) {
     plan_.reset();
     if (world.can_open(world.span().end())) {
         step_ = "Opening a new segment";
-        const int end = world.span().end_cell() - 1;
-        if (click_floor(play, 0, end + 0.5f, 8.5f, [=](const Vec3& at) {
-                return cell_of(at.x) == end && cell_of(at.y) >= 2 && cell_of(at.y) < 14;
-            }))
+        // The right button on the bulkhead brings up the button that opens it.
+        if (const std::optional<Rect> button = play.hand.door_button()) {
+            click(play, *button);
             say("round " + std::to_string(world.round()) + ": opens a segment");
+            return true;
+        }
+        const int end = world.span().end_cell() - 1;
+        if (const std::optional<Point> door = find(play, 0, [=](const Vec3& at) {
+                return cell_of(at.x) == end && cell_of(at.y) >= 2 && cell_of(at.y) < 14;
+            })) {
+            send_({Input::Kind::kMove, (*door)[0], (*door)[1]});
+            right_click();
+        } else {
+            click_floor(play, 0, end + 0.5f, 8.5f, [](const Vec3&) { return false; });
+        }
         return true;
     }
     const bool recycler = recycler_works(world);

@@ -6,7 +6,7 @@
 
 An own engine for StarTopia (Mucky Foot, 2001), written in C++ for Windows XP and later. It reads the data files of your own copy of the game. It contains no code from the original executables and no game data.
 
-**Where it stands:** work in progress. Missions 1 to 5, "The Groulien Workers Party", "The Grey Council", "The Targ Collective", "The Galactic Rehabilitation Authority" and "The Turakken Committee", tutorial 1 and the sandbox can be played from the main menu. The campaign stops after mission 5.
+**Where it stands:** work in progress. Missions 1 to 5, "The Groulien Workers Party", "The Grey Council", "The Targ Collective", "The Galactic Rehabilitation Authority" and "The Turakken Committee", tutorials 1 and 2 and the sandbox can be played from the main menu. The campaign stops after mission 5.
 
 ## Status
 
@@ -43,7 +43,7 @@ All pictures are taken by the engine and the launcher themselves (`pwsh -File to
 
 ## Not there yet
 
-- Missions 6 to 10, tutorials 2 to 5 and multiplayer. The sandbox has no computer players, no research and no bio deck.
+- Missions 6 to 10, tutorials 3 to 5 and multiplayer. The sandbox has no computer players, no research and no bio deck.
 - Mission 4 without the Security Column.
 - The other rooms of the entertainment deck (bars, holosuite, larger hotels and more).
 - The bio deck, combat and the rest of the economy.

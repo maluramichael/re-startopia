@@ -1,5 +1,7 @@
 // The tutorials played to their end with what a player has: the pointer and both buttons on the station as the window
 // gets them. With STARTOPIA_SHOTS each new panel leaves a picture.
+#include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <optional>
 #include <string>
@@ -87,6 +89,61 @@ struct Play {
         return {320, 300};
     }
 
+    // Holds the camera keys until the spot is well inside the picture, below the panel.
+    std::array<int, 2> look_at(float x, float y, float height = 0) {
+        for (int i = 0; i < 600; ++i) {
+            const auto p = screen_of(station.seen(), {x * kCellSize, y * kCellSize, -height});
+            const Layout& l = station.layout();
+            if (p) {
+                const std::array<int, 2> on{static_cast<int>(l.x + (*p)[0] * l.scale),
+                                            static_cast<int>(l.y + (*p)[1] * l.scale)};
+                if (on[0] > 100 && on[0] < 540 && on[1] > 190 && on[1] < 430) {
+                    station.keys = CameraInput();
+                    return on;
+                }
+            }
+            const Camera& camera = station.seen();
+            const auto middle = pick(camera, kSceneWidth / 2, kSceneHeight * 6 / 10);
+            check(middle.has_value(), "the camera looks at the floor");
+            const float dx = x * kCellSize - middle->x, dy = y * kCellSize - middle->y;
+            const float angle = camera.yaw * 3.14159265f / 1024;
+            const float ahead = -std::sin(angle) * dx - std::cos(angle) * dy,
+                        aside = std::cos(angle) * dx - std::sin(angle) * dy;
+            station.keys->forward = ahead > kCellSize, station.keys->back = ahead < -kCellSize;
+            station.keys->right = aside > kCellSize, station.keys->left = aside < -kCellSize;
+            run(2);
+        }
+        check(false, "the camera does not get there: " + progress());
+        return {320, 300};
+    }
+
+    // The free size plan of tutorial 2: a berth of five by four cells with its corner here.
+    static constexpr int kPlanX = 3, kPlanY = 6, kPlanAlong = 5, kPlanAcross = 4;
+
+    void left_cell(int x, int y, float height = kBlueprintHeight) {
+        const std::array<int, 2> to = look_at(x + 0.5f, y + 0.5f, height);
+        left(to[0], to[1]);
+    }
+
+    // A row of the build window, then cells of the plan until one more piece of that kind stands.
+    void fit(const std::string& piece) {
+        const std::vector<std::string> rows = station.hand.pieces(world());
+        const auto row = std::find(rows.begin(), rows.end(), piece);
+        check(row != rows.end(), piece + " is offered");
+        left(Hand::row(static_cast<int>(row - rows.begin()), static_cast<int>(rows.size()), station.layout().ui_width,
+                       station.layout().ui_height));
+        const RoomPlacement plan = *station.hand.draft();
+        const size_t before = plan.fittings.size();
+        // A bunk at the far wall, the door in the near one.
+        for (int n = 0; n < plan.along * plan.across; ++n) {
+            const int x = plan.x + n % plan.along;
+            const int y = piece == "door" ? plan.y + plan.across - 1 - n / plan.along : plan.y + n / plan.along;
+            left_cell(x, y);
+            if (station.hand.draft()->fittings.size() > before) return;
+        }
+        check(false, "no place for " + piece);
+    }
+
     // Clicks the floor until the held blueprint lies.
     void lay() {
         for (int y = 300; y < 460; y += 20)
@@ -112,6 +169,7 @@ struct Play {
         if (message)
             for (const std::string& key : message->keys)
                 if (said.find(key + " ") == std::string::npos) said += key + " ";
+        const std::optional<RoomPlacement>& draft = station.hand.draft();
         if (tutorial()) {
             const Tutorial t = *tutorial();
             if (seen.find(t.key + " ") == std::string::npos) {
@@ -158,8 +216,29 @@ struct Play {
                 return;
             }
             const int cursor = station.hand.cursor(world());
+            const bool drawn = world().cargo("hard_plan_crate", "berth") > 0;  // tutorial 2 draws its room
+            if (t.wait == Tutorial::Wait::kCursor && t.number == 0x57 &&
+                cursor == 0) {  // the drawn plan is at the pointer
+                left_cell(kPlanX, kPlanY);
+                return;
+            }
+            if (t.wait == Tutorial::Wait::kCursor && t.number == 0x56 && cursor == 0x57) {
+                left_cell(kPlanX + kPlanAlong - 1, kPlanY + kPlanAcross - 1);
+                return;
+            }
             if (t.wait == Tutorial::Wait::kCursor && t.number == 0x56 && cursor == 0x55) {
-                lay();
+                if (drawn && draft)
+                    left_cell(draft->x + draft->along / 2, draft->y + draft->across / 2);
+                else
+                    lay();
+                return;
+            }
+            if (t.wait == Tutorial::Wait::kCursor && t.number == 0x58 && cursor == 0x56) {
+                left_cell(draft->x, draft->y + draft->across / 2);  // a side
+                return;
+            }
+            if (t.what == "roompanelokbutton" && cursor == 0x58) {
+                left_cell(draft->x, draft->y + draft->across / 2);  // set down where it was
                 return;
             }
             if (t.wait == Tutorial::Wait::kCursor && t.number == 0x55 && cursor == 0x56) {
@@ -167,16 +246,57 @@ struct Play {
                 return;
             }
             if (t.what == "roompanelokbutton") {
+                // A room that is being furnished for the first time wants its bunk and its door.
+                if (draft && !station.hand.tool().empty() && world().count("berth") == 0 && draft->fittings.empty()) {
+                    fit("bunk");
+                    fit("door");
+                }
                 const std::optional<Rect> accept = station.hand.accept_button(world());
                 check(accept.has_value(), "Accept is there: " + progress());
                 left(*accept);
                 return;
+            }
+            if (t.what.rfind("findroom ", 0) == 0) {
+                for (const Room& room : world().rooms())
+                    if (room.at.type == t.what.substr(9)) {
+                        const std::array<int, 2> to =
+                            look_at(room.at.x + room.size.along / 2.0f, room.at.y + room.size.across / 2.0f);
+                        right(to[0], to[1]);
+                        shot("room_window");
+                        return;
+                    }
+            }
+            if (t.what == "addfurniturebutton") {
+                const std::optional<Rect> edit = station.hand.edit_button();
+                check(edit.has_value(), "the room's window is up: " + progress());
+                left(*edit);
+                return;
+            }
+            if (t.what == "segmentdoor") {
+                if (const std::optional<Rect> button = station.hand.door_button()) {
+                    left(*button);
+                    return;
+                }
+                const std::array<int, 2> to = look_at(world().span().end_cell() - 0.5f, 8.5f);
+                right(to[0], to[1]);
+                shot("bulkhead_button");
+                return;
+            }
+            if (t.what.rfind("findpeep ", 0) == 0) {
+                for (const Peep& p : world().peeps())
+                    if (p.race == t.what.substr(9)) {
+                        const std::array<int, 2> to = look_at(p.x + 0.5f, p.y + 0.5f, 40);
+                        right(to[0], to[1]);
+                        return;
+                    }
             }
         }
         if (message && (!tutorial() || tutorial()->wait == Tutorial::Wait::kMessage || message->choice)) {
             left(station.panel.tick_button());
             return;
         }
+        // The bench's blueprint lies and no panel says more: the second click sets it up.
+        if (!tutorial() && station.hand.cursor(world()) == 0x56) left(320, 300);
         run(24);
     }
 
@@ -185,9 +305,14 @@ struct Play {
     }
 
     std::string progress() {
-        return "round " + std::to_string(world().round()) + ", cursor " + std::to_string(station.hand.cursor(world())) +
-               ", waiting for " + (tutorial() ? tutorial()->key + " " + tutorial()->what : "nothing") + ", seen " +
-               seen;
+        std::string rooms;
+        for (const Room& room : world().rooms())
+            rooms +=
+                " " + room.at.type + (room.built() ? "" : " (site)") + " " + std::to_string(room.at.fittings.size());
+        return "rooms" + rooms + ", scuzzers " + std::to_string(world().scuzzers().size()) + ", energy " +
+               std::to_string(world().energy.stored) + ", round " + std::to_string(world().round()) + ", cursor " +
+               std::to_string(station.hand.cursor(world())) + ", waiting for " +
+               (tutorial() ? tutorial()->key + " " + tutorial()->what : "nothing") + ", seen " + seen;
     }
 };
 
@@ -207,6 +332,20 @@ RE_TEST_DATA(tutorial_1_is_finished) {
     check(play.seen.find("tutorial_tutorial21 ") == std::string::npos, "never ahead of the script: " + play.seen);
     check(play.said.find("tutorial_tutorial23 ") != std::string::npos, "the closing message: " + play.said);
     check(play.world().count("collector") == 1 && play.world().scutter_count() == 1, "a scuzzer built the collector");
+}
+
+RE_TEST_DATA(tutorial_2_is_finished) {
+    Play play(game_dir, 31);
+    play.play();
+    check(play.station.script.result() == MissionRun::Result::kWon, "won: " + play.progress());
+    // The bench out of its crate, the berth drawn, changed and furnished, the room window, the bulkhead, the grey.
+    for (const char* key : {"24", "25", "26", "27", "28", "29", "30", "31", "32", "33",
+                            "34", "35", "36", "41", "42", "43", "44", "45", "46", "47"})
+        check(play.seen.find("tutorial_tutorial" + std::string(key) + " ") != std::string::npos,
+              "panel " + std::string(key) + ": " + play.seen);
+    check(play.world().count("plaza_bench") == 1, "the bench stands");
+    check(play.world().count("berth") == 1 && play.world().fitted("bunk") >= 1, "the berth has its bunk");
+    check(play.world().segments() == 2, "the second segment is open");
 }
 
 // Every tutorial's script is understood as far as its commands go; tutorial 5 waits for combat.

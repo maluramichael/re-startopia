@@ -12,7 +12,8 @@
 // click beams a crate into the pattern buffer, puts it down or unpacks it; r turns the blueprint, the right button
 // drops it. A click sets the blueprint down, another takes it up again, Accept builds it. A plan of free size takes two
 // corners; a click on an edge or corner resizes it, one inside moves it, and Accept goes on to bunks and a door, Accept
-// again builds. A click on the finished room furnishes it anew.
+// again builds. The right button on a finished room of free size brings up its window with the button that furnishes it
+// anew, on a closed bulkhead the button that opens the segment behind it.
 // -autopilot plays from the menus to the win screen of mission 1, with -station 2, 3 or 11 those, with the inputs of a
 // player (autopilot.h), at the speed of the game; Esc ends it. With -background it runs as fast as it can, silent and
 // unseen, -shot writes the last picture, and the exit code is 0 if the mission was won. The films before the menu run
@@ -786,10 +787,10 @@ int run(const Options& o) {
             picture = decode_tga(read_file(dir + "/data/Screens/loading screen.tga"));
             loading = true;
             window.redraw_now();
-            // ponytail: tutorials 2 to 5 need rooms and tools that do not exist yet; as with a damaged saved game
+            // ponytail: tutorials 3 to 5 need rooms and tools that do not exist yet; as with a damaged saved game
             // the player is back at the missions.
             try {
-                if (mission > 30 && mission <= 34) throw std::runtime_error("this tutorial cannot be played yet");
+                if (mission > 31 && mission <= 34) throw std::runtime_error("this tutorial cannot be played yet");
                 if (front->from_save())
                     load_saved();
                 else

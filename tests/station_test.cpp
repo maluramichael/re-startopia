@@ -994,7 +994,11 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
         shot("berth_built");
 
         // Opened again: a bunk less, then left as it was.
-        check(!cell(3, 8) && hand.draft(), "the berth opens, at its furniture");
+        point_at(3.5f, 8.5f, 0);
+        hand.menu_press(camera, world);
+        check(hand.edit_button() && !hand.draft(), "the right button brings up the room's window");
+        click(*hand.edit_button());
+        check(hand.draft().has_value(), "the berth opens, at its furniture");
         check(hand.ghosts(camera, world).size() == 1, "on its own floor, without a sheet");
         check(cell(1, 6) && hand.draft()->fittings.size() == 8, "a bunk out");
         click(Hand::button(Hand::kDecline));
@@ -1431,5 +1435,10 @@ RE_TEST_DATA(station_beams_bodies_scuzzers_and_furniture) {
     check(!hand.ghost(camera, world)->fits && !hand.press(camera, world) && world.buffer.size() == 1, "taken: red");
     for (int i = 0; i < 3; ++i) hand.rotate();
     check(click(4.5f, 5.5f) && world.buffer.empty() && world.rooms()[number].at.fittings.back().x == 4, "put down");
-    check(!click(3.5f, 8.5f) && hand.draft(), "the floor of the room opens it");
+    check(!click(3.5f, 8.5f) && !hand.draft(), "a click on the floor leaves the room shut");
+    hand.menu_press(camera, world);
+    check(hand.edit_button().has_value(), "the right button brings up its window");
+    const Rect edit = *hand.edit_button();
+    hand.point(edit.x + 1, edit.y + 1);
+    check(!hand.press(camera, world) && hand.draft(), "its button opens the room");
 }

@@ -20,8 +20,8 @@ constexpr float kCrateMiddle = 58;
 // The buttons in the bottom left.
 constexpr std::pair<Hand::Button, const char*> kCorner[] = {
     {Hand::kUnpack, "Unpack"}, {Hand::kRotate, "Rotate"}, {Hand::kCancel, "Cancel"}};
-constexpr Hand::Button kButtons[] = {Hand::kUnpack,  Hand::kRotate, Hand::kCancel, Hand::kAccept,
-                                     Hand::kDecline, Hand::kHire,   Hand::kFire,   Hand::kPromote};
+constexpr Hand::Button kButtons[] = {Hand::kUnpack, Hand::kRotate, Hand::kCancel,  Hand::kAccept, Hand::kDecline,
+                                     Hand::kHire,   Hand::kFire,   Hand::kPromote, Hand::kEdit};
 // The build window: rows of 12 over the panel with Accept, Decline and the room's name.
 constexpr int kWindowWide = 162, kRowHigh = 12, kPanelHigh = 95;
 // Colours premultiplied by alpha, for the see-through slots and lists.
@@ -107,6 +107,8 @@ Rect Hand::button(Button which, int ui_width, int ui_height) {
             return {panel.x + 24, panel.y + 6, 55, 19};
         case kDecline:
             return {panel.x + 84, panel.y + 6, 55, 19};
+        case kEdit:  // the middle one of the three slots of the panel
+            return {panel.x + 64, panel.y + 50, 35, 31};
         case kHire:
             return {alien_window(ui_width).x + 144, alien_window(ui_width).y + 36, 46, 43};
         case kFire:
@@ -151,7 +153,13 @@ bool Hand::knowledge_selected(const World& world) const {
 }
 
 bool Hand::plan_selected(const World& world) const {
-    return crate_selected(world, "hard_plan_crate") && room_known(crate(world)->content);
+    return (crate_selected(world, "hard_plan_crate") || crate_selected(world, "furniture_plan_crate")) &&
+           room_known(crate(world)->content);
+}
+
+// A bench or a lamp straight from its crate: the second click sets it up, there is no window (video of tutorial 2).
+bool Hand::single_piece(const World& world) const {
+    return order_.empty() && crate_selected(world, "furniture_plan_crate") && plan_selected(world);
 }
 
 std::string Hand::plan_type(const World& world) const {
@@ -168,7 +176,8 @@ void Hand::show(Deck deck) {
     deck_ = deck;
     draft_.reset(), corner_.reset(), grab_.reset(), opened_.reset();
     menu_ = standing_ = false;
-    peep_ = factory_ = hold_ = editing_ = -1;
+    peep_ = factory_ = hold_ = editing_ = room_ = -1;
+    door_.reset();
 }
 
 std::vector<std::string> Hand::orders(const World& world) const {
@@ -176,7 +185,10 @@ std::vector<std::string> Hand::orders(const World& world) const {
     for (const char* type :
          {"vendor", "lavotron", "berth", "sick_bay", "laboratory", "securitycontrol", "brig", "hotel_one",
           "shop_general", "shop_music", "love_nest", "plaza_bench", "plaza_lamp", "satcom", "workshop", "cargo_bay"})
-        if (room_allowed(type, deck_) && world.can_order(type)) out.push_back(type);
+        // Bench and lamp stand on the engineering deck only when they come out of a crate (tutorial 2).
+        if (room_allowed(type, deck_) && !(deck_ == Deck::kSub && std::string(type).rfind("plaza_", 0) == 0) &&
+            world.can_order(type))
+            out.push_back(type);
     return out;
 }
 
@@ -196,9 +208,11 @@ bool Hand::shown(const World& world, Button which) const {
         const Peep* p = numbered(world, peep_);
         return p && p->resident && p->rank < kRankMost;
     }
+    if (which == kEdit) return room_ >= 0;
     // While the plan is taken up there is no window, the next click sets it down.
-    if (which == kDecline) return (draft_ && !grab_) || menu_ || factory_ >= 0 || hold_ >= 0;
-    return draft_ && !grab_;
+    const bool planned = draft_ && !grab_ && !single_piece(world);
+    if (which == kDecline) return planned || menu_ || factory_ >= 0 || hold_ >= 0 || room_ >= 0;
+    return planned;
 }
 
 int Hand::cursor(const World& world) const {
@@ -222,8 +236,9 @@ std::string Hand::hint(const World& world) const {
 
 void Hand::cancel(const World& world) {
     const bool anything = opened(world) >= 0 || selected_ >= 0 || peep_ >= 0 || unpacking_ || draft_ || menu_ ||
-                          factory_ >= 0 || hold_ >= 0;
-    factory_ = hold_ = -1;
+                          factory_ >= 0 || hold_ >= 0 || room_ >= 0 || door_;
+    factory_ = hold_ = room_ = -1;
+    door_.reset();
     page_ = 0;
     selected_ = -1;
     peep_ = -1;
@@ -303,21 +318,64 @@ std::optional<Rect> Hand::crate_icon(const World& world) const {
 }
 
 void Hand::menu_press(const Camera& camera, const World& world) {
-    const bool busy =
-        opened_ || peep_ >= 0 || selected_ >= 0 || unpacking_ || draft_ || menu_ || factory_ >= 0 || hold_ >= 0;
-    if (!busy && peep_under(camera, world) >= 0) {
-        peep_ = peep_under(camera, world);
-        return;
-    }
-    const int crate = busy ? -1 : crate_under(camera, world);
-    if (crate < 0 || world.portables[static_cast<size_t>(crate)].type == "junk" ||
-        world.portables[static_cast<size_t>(crate)].type == kDeadBody) {
+    const bool busy = opened_ || peep_ >= 0 || selected_ >= 0 || unpacking_ || draft_ || menu_ || factory_ >= 0 ||
+                      hold_ >= 0 || room_ >= 0 || door_;
+    if (busy) {
         cancel(world);
         return;
     }
-    const PortablePlacement& p = world.portables[static_cast<size_t>(crate)];
-    opened_ = Opened{p.x, p.y, ui_x_, ui_y_};
-    actions_.push_back("findportable " + p.type + (p.content.empty() ? "" : " " + p.content));
+    if (const int peep = peep_under(camera, world); peep >= 0) {
+        peep_ = peep;
+        actions_.push_back("findpeep " + numbered(world, peep)->race);
+        return;
+    }
+    if (const int crate = crate_under(camera, world); crate >= 0) {
+        const PortablePlacement& p = world.portables[static_cast<size_t>(crate)];
+        if (p.type != "junk" && p.type != kDeadBody) {
+            opened_ = Opened{p.x, p.y, ui_x_, ui_y_};
+            actions_.push_back("findportable " + p.type + (p.content.empty() ? "" : " " + p.content));
+            return;
+        }
+    }
+    if (const std::optional<Vec3> at = pick(camera, x_, y_)) {
+        // A room that takes furniture has its window, with the button that opens it again.
+        // ponytail: the original has one for every room (power, demolish); add them with those buttons.
+        const Room* room = world.room_at(deck_, cell_of(at->x), cell_of(at->y));
+        if (room && room->built() && room_scalable(room->at.type)) {
+            room_ = static_cast<int>(room - world.rooms().data());
+            actions_.push_back("findroom " + room->at.type);
+            return;
+        }
+        // A bulkhead at either end of the player's segments, once the script offers the one behind it: the large
+        // button that opens it.
+        const Span& own = world.span();
+        const int x = cell_of(at->x);
+        const std::optional<int> behind = x >= own.end_cell() - 1 ? std::optional<int>(own.end())
+                                          : x <= own.first_cell() ? std::optional<int>(own.first - 1)
+                                                                  : std::nullopt;
+        if (!room && behind && world.can_open(*behind)) {
+            door_ = Door{*behind, ui_x_, ui_y_};
+            return;
+        }
+    }
+    cancel(world);
+}
+
+std::optional<Rect> Hand::door_button() const {
+    if (!door_) return std::nullopt;
+    return Rect{std::max(0, std::min(ui_.ui_width - 128, door_->ui_x - 64)),
+                std::max(0, std::min(ui_.ui_height - 128, door_->ui_y - 64)), 128, 128};
+}
+
+bool Hand::build_rigid(World& world) {
+    const RoomPlacement& draft = *draft_;
+    const bool built =
+        !order_.empty() ? world.order(draft)
+        : standing_     ? world.unpack_standing(static_cast<size_t>(opened(world)), draft.x, draft.y, draft.deck,
+                                                draft.quarter_turns)
+                    : world.unpack(static_cast<size_t>(selected_), draft.x, draft.y, draft.deck, draft.quarter_turns);
+    if (built) cancel(world), actions_.push_back("roompanelokbutton");
+    return built;
 }
 
 // As in the original (0x407D20) the crate stays where it is until its room stands; without one it is only closed again.
@@ -326,7 +384,8 @@ bool Hand::unpack_opened(World& world) {
     const std::string type = world.portables[index].type;
     peep_ = -1;
     turns_ = 0;
-    if (type == "scutter_crate" || type == "technology_crate" || type == "furniture_plan_crate") {
+    if (type == "scutter_crate" || type == "technology_crate" ||
+        (type == "furniture_plan_crate" && !room_known(world.portables[index].content))) {
         const bool done = world.unpack_standing(index, 0, 0, deck_, 0);
         opened_.reset();
         return done;
@@ -545,18 +604,20 @@ bool Hand::press(const Camera& camera, World& world) {
             rotate();
             return false;
         }
+        if (which == kEdit) {
+            const int index = room_;
+            const RoomPlacement at = world.rooms()[static_cast<size_t>(index)].at;
+            cancel(world);
+            editing_ = index;
+            draft_ = at;
+            tool_ = room_furniture(at.type).at(0);
+            actions_.push_back("addfurniturebutton");
+            return false;
+        }
         if (which == kAccept) {
             if (!draft_) return false;
             const RoomPlacement& draft = *draft_;
-            if (rigid_laid()) {
-                const bool built = !order_.empty() ? world.order(draft)
-                                   : standing_     ? world.unpack_standing(static_cast<size_t>(opened(world)), draft.x,
-                                                                           draft.y, draft.deck, draft.quarter_turns)
-                                                   : world.unpack(static_cast<size_t>(selected_), draft.x, draft.y,
-                                                                  draft.deck, draft.quarter_turns);
-                if (built) cancel(world), actions_.push_back("roompanelokbutton");
-                return built;
-            }
+            if (rigid_laid()) return build_rigid(world);
             if (tool_.empty()) {  // the plan is confirmed, on to the furniture
                 if (world.can_place(draft)) {
                     tool_ = room_furniture(draft.type).at(0);
@@ -629,6 +690,19 @@ bool Hand::press(const Camera& camera, World& world) {
         }
         if (panel_at(ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) return false;
     }
+    if (const std::optional<Rect> button = door_button()) {
+        const int segment = door_->segment;
+        door_.reset();
+        if (button->contains(ui_x_, ui_y_)) {
+            if (!world.open_segment(segment)) return false;
+            actions_.push_back("segmentdoor");
+            return true;
+        }
+    }
+    if (room_ >= 0) {
+        if (panel_at(ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) return false;
+        room_ = -1;
+    }
     if (numbered(world, peep_) && alien_window(ui_.ui_width).contains(ui_x_, ui_y_)) return false;
     if (const std::optional<Rect> window = crate_window(world)) {
         const std::optional<Rect> icon = crate_icon(world);
@@ -640,6 +714,7 @@ bool Hand::press(const Camera& camera, World& world) {
         opened_.reset();
     }
     if (rigid_laid()) {  // taken up wherever the click is, its middle comes under the pointer (the exe, 0x520200)
+        if (single_piece(world)) return build_rigid(world);
         draft_.reset();
         unpacking_ = true;
         return false;
@@ -717,12 +792,6 @@ bool Hand::press(const Camera& camera, World& world) {
                 world.beam_piece(static_cast<size_t>(room - world.rooms().data()), i))
                 return true;
         }
-        cancel(world);
-        menu_ = false;
-        editing_ = static_cast<int>(room - world.rooms().data());
-        draft_ = room->at;
-        tool_ = room_furniture(room->at.type).at(0);
-        return false;
     }
     if (room && room->built() && room->at.type == "workshop") {
         cancel(world);
@@ -736,10 +805,6 @@ bool Hand::press(const Camera& camera, World& world) {
         hold_ = static_cast<int>(room - world.rooms().data());
         return false;
     }
-    // A bulkhead at either end of the player's segments, once the script offers the one behind it.
-    const Span& own = world.span();
-    if (at && cell_of(at->x) >= own.end_cell() - 1) return world.open_segment(own.end());
-    if (at && cell_of(at->x) <= own.first_cell()) return world.open_segment(own.first - 1);
     return false;
 }
 
@@ -852,7 +917,7 @@ void Hand::draw_panel(const std::string& title, std::vector<Layer>& out) {
 }
 
 void Hand::draw_window(const World& world, std::vector<Layer>& out) {
-    if ((!draft_ || grab_) && !menu_) return;
+    if ((!draft_ || grab_ || single_piece(world)) && !menu_) return;
     const auto add = [&](const Rect& r, const Image& image) { out.push_back({&image, ui_.place(r)}); };
     const std::vector<std::string> offered = menu_ ? orders(world) : pieces(world);
     const int rows = static_cast<int>(offered.size());
@@ -1029,6 +1094,26 @@ void Hand::draw(const World& world, std::vector<Layer>& out) {
     draw_hold(world, out);
     draw_alien(world, out);
     draw_crate(world, out);
+    if (room_ >= 0) {
+        // The green cube of the three in the sheet is the one that furnishes the room.
+        const std::string title = texts_.interface_text(text_key(world.rooms()[static_cast<size_t>(room_)].at.type));
+        draw_panel(title, out);
+        const Rect r = button(kEdit, ui_.ui_width, ui_.ui_height);
+        Image& cube = pictures_["edit cube"];
+        if (cube.px.empty()) {
+            cube = Image(r.w, r.h);
+            draw_sprite(cube, art("32newmain"), {154, 132, r.w, r.h}, 0, 0);
+        }
+        add(r, cube);
+    }
+    if (const std::optional<Rect> at = door_button()) {
+        Image& image = pictures_["bulkhead button"];
+        if (image.px.empty()) {
+            image = Image(at->w, at->h);
+            draw_sprite(image, art("door icons/32unlock"), {0, 0, at->w, at->h}, 0, 0);
+        }
+        add(*at, image);
+    }
 }
 
 }  // namespace startopia

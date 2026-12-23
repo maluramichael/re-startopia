@@ -333,18 +333,28 @@ bool World::put_down(size_t slot, Deck deck, int x, int y, int quarter_turns) {
     return true;
 }
 
+void World::add_scuzzer(Deck deck, int x, int y, bool police) {
+    Scuzzer s;
+    s.deck = deck, s.x = s.from_x = x, s.y = s.from_y = y;
+    s.battery = s.condition = data_.number("SCUTTER_BATTERY_SIZE");
+    s.police = police;
+    s.number = droid_numbers_++;
+    scuzzers_.push_back(s);
+}
+
 bool World::unpack(const PortablePlacement& crate, int x, int y, Deck deck, int quarter_turns) {
     if (crate.type == "technology_crate") {
         discover(crate.content);
+    } else if (crate.type == "furniture_plan_crate" && room_known(crate.content)) {
+        // A bench or a lamp is in the crate itself: it stands at once, no scuzzer has to build it (tutorial 2).
+        const RoomPlacement at{crate.content, x, y, deck, quarter_turns};
+        if (!can_place(at)) return false;
+        discover("@" + crate.content);
+        add_room(at, room_footprint(at));
     } else if (crate.type == "furniture_plan_crate") {
         discover("@" + crate.content);
     } else if (crate.type == "scutter_crate") {
-        Scuzzer s;
-        s.deck = deck, s.x = s.from_x = x, s.y = s.from_y = y;
-        s.battery = s.condition = data_.number("SCUTTER_BATTERY_SIZE");
-        s.police = crate.content == kPoliceScutter;
-        s.number = droid_numbers_++;
-        scuzzers_.push_back(s);
+        add_scuzzer(deck, x, y, crate.content == kPoliceScutter);
     } else {
         if (crate.type != "hard_plan_crate") return false;
         const RoomPlacement at{crate.content, x, y, deck, quarter_turns};

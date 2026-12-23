@@ -483,8 +483,9 @@ void MissionRun::tutorial(const World& world, const Words& w) {
             t.what = word;
             for (size_t n = i + 1; n < w.size() && word.compare(0, 4, "find") == 0; ++n) t.what += " " + lower(w[n]);
             // With nothing of the kind to point at the original waits for the right button.
-            if (word == "findportable" && std::none_of(world.portables.begin(), world.portables.end(),
-                                                       [&](const PortablePlacement& p) { return p.type == next; }))
+            if ((word == "findportable" && std::none_of(world.portables.begin(), world.portables.end(),
+                                                        [&](const PortablePlacement& p) { return p.type == next; })) ||
+                (word == "findroom" && !world.count(next)) || (word == "findpeep" && !world.peep_count(next)))
                 t.wait = Tutorial::Wait::kClick;
         }
     }

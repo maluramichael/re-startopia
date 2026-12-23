@@ -192,16 +192,40 @@ void StationPlay::draw_pointer(std::vector<Layer>& out) {
     std::optional<Rect> button;
     if (t.what == "opencratebutton") button = hand.crate_icon(world);
     if (t.what == "roompanelokbutton") button = hand.accept_button(world);
+    if (t.what == "addfurniturebutton") button = hand.edit_button();
+    if (t.what == "segmentdoor") button = hand.door_button();
+    // A point on the deck in view.
+    const auto at_grid = [&](float x, float y, float height) {
+        if (const auto seen = screen_of(shown_, {x * kCellSize, y * kCellSize, -height}))
+            to = std::array<int, 2>{static_cast<int>(layout_.x + (*seen)[0] * layout_.scale),
+                                    static_cast<int>(layout_.y + (*seen)[1] * layout_.scale)};
+    };
     if (button) {
         at_rect(*button);
+    } else if (t.what == "segmentdoor") {
+        // The bulkhead that may be opened.
+        const Span& own = world.span();
+        if (world.can_open(own.end()))
+            at_grid(static_cast<float>(own.end_cell()), kSegmentCellsAcross / 2.0f, 100);
+        else if (world.can_open(own.first - 1))
+            at_grid(static_cast<float>(own.first_cell()), kSegmentCellsAcross / 2.0f, 100);
+    } else if (t.what.compare(0, 9, "findroom ") == 0) {
+        for (const Room& room : world.rooms()) {
+            if (room.at.deck != deck || room.at.type != t.what.substr(9)) continue;
+            at_grid(room.at.x + room.size.along / 2.0f, room.at.y + room.size.across / 2.0f, 0);
+            break;
+        }
+    } else if (t.what.compare(0, 9, "findpeep ") == 0) {
+        for (const Peep& p : world.peeps()) {
+            if (p.deck != deck || p.race != t.what.substr(9)) continue;
+            at_grid(p.x + 0.5f, p.y + 0.5f, 100);
+            break;
+        }
     } else if (t.what.compare(0, 13, "findportable ") == 0) {
         for (const PortablePlacement& p : world.portables) {
             const std::string name = p.type + " " + (p.content.empty() ? "" : p.content + " ");
             if (p.deck != deck || name.compare(0, t.what.size() - 12, t.what.substr(13) + " ") != 0) continue;
-            const Vec3 middle{(p.x + 0.5f) * kCellSize, (p.y + 0.5f) * kCellSize, -100};
-            if (const auto seen = screen_of(shown_, middle))
-                to = std::array<int, 2>{static_cast<int>(layout_.x + (*seen)[0] * layout_.scale),
-                                        static_cast<int>(layout_.y + (*seen)[1] * layout_.scale)};
+            at_grid(p.x + 0.5f, p.y + 0.5f, 100);
             break;
         }
     }
