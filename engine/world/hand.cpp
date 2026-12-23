@@ -368,7 +368,8 @@ std::optional<Rect> Hand::door_button() const {
 }
 
 bool Hand::build_rigid(World& world) {
-    const RoomPlacement& draft = *draft_;
+    if (!draft_) return false;
+    const RoomPlacement draft = *draft_;
     const bool built =
         !order_.empty() ? world.order(draft)
         : standing_     ? world.unpack_standing(static_cast<size_t>(opened(world)), draft.x, draft.y, draft.deck,
@@ -690,7 +691,7 @@ bool Hand::press(const Camera& camera, World& world) {
         }
         if (panel_at(ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) return false;
     }
-    if (const std::optional<Rect> button = door_button()) {
+    if (const std::optional<Rect> button = door_button(); button && door_) {
         const int segment = door_->segment;
         door_.reset();
         if (button->contains(ui_x_, ui_y_)) {
