@@ -24,8 +24,9 @@ struct ScriptBlock {
 // is not named is 0). Throws if a file is missing or a block is unclosed.
 std::vector<ScriptBlock> load_script(const std::string& game_dir, const std::string& file,
                                      const ScriptOptions& options = {});
+// player: 1 the human's "mishNN.txt", 2 and up a computer administrator's "mishNN-<player>.txt".
 std::vector<ScriptBlock> load_mission_script(const std::string& game_dir, int mission,
-                                             const ScriptOptions& options = {});
+                                             const ScriptOptions& options = {}, int player = 1);
 
 // An expression of a condition or of "set x (...)", parsed once.
 struct Term {

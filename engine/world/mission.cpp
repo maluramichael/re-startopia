@@ -163,7 +163,8 @@ Footprint room_footprint(const RoomPlacement& room) {
     return f;
 }
 
-MissionStart load_mission(const std::string& game_dir, int number_of_mission, const ScriptOptions& options) {
+MissionStart load_mission(const std::string& game_dir, int number_of_mission, const ScriptOptions& options,
+                          int player) {
     MissionStart start;
     if (number_of_mission == kSandboxMission) {
         // What a working collector holds in a sandbox (the exe, 0x4A1FA0).
@@ -176,7 +177,7 @@ MissionStart load_mission(const std::string& game_dir, int number_of_mission, co
         start.research_halves = kHalves[research == options.end() ? 1 : research->second];
     }
     bool opened = false;
-    for (const ScriptBlock& block : load_mission_script(game_dir, number_of_mission, options)) {
+    for (const ScriptBlock& block : load_mission_script(game_dir, number_of_mission, options, player)) {
         const bool camera = std::any_of(block.commands.begin(), block.commands.end(),
                                         [](const Words& w) { return lower(w[0]) == "cam_pos"; });
         if (block.label != ":autorun" && (opened || !camera)) continue;

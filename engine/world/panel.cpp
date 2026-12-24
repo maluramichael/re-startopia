@@ -571,13 +571,19 @@ void MissionPanel::draw_map(const World& world, std::vector<Layer>& out) {
     const std::string key = std::to_string(world.first_segment()) + " " + std::to_string(world.span().first) + " " +
                             std::to_string(world.segments()) + " " + std::to_string(std::lround(camera * 16)) + " " +
                             std::to_string(static_cast<int>(camera_deck_)) + (lit ? " lit" : "");
-    add(out, {0, 0, kMapPanel, kMapPanelHigh}, element("map", key, kMapPanel, kMapPanelHigh, [&](Image& image) {
+    std::string holders;
+    for (int segment = 0; segment < kMapSegments; ++segment) holders += std::to_string(world.holder(segment));
+    add(out, {0, 0, kMapPanel, kMapPanelHigh},
+        element("map", key + " " + holders, kMapPanel, kMapPanelHigh, [&](Image& image) {
             const Image& osd = art("Interface/32osdnew5.tga.ddt");
             draw_sprite(image, osd, {6, 3, kMapPanel, kMapPanelHigh}, 0, 0);
             if (lit) draw_sprite(image, osd, {144, 155, 7, 7}, 3, 84);
-            // Assumption: the player has the ring for an emblem, the fourth player's, so the fourth colour. A segment
-            // nobody holds is grey. Alpha, red, green, blue.
-            constexpr std::array<int, 4> kOwn{160, 0, 160, 0}, kNobody{200, 70, 70, 70}, kWhereAmI{255, 255, 255, 255};
+            // The exe's four player colours (0x5F4100), alpha, red, green, blue. Assumption: the human has the ring for
+            // an emblem, the fourth colour, and the computer's take the first three in turn. A segment nobody holds is
+            // grey.
+            constexpr std::array<std::array<int, 4>, 4> kPlayers{
+                {{160, 0, 160, 0}, {160, 160, 0, 0}, {160, 0, 0, 160}, {160, 160, 160, 0}}};
+            constexpr std::array<int, 4> kNobody{200, 70, 70, 70}, kWhereAmI{255, 255, 255, 255};
             const Image &box = art("Interface/map/box.tga.ddt"), &dot = art("Interface/map/whereami.tga.ddt");
             // A texture stretched over a part of the ring, u and v 0 to 1 inside it.
             const auto lay = [](uint32_t under, const Image& picture, float u, float v,
@@ -604,12 +610,15 @@ void MissionPanel::draw_map(const World& world, std::vector<Layer>& out) {
                         uint32_t point = bare;
                         if (at.deck >= 0 && at.deck < 1) {
                             const float segment = std::floor(at.segment);
-                            const int own = world.segment_numbered(static_cast<int>(segment));
+                            const int ring_segment = static_cast<int>(segment);
+                            const int holder =
+                                world.span().has(world.segment_numbered(ring_segment)) ? 1 : world.holder(ring_segment);
+                            const std::array<int, 4> tint =
+                                holder ? kPlayers[static_cast<size_t>(holder - 1)] : kNobody;
                             // ponytail: the bio deck is not there, its ring stays empty.
                             for (const int ring : {0, 1})
                                 point = lay(point, box, (at.segment - segment - 0.05f) / 0.9f,
-                                            (at.deck - ring / 3.0f - 0.0315f) / 0.3f,
-                                            world.span().has(own) ? kOwn : kNobody);
+                                            (at.deck - ring / 3.0f - 0.0315f) / 0.3f, tint);
                             const float past =
                                 std::fmod(at.segment - camera + 0.5f + kMapSegments, float{kMapSegments});
                             point = lay(point, dot, past, at.deck * 3 - static_cast<float>(camera_deck_), kWhereAmI);

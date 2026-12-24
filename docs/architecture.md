@@ -208,6 +208,29 @@ incoming calls and objectives are messages too. An unknown condition or command 
 An include is text put in its place, also inside a block; `{file|OPT_X=n}` takes it only when the option is n.
 What mission 1 needs step by step: [mission1.md](mission1.md).
 
+### Computer administrators
+
+From folder `05` on the computer administers part of the station too: `AI_PLAYERS` and `AI_PLAYER<n>_RACE` of the
+tuning say how many and which race, `PLAYER_<n>_SEGMENT` where each starts. As in the exe (`0x4D9170`) every player
+has a script of its own, `mishNN.txt` for the human and `mishNN-<n>.txt` for the others, with its own variables.
+
+Here each computer administrator is a whole `World` of its own behind the human's `MissionRun` (`opponents()`): its
+rooms, crates, people, energy, technology and pattern buffer. Closed bulkheads keep the players apart, so nothing has
+to be told apart inside a `World`, and the picture and the panel show the human's only. What crosses:
+
+- `multitrigger` runs the block in every player's script.
+- `array own...deck n` gives the number of the holder (1 the human), `players` counts the holders,
+  `decksegmentcount` adds everybody's decks, `human` is 1 in the human's script only.
+- A segment somebody else holds is not to be had (`World::holder`), and the station map draws it in the holder's colour:
+  red, blue, yellow and green (`0x5F4100`, the human's is assumed to be green).
+- Saved games carry all of them.
+
+The scripts of the opponents run before their rounds, else an energy node would find the store empty in the first one
+and switch off for good (assumption about the original's order). Not there yet: the computer's thinking (STP-6108),
+doors between players, war and diplomacy, so `enemy_count` is 0 and nobody drops out (STP-6111), and computer players
+in the sandbox (STP-5970). Walking from one administrator's segment into another's needs a hand-over between the two
+`World`s, which comes with the doors.
+
 ### Tutorials
 
 Die Skripte `30` bis `34` führen mit `tutorial "tutorial_tutorialNN" set <Variable> <Wert> [Bedingung]` (Original `0x4EEFF0`, Panel `0x56CEB0`). Es gibt höchstens ein Panel, das nächste ersetzt es. Ist die Bedingung erfüllt, bekommt die Variable den Wert und das Panel verschwindet. Die Bedingungen:

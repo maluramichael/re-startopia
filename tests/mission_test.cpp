@@ -1413,3 +1413,46 @@ RE_TEST_DATA(mission_3_goes_on_from_saved_games) {
     check(saved.reloads > 50 && saved.same, "loaded " + std::to_string(saved.reloads) + " times");
     check(saved.state() == through.state(), "the same station after a quarter of an hour");
 }
+
+// Mission 6 (folder 05): the opponent's base stands in the segment beside the player's and pays its own upkeep.
+RE_TEST_DATA(mission_6_opponent_stands_in_its_segment) {
+    const std::string dir = game_dir + "/app";
+    World world(dir, 5, Play::without_crates(load_mission(dir, 5)));
+    MissionRun script(dir, 5);
+    check(script.opponents().size() == 1, "one opponent");
+    const MissionRun& other = *script.opponents()[0];
+    const World& theirs = other.station();
+    check(other.race() == "turakken", other.race());
+    check(world.first_segment() == 4 && theirs.first_segment() == 5, "segments 4 and 5");
+    check(theirs.count("collector") == 1 && theirs.count("collector_node") == 1, "its base");
+    check(world.rooms().empty(), "the player has none yet");
+    const int own = world.energy.stored;
+    const auto play = [&](int minutes) {
+        for (int round = 0; round < minutes * 60 * World::kRoundsPerSecond; ++round) {
+            world.step();
+            script.step(world);
+        }
+        return theirs.energy.stored;
+    };
+    const int early = play(1), late = play(19);
+    check(early > 45000 && early <= 50000, "its script sets its energy: " + std::to_string(early));
+    check(late < early && late > 0, "its energy node is paid from its own store: " + std::to_string(late));
+    check(world.energy.stored == own, "not from the player's");
+    check(!world.can_open(1) && world.can_open(-1), "5 is taken, 3 is to be had");
+}
+
+// Every mission with computer administrators loads and runs.
+RE_TEST_DATA(missions_with_computer_administrators_load) {
+    const std::string dir = game_dir + "/app";
+    // Folder 08 does not load yet: its script has "set profitspeech 1 say" without "after".
+    for (const auto& [mission, others] : {std::pair{5, 1}, {6, 2}, {7, 1}, {9, 3}, {34, 2}}) {
+        World world(dir, mission, Play::without_crates(load_mission(dir, mission)));
+        MissionRun script(dir, mission);
+        for (int round = 0; round < 600; ++round) {
+            world.step();
+            script.step(world);
+        }
+        check(static_cast<int>(script.opponents().size()) == others,
+              std::to_string(mission) + ": " + std::to_string(script.opponents().size()) + " opponents");
+    }
+}

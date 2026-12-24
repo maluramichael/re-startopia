@@ -171,7 +171,7 @@ std::vector<std::string> room_furniture(const std::string& room) {
     return {};
 }
 
-World::World(const std::string& game_dir, int mission, const MissionStart& start, uint32_t level_seed)
+World::World(const std::string& game_dir, int mission, const MissionStart& start, uint32_t level_seed, int player)
     : portables(start.portables),
       data_(load_class_data(game_dir, mission, start.loads)),
       land_(Land::generate(level_seed, LandTuning::from(data_))),
@@ -179,7 +179,7 @@ World::World(const std::string& game_dir, int mission, const MissionStart& start
     for (auto& deck : cells_) deck.assign(static_cast<size_t>(kRingCells) * kSegmentCellsAcross, -1);
     node_spend_ = data_.number("COLLECTOR_NODE_SPEND");
     node_seconds_ = data_.number("COLLECTOR_NODE_STORE");
-    first_segment_ = data_.number("PLAYER_1_SEGMENT");
+    first_segment_ = data_.number("PLAYER_" + std::to_string(player) + "_SEGMENT");
     energy.stored = start.energy;
     collector_holds_ = start.collector_holds;
     research_halves_ = start.research_halves;

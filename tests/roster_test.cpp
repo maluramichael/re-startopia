@@ -289,6 +289,30 @@ RE_TEST_DATA(roster_droids_and_overview) {
     check(roster.listed(world).size() == world.peeps().size(), "back to the visitors, with their own filter");
 }
 
+// Mission 6 (folder 05): the opponent's segment in its colour, red, beside the player's green one.
+RE_TEST_DATA(station_map_shows_who_holds_what) {
+    Player play(game_dir, 5);
+    StationPlay& station = play.station;
+    const int first = station.world.first_segment();
+    play.left(station.panel.map_button());
+    station.point(320, 300);
+    const Image open = play.shot("map_opponent");
+    const auto count = [&](int segment, bool red) {
+        const std::array<int, 2> p = station.panel.on_map(segment);
+        int n = 0;
+        for (int y = p[1] - 4; y <= p[1] + 4; ++y)
+            for (int x = p[0] - 4; x <= p[0] + 4; ++x) {
+                const uint32_t c = open.at(x, y);
+                const int r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255;
+                n += red ? r > g + 40 && r > b + 40 : g > r + 40 && g > b + 40;
+            }
+        return n;
+    };
+    check(count(first, false) > 20 && count(first, true) == 0, "the player's is green");
+    check(count(first + 1, true) > 20 && count(first + 1, false) == 0, "the opponent's is red");
+    check(count(first + 8, true) == 0 && count(first + 8, false) == 0, "nobody's is neither");
+}
+
 RE_TEST_DATA(station_map_moves_the_camera) {
     Player play(game_dir, 1);
     StationPlay& station = play.station;

@@ -70,10 +70,18 @@ public:
     // The values of an answered choice, "yes", "no" and "timed_out" in the scripts.
     static constexpr int kYes = 2, kNo = 1, kTimedOut = -1;
 
-    // Reads and checks the whole script; throws on a condition or command it does not know.
-    MissionRun(const std::string& game_dir, int mission, const ScriptOptions& options = {});
+    // Reads and checks the whole script; throws on a condition or command it does not know. player: whose script, 1
+    // the human's. That one also sets up the computer administrators of the mission (AI_PLAYERS), each with its own
+    // part of the station and its script "mishNN-<player>.txt".
+    MissionRun(const std::string& game_dir, int mission, const ScriptOptions& options = {}, int player = 1);
 
-    void step(World& world);  // after every World::step()
+    void step(World& world);  // after every World::step(); the computer administrators run along
+
+    // The computer administrators, the second player first. Closed bulkheads keep them apart from the human, so each
+    // has a World of its own, station(), and nothing but its script acts in it yet.
+    const std::vector<std::unique_ptr<MissionRun>>& opponents() const { return opponents_; }
+    const World& station() const { return *station_; }  // of an opponent
+    const std::string& race() const { return race_; }   // of an opponent: AI_PLAYER<n>_RACE
 
     const std::vector<Counter>& counters() const { return counters_; }
     const std::vector<Message>& messages() const { return messages_; }
@@ -127,6 +135,14 @@ private:
         bool disabled = false;
     };
 
+    // A player of the mission: its part of the station and the script that runs for it.
+    struct Seat {
+        World* world;
+        MissionRun* script;
+    };
+    void add_opponents(const std::string& game_dir, int mission);
+    void seat(World& world);  // tells every script and every world who holds what
+    void trigger(World& world, const std::string& label);
     void run(World& world, size_t block);
     bool command(World& world, size_t block, const Words& w);
     void set(World& world, const std::string& name, const Words& value);
@@ -161,6 +177,11 @@ private:
     mutable LevelRandom dice_{kOracleLevelSeed};  // for "rnd", which reads like a value
     LevelRandom market_{kOracleLevelSeed + 2};    // for the traders: a longer list leaves the draws of "rnd" alone
     int depth_ = 0;                               // of triggers
+    int player_ = 1;
+    std::string race_;
+    std::unique_ptr<World> station_;  // of an opponent
+    std::vector<std::unique_ptr<MissionRun>> opponents_;
+    std::vector<Seat> seats_;  // all players, the human first; empty while there is only the one
 };
 
 }  // namespace startopia

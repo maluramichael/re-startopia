@@ -441,7 +441,10 @@ public:
 
     // The mission's rooms, portables and energy, with the numbers from the game's files.
     // level_seed: the land of the bio deck is made of it, as the floor is.
-    World(const std::string& game_dir, int mission, const MissionStart& start, uint32_t level_seed = kOracleLevelSeed);
+    // player: whose part of the station this is, 1 the human, 2 and up a computer administrator. Cells and segments
+    // count from that one's first segment (PLAYER_<n>_SEGMENT).
+    World(const std::string& game_dir, int mission, const MissionStart& start, uint32_t level_seed = kOracleLevelSeed,
+          int player = 1);
 
     void step();  // one round
 
@@ -699,11 +702,15 @@ public:
     void offer_segment(int n) {
         if (!span_.has(n)) offered_ |= 1 << (n & 15);
     }
-    // Whether it can be opened now: it is offered and lies beside the player's.
+    // Whether it can be opened now: it is offered, lies beside the player's and nobody else holds it.
     bool can_open(int n) const {
         return (n == span_.first - 1 || n == span_.end()) && n >= -kGridSegmentsBefore &&
-               n < kGridSegments - kGridSegmentsBefore && offered_ >> (n & 15) & 1;
+               n < kGridSegments - kGridSegmentsBefore && offered_ >> (n & 15) & 1 && !holder(first_segment_ + n);
     }
+    // Who holds each segment of the ring, by the scripts' numbers: 1 the human, 2 and up the computer's, 0 nobody.
+    // MissionRun sets it where there are computer administrators; else all are 0.
+    void set_holders(const std::array<int, 16>& holders) { holders_ = holders; }
+    int holder(int script) const { return holders_[static_cast<size_t>(script & 15)]; }
     // What opening it costs: the mission's SEGMENT_FROM_SCRATCH_COST (exe 0x4FB3A0).
     int segment_price() const { return data_.number("SEGMENT_FROM_SCRATCH_COST"); }
     // The player's click on the bulkhead. false if it cannot be opened or the energy is short of the price.
@@ -956,6 +963,7 @@ private:
     Balance balance_;
     Span span_;
     int offered_ = 0;  // a bit a segment, by our number & 15
+    std::array<int, 16> holders_{};
     int node_spend_ = 0, node_seconds_ = 0, first_segment_ = 0, collector_holds_ = 0, research_halves_ = 2;
 };
 

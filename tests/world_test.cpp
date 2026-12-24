@@ -12,6 +12,7 @@
 #include "core/archive.h"
 #include "platform.h"
 #include "world/cv.h"
+#include "world/mission_run.h"
 #include "world/world.h"
 
 using namespace startopia;
@@ -1617,4 +1618,57 @@ RE_TEST_DATA(world_applications) {
     check(honest.name == thief.name && honest.planet == thief.planet && honest.crime != thief.crime,
           "a criminal record");
     check(applications.of("nobody", 1).name.empty(), "an unknown race has none");
+}
+
+// A computer administrator has its own part of the station and its own script; "multitrigger" runs in every script and
+// "array own...deck" numbers the holder.
+RE_TEST(world_computer_administrators_have_their_own_part_and_script) {
+    const std::string dir = made_up_game();
+    make_folder(dir + "/missions/02");
+    write(dir + "/missions/02/build changers in02.txt",
+          "BUILD SLONGS:\r\nAI_PLAYERS 1\r\nAI_PLAYER1_RACE 11\r\nPLAYER_1_SEGMENT 4\r\nPLAYER_2_SEGMENT 5\r\n");
+    write(dir + "/missions/02/mish02.txt",
+          ":autorun\nif\nthen\n unlock 3\n unlock 5\n disable\nend\n"
+          ":look\nif\nthen\n set mine (array ownsubdeck 4)\n set theirs (array ownbiodeck 5)\n"
+          " set nobodys (array ownsubdeck 3)\n set all decksegmentcount\n set seats players\n set flesh human\nend\n"
+          ":greeting\nif\n 0\nthen\n set greeted 1\nend\n");
+    write(dir + "/missions/02/mish02-2.txt",
+          ":autorun\nif\nthen\n place_room 2 13 1 1 sub_deck collector east\n set energy 700\n disable\nend\n"
+          ":hello\nif\nthen\n multitrigger :greeting\n set mine (array ownsubdeck 5)\n set flesh human\n disable\nend\n"
+          ":greeting\nif\n 0\nthen\n set greeted 2\nend\n");
+    World world(dir, 2, load_mission(dir, 2));
+    MissionRun script(dir, 2);
+    check(script.opponents().size() == 1, "one computer administrator");
+    const MissionRun& other = *script.opponents()[0];
+    check(other.race() == "turakken", other.race());
+    world.step();
+    script.step(world);
+    check(world.first_segment() == 4 && other.station().first_segment() == 5, "each in its segment");
+    check(other.station().rooms().size() == 1 && world.rooms().empty(), "its room is its own");
+    check(other.station().energy.stored == 700 && world.energy.stored == 0, "and its energy");
+    check(other.station().round() == world.round(), "it runs along");
+    check(script.variable("mine") == 1 && script.variable("theirs") == 2 && script.variable("nobodys") == 0,
+          "the holders by number");
+    check(other.variable("mine") == 2, "the same for the computer");
+    check(script.variable("all") == 6 && script.variable("seats") == 2, "both have three decks");
+    check(script.variable("flesh") == 1 && other.variable("flesh") == 0, "who is human");
+    check(script.variable("greeted") == 1 && other.variable("greeted") == 2, "multitrigger reaches both");
+    check(world.can_open(-1) && !world.can_open(1), "a held segment is not to be had");
+
+    const auto state = [](World& w, MissionRun& s) {
+        Bytes out;
+        Archive a(out);
+        w.archive(a);
+        s.archive(a);
+        return out;
+    };
+    const Bytes saved = state(world, script);
+    World loaded(dir, 2, load_mission(dir, 2));
+    MissionRun again(dir, 2);
+    Reader in(saved);
+    Archive a(in);
+    loaded.archive(a);
+    again.archive(a);
+    check(in.done() && state(loaded, again) == saved, "a saved game carries both");
+    check(!loaded.can_open(1) && again.opponents()[0]->station().energy.stored == 700, "as they were");
 }

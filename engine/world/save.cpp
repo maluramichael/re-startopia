@@ -182,7 +182,7 @@ void World::archive(Archive& a) {
     a.list(intakes_, [&](Intake& i) { a(i.race, i.every, i.most, i.wait); });
     a.list(orders_, [&](Order& o) { a(o.number, o.deck, o.x, o.y, o.to_x, o.to_y); });
     a.list(price_tags_, [&](PriceTag& t) { a(t.amount, t.x, t.y, t.round, t.lift, t.deck); });
-    a(revision_, served_, round_, span_.first, span_.count, span_.moving, span_.opened, offered_);
+    a(revision_, served_, round_, span_.first, span_.count, span_.moving, span_.opened, offered_, holders_);
     a(sow_.state);
     a.list(plants_, [&](Plant& p) {
         a(p.number, p.type, p.x, p.y, p.heading, p.size, p.before, p.full, p.state, p.harvest);
@@ -212,6 +212,13 @@ void MissionRun::archive(Archive& a) {
     for (Block& block : blocks_) a(block.disabled);
     a(variables_, arrivals_, messages_, trade_, camera_, result_, result_key_, numbers_, counters_, dice_.state,
       market_.state, tutorial_, cursor_, final_score_);
+    int others = static_cast<int>(opponents_.size());
+    a(others);
+    if (others != static_cast<int>(opponents_.size())) a.fail("with other opponents");
+    for (const auto& other : opponents_) {
+        other->station_->archive(a);
+        other->archive(a);
+    }
 }
 
 void MissionPanel::archive(Archive& a) {

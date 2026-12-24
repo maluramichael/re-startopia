@@ -158,6 +158,7 @@ constexpr Area kLifts[] = {{0, 0, 3, 2}, {13, 30, 3, 2}};
 // "placeportable type x y deck [angle [content]]", as the words of a script line.
 PortablePlacement placed_portable(const std::vector<std::string>& words);
 // Throws if a file is missing or one of the commands above is malformed.
-MissionStart load_mission(const std::string& game_dir, int number, const ScriptOptions& options = {});
+// player: whose script, as load_mission_script.
+MissionStart load_mission(const std::string& game_dir, int number, const ScriptOptions& options = {}, int player = 1);
 
 }  // namespace startopia

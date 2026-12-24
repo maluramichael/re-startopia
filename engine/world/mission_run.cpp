@@ -8,6 +8,7 @@
 #include <stdexcept>
 
 #include "core/bytes.h"
+#include "world/class_data.h"
 
 namespace startopia {
 namespace {
@@ -42,14 +43,15 @@ size_t after_at(const Words& w) {
 constexpr int kMeteors = 25, kQuakeStrength = 5;
 
 constexpr const char* kCommands[] = {
-    "title",        "disallow",      "place_room", "placeroom",     "exterior_graphics",
-    "clear",        "placeportable", "set",        "discover",      "place_peep",
-    "say",          "say2",          "sayx",       "unsayx",        "cam_pos",
-    "unlock",       "trader",        "incoming",   "trigger",       "win",
-    "lose",         "addenergy",     "disable",    "allow",         "status_message",
-    "show_counter", "tutorial",      "pbuffer",    "evaporate",     "multitrigger",
-    "load_builds",  "load_class",    "load_moods", "meteor_shower", "quake",
-    "evacuate"};
+    "title",        "disallow",      "place_room",   "placeroom",     "exterior_graphics",
+    "clear",        "placeportable", "set",          "discover",      "place_peep",
+    "say",          "say2",          "sayx",         "unsayx",        "cam_pos",
+    "unlock",       "trader",        "incoming",     "trigger",       "win",
+    "lose",         "addenergy",     "disable",      "allow",         "status_message",
+    "show_counter", "tutorial",      "pbuffer",      "evaporate",     "multitrigger",
+    "load_builds",  "load_class",    "load_moods",   "meteor_shower", "quake",
+    "evacuate",     "unsay",         "hide_counter", "disble"};  // a typo in mish07-2; the exe knows no such command
+                                                                 // either (0x4E5BC0)
 
 int need_named(const std::string& name) {
     constexpr const char* kNames[] = {"mind",  "body", "soul",   "love",       "nourishment",
@@ -106,12 +108,13 @@ int peep_statistic(const World& world, const Words& w) {
 
 }  // namespace
 
-MissionRun::MissionRun(const std::string& game_dir, int mission, const ScriptOptions& options) : options_(options) {
+MissionRun::MissionRun(const std::string& game_dir, int mission, const ScriptOptions& options, int player)
+    : options_(options), player_(player) {
     char folder[32];
     std::snprintf(folder, sizeof(folder), "/missions/%02d/", mission);
     folder_ = game_dir + folder;
     shared_ = game_dir + "/missions/00/";
-    for (ScriptBlock& read : load_mission_script(game_dir, mission, options)) {
+    for (ScriptBlock& read : load_mission_script(game_dir, mission, options, player)) {
         Block block;
         block.label = read.label;
         for (const Words& condition : read.conditions) block.conditions.push_back(parse_term(condition));
@@ -125,9 +128,54 @@ MissionRun::MissionRun(const std::string& game_dir, int mission, const ScriptOpt
         block.commands = std::move(read.commands);
         blocks_.push_back(std::move(block));
     }
+    // ponytail: the sandbox has none yet (STP-5970).
+    if (player == 1 && mission != kSandboxMission) add_opponents(game_dir, mission);
+}
+
+// The exe, 0x4D9170: every player has a script of its own, the human "mishNN.txt", the others "mishNN-<player>.txt".
+void MissionRun::add_opponents(const std::string& game_dir, int mission) {
+    for (int player = 2; player <= 4; ++player) {
+        char file[32];
+        std::snprintf(file, sizeof(file), "mish%02d-%d.txt", mission, player);
+        if (!std::ifstream(folder_ + file)) return;
+        const ClassData data = load_class_data(game_dir, mission);
+        if (player > 1 + data.number("AI_PLAYERS")) return;
+        auto other = std::make_unique<MissionRun>(game_dir, mission, options_, player);
+        MissionStart start = load_mission(game_dir, mission, options_, player);
+        start.portables.clear();  // its script sets them down, as the human's does
+        other->station_ = std::make_unique<World>(game_dir, mission, start, kOracleLevelSeed, player);
+        const int race = data.number("AI_PLAYER" + std::to_string(player - 1) + "_RACE") - 5;
+        if (race >= 0 && race < static_cast<int>(std::size(kRaces))) other->race_ = kRaces[race];
+        opponents_.push_back(std::move(other));
+    }
+}
+
+void MissionRun::seat(World& world) {
+    seats_ = {{&world, this}};
+    for (const auto& other : opponents_) seats_.push_back({other->station_.get(), other.get()});
+    std::array<int, 16> holders{};
+    for (size_t k = 0; k < seats_.size(); ++k) {
+        const World& of = *seats_[k].world;
+        for (int segment = 0; segment < 16; ++segment)
+            if (of.span().has(of.segment_numbered(segment)))
+                holders[static_cast<size_t>(segment)] = static_cast<int>(k) + 1;
+    }
+    for (const Seat& s : seats_) s.world->set_holders(holders);
+    for (const auto& other : opponents_) other->seats_ = seats_;
+}
+
+void MissionRun::trigger(World& world, const std::string& label) {
+    for (size_t i = 0; i < blocks_.size(); ++i)
+        if (blocks_[i].label == label && depth_ < 4) {
+            ++depth_;
+            run(world, i);
+            --depth_;
+            break;
+        }
 }
 
 void MissionRun::step(World& world) {
+    if (!opponents_.empty()) seat(world);
     // What VAL says when a bomb appears and when one goes off.
     const auto warn = [&](const char* key) {
         Message m;
@@ -177,6 +225,12 @@ void MissionRun::step(World& world) {
         result_key_ = "patch1_timeupwin";
         final_score_ = score(world);
     }
+    // Their scripts run before their rounds: an energy node that finds its store empty switches off for good.
+    // Assumption: the original's order is the same, its opponents pay their nodes.
+    for (const auto& other : opponents_) {
+        other->step(*other->station_);
+        other->station_->step();
+    }
 }
 
 int MissionRun::option(const std::string& name) const {
@@ -206,24 +260,20 @@ bool MissionRun::command(World& world, size_t block, const Words& w) {
         say(world, w, end + 1, later);
     } else if (name == "set") {
         set(world, lower(w.at(1)), Words(w.begin() + 2, w.end()));
-    } else if (name == "trigger" || name == "multitrigger") {  // multitrigger: in every player's script
+    } else if (name == "multitrigger" && !seats_.empty()) {  // in every player's script (the exe, 0x4EB580)
         const std::string label = lower(w.at(1));
-        for (size_t i = 0; i < blocks_.size(); ++i)
-            if (blocks_[i].label == label && depth_ < 4) {
-                ++depth_;
-                run(world, i);
-                --depth_;
-                break;
-            }
+        for (const Seat& s : seats_) s.script->trigger(*s.world, label);
+    } else if (name == "trigger" || name == "multitrigger") {
+        trigger(world, lower(w.at(1)));
     } else if (name == "disable") {
         if (block != kNoBlock) blocks_[block].disabled = true;
     } else if (name == "say" || name == "say2" || name == "sayx") {
         say(world, w, 0, {});
-    } else if (name == "unsayx") {
+    } else if (name == "unsayx" || name == "unsay") {  // one command in the exe (0x4E5BC0)
         const int id = arg(1);
         for (size_t i = 0; i < messages_.size();) {
             Message& m = messages_[i];
-            if (!m.sticky || m.id != id) {
+            if (m.id != id) {
                 ++i;
                 continue;
             }
@@ -288,6 +338,12 @@ bool MissionRun::command(World& world, size_t block, const Words& w) {
             counters_.push_back({lower(w.at(2)), arg(3)});
         else
             counters_.push_back({lower(w.at(1)), 0});
+    } else if (name == "hide_counter") {
+        // "hide_counter food_supply_crate_count 4", the numbers as in show_counter.
+        const std::string what = lower(w.at(lower(w.at(1)) == "array" ? 2 : 1));
+        counters_.erase(
+            std::remove_if(counters_.begin(), counters_.end(), [&](const Counter& c) { return c.name == what; }),
+            counters_.end());
     } else if (name == "trader") {
         trader(world, w);
     } else if (name == "addenergy") {
@@ -371,10 +427,18 @@ int MissionRun::value(const World& world, const Words& w) const {
     const std::string& name = w[0];
     if (name == "turn") return world.round() * kTurnsPerRound;
     if (name.rfind("opt_", 0) == 0) return option(name);
-    if (name == "players") return 1;
+    // The exe, 0x4F4070: those who hold anything. Nobody drops out before there is war (STP-6111).
+    if (name == "players") return std::max(1, static_cast<int>(seats_.size()));
+    if (name == "human") return player_ == 1;
+    if (name == "enemy_count") return 0;  // nobody is at war yet (STP-6111)
     if (name == "sandbox_score") return score(world);
     if (name == "discovery_count") return world.discoveries();
-    if (name == "decksegmentcount") return world.segment_decks();
+    if (name == "decksegmentcount") {  // of all players (the exe, 0x4F3FB0)
+        if (seats_.empty()) return world.segment_decks();
+        int decks = 0;
+        for (const Seat& s : seats_) decks += s.world->segment_decks();
+        return decks;
+    }
     if (name == "cargoexists") return world.cargo(w[1], w[2]);
     if (name == "pbuffer_size") return static_cast<int>(world.buffer.size());
     if (name == "peepstat") return peep_statistic(world, w);
@@ -382,8 +446,14 @@ int MissionRun::value(const World& world, const Words& w) const {
         const int i = std::stoi(w[2]);
         if (w[1] == "ownsubdeck" || w[1] == "ownmiddeck" || w[1] == "ownbiodeck") {
             const Deck deck = w[1] == "ownsubdeck" ? Deck::kSub : w[1] == "ownmiddeck" ? Deck::kMid : Deck::kBio;
-            return world.span().has(world.segment_numbered(i)) && !world.locked(deck) ? 1
-                                                                                      : 0;  // the player is number 1
+            // The number of the player that holds it, 0: nobody (the exe, 0x4F3E60).
+            const auto holds = [&](const World& of) {
+                return of.span().has(of.segment_numbered(i)) && !of.locked(deck);
+            };
+            if (seats_.empty()) return holds(world) ? player_ : 0;
+            for (size_t k = 0; k < seats_.size(); ++k)
+                if (holds(*seats_[k].world)) return static_cast<int>(k) + 1;
+            return 0;
         }
         if (w[1] == "curedsofar") return world.cured(i);
         if (w[1] == "deathssofar") return world.deaths(i);

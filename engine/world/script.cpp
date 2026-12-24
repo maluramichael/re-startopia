@@ -103,7 +103,10 @@ public:
 
     std::unique_ptr<Term> parse() {
         std::unique_ptr<Term> term = unary();
-        if (at_ != w_.size()) fail();
+        // Folder 06 has "array ownbiodeck 15 0". Assumption: the exe stops where no operator follows.
+        const bool stray = term->kind == Term::Kind::kValue && term->value[0] == "array" && at_ + 1 == w_.size() &&
+                           number_word(w_[at_]);
+        if (at_ != w_.size() && !stray) fail();
         return term;
     }
 
@@ -257,7 +260,8 @@ Words script_words(const std::string& line) {
             break;
         } else if (c == ' ' || c == '\t' || c == '\r') {
             end_word();
-        } else if (std::string("()=<>+*/%").find(c) != std::string::npos || (c == '-' && word.empty())) {
+        } else if (std::string("()=<>+*/%").find(c) != std::string::npos ||
+                   (c == '-' && (word.empty() || number_word(word)))) {  // "addenergy (0-500)"
             end_word();
             out.emplace_back(1, c);
         } else {
@@ -275,9 +279,14 @@ std::vector<ScriptBlock> load_script(const std::string& game_dir, const std::str
     return out;
 }
 
-std::vector<ScriptBlock> load_mission_script(const std::string& game_dir, int mission, const ScriptOptions& options) {
+std::vector<ScriptBlock> load_mission_script(const std::string& game_dir, int mission, const ScriptOptions& options,
+                                             int player) {
     char file[64];
-    std::snprintf(file, sizeof(file), "missions/%02d/mish%02d.txt", mission, mission);
+    const int used = std::snprintf(file, sizeof(file), "missions/%02d/mish%02d", mission, mission);
+    if (player > 1)
+        std::snprintf(file + used, sizeof(file) - used, "-%d.txt", player);
+    else
+        std::snprintf(file + used, sizeof(file) - used, ".txt");
     return load_script(game_dir, file, options);
 }
 
