@@ -1,0 +1,573 @@
+// The computer administrator's thinking (the exe's ComputerPlayer, 0x4C6D00): tickets, of which one is thought at
+// random, and purchases that wait until there is energy for them.
+// ponytail: left out are war, auctions, research, unblocking rooms, demolishing to make room, adding furniture to a
+// standing room and the orders to its droids, which here find their work by themselves.
+#include "world/computer.h"
+
+#include <algorithm>
+#include <cmath>
+#include <iterator>
+
+#include "core/archive.h"
+#include "world/mission_run.h"
+
+namespace startopia {
+namespace {
+
+constexpr size_t kMostIdeas = 1000;
+constexpr int kRoundsPerMinute = 360;
+// The rooms it may build of what it knows, by the exe's numbers. Those the engine has no room of yet it passes over.
+constexpr const char* kRooms[] = {"port",           "collector",        "berth",           "sick_bay",   "laboratory",
+                                  "dry_dock",       "recycler",         "cargo_bay",       "workshop",   "charger",
+                                  "vendor",         "satcom",           "securitycontrol", "disco",      "hotel_one",
+                                  "two_star_hotel", "three_star_hotel", "lavotron",        "shop_music", "shop_general",
+                                  "rough_bar",      "cocktail_bar",     "beer_bar",        "casino",     "brig",
+                                  "love_nest"};
+constexpr const char* kCrates[] = {"hard_plan_crate", "furniture_plan_crate", "scutter_crate", "technology_crate"};
+
+// Cells of the rooms of a deck, of all it has to build on (24 across, the walls left out).
+float used(const World& world, Deck deck) {
+    int cells = 0;
+    for (const Room& r : world.rooms())
+        if (r.at.deck == deck) cells += r.size.along * r.size.across;
+    return static_cast<float>(cells) / static_cast<float>(world.span().count * kSegmentCellsAlong * 24);
+}
+
+int first_room(const World& world, const std::string& type) {
+    for (size_t i = 0; i < world.rooms().size(); ++i)
+        if (world.rooms()[i].at.type == type && world.rooms()[i].built()) return static_cast<int>(i);
+    return -1;
+}
+
+int crate_on_floor(const World& world, const std::string& type, const std::string& content) {
+    for (size_t i = 0; i < world.portables.size(); ++i)
+        if (world.portables[i].type == type && (content.empty() || world.portables[i].content == content))
+            return static_cast<int>(i);
+    return -1;
+}
+
+int residents(const World& world, const std::string& race) {
+    return static_cast<int>(std::count_if(world.peeps().begin(), world.peeps().end(),
+                                          [&](const Peep& p) { return p.resident && p.race == race; }));
+}
+
+// How many of a race it takes at most (0x4D3430, 0x4C8B10).
+bool wants_more(const World& world, const std::string& race) {
+    const int has = residents(world, race);
+    const auto pieces = [&](std::initializer_list<const char*> types) {
+        int sum = 0;
+        for (const char* type : types) sum += world.fitted(type);
+        return sum;
+    };
+    if (race == "salt_hog") return has < 5 * (world.count("workshop") + world.count("recycler"));
+    if (race == "grey") return has < pieces({"health_charts", "medi_bed", "x_ray_machine"});
+    if (race == "gor") return has < 2 * world.count("securitycontrol");
+    if (race == "targ") return has < 2 * world.count("satcom");
+    // Four to a segment of bio deck.
+    if (race == "karmarama") return !world.locked(Deck::kBio) && has < 4 * world.span().count;
+    if (race == "turakken")
+        return world.count("laboratory") &&
+               has < 3 + pieces({"lab_bench", "workstation", "microscope", "matter_replicator"});
+    if (race == "siren" || race == "male_siren")
+        return residents(world, "siren") + residents(world, "male_siren") < world.count("love_nest");
+    return false;  // ponytail: zedem monks work in temples, which the engine has none of
+}
+
+// Which of its trader's goods is the crate it wishes for, -1: none any more.
+int offered(const MissionRun& script, const std::string& type, const std::string& content) {
+    const std::optional<Trade>& trade = script.trade();
+    if (!trade) return -1;
+    const std::vector<Goods>& goods = trade->goods;
+    for (size_t i = 0; i < goods.size(); ++i)
+        if (goods[i].stock && goods[i].type == type && goods[i].content == content) return static_cast<int>(i);
+    return -1;
+}
+
+}  // namespace
+
+std::optional<RoomPlacement> room_plan(const World& world, const std::string& type, Deck deck) {
+    if (type == "brig") return deck == Deck::kSub ? brig_plan(world, 5) : std::nullopt;
+    RoomPlacement room{type, 0, 0, deck, 0};
+    if (room_scalable(type)) room.along = room.across = 5;
+    if (type == "laboratory") room.along = 8;
+    for (room.y = 1; room.y < kSegmentCellsAcross - 1; ++room.y)
+        for (room.x = world.span().first_cell() + 1; room.x < world.span().end_cell() - 1; ++room.x)
+            for (room.quarter_turns = 0; room.quarter_turns < (room_scalable(type) ? 1 : 4); ++room.quarter_turns) {
+                if (!world.can_place(room)) continue;
+                if (!room_scalable(type)) return room;
+                const std::string piece = room_furniture(type).at(0);
+                room.fittings = {{"door", room.x + 2, room.y, 0}};
+                // The analyser in a near corner, the benches, one for every scientist, along the far wall, and the
+                // projector, without which the script sends no trader.
+                if (type == "laboratory") {
+                    room.fittings = {{"door", room.x + 6, room.y, 0}, {piece, room.x, room.y, 0}};
+                    for (int i = 1; i < room.along; ++i)
+                        room.fittings.push_back({"lab_bench", room.x + i, room.y + 4, 2});
+                    room.fittings.push_back({"projector", room.x + 4, room.y + 1, 0});
+                } else if (piece == "love_chair")
+                    room.fittings.insert(room.fittings.end(), {{piece, room.x + 1, room.y + 3, 0},
+                                                               {"love_bench", room.x + 4, room.y + 1, 0}});
+                else if (piece == "bunk")
+                    for (int i = 0; i < 5; ++i) room.fittings.push_back({piece, room.x + i, room.y + 4, 2});
+                else
+                    room.fittings.insert(room.fittings.end(), {{piece, room.x + 1, room.y + 3, 0},
+                                                               {"waiting_couch", room.x + 4, room.y + 1, 0},
+                                                               {"waiting_couch", room.x + 4, room.y + 2, 0},
+                                                               {"waiting_couch", room.x + 4, room.y + 3, 0}});
+                if (piece == "health_charts" && world.can_furnish("dispenser"))
+                    room.fittings.push_back({"dispenser", room.x + 3, room.y + 4, 2});
+                return room;
+            }
+    return std::nullopt;
+}
+
+std::optional<RoomPlacement> Computer::plan(const World& world, const std::string& room) {
+    const int of = static_cast<int>(world.rooms().size()) * 32 + world.span().count;
+    if (of != full_of_ || world.round() >= full_since_ + kRoundsPerMinute)
+        full_.clear(), full_of_ = of, full_since_ = world.round();
+    if (std::find(full_.begin(), full_.end(), room) != full_.end()) return std::nullopt;
+    for (const Deck deck : {Deck::kSub, Deck::kMid})
+        if (const std::optional<RoomPlacement> spot = room_plan(world, room, deck)) return spot;
+    full_.push_back(room);
+    return std::nullopt;
+}
+
+void Computer::queue(Thought what, const std::string& name, int a, int times) {
+    for (; times > 0 && ideas_.size() < kMostIdeas; --times) ideas_.push_back({what, name, a});
+}
+
+void Computer::wish(Purchase what, const std::string& name, int a) {
+    for (const Wish& w : wishes_)
+        if (w.what == what && w.name == name && w.a == a) return;
+    wishes_.push_back({what, name, a});
+}
+
+void Computer::drop(size_t index) {
+    const int gone = static_cast<int>(index), last = static_cast<int>(wishes_.size()) - 1;
+    if (best_ == gone)
+        best_ = -1, best_worth_ = 0, seen_ = 0;
+    else if (best_ == last)
+        best_ = gone;
+    wishes_[index] = wishes_.back();
+    wishes_.pop_back();
+}
+
+int Computer::afford(const World& world) {
+    return world.energy.stored - world.tuned("AI_EMERGENCY_BUFFER_M", 1000) * world.segment_decks() -
+           world.tuned("AI_EMERGENCY_BUFFER_C", 0);
+}
+
+void Computer::think(World& world, MissionRun& script) {
+    if (world.round() && world.round() % kRoundsPerMinute == 0) {
+        const int handout =
+            world.tuned("AI_HANDOUT_PER_MINUTE", 0) + (afford(world) < 1 ? world.tuned("AI_TOO_POOR_HANDOUT", 500) : 0);
+        world.energy.take(-handout);
+    }
+    if (const std::optional<Trade>& trade = script.trade(); trade && trade->departs != visited_) {
+        visited_ = trade->departs;
+        queue(Thought::kTrader);
+    }
+    const int thinks = world.tuned("AI_THINKS_PER_TURN", 4);
+    for (int i = 0; i < thinks; ++i) {
+        if (ideas_.size() < 10) queue(Thought::kLookAround);
+        if (i == 0 && world.round() % 6 == 0) queue(Thought::kLookAround);
+        const size_t pick = static_cast<size_t>(draw(static_cast<int>(ideas_.size())));
+        const Idea idea = ideas_[pick];
+        ideas_[pick] = ideas_.back();
+        ideas_.pop_back();
+        act(world, idea, script);
+        shop(world, script);
+    }
+}
+
+void Computer::act(World& world, const Idea& idea, MissionRun& script) {
+    switch (idea.what) {
+        case Thought::kLookAround:
+            return look_around(world);
+        case Thought::kEnergy:
+            return energy(world);
+        case Thought::kExamine:
+            return examine(world);
+        case Thought::kBuild:
+            return build(world, idea.name);
+        case Thought::kUseCrate:
+            return use_crate(world, idea.name, kCrates[idea.a]);
+        case Thought::kMoreRoom:
+            ++crowded_[static_cast<size_t>(idea.a)];
+            return wish(Purchase::kSegment, "", idea.a);
+        case Thought::kHire:
+            return wish(Purchase::kHire, idea.name);
+        case Thought::kDroids:
+            if (crate_on_floor(world, "scutter_crate", "") >= 0)
+                queue(Thought::kUseCrate, "", 2);
+            else if (world.scutter_count() <= std::max(5, world.segment_decks() / 2) && world.count("workshop"))
+                wish(Purchase::kMake, "scutter_crate");
+            return;
+        case Thought::kHygiene:
+            if (!world.standing("recycler")) queue(Thought::kBuild, "recycler");
+            if (world.standing("litter_bin") < static_cast<int>(world.peeps().size()) / 10)
+                queue(Thought::kBuild, "litter_bin");
+            return;
+        case Thought::kBio:
+            return bio(world);
+        case Thought::kKnownRooms:
+            for (const char* room : kRooms)
+                if (room_known(room) && world.can_order(room) && !world.standing(room)) queue(Thought::kBuild, room);
+            return;
+        case Thought::kTrader:
+            return trade(world, script);
+    }
+}
+
+// 0x4CCF10.
+void Computer::look_around(const World& world) {
+    queue(Thought::kEnergy);
+    queue(Thought::kExamine, "", 0, 2);
+    if (!world.locked(Deck::kBio) && draw(std::max(1, world.tuned("AI_BIO_THINKNESS", 8))) == 0)
+        queue(Thought::kBio, "", 0, race_ == "karmarama" ? 2 : 1);
+    if (draw(40) == 0) queue(Thought::kKnownRooms);
+}
+
+// 0x4CBF10. Too poor: nothing more is hired or built until there is energy again.
+void Computer::energy(World& world) {
+    if (afford(world) < 1) {
+        for (size_t i = wishes_.size(); i-- > 0;)
+            if (wishes_[i].what != Purchase::kSegment) drop(i);
+        ideas_.erase(
+            std::remove_if(ideas_.begin(), ideas_.end(),
+                           [](const Idea& i) { return i.what == Thought::kHire || i.what == Thought::kBuild; }),
+            ideas_.end());
+        return;
+    }
+    std::vector<size_t> off;
+    for (size_t i = 0; i < world.rooms().size(); ++i)
+        if (!world.rooms()[i].switched_on && world.rooms()[i].at.type != "port") off.push_back(i);
+    if (!off.empty()) world.switch_room(off[static_cast<size_t>(draw(static_cast<int>(off.size())))]);
+    if (world.standing("collector") > world.count("collector")) queue(Thought::kDroids);
+    if (world.energy.demand > world.energy.supply) queue(Thought::kBuild, "collector");
+}
+
+// 0x4D0FC0.
+void Computer::examine(World& world) {
+    const int what = draw(7);
+    if (what < 2)
+        examine_peep(world);
+    else if (what < 4)
+        examine_room(world);
+    else if (!world.portables.empty()) {
+        const PortablePlacement& p =
+            world.portables[static_cast<size_t>(draw(static_cast<int>(world.portables.size())))];
+        for (size_t kind = 0; kind < std::size(kCrates); ++kind)
+            if (p.type == kCrates[kind]) queue(Thought::kUseCrate, p.content, static_cast<int>(kind));
+    }
+    if (draw(2) == 0) queue(Thought::kExamine);
+}
+
+// 0x4D0280: what somebody lacks decides what it builds.
+void Computer::examine_peep(const World& world) {
+    const int peeps = static_cast<int>(world.peeps().size());
+    const int all = peeps + static_cast<int>(world.scuzzers().size());
+    if (!all) return;
+    const int pick = draw(all);
+    if (pick >= peeps) {
+        if (!world.standing("charger")) queue(Thought::kBuild, "charger");
+        return;
+    }
+    const Peep& p = world.peeps()[static_cast<size_t>(pick)];
+    // assumption: a room for every twelve people is enough of a kind.
+    const auto want = [&](const char* room) {
+        if (room_known(room) && world.standing(room) < 1 + peeps / 12) queue(Thought::kBuild, room);
+    };
+    if (p.crime > 0 && !p.resident) want("brig");
+    if (world.ill(p)) {
+        const int how = draw(3);
+        if (how == 0) {
+            want("sick_bay");
+            queue(Thought::kHire, "grey");
+            queue(Thought::kHygiene);
+        } else if (how == 1) {
+            want("vendor");
+        }
+        return;
+    }
+    constexpr Need kWishes[] = {kBody, kNourishment, kToilet, kLove, kFun, kSleep};
+    const Need worst = *std::min_element(std::begin(kWishes), std::end(kWishes),
+                                         [&](Need a, Need b) { return p.needs[a] < p.needs[b]; });
+    // assumption: it wishes for something below a third.
+    if (p.needs[worst] >= kNeedMost / 3) return;
+    constexpr const char* kFood[] = {"vendor", "rough_bar", "cocktail_bar", "beer_bar"};
+    constexpr const char* kFun[] = {"casino", "orophux",   "viewing_gallery", "holosuite",
+                                    "disco",  "rough_bar", "beer_bar",        "cocktail_bar"};
+    constexpr const char* kBeds[] = {"berth",     "berth",          "berth",          "hotel_one",
+                                     "hotel_one", "two_star_hotel", "two_star_hotel", "three_star_hotel"};
+    if (worst == kBody) return want(draw(4) ? "sick_bay" : "vendor");
+    if (worst == kNourishment) return want(kFood[draw(4)]);
+    if (worst == kToilet) return want("lavotron");
+    if (worst == kLove) return want("love_nest");
+    if (worst == kSleep) return want(p.race == "gem_slug" ? "three_star_hotel" : kBeds[draw(8)]);
+    for (int n = peeps / 12; n > 0; --n) want(kFun[draw(8)]);
+}
+
+// 0x4CF570.
+void Computer::examine_room(World& world) {
+    if (world.rooms().empty()) return;
+    const size_t index = static_cast<size_t>(draw(static_cast<int>(world.rooms().size())));
+    const Room& room = world.rooms()[index];
+    const std::string type = room.at.type;
+    if (room.wear >= 0xFFFF) {
+        if (world.demolish(index)) queue(Thought::kBuild, type);
+        return;
+    }
+    if (!room.built() || room.wear > world.tuned("ROOM_DETERIORATION_START", 0x7FFF)) return queue(Thought::kDroids);
+    if (type == "dry_dock" && !world.standing("satcom")) queue(Thought::kBuild, "satcom");
+    if (type == "sick_bay") queue(Thought::kHire, "grey");
+    if (type == "laboratory") queue(Thought::kHire, "turakken");
+    if (type == "recycler" || type == "workshop") queue(Thought::kHire, "salt_hog");
+    if (type == "satcom") queue(Thought::kHire, "targ");
+    if (type == "securitycontrol") queue(Thought::kHire, "gor");
+    if (type == "love_nest") queue(Thought::kHire, draw(2) ? "male_siren" : "siren");
+}
+
+// 0x4C8DF0.
+void Computer::build(const World& world, const std::string& room) {
+    if (!room_known(room) || world.sites() >= world.tuned("AI_MAX_BLUEPRINTS", 2) ||
+        world.standing(room) > world.count(room))
+        return;
+    const bool crate = crate_on_floor(world, "hard_plan_crate", room) >= 0;
+    if (!world.can_order(room)) {
+        if (std::find(wanted_.begin(), wanted_.end(), room) == wanted_.end()) wanted_.push_back(room);
+        if (crate) queue(Thought::kUseCrate, room, 0);
+        if (crate_on_floor(world, "furniture_plan_crate", room) >= 0) queue(Thought::kUseCrate, room, 1);
+        return;
+    }
+    if (crate && room != "collector") return queue(Thought::kUseCrate, room, 0);
+    if (room != "collector" && world.count("workshop")) return wish(Purchase::kMake, room);
+    for (const Wish& w : wishes_)
+        if (w.what == Purchase::kPlace && w.name == room) return;
+    if (const std::optional<RoomPlacement> spot = plan(world, room))
+        wish(Purchase::kPlace, room, world.order_price(*spot));
+    else
+        queue(Thought::kMoreRoom, "", draw(2));
+}
+
+// 0x4C9550.
+void Computer::use_crate(World& world, const std::string& content, const std::string& type) {
+    const int found = crate_on_floor(world, type, content);
+    if (found < 0) return;
+    const size_t at = static_cast<size_t>(found);
+    const PortablePlacement crate = world.portables[at];
+    const bool hard = type == "hard_plan_crate";
+    if ((hard || type == "furniture_plan_crate") && room_known(crate.content)) {
+        const std::optional<RoomPlacement> spot = plan(world, crate.content);
+        // No spot on either deck: one of them is to grow.
+        if (!spot) return queue(Thought::kMoreRoom, "", draw(2));
+        if (hard && room_scalable(crate.content))
+            world.build_standing(at, *spot);
+        else
+            world.unpack_standing(at, spot->x, spot->y, spot->deck, spot->quarter_turns);
+    } else if (!hard) {
+        world.unpack_standing(at, crate.x, crate.y, crate.deck, 0);
+    }
+}
+
+// 0x4CC9F0.
+void Computer::bio(World& world) {
+    const int what = draw(42);
+    if (what == 0) return queue(Thought::kMoreRoom, "", static_cast<int>(Deck::kBio));
+    if (what < 16) return queue(Thought::kHire, "karmarama");
+    if (what < 20) {
+        const long goods = std::count_if(world.portables.begin(), world.portables.end(),
+                                         [](const PortablePlacement& p) { return World::goods(p.type); });
+        if (goods >= 10 && !world.standing("cargo_bay")) queue(Thought::kBuild, "cargo_bay");
+        return;
+    }
+    const Span& span = world.span();
+    const int x = span.first_cell() + draw(span.end_cell() - span.first_cell()), y = 1 + draw(30);
+    if (what < 40) {
+        // The fewer it has grown and the poorer it is, the less it picks.
+        std::vector<size_t> ripe;
+        for (size_t i = 0; i < world.plants().size(); ++i)
+            if (!world.plants()[i].harvest && world.plants()[i].size >= world.plants()[i].full) ripe.push_back(i);
+        const int count = static_cast<int>(ripe.size());
+        if (count && world.portables.size() < 25 &&
+            world.energy.stored < world.tuned("AI_TREE_CHOPPYNESS", 1500) * count)
+            world.mark_harvest(ripe[static_cast<size_t>(draw(count))]);
+    } else if (what == 40) {
+        int wet = 0, cells = 0;
+        for (int i = span.first_cell(); i < span.end_cell(); ++i)
+            for (int j = 1; j < kSegmentCellsAcross - 1; ++j, ++cells) wet += world.land().at(i, j).water > 0;
+        const float ideal = world.plant_tuning("AI_IDEAL_WATER", 0.11f);
+        if (static_cast<float>(wet) < ideal * static_cast<float>(cells))
+            world.land().command(x, y, 0x80 | 1 | 2 << 2);  // water, size 3, more of it
+    } else {
+        // Humidity or temperature at a spot, one way or the other.
+        world.land().command(x, y, static_cast<uint8_t>((2 + draw(2)) | 3 << 2 | (draw(2) ? 0x80 : 0)));
+    }
+}
+
+// 0x4CA640 and 0x4CB710: once a visit, and it takes its time about it (AI_DITHERY).
+void Computer::trade(World& world, MissionRun& script) {
+    if (!script.trade()) return;  // it has left again
+    if (draw(1 + world.tuned("AI_DITHERY", 1)) != 0) return queue(Thought::kTrader);
+    if (!world.standing("dry_dock")) queue(Thought::kBuild, "dry_dock");
+    if (!world.standing("satcom")) queue(Thought::kBuild, "satcom");
+    const bool cramped = used(world, Deck::kSub) >= world.plant_tuning("AI_CRAMPED", 0.6f);
+    if (cramped) queue(Thought::kMoreRoom, "", static_cast<int>(Deck::kSub));
+    const std::optional<Trade>& offer = script.trade();
+    for (size_t i = 0; offer && i < offer->goods.size(); ++i) {
+        const Goods g = offer->goods[i];
+        // What it keeps of a kind of goods.
+        while (World::goods(g.type) && world.cargo(g.type, g.content) > 2)
+            if (!script.sell(world, i)) break;
+        const bool useful =
+            (g.type == "hard_plan_crate" && std::find(wanted_.begin(), wanted_.end(), g.content) != wanted_.end() &&
+             !world.standing(g.content)) ||
+            (g.type == "technology_crate" && !world.knows(g.content)) ||
+            (g.type == "scutter_crate" && world.scutter_count() < 5);
+        if (!useful || cramped || !g.stock) continue;
+        for (size_t kind = 0; kind < std::size(kCrates); ++kind)
+            if (g.type == kCrates[kind]) wish(Purchase::kBuy, g.content, static_cast<int>(kind));
+    }
+    script.close_trade();
+}
+
+// The exe, 0x4D4EB0: it looks at one wish a think and pays for the one that is worth the most for its price, once it
+// has seen all the others again. Then it rests.
+void Computer::shop(World& world, MissionRun& script) {
+    if (rest_ > 0) --rest_;
+    if (wishes_.empty()) return;
+    if (looking_ >= static_cast<int>(wishes_.size())) looking_ = 0;
+    const size_t at = static_cast<size_t>(looking_);
+    Worth worth;
+    if (!weigh(world, script, wishes_[at], worth)) return drop(at);
+    ++seen_;
+    const bool payable = worth.price >= 0 && worth.price <= afford(world);
+    const float score =
+        payable ? std::clamp(static_cast<float>(worth.priority) / std::log(static_cast<float>(worth.price) + 2), 1.0f,
+                             999999.0f)
+                : 0;
+    if (best_ == looking_ && score < best_worth_) best_ = -1, best_worth_ = 0, seen_ = 0;
+    if (payable && best_ != looking_ && score > best_worth_) best_ = looking_, best_worth_ = score, seen_ = 0;
+    if (best_ != looking_ || seen_ <= static_cast<int>(wishes_.size()) || rest_ > 0) {
+        ++looking_;
+        return;
+    }
+    if (pay(world, script, wishes_[at]) && worth.price > 0)
+        rest_ += world.tuned("AI_SPLASH_SEPARATION", 8) * world.tuned("AI_THINKS_PER_TURN", 4) * 6;
+    drop(at);
+}
+
+bool Computer::weigh(const World& world, const MissionRun& script, const Wish& w, Worth& worth) const {
+    switch (w.what) {
+        case Purchase::kSegment: {
+            const Deck deck = static_cast<Deck>(w.a);
+            // Only what its script has unlocked for it, and nobody holds.
+            if (world.locked(deck) || (!world.can_open(world.span().first - 1) && !world.can_open(world.span().end())))
+                return false;
+            worth = {world.tuned("AI_SPEND_SEG", 38000), world.segment_price()};
+            // Unless it is rich, the deck has to be full first; the oftener it found no room, the less so (0x4D2F20).
+            if (world.energy.stored > worth.price * world.tuned("AI_EXPAND_FOR_HELL_OF_IT", 5)) return true;
+            if (deck == Deck::kBio) return true;
+            const float full =
+                world.plant_tuning(deck == Deck::kSub ? "AI_EXPAND_SUB" : "AI_EXPAND_MID", 0.6f) -
+                static_cast<float>(crowded_[static_cast<size_t>(w.a)]) * world.plant_tuning("AI_EXPAND_RELAX", 0.03f);
+            return full <= 0.01f || used(world, deck) >= full;
+        }
+        case Purchase::kHire: {
+            if (!wants_more(world, w.name)) return false;
+            const int budget =
+                std::min({afford(world), world.energy.stored / 5, world.tuned("PEEP_COST_HIRE_SCALER", 25) * 225 + 50});
+            worth = {world.tuned("AI_SPEND_HIRE", 10000), -1};
+            if (budget < 1 || world.round() < hire_from_) return true;
+            for (const Peep& p : world.peeps())
+                if (!p.resident && p.race == w.name && p.crime >= 0 && world.hire_price(p) <= budget)
+                    worth.price = std::max(worth.price, world.hire_price(p));
+            return worth.price >= 0;
+        }
+        case Purchase::kPlace:
+            if (world.standing(w.name) > world.count(w.name)) return false;
+            worth = {world.tuned("AI_SPEND_PLACE_DISCOVERED_ROOM", 20000), w.a};
+            return true;
+        case Purchase::kMake: {
+            const int workshop = first_room(world, "workshop");
+            if (workshop < 0 || world.rooms()[static_cast<size_t>(workshop)].queue.size() > 2) return false;
+            for (const Product& p : world.products())
+                if (w.name == "scutter_crate" ? p.type == w.name && p.content != kPoliceScutter
+                                              : p.type == "hard_plan_crate" && p.content == w.name) {
+                    worth = {world.tuned("AI_SPEND_MANUFACTURE", 11000), p.price};
+                    return true;
+                }
+            return false;
+        }
+        case Purchase::kBuy: {
+            const int good = offered(script, kCrates[w.a], w.name);
+            const std::optional<Trade>& trade = script.trade();
+            if (good < 0 || !trade || crate_on_floor(world, kCrates[w.a], w.name) >= 0) return false;
+            worth = {world.tuned("AI_SPEND_TRADER_CRATES", 60000), trade->goods[static_cast<size_t>(good)].price};
+            return true;
+        }
+    }
+    return false;
+}
+
+bool Computer::pay(World& world, MissionRun& script, const Wish& w) {
+    switch (w.what) {
+        case Purchase::kSegment: {
+            const Span span = world.span();
+            const int first = draw(2);
+            for (int side = 0; side < 2; ++side) {
+                const int n = (side ^ first) ? span.first - 1 : span.end();
+                if (world.open_segment(n)) {
+                    crowded_ = {};
+                    return true;
+                }
+            }
+            return false;
+        }
+        case Purchase::kHire: {
+            const int budget =
+                std::min({afford(world), world.energy.stored / 5, world.tuned("PEEP_COST_HIRE_SCALER", 25) * 225 + 50});
+            std::vector<int> fit;
+            for (const Peep& p : world.peeps())
+                if (!p.resident && p.race == w.name && p.crime >= 0 && world.hire_price(p) <= budget)
+                    fit.push_back(p.number);
+            if (fit.empty()) return false;
+            const int number = fit[static_cast<size_t>(draw(static_cast<int>(fit.size())))];
+            const int price = world.hire_price(*world.peep(number));
+            if (!world.hire(number)) return false;
+            // assumption: AI_HIRE_SPEND_PER_MINUTE spaces the hirings by what they cost.
+            hire_from_ = std::max(hire_from_, world.round()) +
+                         price * kRoundsPerMinute / std::max(1, world.tuned("AI_HIRE_SPEND_PER_MINUTE", 500));
+            return true;
+        }
+        case Purchase::kPlace: {
+            if (const std::optional<RoomPlacement> spot = plan(world, w.name)) return world.order(*spot);
+            queue(Thought::kMoreRoom, "", draw(2));
+            return false;
+        }
+        case Purchase::kMake: {
+            const int workshop = first_room(world, "workshop");
+            if (workshop < 0) return false;
+            for (const Product& p : world.products())
+                if (w.name == "scutter_crate" ? p.type == w.name && p.content != kPoliceScutter
+                                              : p.type == "hard_plan_crate" && p.content == w.name)
+                    return world.produce(static_cast<size_t>(workshop), p.type, p.content);
+            return false;
+        }
+        case Purchase::kBuy: {
+            const int good = offered(script, kCrates[w.a], w.name);
+            return good >= 0 && script.buy(world, static_cast<size_t>(good));
+        }
+    }
+    return false;
+}
+
+void Computer::archive(Archive& a) {
+    for (std::vector<std::string>* rooms : {&wanted_, &full_}) a.list(*rooms, [&](std::string& room) { a(room); });
+    a.list(ideas_, [&](Idea& i) { a(i.what, i.name, i.a); });
+    a.list(wishes_, [&](Wish& w) { a(w.what, w.name, w.a); });
+    a(crowded_[0], crowded_[1], crowded_[2], dice_.state, looking_, best_, seen_, rest_, best_worth_, hire_from_,
+      visited_, full_since_, full_of_);
+}
+
+}  // namespace startopia

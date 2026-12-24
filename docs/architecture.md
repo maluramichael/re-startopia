@@ -226,10 +226,34 @@ to be told apart inside a `World`, and the picture and the panel show the human'
 - Saved games carry all of them.
 
 The scripts of the opponents run before their rounds, else an energy node would find the store empty in the first one
-and switch off for good (assumption about the original's order). Not there yet: the computer's thinking (STP-6108),
-doors between players, war and diplomacy, so `enemy_count` is 0 and nobody drops out (STP-6111), and computer players
+and switch off for good (assumption about the original's order). Not there yet: doors between players, war and diplomacy, so `enemy_count` is 0 and nobody drops out (STP-6111), and computer players
 in the sandbox (STP-5970). Walking from one administrator's segment into another's needs a hand-over between the two
 `World`s, which comes with the doors.
+
+**Thinking** (`world/computer.cpp`, after `ComputerPlayer::Update` `0x4C6D00`). Each round it thinks
+`AI_THINKS_PER_TURN` thoughts. It holds tickets, a thought queued three times is three times as likely to be drawn, and
+one is picked at random with the computer's own dice. A thought looks at something and queues more thoughts or puts a
+wish on the spending list: a segment (38000), a room to place (20000), a room's plans from the factory (11000), a hire
+(10000) or a crate from the trader (60000). Each think it weighs one wish, keeps the one worth the most for its price
+(priority / ln(price)), pays for it once it has seen all others again, and then rests for
+`AI_SPLASH_SEPARATION` x thinks x 6 thinks. It never spends the last 1000 E per deck.
+
+- **Rooms:** it unpacks the crates its script sets down, builds a room somebody lacks (what a visitor needs most decides
+  which), one it has the plans of and none of yet, and the ones that follow from others (a comsensor for the Star Dock).
+  Plans it lacks it buys from a trader, only for rooms it has wanted to build.
+- **People:** the rooms it looks at decide whom it hires, up to the original's limits (five Salt Hogs for each recycler
+  and factory, a Grey for each piece in a sick bay, four Karmaramas to a segment, and so on).
+- **Segments:** only those its script has unlocked (`unlock` in `:go`), and only when it is rich
+  (`AI_EXPAND_FOR_HELL_OF_IT`), a bio deck is asked for, or the deck is full (`AI_EXPAND_SUB`, `AI_EXPAND_MID`, less
+  `AI_EXPAND_RELAX` for every time it found no room).
+- **Pace in mission 6:** its script waits for the player to finish the first task. From then on it takes a second
+  segment within a minute, as the walkthroughs report for the bio decks. The original sells each deck on its own, so
+  there the technical decks come much later; here they come with the bio deck (STP-6218).
+
+Left out: war, weapons and breaching (STP-6111), auctions, research, unblocking rooms, demolishing to make room,
+furniture added to a standing room, and the orders to droids, which here find their work by themselves. Assumptions, not
+read from the exe: the threshold at which somebody's need counts, one room of a kind for every twelve people, how
+`AI_HIRE_SPEND_PER_MINUTE` spaces hirings.
 
 ### Tutorials
 

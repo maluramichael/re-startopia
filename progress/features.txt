@@ -105,7 +105,7 @@ Economy | Research and technology tree | analysing_leads_along_the_technology_tr
 Economy | Auctions | -
 
 Conflict | Several administrators in one station | world_computer_administrators_have_their_own_part_and_script,mission_6_opponent_stands_in_its_segment,station_map_shows_who_holds_what,missions_with_computer_administrators_load
-Conflict | Computer administrators | -
+Conflict | Computer administrators | mission_6_opponent_builds_hires_and_expands
 Conflict | Diplomacy and alliances | -
 Conflict | Combat and rally points | -
 Conflict | Capture and defend segments | -

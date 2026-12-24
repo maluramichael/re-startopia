@@ -148,6 +148,8 @@ void MissionRun::add_opponents(const std::string& game_dir, int mission) {
         other->station_ = std::make_unique<World>(game_dir, mission, start, kOracleLevelSeed, player);
         const int race = data.number("AI_PLAYER" + std::to_string(player - 1) + "_RACE") - 5;
         if (race >= 0 && race < static_cast<int>(std::size(kRaces))) other->race_ = kRaces[race];
+        other->computer_ =
+            std::make_unique<Computer>(kOracleLevelSeed + 100 + static_cast<uint32_t>(player), other->race_);
         opponents_.push_back(std::move(other));
     }
 }
@@ -231,6 +233,7 @@ void MissionRun::step(World& world) {
     // Assumption: the original's order is the same, its opponents pay their nodes.
     for (const auto& other : opponents_) {
         other->step(*other->station_);
+        other->computer_->think(*other->station_, *other);
         other->station_->step();
     }
 }
