@@ -80,6 +80,7 @@ struct Figure {
         kGemSlug,
         kVermin,
         kPoliceScuzzer,
+        kColumn,  // the Security Column
         kModels
     };
     Vec3 position;               // grid coordinates

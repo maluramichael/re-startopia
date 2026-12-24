@@ -210,7 +210,7 @@ void Hand::show(Deck deck) {
 std::vector<std::string> Hand::orders(const World& world) const {
     std::vector<std::string> out;
     for (const char* type :
-         {"vendor", "lavotron", "berth", "sick_bay", "laboratory", "securitycontrol", "brig", "hotel_one",
+         {"vendor", "lavotron", "berth", "sick_bay", "laboratory", "securitycontrol", "brig", "gunner", "hotel_one",
           "shop_general", "shop_music", "love_nest", "plaza_bench", "plaza_lamp", "satcom", "workshop", "cargo_bay"})
         // Bench and lamp stand on the engineering deck only when they come out of a crate (tutorial 2).
         if (room_allowed(type, deck_) && !(deck_ == Deck::kSub && std::string(type).rfind("plaza_", 0) == 0) &&

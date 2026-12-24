@@ -94,6 +94,7 @@ constexpr RoomType kRoomTypes[] = {
     {"brig", {0, 0}, 1, 37},
     {"securitycontrol", {11, 8}, 1, 15},
     {"cargo_bay", {4, 5}, 1, 10, true},
+    {"gunner", {2, 2}, 3, 38},  // the Security Column
     // The entertainment deck.
     {"hotel_one", {3, 4}, 2, 21},
     {"shop_general", {4, 3}, 2, 31},

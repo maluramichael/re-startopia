@@ -568,10 +568,10 @@ std::vector<Product> World::products() const {
     if (knows("@scutter_level2")) out.push_back({"scutter_crate", "2", 0});
     if (knows("@police_scutter")) out.push_back({"scutter_crate", kPoliceScutter, 0});
     for (const char* room :
-         {"vendor",          "lavotron",       "berth",       "sick_bay",     "satcom",     "dry_dock",
-          "workshop",        "cargo_bay",      "hotel_one",   "shop_general", "shop_music", "love_nest",
-          "charger",         "collector_node", "collector",   "port",         "recycler",   "laboratory",
-          "securitycontrol", "brig",           "plaza_bench", "plaza_lamp"})
+         {"vendor",          "lavotron",       "berth",     "sick_bay",     "satcom",     "dry_dock",
+          "workshop",        "cargo_bay",      "hotel_one", "shop_general", "shop_music", "love_nest",
+          "charger",         "collector_node", "collector", "port",         "recycler",   "laboratory",
+          "securitycontrol", "brig",           "gunner",    "plaza_bench",  "plaza_lamp"})
         if (can_order(room)) out.push_back({"hard_plan_crate", room, 0});
     for (const char* piece : {"lab_bench", "workstation", "microscope", "health_charts", "dispenser", "medi_bed",
                               "bunk", "love_chair", "litter_bin"})
@@ -707,6 +707,8 @@ void World::step() {
     energy.demand = energy.supply = 0;
     for (const int i : served_) run(rooms_[static_cast<size_t>(i)]);
     tick_bombs();
+    for (size_t i = 0; i < rooms_.size(); ++i)
+        if (rooms_[i].at.type == "gunner") watch(i);
     clear_bodies();
     tick_disasters();
     for (Scuzzer& s : scuzzers_) run(s);

@@ -975,6 +975,12 @@ bool World::run(Peep& p) {
         p.wrapper = false;
         drop_litter(p.deck, p.x, p.y);
     }
+    if (p.job == Peep::Job::kPanic || (p.job == Peep::Job::kSmash && smash(p))) {
+        p.bin = -1;
+        if (p.job == Peep::Job::kPanic) panic(p);
+        return true;
+    }
+    if (p.job == Peep::Job::kSmash) p.job = Peep::Job::kIdle;
     flee(p);
     if (p.job == Peep::Job::kFlee) {
         p.bin = -1;

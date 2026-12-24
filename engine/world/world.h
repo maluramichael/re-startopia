@@ -156,6 +156,9 @@ struct Room {
     std::string studies;
     int found = -1000;
     CargoDroid droid;  // cargo hold only
+    // Security Column: the number of the peep it has its eye on, 0: none, the round it came out or went back, the round
+    // of its last shot.
+    int watches = 0, roused = -1000, fired = -1000;
 
     bool built() const { return work >= work_needed; }
     bool working() const { return built() && power > 127; }
@@ -229,16 +232,18 @@ constexpr int kClimbRounds = 6, kDiveRounds = 5;
 
 // A visitor or, once hired, a resident.
 struct Peep : Talker {
-    enum class Job { kIdle, kGo, kUse, kLeave, kAttack, kPlant, kFlee };
+    enum class Job { kIdle, kGo, kUse, kLeave, kAttack, kPlant, kFlee, kPanic, kSmash };
     enum Spy { kNoSpy, kAssassin, kSaboteur };
     std::string race;  // as in the scripts: "salt_hog", "grey", "male_siren"
     bool resident = false;
     std::array<int, kNeeds> needs{};
     int money = 0;  // what a visitor can still pay with
     Job job = Job::kIdle;
-    int target = -1;  // the room it walks to or is in; kAttack: the number of its victim; kFlee: a cell
-    int busy = 0;     // rounds in the room, below 0: until it is out of the recycler
-    int since = -1;   // the round it took its place in the room's queue, -1: not there yet
+    int target =
+        -1;  // the room it walks to or is in; kAttack: the number of its victim; kFlee, kPanic: a cell; kSmash: a room
+    // Rounds in the room, below 0: until it is out of the recycler. kPanic: the runs it has still in it.
+    int busy = 0;
+    int since = -1;  // the round it took its place in the room's queue, -1: not there yet
     // The piece it uses, an index into the room's fittings: its bunk, its couch, its cell, the health charts it is
     // examined or works at. At a recycler or the security control its work place.
     int place = -1;
@@ -508,6 +513,8 @@ public:
     float restless(const Peep& p) const;
     // Guards at the working security controls.
     int guards() const;
+    // How far a Security Column looks, in cells: the more skill at the security controls, the farther.
+    int column_range() const;
     // The script's "disallow decks" and "allow decks".
     void lock(Deck deck, bool locked);
     // Whether the player can put that piece of furniture up: those for the hard cases have to be known, by a plan
@@ -763,6 +770,12 @@ private:
     bool attack(Peep& p);       // a round of an assassin at work. false: nothing left to do
     bool plant(Peep& p);        // likewise a saboteur with its bomb
     bool stand_guard(Peep& p);  // a gor goes to the security control. false: there is no place for it
+    void watch(size_t room);    // a round of a Security Column
+    // It has been shot at: it fights (how: kAttack a peep, kSmash a room) or panics.
+    void react(Peep& p, Peep::Job how, int target);
+    void rally(const Peep& shooter);  // residents who fight and see somebody shoot go for it
+    void panic(Peep& p);              // a round of it
+    bool smash(Peep& p);              // a round of shooting at a room. false: nothing left to do
     // research.cpp
     bool seek_bench(Peep& p);  // a scientist goes to a laboratory. false: there is no piece for it
     void research(Peep& p);    // a round at its piece

@@ -88,6 +88,8 @@ Aliens | Treatment furniture, contagion and what diseases look like | world_hard
 Aliens | Visitors that arrive ill | world_visitors_arrive_ill
 Aliens | Crime, arrest and prison | security_brig_holds_one_convict_a_cell,security_sentence_and_after,security_without_cells,security_saved_and_changed
 Aliens | Spies and bombs | security_bombs,security_assassin,disasters_sandbox_spies
+Aliens | Security Column | security_column_shoots_agents_only,security_column_reports_criminals
+Aliens | Residents panic or fight back | security_residents_panic_or_fight_back
 
 Economy | Trading with Arona Daal | mission_1_is_won,mission_2_is_won
 Economy | Star dock and merchant ships | mission_3_merchants_buy_at_the_star_dock,mission_3_is_won

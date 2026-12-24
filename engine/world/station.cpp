@@ -427,6 +427,8 @@ const RoomModel& room_model(const std::string& type) {
         {"dry_dock", "DryDock/", "drydock.SSM", {}},
         {"workshop", "Workshop/", "workshop.SSM", {}},
         {"cargo_bay", "Cargo/", "cargo.SSM", {}},
+        // The column itself; the other meshes are boxes of its skeleton. Built, it is a figure: figures().
+        {"gunner", "gunner/", "gunner.SSM", {"gunner body"}},
         {"charger", "Charger/", "charger.ssm", {}},
         {"vendor", "Vending/", "vending.SSM", {}},
         // "refresh engaged" is the lamp that shows somebody is in.
@@ -649,7 +651,7 @@ RigidRoom build_rigid(Builder& scene, const std::string& data, const RoomPlaceme
         for (int slot = 0; slot < kCargoSlots; ++slot)
             only.push_back(std::to_string(slot / 10) + std::to_string(slot % 10));
     }
-    scene.model(folder, model.file, at, only);
+    if (room.type != "gunner" || room.stage < kStageBuilt) scene.model(folder, model.file, at, only);
     if (room.type == "recycler") {
         Transform machine = at;
         machine.offset = at.apply({0, kCellSize, 0});
@@ -683,6 +685,8 @@ std::string text_key(std::string type) {
 
 // The corners around what the pointer is on (the exe, 0x6A6530): the legs of a corner and its height over the floor.
 constexpr float kMarkLeg = 100, kMarkHeight = 10;
+// Where the gun of a Security Column is: over the floor and in front of its middle, by the meshes of its model.
+constexpr float kColumnGun = 215, kColumnMuzzle = 90;
 
 struct FloorPiece {
     const char* name = nullptr;
@@ -845,7 +849,8 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
                                           {"", "turk.ssm", ""},
                                           {"", "gem slug.ssm", ""},
                                           {"vermin/", "wreevilat.SSM", "wreevilat"},
-                                          {"", "policescutter.SSM", "scut"}};
+                                          {"", "policescutter.SSM", "scut"},
+                                          {"gunner/", "gunner.SSM", "gunner body"}};
     for (int i = 0; i < Figure::kModels; ++i) {
         const auto& [folder, file, only] = kActors[i];
         Model& model = parts_->actors[i] = load_ssm(read_file(parts_->data + folder + file));
@@ -973,8 +978,17 @@ const char* talks(int round, int until, int number, int partner) {
 bool walks_as_convict(const std::string& race) {
     return race != "gor" && race != "targ" && race != "karmarama" && race != "turakken";
 }
-bool shoots(const std::string& race) {
-    return race == "salt_hog" || race == "grey";
+// The take of the race's shot, nullptr: its model has none.
+const char* shot_take(const std::string& race) {
+    if (race == "gor") return "lazerfire";
+    if (race == "salt_hog" || race == "grey" || race == "targ" || race == "karmarama" || race == "zedem_monk")
+        return "firelazer";
+    return nullptr;
+}
+
+// From one place on the floor towards another, 2048 per turn, 0 towards +y.
+int towards(float dx, float dy) {
+    return static_cast<int>(std::lround(std::atan2(-dx, dy) * 1024 / kPi)) & 2047;
 }
 
 // Doctor or patient in a sick bay: on the way to a piece, or at it.
@@ -1065,6 +1079,38 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
         if (s.police) figure.model = Figure::kPoliceScuzzer, figure.key = "PoliceScutter";
         out.push_back(figure);
     }
+    // A Security Column sits closed until it has its eye on somebody, comes out, turns after it and shoots.
+    for (const Room& room : world.rooms()) {
+        if (room.at.type != "gunner" || room.at.deck != deck || !room.built()) continue;
+        Figure figure;
+        figure.model = Figure::kColumn, figure.key = "Gunner";
+        figure.position = room_position(room.at);
+        figure.heading = room.at.quarter_turns * 512;
+        const float held = static_cast<float>(world.round() - room.roused) + fraction;
+        const float shot = static_cast<float>(world.round() - room.fired) + fraction;
+        const auto once = [&](const char* take, float rounds) {
+            figure.take = take, figure.since = rounds / World::kRoundsPerSecond;
+        };
+        // The takes: offtostand 7 pictures, tofire 8, fire 3, standtooff 6, 30 a second.
+        if (!room.watches) {
+            if (held < 1.2f)
+                once("standtooff", held);
+            else
+                figure.take = "off";
+        } else {
+            for (const Peep& p : world.peeps())
+                if (p.number == room.watches)
+                    figure.heading = towards((p.x + 0.5f) * kCellSize - figure.position.x,
+                                             (p.y + 0.5f) * kCellSize - figure.position.y);
+            if (held < 1.4f)
+                once("offtostand", held);
+            else if (shot < 0.6f)
+                once("fire", shot);
+            else
+                figure.take = "stand";
+        }
+        out.push_back(figure);
+    }
     for (const Peep& p : world.peeps()) {
         if (p.deck != deck || hidden(world, p)) continue;
         Figure figure;
@@ -1080,7 +1126,10 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
             figure.restless = world.restless(p);
             if (walking && walks_as_convict(p.race)) figure.take = "convictwalk";
         }
-        if (p.job == Peep::Job::kAttack && p.busy > 0 && !walking && shoots(p.race)) figure.take = "firelazer";
+        const bool shooting = p.job == Peep::Job::kAttack || p.job == Peep::Job::kSmash;
+        if (shooting && p.busy > 0 && !walking && shot_take(p.race)) figure.take = shot_take(p.race);
+        // Who is in a panic runs; turakken and gem slugs have no take for that.
+        if (p.job == Peep::Job::kPanic && walking && p.race != "turakken" && p.race != "gem_slug") figure.take = "run";
         if (room == "securitycontrol" || room == "brig" || room == "love_nest") {
             // To its seat or into the cell, where it stays in sight until the door is shut, and out again.
             const std::array<float, 2> to = world.inside(p);
@@ -1275,11 +1324,31 @@ SecurityPose security(const World& world, float fraction, Deck deck) {
                     -0.7f * static_cast<float>(peep_size(p.race).height)};
     };
     for (const Peep& p : world.peeps()) {
-        if (p.job != Peep::Job::kAttack || p.deck != deck || p.busy < kShotRounds) continue;
+        if ((p.job != Peep::Job::kAttack && p.job != Peep::Job::kSmash) || p.deck != deck || p.busy < kShotRounds)
+            continue;
+        const float age = static_cast<float>(p.busy % kShotRounds) + fraction;
+        if (p.job == Peep::Job::kSmash) {
+            Vec3 at = room_position(world.rooms()[static_cast<size_t>(p.target)].at);
+            at.z = -kColumnGun;
+            out.shots.push_back({chest(p), at, age});
+            continue;
+        }
         const auto victim = std::find_if(world.peeps().begin(), world.peeps().end(),
                                          [&](const Peep& o) { return o.number == p.target; });
-        if (victim != world.peeps().end())
-            out.shots.push_back({chest(p), chest(*victim), static_cast<float>(p.busy % kShotRounds) + fraction});
+        if (victim != world.peeps().end()) out.shots.push_back({chest(p), chest(*victim), age});
+    }
+    for (const Room& room : world.rooms()) {
+        const int age = world.round() - room.fired;
+        if (room.at.type != "gunner" || room.at.deck != deck || age >= kShotRounds) continue;
+        for (const Peep& victim : world.peeps()) {
+            if (victim.number != room.watches) continue;
+            const Vec3 to = chest(victim);
+            Vec3 from = room_position(room.at);
+            const float length = std::max(1.0f, std::hypot(to.x - from.x, to.y - from.y));
+            from.x += (to.x - from.x) / length * kColumnMuzzle, from.y += (to.y - from.y) / length * kColumnMuzzle;
+            from.z = -kColumnGun;
+            out.shots.push_back({from, to, static_cast<float>(age) + fraction});
+        }
     }
     for (const Blast& b : world.blasts())
         if (b.deck == deck)

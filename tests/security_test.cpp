@@ -271,6 +271,7 @@ RE_TEST_DATA(security_saved_and_changed) {
     World& world = prison.world;
     prison.add_brig(2);
     prison.add_police(3);
+    prison.add({"gunner", 3, 14});
     for (const char* race : {"grey", "gor", "siren"}) prison.add_convict(race);
     Guest guest;
     guest.race = "gor", guest.spy = Peep::kSaboteur;
@@ -283,4 +284,121 @@ RE_TEST_DATA(security_saved_and_changed) {
     check(in.done() && other.state() == saved, "loaded it is the same");
     for (int i = 0; i < 1500; ++i) world.step(), other.world.step();
     check(other.state() == prison.state(), "and goes on alike");
+}
+
+// The Security Column keeps an eye on whoever is near and shoots the agents among them, at its running cost; an agent
+// that is shot shoots back at it.
+RE_TEST_DATA(security_column_shoots_agents_only) {
+    Prison prison(game_dir);
+    World& world = prison.world;
+    RoomPlacement turned{"gunner", 7, 10};
+    turned.quarter_turns = 2;  // closed, it is seen from behind, as in the recording the picture is held against
+    prison.add(turned);
+    const size_t at = world.rooms().size() - 1;
+    const auto column = [&]() -> const Room& { return world.rooms()[at]; };
+    check(column().running_cost == 4 * 200, "running cost: " + std::to_string(column().running_cost));
+    check(prison.until([&] { return column().working(); }, 100) >= 0 && world.column_range() == 3, "it has power");
+    for (int i = 0; i < 8; ++i) world.step();  // closed again
+    prison.picture("column_closed", 8.0f, 14.5f, 1300, 330);
+
+    Guest guest;
+    guest.race = "siren", guest.resident = true, guest.at = {{8, 13}};
+    const int calm = prison.add_peep(guest);
+    world.peep(calm)->halted = world.round() + 500;
+    check(prison.until([&] { return column().watches == calm; }, 3 * World::kRoundsPerSecond) >= 0, "it looks");
+    for (int i = 0; i < kSixty; ++i) world.step();
+    check(column().fired < 0, "and does not shoot at a resident");
+
+    guest.race = "grey", guest.resident = false, guest.spy = Peep::kSaboteur, guest.at = {{9, 12}};
+    const int agent = prison.add_peep(guest);
+    world.peep(agent)->halted = world.round() + 30;
+    const int body = world.peep(agent)->needs[kBody];
+    check(prison.until([&] { return column().fired > 0; }, 30) >= 0, "it shoots the agent");
+    check(column().watches == agent, "which comes before anybody else");
+    check(world.peep(agent)->needs[kBody] < body - 1000, "and is hurt");
+    check(world.peep(agent)->job == Peep::Job::kSmash, "the agent fights back");
+    check(security(world, 0).shots.size() == 1, "the shot is drawn");
+    world.step();
+    prison.picture("column_shot", 8.0f, 17.0f, 1500, 330);
+    for (int i = 0; i < 40; ++i) world.step();
+    prison.picture("column_up", 8.0f, 17.0f, 1500, 330);
+    const int wear = column().wear;
+    check(prison.until([&] { return column().wear > wear; }, 200) >= 0, "and damages the column");
+}
+
+// A criminal within range is reported to the security scuzzers.
+RE_TEST_DATA(security_column_reports_criminals) {
+    Prison prison(game_dir);
+    World& world = prison.world;
+    prison.add({"gunner", 7, 10});
+    prison.add_police(1);
+    Guest guest;
+    guest.race = "siren", guest.at = {{8, 13}};
+    const int thief = prison.add_peep(guest);
+    world.peep(thief)->crime = 60;
+    world.peep(thief)->halted = world.round() + 2000;
+    check(prison.until(
+              [&] {
+                  return std::any_of(world.scuzzers().begin(), world.scuzzers().end(), [&](const Scuzzer& s) {
+                      return s.job == Scuzzer::Job::kArrest && s.target == thief;
+                  });
+              },
+              2000) >= 0,
+          "a scuzzer comes");
+    check(world.rooms().back().fired < 0, "the column leaves it to the scuzzer");
+}
+
+// Who is shot at panics and runs; a gor shoots back, and one that sees the deed joins in.
+RE_TEST_DATA(security_residents_panic_or_fight_back) {
+    const auto scene = [&](Prison& prison, const char* race, std::array<int, 2> at) {
+        Guest guest;
+        guest.race = race, guest.resident = true, guest.talent = {3, 3, 5}, guest.at = at;
+        return prison.add_peep(guest);
+    };
+    const auto assassin = [&](Prison& prison) {
+        Guest guest;
+        guest.race = "salt_hog", guest.spy = Peep::kAssassin, guest.at = {{8, 12}};
+        return prison.add_peep(guest);
+    };
+    {
+        Prison prison(game_dir);
+        World& world = prison.world;
+        const int siren = scene(prison, "siren", {6, 12});
+        assassin(prison);
+        check(prison.until([&] { return world.peep(siren)->job == Peep::Job::kPanic; }, 600) >= 0, "the siren panics");
+        const int x = world.peep(siren)->x, y = world.peep(siren)->y;
+        check(prison.until([&] { return world.peep(siren)->x != x || world.peep(siren)->y != y; }, 60) >= 0,
+              "and runs");
+        prison.picture("panic", world.peep(siren)->x + 0.5f, world.peep(siren)->y + 4.0f, 900, 330);
+    }
+    {
+        Prison prison(game_dir);
+        World& world = prison.world;
+        const int gor = scene(prison, "gor", {6, 12});
+        const int killer = assassin(prison);
+        const int body = world.peep(killer)->needs[kBody];
+        check(prison.until(
+                  [&] { return world.peep(gor)->job == Peep::Job::kAttack && world.peep(gor)->target == killer; },
+                  600) >= 0,
+              "the gor fights back");
+        check(prison.until([&] { return !world.peep(killer) || world.peep(killer)->needs[kBody] < body - 300; }, 900) >=
+                  0,
+              "and hurts the assassin");
+        if (const Peep* p = world.peep(gor)) prison.picture("fight", p->x + 0.5f, p->y + 4.0f, 900, 330);
+    }
+    {
+        Prison prison(game_dir);
+        World& world = prison.world;
+        scene(prison, "siren", {6, 12});
+        const int killer = assassin(prison);
+        check(prison.until([&] { return world.peep(killer)->job == Peep::Job::kAttack; }, 600) >= 0, "a victim");
+        const int gor = scene(prison, "gor", {10, 12});
+        check(prison.until(
+                  [&] {
+                      return world.peep(gor) && world.peep(gor)->job == Peep::Job::kAttack &&
+                             world.peep(gor)->target == killer;
+                  },
+                  900) >= 0,
+              "a loyal gor comes to help");
+    }
 }

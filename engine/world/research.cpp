@@ -79,11 +79,9 @@ constexpr const char* kKnown[] = {"industrial", "hardware",    "luxury_item", "o
                                   "litter",     "food_supply", "teevee",      "lavalamp", "clock"};
 
 // What the tree calls otherwise than the engine.
-constexpr std::pair<const char*, const char*> kNames[] = {{"berth", "berths"},
-                                                          {"port", "docking_port"},
-                                                          {"securitycontrol", "def_con"},
-                                                          {"waiting_couch", "waiting_chair"},
-                                                          {"matter_replicator", "replicator"}};
+constexpr std::pair<const char*, const char*> kNames[] = {
+    {"berth", "berths"},   {"port", "docking_port"},           {"securitycontrol", "def_con"},
+    {"gunner", "gunner2"}, {"waiting_couch", "waiting_chair"}, {"matter_replicator", "replicator"}};
 
 // The exe's LAB_EQUIPMENT_VALUE (0x7D9E6C), and the rounds its take lasts (turk.ssm, 30 frames a second).
 struct Bench {
