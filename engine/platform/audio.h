@@ -1,11 +1,5 @@
-// Sound output. Windows: waveOut, every voice has its own device and Windows mixes them (audio.cpp). macOS: SDL, one
-// device and a small mixer (audio_sdl.cpp).
+// Sound output: one device, and the voices are added up in software (platform/mixer.h). Windows: waveOut; macOS: SDL.
 #pragma once
-#ifdef _WIN32
-#include <windows.h>
-#include <mmsystem.h>
-#endif
-
 #include <memory>
 
 #include "formats/tfa.h"
@@ -21,19 +15,18 @@ public:
     Voice& operator=(const Voice&) = delete;
     ~Voice() { stop(); }
 
-    // Replaces whatever this voice plays. Without a usable sound device nothing is heard and nothing fails.
-    void play(Audio audio, bool loop);
+    // Replaces whatever this voice plays, from `from` seconds on. Without a usable sound device nothing is heard and
+    // nothing fails.
+    void play(Audio audio, bool loop, double from = 0);
     void stop();
+    void set_volume(float volume);  // 1 is the sound as it is, and every new sound starts with it
+    // Not yet at its end; a loop has none.
+    bool playing() const;
     // Seconds of the present sound that the output has taken, also in background mode, where nothing is heard.
     double played() const;
 
 private:
-    std::shared_ptr<Track> track_;  // in a software mixer
-#ifdef _WIN32
-    Audio audio_;
-    HWAVEOUT out_ = nullptr;
-    WAVEHDR header_ = {};
-#endif
+    std::shared_ptr<Track> track_;  // in the mixer
 };
 
 }  // namespace startopia

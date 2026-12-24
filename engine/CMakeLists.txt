@@ -13,6 +13,7 @@ add_library(startopia_engine STATIC
   gfx/frame.cpp
   gfx/layout.cpp
   gfx/raster.cpp
+  platform/audio.cpp
   menu/backdrop.cpp
   menu/credits.cpp
   menu/front_end.cpp
@@ -42,6 +43,7 @@ add_library(startopia_engine STATIC
   world/recycler.cpp
   world/scuzzers.cpp
   world/security.cpp
+  world/soundscape.cpp
   world/research.cpp
   world/sickbay.cpp
   world/station.cpp
@@ -50,9 +52,9 @@ target_include_directories(startopia_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(startopia_engine PUBLIC anvil::core)
 # One implementation of the platform parts per system.
 if(WIN32)
-  target_sources(startopia_engine PRIVATE gfx/d3d9_renderer.cpp platform/audio.cpp platform/files_win32.cpp platform/window.cpp)
+  target_sources(startopia_engine PRIVATE gfx/d3d9_renderer.cpp platform/files_win32.cpp platform/window.cpp)
   target_link_libraries(startopia_engine PUBLIC gdi32 shell32 user32 winmm)
 else()
-  target_sources(startopia_engine PRIVATE gfx/d3d9_none.cpp platform/audio_sdl.cpp platform/files_posix.cpp platform/window_sdl.cpp)
+  target_sources(startopia_engine PRIVATE gfx/d3d9_none.cpp platform/files_posix.cpp platform/window_sdl.cpp)
   target_link_libraries(startopia_engine PUBLIC anvil::sdl)
 endif()

@@ -1,5 +1,5 @@
-// The sounds that play, added up in software: for the SDL output of macOS, and for the recording of a run, which has no
-// sound device.
+// The sounds that play, added up in software: for the output device (platform/audio), and for the recording of a run,
+// which has none.
 #pragma once
 #include <algorithm>
 #include <cstdint>
@@ -14,6 +14,12 @@ struct Track {
     Audio audio;
     bool loop = false;
     double at = 0;  // frames played
+    float volume = 1;
+
+    bool over() const {
+        const size_t frames = audio.samples.size() / static_cast<size_t>(audio.channels);
+        return !loop && at >= static_cast<double>(frames);
+    }
 
     // Adds itself to stereo sums at this rate. false at its end.
     bool add(std::vector<int>& sums, uint32_t rate) {
@@ -30,7 +36,7 @@ struct Track {
             for (size_t side = 0; side < 2; ++side) {
                 const size_t c = std::min(side, channels - 1);
                 const double a = audio.samples[now * channels + c], b = audio.samples[next * channels + c];
-                sums[i + side] += static_cast<int>(a + (b - a) * part);
+                sums[i + side] += static_cast<int>((a + (b - a) * part) * volume);
             }
         }
         return true;
