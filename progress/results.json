@@ -198,6 +198,7 @@
   "world_energy_runs_out",
   "world_free_furniture_is_beamed",
   "world_furniture_is_beamed",
+  "world_furniture_takes_the_cells_of_the_exes_shapes",
   "world_goods_spoil_on_the_floor",
   "world_hard_cases_need_furniture",
   "world_hire_and_fire",
