@@ -1,0 +1,286 @@
+// The land of the bio deck: made from a level seed like the original makes it, shaped by the brushes, saved and loaded
+// (docs/architecture.md, "Bio deck land").
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <vector>
+
+#include <re/test.h>
+
+#include "core/archive.h"
+#include "core/bytes.h"
+#include "world/land.h"
+
+using namespace startopia;
+using re::test::check;
+
+namespace {
+
+// The tuning of mission 1: the "build changers" file of missions/00 sets ALT_SCALER to 70.
+LandTuning mission_one() {
+    LandTuning t;
+    t.alt_scaler = 70;
+    return t;
+}
+
+uint32_t fingerprint(const Land& land) {
+    uint32_t sum = 0x811C9DC5u;
+    const auto put = [&sum](unsigned value, int bytes) {
+        for (int i = 0; i < bytes; ++i) sum = (sum ^ (value >> (8 * i) & 255)) * 0x01000193u;
+    };
+    for (int y = 0; y < kLandRows; ++y)
+        for (int x = 0; x < kLandColumns; ++x) {
+            const LandCell& c = land.at(x, y);
+            put(static_cast<uint16_t>(c.height), 2);
+            put(c.temperature, 1);
+            put(c.humidity, 1);
+            put(static_cast<uint16_t>(c.water), 2);
+            put(c.murk, 1);
+        }
+    return sum;
+}
+
+void run(Land& land, int rounds) {
+    for (int i = 0; i < rounds; ++i) land.step();
+}
+
+// The centre of a brush reaches its new value after a few rounds.
+constexpr int kSettle = 40;
+
+}  // namespace
+
+// Read from the memory of the running original (mission 1, level seed 0x2A3D5, round 523): all 33 x 256 spots, 1056 of
+// them with water. Set STARTOPIA_LAND_DUMP to a dump of the sections (tools/oracle, docs/oracle.md) to compare the
+// whole land instead of its fingerprint.
+RE_TEST(land_like_the_original) {
+    const Land land = Land::generate(kOracleLevelSeed, mission_one());
+    check(fingerprint(land) == 0x701f28d6u, "the land of the level seed 0x2A3D5");
+
+    struct Spot {
+        int x, y, height, temperature, humidity, water, murk;
+    };
+    constexpr Spot kSpots[] = {{0, 1, 15, 106, 126, 0, 0},        {5, 8, 363, 85, 136, 0, 0},
+                               {100, 16, 634, 38, 179, 0, 0},     {255, 31, 46, 121, 136, 0, 0},
+                               {17, 20, -178, 93, 93, 0, 0},      {64, 12, -333, 52, 65, 0, 0},
+                               {228, 2, -440, 137, 133, 40, 160}, {226, 3, -506, 163, 137, 106, 255}};
+    for (const Spot& s : kSpots) {
+        const LandCell& c = land.at(s.x, s.y);
+        check(c.height == s.height && c.temperature == s.temperature && c.humidity == s.humidity &&
+                  c.water == s.water && c.murk == s.murk,
+              "a spot of the land");
+    }
+    // The ridge of the heights and of the water across the tube, as the original's tables hold it.
+    constexpr int kHeights[] = {780,  904,  1027, 1148, 1266, 1378, 1485, 1585, 1678, 1761, 1835,
+                                1900, 1953, 1995, 2025, 2043, 2050, 2043, 2025, 1995, 1953};
+    for (int row = 0; row < 21; ++row) check(land.edge_height(row) == kHeights[row], "the highest land of a row");
+    check(land.edge_water(1) == 1203 && land.edge_water(16) == 4000 && land.edge_water(32) == 900, "the highest water");
+
+    int wet = 0;
+    for (int y = 0; y < kLandRows; ++y)
+        for (int x = 0; x < kLandColumns; ++x) {
+            const LandCell& c = land.at(x, y);
+            if (c.water > 0) {
+                ++wet;
+                check(c.water == kLandWaterLevel - c.height, "water fills a dip up to the sea level");
+            }
+            check(c.height >= land.tuning().min_height && c.height <= land.edge_height(y), "inside the borders");
+        }
+    check(wet == 1056, "spots with water");
+    // The first row is flat, the last is the first.
+    for (int x = 0; x < kLandColumns; ++x) {
+        check(land.at(x, 0).height == 0 && land.at(x, 0).temperature == 128, "the first row stays flat");
+        check(land.at(x, 32).height == land.at(x, 0).height, "the last row is the first");
+    }
+
+    if (const char* path = std::getenv("STARTOPIA_LAND_DUMP")) {
+        std::ifstream file(path, std::ios::binary);
+        const std::vector<char> dump((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+        constexpr size_t kHeader = 8, kGrid = 0x88c1e0 - 0x771000;
+        check(dump.size() > kHeader + kGrid + 33 * 256 * 8, "a dump of the sections");
+        int different = 0;
+        for (int i = 0; i < kLandRows * kLandColumns; ++i) {
+            const unsigned char* p = reinterpret_cast<const unsigned char*>(dump.data()) + kHeader + kGrid + 8 * i;
+            const LandCell& c = land.at(i & 255, i >> 8);
+            if (static_cast<int16_t>(p[0] | p[1] << 8) != c.height || p[2] != c.temperature || p[3] != c.humidity ||
+                static_cast<int16_t>(p[4] | p[5] << 8) != c.water || p[6] != c.murk)
+                ++different;
+        }
+        check(different == 0, "every spot like the dump");
+    }
+}
+
+RE_TEST(land_other_seeds_other_land) {
+    const Land a = Land::generate(1, mission_one()), b = Land::generate(2, mission_one());
+    check(fingerprint(a) != fingerprint(b), "the seed makes the land");
+    check(fingerprint(a) == fingerprint(Land::generate(1, mission_one())), "the same seed the same land");
+    // A larger ALT_SCALER makes hillier land.
+    LandTuning hilly = mission_one();
+    hilly.alt_scaler = 200;
+    const auto spread = [](const Land& land) {
+        int lo = 0, hi = 0;
+        for (int y = 0; y < kLandRows; ++y)
+            for (int x = 0; x < kLandColumns; ++x)
+                lo = std::min<int>(lo, land.at(x, y).height), hi = std::max<int>(hi, land.at(x, y).height);
+        return hi - lo;
+    };
+    check(spread(Land::generate(1, hilly)) > spread(a), "ALT_SCALER shapes the hills");
+}
+
+// Each of the four values changes, in both directions, over the rounds the land needs to swell.
+RE_TEST(land_brushes_change_every_value) {
+    Land land;
+    constexpr int x = 40, y = 16;
+    const LandCell before = land.at(x, y);
+    land.command(x, y, 0x80 | 3 << 2 | 0);  // raise land, size 4
+    check(land.at(x, y).height == before.height, "the land does not jump");
+    check(!land.settled(), "it is on its way");
+    run(land, kSettle);
+    check(land.settled(), "it has arrived");
+    const int risen = land.at(x, y).height;
+    check(risen > before.height, "land raised");
+    // Tuning: 4 x 7 at the middle of the brush.
+    check(risen == 28, "the middle rises by size x LAND_VIOLENCE_HEIGHT");
+    // Land that rises cools and dries: height / scaler into temperature (-10) and humidity (40).
+    check(land.at(x, y).temperature < before.temperature, "higher land is colder");
+    check(land.at(x, y).humidity >= before.humidity, "higher land is not wetter");
+    check(land.at(x + 3, y).height > 0 && land.at(x + 3, y).height < risen, "the rim rises less");
+    check(land.at(x + 30, y).height == 0, "far away nothing changes");
+
+    land.command(x, y, 0x00 | 3 << 2);  // lower land, size 4
+    run(land, kSettle);
+    check(land.at(x, y).height == 0, "land lowered");
+
+    const int cold = land.at(x, y).temperature;
+    land.command(x, y, 0x80 | 3 << 2 | 3);  // temperature up
+    run(land, kSettle);
+    check(land.at(x, y).temperature > cold, "warmer");
+    land.command(x, y, 0x00 | 3 << 2 | 3);
+    land.command(x, y, 0x00 | 3 << 2 | 3);
+    run(land, kSettle);
+    check(land.at(x, y).temperature < cold, "colder");
+
+    const int damp = land.at(x, y).humidity;
+    land.command(x, y, 0x80 | 3 << 2 | 2);  // humidity up
+    run(land, kSettle);
+    check(land.at(x, y).humidity > damp, "moister");
+    land.command(x, y, 0x00 | 3 << 2 | 2);
+    land.command(x, y, 0x00 | 3 << 2 | 2);
+    run(land, kSettle);
+    check(land.at(x, y).humidity < damp, "drier");
+
+    land.command(x, y, 0x80 | 1 << 2 | 1);  // water, size 2
+    check(land.total_water() == 2 * 52, "water of size x LAND_VIOLENCE_WATER");
+    run(land, kSettle);
+    check(land.total_water() == 2 * 52, "water is not lost on flat land");
+    land.command(x, y, 0x00 | 3 << 2 | 1);  // take water away
+    check(land.total_water() <= 2 * 52, "and taken away");
+}
+
+RE_TEST(land_smooth_brush_evens_out) {
+    Land land;
+    for (int i = 0; i < 6; ++i) land.command(40, 16, 0x80 | 7 << 2);  // a hill of size 8
+    run(land, kSettle);
+    const int hill = land.at(40, 16).height;
+    check(hill > 100 && land.at(46, 16).height < hill, "a hill");
+    int steepest = 0;
+    for (int x = 34; x < 46; ++x)
+        steepest = std::max(steepest, std::abs(land.at(x + 1, 16).height - land.at(x, 16).height));
+    // Smoothing at the foot slides the spots towards what the middle of the brush has.
+    for (int i = 0; i < 3; ++i) {
+        land.command(40, 16, 0x40 | 7 << 2);
+        run(land, kSettle);
+    }
+    int after = 0;
+    for (int x = 34; x < 46; ++x) after = std::max(after, std::abs(land.at(x + 1, 16).height - land.at(x, 16).height));
+    check(after < steepest, "smoothing makes the slope gentler");
+    check(land.at(40, 16).height == hill, "the middle of the brush stays");
+}
+
+RE_TEST(land_brushes_respect_borders) {
+    Land land;
+    // Raise and raise: the land stops at the highest a row may have; lower: at the lowest.
+    for (int i = 0; i < 60; ++i) land.command(10, 1, 0x80 | 7 << 2);
+    run(land, kSettle);
+    check(land.at(10, 1).height == land.edge_height(1), "the edge of the tube is the highest land");
+    for (int i = 0; i < 400; ++i) land.command(10, 16, 0x00 | 7 << 2);
+    run(land, kSettle);
+    check(land.at(10, 16).height == land.tuning().min_height, "the lowest land");
+    for (int i = 0; i < 200; ++i) land.command(10, 16, 0x80 | 7 << 2 | 3);
+    run(land, kSettle);
+    check(land.at(10, 16).temperature == 255, "temperature stops at 255");
+    for (int i = 0; i < 400; ++i) land.command(10, 16, 0x00 | 7 << 2 | 2);
+    run(land, kSettle);
+    check(land.at(10, 16).humidity == 0, "humidity stops at 0");
+    // The brush reaches around the end of the ring and not past the first or last row.
+    Land ring;
+    ring.command(0, 16, 0x80 | 3 << 2);
+    ring.command(5, 0, 0x80 | 3 << 2);
+    run(ring, kSettle);
+    check(ring.at(255, 16).height > 0 && ring.at(1, 16).height > 0, "around the ring");
+    check(ring.at(5, 0).height > 0 && ring.at(5, 32).height == 0, "the rows are not wrapped");
+    // Nothing happens outside the deck.
+    ring.brush(Land::Quantity::kHeight, 3, 40, 3, 1);
+    ring.brush(Land::Quantity::kHeight, 3, -2, 3, 1);
+    check(ring.settled(), "no change outside the deck");
+}
+
+RE_TEST(land_water_runs_downhill) {
+    Land land;
+    // A pit at x = 100 in the middle of the tube, water poured next to it.
+    for (int i = 0; i < 30; ++i) land.command(100, 16, 0x00 | 7 << 2);
+    run(land, kSettle);
+    const int pit = land.at(100, 16).height;
+    check(pit < -300, "a pit");
+    land.add_water(104, 16, 400);
+    const int64_t poured = land.total_water();
+    check(poured == 400, "the water that was poured");
+    run(land, 200);
+    check(land.at(100, 16).water > 0, "water finds the pit");
+    check(land.at(104, 16).water < 400, "and leaves the spot");
+    check(land.total_water() == poured, "and none of it is lost");
+    // At rest the surface of the water is level to within a unit: it only runs where the difference is two or more.
+    run(land, 400);
+    for (int x = 90; x < 110; ++x) {
+        const LandCell& a = land.at(x, 16);
+        const LandCell& b = land.at(x + 1, 16);
+        if (a.water > 0 && b.water > 0)
+            check(std::abs((a.height + a.water) - (b.height + b.water)) <= 1, "level water");
+    }
+    check(land.settled(), "the water comes to rest");
+}
+
+RE_TEST(land_save_and_load) {
+    Land land = Land::generate(7, mission_one());
+    land.command(30, 10, 0x80 | 4 << 2);
+    land.command(60, 20, 0x80 | 2 << 2 | 3);
+    land.add_water(80, 5, 300);
+    run(land, 3);  // half way: targets and water are on their way
+    check(!land.settled(), "on its way");
+    Bytes saved;
+    Archive out(saved);
+    land.archive(out);
+    Land loaded(mission_one());
+    Reader in(saved);
+    Archive reading(in);
+    loaded.archive(reading);
+    check(fingerprint(loaded) == fingerprint(land) && loaded.round() == land.round(), "the same land");
+    run(land, 50);
+    run(loaded, 50);
+    check(fingerprint(loaded) == fingerprint(land), "and the same later");
+    check(loaded.settled() == land.settled(), "at rest alike");
+    // A save cut short is refused.
+    saved.resize(saved.size() / 2);
+    bool refused = false;
+    try {
+        Land cut(mission_one());
+        Reader bad(saved);
+        Archive broken(bad);
+        cut.archive(broken);
+    } catch (const std::exception&) {
+        refused = true;
+    }
+    check(refused, "a cut save is refused");
+}
