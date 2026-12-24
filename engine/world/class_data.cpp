@@ -1,3 +1,5 @@
+#include <re/ci_path.h>
+
 #include "world/class_data.h"
 
 #include <algorithm>
@@ -39,7 +41,7 @@ void read_classes(ClassData& data, const std::string& path) {
 
 // "SHOP_MUSIC,1000,1": what it takes to find it out, and whether that can be done at all.
 void read_tech(ClassData& data, const std::string& path) {
-    std::ifstream in(path);
+    std::ifstream in(re::ci_path(path));
     for (std::string line; std::getline(in, line);) {
         std::istringstream columns(line);
         std::string name, points, open;
@@ -62,7 +64,7 @@ void read_tuning(ClassData& data, const std::string& path) {
 
 // Blocks "NAME: description" of rows "numbers (kind of peep)"; a "TESTS:" line between them says nothing new.
 void read_moods(ClassData& data, const std::string& path) {
-    std::ifstream in(path);
+    std::ifstream in(re::ci_path(path));
     std::string block;
     for (std::string line; std::getline(in, line);) {
         const size_t colon = line.find(':');
@@ -128,8 +130,8 @@ ClassData load_class_data(const std::string& game_dir, int mission,
         std::snprintf(classes, sizeof(classes), "/missions/%02d/Class Data In%02d.txt", folder, folder);
         std::snprintf(tuning, sizeof(tuning), "/missions/%02d/build changers in%02d.txt", folder, folder);
         // Not every mission brings its own files.
-        if (folder == 0 || std::ifstream(game_dir + classes)) read_classes(data, game_dir + classes);
-        if (folder == 0 || std::ifstream(game_dir + tuning)) read_tuning(data, game_dir + tuning);
+        if (folder == 0 || std::ifstream(re::ci_path(game_dir + classes))) read_classes(data, game_dir + classes);
+        if (folder == 0 || std::ifstream(re::ci_path(game_dir + tuning))) read_tuning(data, game_dir + tuning);
         char tech[64];
         std::snprintf(tech, sizeof(tech), "/missions/%02d/Tech%02d.csv", folder, folder);
         read_tech(data, game_dir + tech);

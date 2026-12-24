@@ -1,3 +1,5 @@
+#include <re/ci_path.h>
+
 #include "world/cv.h"
 
 #include <algorithm>
@@ -51,7 +53,7 @@ std::string bare(const std::string& s) {
 // parse_text() drops the blanks in front, but in the names they part the first name from the second.
 std::vector<std::string> lines_of(const std::string& path) {
     std::vector<std::string> out;
-    std::ifstream in(path, std::ios::binary);
+    std::ifstream in(re::ci_path(path), std::ios::binary);
     for (std::string line; std::getline(in, line);) {
         while (!line.empty() && (line.back() == '\r' || line.back() == '\t')) line.pop_back();
         if (!line.empty() && line.compare(0, 2, "//") != 0) out.push_back(line);
@@ -106,7 +108,7 @@ Applications::Applications(const std::string& game_dir, const std::string& langu
     }
 
     const std::string likes = game_dir + "/data/PeepHobby/hobbies.nam";
-    if (!std::ifstream(likes)) return;
+    if (!std::ifstream(re::ci_path(likes))) return;
     const Bytes data = read_file(likes);
     Reader in(data);
     std::vector<std::vector<int>> lists;

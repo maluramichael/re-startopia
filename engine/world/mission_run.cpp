@@ -1,3 +1,5 @@
+#include <re/ci_path.h>
+
 #include "world/mission_run.h"
 
 #include <algorithm>
@@ -137,7 +139,7 @@ void MissionRun::add_opponents(const std::string& game_dir, int mission) {
     for (int player = 2; player <= 4; ++player) {
         char file[32];
         std::snprintf(file, sizeof(file), "mish%02d-%d.txt", mission, player);
-        if (!std::ifstream(folder_ + file)) return;
+        if (!std::ifstream(re::ci_path(folder_ + file))) return;
         const ClassData data = load_class_data(game_dir, mission);
         if (player > 1 + data.number("AI_PLAYERS")) return;
         auto other = std::make_unique<MissionRun>(game_dir, mission, options_, player);
@@ -720,7 +722,7 @@ bool MissionRun::of_use(const std::string& type, const std::string& content) {
 }
 
 void MissionRun::trader(World& world, const Words& w) {
-    const Bytes bytes = read_file((std::ifstream(folder_ + w.at(1)) ? folder_ : shared_) + w.at(1));
+    const Bytes bytes = read_file((std::ifstream(re::ci_path(folder_ + w.at(1))) ? folder_ : shared_) + w.at(1));
     const std::string text(bytes.begin(), bytes.end());
     Trade trade;
     trade.departs = world.round() + std::stoi(w.at(2)) * World::kRoundsPerSecond;

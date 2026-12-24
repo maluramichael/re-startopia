@@ -1,3 +1,5 @@
+#include <re/ci_path.h>
+
 #include "world/projection.h"
 
 #include <algorithm>
@@ -58,7 +60,7 @@ void clip_and_project(const ViewCorner (&c)[3], const Image* picture, std::vecto
 const Image& load_texture(std::map<std::string, Image>& textures, const std::string& data, const std::string& folder,
                           const std::string& name) {
     std::string path = folder + name + ".ddt";
-    if (!std::ifstream(path)) path = data + name + ".ddt";
+    if (!std::ifstream(re::ci_path(path))) path = data + name + ".ddt";
     auto it = textures.find(path);
     if (it == textures.end()) it = textures.emplace(path, decode_dds(read_file(path))).first;
     return it->second;
