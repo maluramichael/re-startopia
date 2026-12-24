@@ -108,6 +108,49 @@ RE_TEST(ambient_sounds_follow_deck_and_height) {
     check(shots.size() == 4, "the four of the bio deck");
 }
 
+RE_TEST(bio_deck_layers_follow_the_ground_and_the_water) {
+    Soundscape plan(kList, 1);
+    double time = 0;
+    std::vector<Soundscape::Layer> layers;
+    const auto run = [&](const SoundGround& ground) {
+        SoundView view = on(2);
+        view.ground = ground;
+        for (int pass = 0; pass < 20; ++pass, time += 0.05) layers = plan.ambience(time, view);
+    };
+    const auto volume = [&](const char* name) {
+        const Soundscape::Layer* layer = find(layers, std::string("biodeck/") + name + ".TFA");
+        return layer ? layer->volume : -1.0f;
+    };
+    run({0, 0, 0, 0});  // cold and dry, near
+    check(volume("COLDDRY") == 1 && volume("HOTDRY") < 0 && volume("WATER") < 0, "cold dry land");
+    run({1000, 255, 255, 0});
+    check(volume("hotwet") == 0.2f && volume("COLDDRY") < 0, "another ground, far off");
+    run({0, 128, 128, 225});  // half way in
+    check(std::abs(volume("WATER") - 0.5f) < 1e-6 && std::abs(volume("MEDMED") - 0.5f) < 1e-6, "shallow water");
+    run({0, 128, 128, 400});
+    check(volume("WATER") == 1 && volume("MEDMED") < 0, "deep water alone");
+    run({225, 128, 128, 0});
+    check(std::abs(volume("MEDMED") - 0.7f) < 1e-6, "the original's climb between 150 and 300");
+    for (int pass = 0; pass < 20; ++pass, time += 0.05) layers = plan.ambience(time, on(2));
+    check(volume("MEDMED") < 0 && volume("BACKGROUNDHUM") == 1, "no ground in view, the hum stays");
+}
+
+RE_TEST(bio_deck_ground_is_where_the_camera_looks) {
+    Land land;
+    Camera camera;
+    camera.position = {2056, 4096, -2000};
+    camera.pitch = 512;  // straight down
+    auto ground = sound_ground(camera, land);
+    check(ground && ground->water == 0, "flat dry land");
+    // 2000 down to the floor, the ears 3000 ahead but not below it.
+    check(ground && std::abs(ground->ears) <= 32, "ears on the ground");
+    land.add_water(2056 / 256, 4096 / 256, 3000);
+    ground = sound_ground(camera, land);
+    check(ground && ground->water > 3, "water under the view");
+    camera.pitch = 0;  // level along the axis, off the side of the deck
+    check(!sound_ground(camera, land), "nothing in view");
+}
+
 // Every file the plan can ask for is in the game.
 RE_TEST_DATA(soundscape_files_are_there) {
     const std::string sfx = game_dir + "/app/data/sfx/";
@@ -118,13 +161,17 @@ RE_TEST_DATA(soundscape_files_are_there) {
     for (const SoundView view : {on(0), on(1), on(2), on(2, 30000)})
         for (int i = 0; i < 200; ++i, time += 5.1) {
             if (const auto track = plan.music(time, view, false, 0)) files.insert(track->file);
-            for (const Soundscape::Layer& layer : plan.ambience(time, view)) {
+            SoundView looking = view;
+            // Every climate and water.
+            looking.ground =
+                SoundGround{0, static_cast<uint8_t>(i % 3 * 127), static_cast<uint8_t>(i / 3 % 3 * 127), i % 2 * 100};
+            for (const Soundscape::Layer& layer : plan.ambience(time, looking)) {
                 files.insert(layer.file);
                 if (!layer.loop) plan.ended(layer.file);
             }
         }
-    // 7, 5 and 5 tracks of music.txt, outside.TFA, 3, 3 and 1 loops, 4, 3 and 4 effects.
-    check(files.size() == 17 + 1 + 7 + 11, "every file: " + std::to_string(files.size()));
+    // 7, 5 and 5 tracks of music.txt, outside.TFA, 3, 3 and 1 loops, 4, 3 and 4 effects, 9 climates and the water.
+    check(files.size() == 17 + 1 + 7 + 11 + 10, "every file: " + std::to_string(files.size()));
     for (const std::string& file : files) check(path_exists(sfx + file), file);
 }
 

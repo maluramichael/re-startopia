@@ -147,7 +147,14 @@ Belegt aus der Exe (`Sound::UpdateMusic`, `0x4FE820`):
 
 Gemessen an zwei Aufnahmen des Originals (YouTube `pZkBA4n4D2Y`, `A0jjxHdDDcw`, Kreuzkorrelation mit den Spieldateien): `AmbTech1`, `AmbTech4` und `XxxTech22k` laufen auf dem Sub-Deck, ebenso Grundbrummen und Effekte; die Musik liegt bei 0,2 bis 0,25 der Lautstärke der Bedientöne. Daher `kMusicVolume` 0,25, in Menü und Mission.
 
-Vermutet: Ein- und Ausblenden der Geräusche in 0,4 s (das Original zählt Schleifendurchläufe). Es fehlen die neun Klimaschichten und das Wasser des Biodecks (`0x4FF300`).
+Vermutet: Ein- und Ausblenden der Geräusche in 0,4 s (das Original zählt Schleifendurchläufe).
+
+**Biodeck** (`Sound::UpdateBioDeckBustle`, `0x4FF300`): beim Grundbrummen liegen neun Klimaschichten (`COLDDRY` bis `hotwet`, Reihenfolge wie die neun Bodentexturen) und `WATER`, je nach dem Fleck, auf den die Kamera schaut.
+- Jede Schicht, von deren Klima der Fleck etwas hat (Punktzahl der Bodentextur über 0), spielt gleich laut.
+- Wasser kommt ab Tiefe 50 (`SOUND_WATER_FADEIN_MIN_DEPTH`) und ist bei 400 voll, die Klimaschichten gehen um denselben Anteil zurück. Steht Wasser auf dem Land, zählt der Fleck auf seiner Oberfläche.
+- Der Abstand vom Hörer (bis `EARS_IN_FRONT_OF_NOSE` = 3000 vor der Kamera) zum Land macht beide leiser: bis 150 voll, ab 300 auf 0,2, dazwischen steigt der Wert wieder von 0,2 auf 1, so auch im Original. Ab 30000 oder ohne Land im Blick ist nichts davon zu hören.
+
+Abweichungen: Über tiefem Wasser lässt das Original die Klimaschichten so stehen, wie sie waren, hier verstummen sie. Den Abstand nimmt das Original vom Land unter dem Mauszeiger (vermutet aus der Strahlprüfung `0x645B00`), hier von dem in der Bildmitte.
 
 ## Credits
 

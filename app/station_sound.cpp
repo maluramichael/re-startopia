@@ -37,8 +37,9 @@ StationSound::StationSound(const std::string& game_dir, Voice& music, uint32_t s
     : sfx_(game_dir + "/data/sfx/"), music_(music), wait_(wait), plan_(music_list(sfx_), seed) {}
 
 void StationSound::update(const StationPlay& station, double time) {
-    const SoundView view{static_cast<int>(station.deck), station.exterior != nullptr, station.camera.position.y,
-                         station.camera.position.z};
+    SoundView view{static_cast<int>(station.deck), station.exterior != nullptr, station.camera.position.y,
+                   station.camera.position.z};
+    if (station.deck == Deck::kBio && !view.exterior) view.ground = sound_ground(station.camera, station.world.land());
     const bool reading = reading_.valid();
     if (const auto track =
             plan_.music(time, view, reading || music_.playing(), reading ? next_.from : music_.played())) {
@@ -58,7 +59,12 @@ void StationSound::update(const StationPlay& station, double time) {
     const std::vector<Soundscape::Layer>& layers = plan_.ambience(time, view);
     for (const Soundscape::Layer& layer : layers) {
         const auto [at, fresh] = ambient_.try_emplace(layer.file);
-        if (fresh) at->second.play(sound(sfx_ + layer.file), layer.loop);
+        if (fresh) {
+            // Read once: what is heard on the bio deck comes and goes as the camera moves.
+            auto [read, unread] = read_.try_emplace(layer.file);
+            if (unread) read->second = sound(sfx_ + layer.file);
+            at->second.play(read->second, layer.loop);
+        }
         at->second.set_volume(layer.volume);
     }
     for (auto at = ambient_.begin(); at != ambient_.end();) {

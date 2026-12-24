@@ -5,6 +5,9 @@
 #include <cstdlib>
 #include <sstream>
 
+#include "world/hand.h"
+#include "world/projection.h"
+
 namespace startopia {
 namespace {
 
@@ -19,7 +22,6 @@ constexpr float kFade = 0.4f;
 const char* const kOutsideTrack = "music/outside.TFA";
 
 // The ambient sounds of a deck (0x4FD420 to 0x4FD5F0), below hi/sfx/ambience; nullptr where it has none.
-// ponytail: without the nine climate layers and the water of the bio deck (0x4FF300).
 struct Ambient {
     const char *hum, *bustle, *air;
     std::array<const char*, 4> shots;
@@ -39,6 +41,12 @@ constexpr Ambient kAmbient[3] = {
      {"biodeck/BIOBACK1", "biodeck/BIOBACK2", "biodeck/bioback3", "biodeck/bioback4"}},
 };
 
+// The climate layers of the bio deck, in the order of climate_scores (0x4FDC50), and its water.
+constexpr const char* kClimate[9] = {"biodeck/COLDDRY", "biodeck/MEDDRY", "biodeck/HOTDRY",
+                                     "biodeck/COLDMED", "biodeck/MEDMED", "biodeck/HOTMED",
+                                     "biodeck/coldwet", "biodeck/medwet", "biodeck/hotwet"};
+const char* const kWater = "biodeck/WATER";
+
 std::string ambient_file(const char* name) {
     return std::string("hi/sfx/ambience/") + name + ".TFA";
 }
@@ -52,7 +60,46 @@ float altitude(const SoundView& view) {
     return (-view.z - 100) / 2300;
 }
 
+// How loud the ground is so far from the ears (SOUND_BIO_DECK_BUSTLE_LEVEL_DISTANCE_MIN and _MAX,
+// SOUND_BIO_DECK_MIN_BUSTLE_VOLUME_LEVEL). Between the two it climbs instead of falling: so does the original.
+float ground_level(float distance) {
+    if (distance <= 150) return 1;
+    return distance >= 300 ? 0.2f : std::min(1.0f, (distance - 150) / 150 + 0.2f);
+}
+
 }  // namespace
+
+std::optional<SoundGround> sound_ground(const Camera& camera, const Land& land) {
+    const Vec3 eye = camera.position, ray = camera.forward();
+    // The listener is up to EARS_IN_FRONT_OF_NOSE ahead of the camera, the higher that is (0x5BFA10).
+    const float ahead = unit((-eye.z - 500) / 1000) * 3000;
+    const float ex = ray.x * ahead, ey = std::max(0.0f, std::min(8192.0f, eye.y + ray.y * ahead)) - eye.y,
+                ez = std::max(-2000.0f, std::min(0.0f, eye.z + ray.z * ahead)) - eye.z;
+    const float ears = std::sqrt(ex * ex + ey * ey + ez * ez);
+
+    // Along the ray through the middle of the picture until it is below the land; the deck is a cylinder around the
+    // station's axis (world/hand.cpp, pick). ponytail: in steps of an eighth of a cell, no nearer look at the last one.
+    const auto cell = [&](const Vec3& at) -> const LandCell& {
+        return land.at(static_cast<int>(std::floor(at.x / 256)), static_cast<int>(at.y / 256));
+    };
+    std::optional<Vec3> water;
+    const float centre = eye.z + kRingRadius;
+    // 30000: ten times the ears, further off nothing is heard.
+    for (int step = 0; step * 32 < 30000; ++step) {
+        const float t = static_cast<float>(step * 32);
+        const float x = t * ray.x, z = centre + t * ray.z;
+        const Vec3 at{eye.x + std::atan2(x, z) * kRingRadius, eye.y + t * ray.y, 0};
+        if (at.y < 0 || at.y >= 8192) continue;
+        const float height = kRingRadius - std::sqrt(x * x + z * z), floor = ground_height(land, at.x, at.y);
+        const int depth = cell(at).water;
+        if (!water && depth > 3 && height <= floor + static_cast<float>(depth)) water = at;
+        if (height > floor) continue;
+        // In water the spot looked at is on its surface.
+        const LandCell& seen = cell(depth > 3 && water ? *water : at);
+        return SoundGround{t - ears, seen.temperature, seen.humidity, seen.water};
+    }
+    return std::nullopt;
+}
 
 Soundscape::Soundscape(const std::string& list, uint32_t seed) : random_(seed) {
     std::istringstream lines(list);
@@ -82,6 +129,26 @@ int Soundscape::pick(int count, int before) {
     int index = static_cast<int>(random_() % static_cast<uint32_t>(count));
     if (index == before && count > 1) index = (index + 1) % count;
     return index;
+}
+
+void Soundscape::hear(const SoundGround& ground) {
+    const float loud = ground_level(ground.ears);
+    const auto want = [&](const char* name, float level) {
+        const std::string file = ambient_file(name);
+        auto at = std::find_if(sounding_.begin(), sounding_.end(), [&](const Sounding& s) { return s.file == file; });
+        if (at == sounding_.end()) at = sounding_.insert(at, {file, Kind::kGround, 2, 0});
+        at->level = level;
+        at->wanted = true;
+    };
+    // SOUND_WATER_FADEIN_MIN_DEPTH and _MAX_DEPTH.
+    const float wet = unit(static_cast<float>(ground.water - 50) / 350);
+    if (wet > 0) want(kWater, wet * loud);
+    // Every climate the spot has something of, all alike. The original leaves them as they were over deep water; here
+    // they go.
+    if (wet >= 1) return;
+    const std::array<uint8_t, 9> scores = climate_scores(ground.temperature, ground.humidity);
+    for (size_t i = 0; i < 9; ++i)
+        if (scores[i] > 0) want(kClimate[i], (1 - wet) * loud);
 }
 
 void Soundscape::keep(bool playing, double position) {
@@ -151,11 +218,16 @@ const std::vector<Soundscape::Layer>& Soundscape::ambience(double time, const So
         }
     }
 
+    for (Sounding& s : sounding_)
+        if (s.kind == Kind::kGround) s.wanted = false;
+    if (at == 2 && view.ground) hear(*view.ground);
+
     // What belongs to the place comes, the rest goes (0x4FD710).
-    for (Sounding& s : sounding_) s.gain = unit(s.gain + (s.place == at ? step : -step));
-    sounding_.erase(std::remove_if(sounding_.begin(), sounding_.end(),
-                                   [&](const Sounding& s) { return s.place != at && s.gain <= 0; }),
-                    sounding_.end());
+    const auto here = [&](const Sounding& s) { return s.place == at && s.wanted; };
+    for (Sounding& s : sounding_) s.gain = unit(s.gain + (here(s) ? step : -step));
+    sounding_.erase(
+        std::remove_if(sounding_.begin(), sounding_.end(), [&](const Sounding& s) { return !here(s) && s.gain <= 0; }),
+        sounding_.end());
 
     // Low down the people are heard, high up the air and what comes through the hull (the SOUND_BUSTLE_LEVEL and
     // SOUND_FOG_LEVEL tunings).
@@ -163,7 +235,10 @@ const std::vector<Soundscape::Layer>& Soundscape::ambience(double time, const So
     const float bustle = unit(1 - (up - 0.4f) / 0.35f), air = unit((up - 0.25f) / 0.5f);
     layers_.clear();
     for (const Sounding& s : sounding_) {
-        const float level = s.kind == Kind::kHum ? 1 : s.kind == Kind::kBustle ? bustle : air;
+        const float level = s.kind == Kind::kHum      ? 1
+                            : s.kind == Kind::kGround ? s.level
+                            : s.kind == Kind::kBustle ? bustle
+                                                      : air;
         layers_.push_back({s.file, s.gain * level, s.kind != Kind::kShot});
     }
     return layers_;
