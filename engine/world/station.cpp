@@ -2553,7 +2553,7 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
             }
         };
         board(34, parts_->sickle);
-        board(60, parts_->clocks[static_cast<size_t>((1 - grown) * 6 + 0.5f)]);
+        board(60, parts_->clocks[static_cast<size_t>(std::lround((1 - grown) * 6))]);
     }
     // The rims and models of the blueprints go over everything else that is see-through.
     std::vector<Triangle> plans;
