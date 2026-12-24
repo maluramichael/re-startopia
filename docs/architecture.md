@@ -740,7 +740,7 @@ The ring's radius is 65536 / 2 pi = 10430.
 
 **Nicht gebaut.** Die Zahlen je Segment (`0x4B3F70`, Klimawerte, höchste Zelle) für die Pflanzen (STP-6106). Die Prüfung der Segmentbesitzer beim Pinsel. Die Fläche unter Gebäuden (`0x4B4710`). Krater und Bäume (STP-6048).
 
-**Speicherstand.** `Land::archive`, Version 22: Runde, alle Zellen, die Ziele und die Warteschlange.
+**Speicherstand.** `Land::archive`, Version 23: Runde, alle Zellen, die Ziele und die Warteschlange.
 
 **Ansicht.** Der Deckknopf des Biodecks zeigt dieselbe Rumpfansicht wie `-outside`, mit der Kamera in der Röhre (Grenzen wie dort, `Camera::use_bio_limits`) und dem Land darin (`Exterior::view` mit `Land`). Je Zelle ein Viereck, Textur nach dem Klima aus `data/soils` (neun Böden, Reihenfolge trocken, mittel, nass mal kalt, mäßig, heiß). Das Original hält dafür eine Tabelle 9 x 64 x 64 (`0x5AF360`), jede Schicht ist das Produkt einer Kurve der Temperatur mit einer der Feuchte (`climate_scores`). Unter Wasser `soils/underwater`, die Wasserfläche mit `water.tga`.
 
