@@ -103,11 +103,12 @@ static void archive(Archive& a, Product& p) {
 static void archive(Archive& a, Room& r) {
     a(r.at, r.size.along, r.size.across, r.running_cost, r.switched_on, r.power, r.priority, r.next_second, r.countdown,
       r.work, r.work_needed, r.wear, r.uses, r.units, r.value, r.arm, r.medidroids, r.queue, r.labour, r.studies,
-      r.found, r.droid, r.watches, r.roused, r.fired);
+      r.found, r.droid, r.watches, r.roused, r.fired, r.door, r.door_moved, r.door_held, r.door_wait, r.closing);
 }
 
 static void archive(Archive& a, Walker& w) {
-    a(w.deck, w.x, w.y, w.from_x, w.from_y, w.walked, w.heading);
+    a(w.deck, w.x, w.y, w.from_x, w.from_y, w.walked, w.heading, w.lift.from, w.lift.x, w.lift.y, w.lift.heading,
+      w.lift.round);
 }
 
 static void archive(Archive& a, Scuzzer& s) {

@@ -64,6 +64,9 @@ Station | Cargo hold and spoilage | world_goods_spoil_on_the_floor,world_cargo_h
 Station | Cargo droid and barrier, five kinds of cargo, offering goods for auction (nobody bids yet) | world_cargo_droid_sorts_and_auctions,world_scuzzers_stow_cargo,station_cargo_hold
 Station | Engineering deck facilities | -
 Station | Motel, shops, Love Nest, plaza bench and lamp on the entertainment deck | mission_2_entertainment_deck,mission_2_traders_offer_all_their_goods,mission_2_decks_in_view
+Station | The ride in the lift: sucked away on one deck, appearing on the other | mission_2_lift_ride_takes_its_time
+Station | Criminals steal in shops | mission_2_criminals_shoplift
+Station | Motel door and windows, the lamp of the lavotron | mission_2_motel_doors_and_windows,mission_2_lavotron_lamp
 Station | The other entertainment deck facilities | -
 Station | Biodeck terraforming: height, water, humidity, temperature | -
 Station | Plants and harvest per climate | -

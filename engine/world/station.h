@@ -98,10 +98,23 @@ struct Figure {
     float burst = -1;    // rounds since it burst, below zero: it is whole
     float marked = 0;    // how high over the floor a convict's ball hangs, 0: none
     float restless = 0;  // the ball's colour, 0 green to 1 red
+    // In the lift (the exe, 0x5CC200): how far, 0 to 1023, below zero: it is not. ride: which way it is pulled.
+    enum Ride { kLeavesUp, kLeavesDown, kArrivesUp, kArrivesDown };
+    float suck = -1;
+    Ride ride = kLeavesUp;
 };
 // The scuzzers, peeps and vermin of a deck, so far into the world's next round (0
 // to 1). Who is in the lavotron or a bunk is left out.
 std::vector<Figure> figures(const World& world, float fraction, Deck deck = Deck::kSub);
+
+// A motel or lavotron as it is drawn at one moment.
+struct Occupancy {
+    int x = 0, y = 0;  // of its room, by which it is found
+    int lit = 0;       // bit n: somebody is in compartment n of the motel, bit 0: somebody is in the lavotron
+    float door = 0;    // of the motel, 0 shut to 1 open
+};
+// Those of a deck, so far into the world's next round (0 to 1).
+std::vector<Occupancy> occupancies(const World& world, float fraction, Deck deck = Deck::kSub);
 
 // A recycler as it is drawn at one moment.
 struct RecyclerPose {
@@ -204,6 +217,8 @@ public:
     void raise(std::vector<Rise> rises);
     // What the recyclers do; one that is not named here is at rest.
     void work(std::vector<RecyclerPose> recyclers);
+    // Who is in the motels and lavotrons; one that is not named here is empty and shut.
+    void occupy(std::vector<Occupancy> rooms);
     // The crates that move; place() is not given these.
     void unpack(std::vector<CratePose> crates);
     // Likewise the droids of the sick bays.
