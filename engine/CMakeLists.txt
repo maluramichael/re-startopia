@@ -24,6 +24,7 @@ add_library(startopia_engine STATIC
   world/cargo.cpp
   world/class_data.cpp
   world/beam.cpp
+  world/computer.cpp
   world/contagion.cpp
   world/cv.cpp
   world/disasters.cpp

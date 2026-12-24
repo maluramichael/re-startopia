@@ -560,6 +560,10 @@ public:
     bool can_order(const std::string& type) const;
     // A room from the build menu, without a crate: for CostToBuild and what is in it, for the scuzzers to build.
     bool order(const RoomPlacement& at);
+    int order_price(const RoomPlacement& at) const;  // the room and what is in it
+    // A tuning value of the mission; otherwise: the exe's own, where no file names it.
+    float plant_tuning(const char* name, float otherwise) const;
+    int tuned(const char* name, int otherwise) const;
     // The script's place_peep: it comes out of the port.
     void add_peep(const Guest& guest);
     // How long a doctor of that skill treats at one of the pieces for the hard cases (dispenser, medi_bed,
@@ -747,14 +751,12 @@ private:
 
     void run(Room& room);
     // plants.cpp
-    float plant_tuning(const char* name, float otherwise) const;
     void grow();
     void harvest(const Plant& plant);
     void garden(Peep& p);
     // recycler.cpp
     void feed(Room& room, const PortablePlacement& crate);  // it is gone, and waits there as units of a value
     void swing(Room& room);                                 // a round of its doors and its arm
-    int tuned(const char* name, int otherwise) const;       // otherwise: the exe's own, where no file names it
     // cargo.cpp
     enum class Kept { kOpen, kHold, kStill };  // on the floor, in a hold, in the pattern buffer or in somebody's arms
     void sort_cargo(size_t room);              // a round of its droid and barrier

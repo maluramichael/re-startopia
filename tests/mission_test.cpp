@@ -1441,6 +1441,48 @@ RE_TEST_DATA(mission_6_opponent_stands_in_its_segment) {
     check(!world.can_open(1) && world.can_open(-1), "5 is taken, 3 is to be had");
 }
 
+// Left alone it builds, hires and takes a second segment, with dice of its own: the same every time. Its script sets
+// it going and unlocks its neighbours when the player is through the first task (":Bio400"), nothing else is done.
+RE_TEST_DATA(mission_6_opponent_builds_hires_and_expands) {
+    const std::string dir = game_dir + "/app";
+    const auto run = [&](int minutes) {
+        World world(dir, 5, Play::without_crates(load_mission(dir, 5)));
+        MissionRun script(dir, 5);
+        const World& theirs = script.opponents()[0]->station();
+        std::string report;
+        int segment = 0;
+        for (int round = 1; round <= minutes * 60 * World::kRoundsPerSecond; ++round) {
+            world.step();
+            script.step(world);
+            if (round == 1) script.trigger(world, ":bio400");
+            if (!segment && theirs.segments() > 1) segment = round;
+            if (round % (10 * 60 * World::kRoundsPerSecond)) continue;
+            const auto hired =
+                std::count_if(theirs.peeps().begin(), theirs.peeps().end(), [](const Peep& p) { return p.resident; });
+            report += "minute " + std::to_string(round / (60 * World::kRoundsPerSecond)) + ": energy " +
+                      std::to_string(theirs.energy.stored) + ", segments " + std::to_string(theirs.segments()) +
+                      " (second at round " + std::to_string(segment) + "), hired " + std::to_string(hired) +
+                      ", scuzzers " + std::to_string(theirs.scutter_count()) + ", visitors " +
+                      std::to_string(theirs.peeps().size()) + ", rooms";
+            for (const Room& r : theirs.rooms()) report += " " + r.at.type + (r.built() ? "" : "*");
+            report += "; on the floor";
+            for (const PortablePlacement& c : theirs.portables)
+                if (c.type != "junk")
+                    report += " " + c.type + ":" + c.content + "@" + std::to_string(static_cast<int>(c.deck));
+            report += "\n";
+        }
+        std::fprintf(stderr, "%s", report.c_str());
+        check(theirs.rooms().size() > 6, "it builds rooms: " + report);
+        check(std::any_of(theirs.peeps().begin(), theirs.peeps().end(), [](const Peep& p) { return p.resident; }),
+              "it hires: " + report);
+        check(theirs.segments() > 1, "it takes a second segment: " + report);
+        check(theirs.count("love_nest") > 0, "it furnishes a love nest: " + report);
+        check(world.segments() == 1 && world.rooms().empty(), "the player's part is left alone");
+        return report;
+    };
+    check(run(30) == run(30), "the same every time");
+}
+
 // Every mission with computer administrators loads and runs.
 RE_TEST_DATA(missions_with_computer_administrators_load) {
     const std::string dir = game_dir + "/app";

@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "world/computer.h"
 #include "world/script.h"
 #include "world/world.h"
 
@@ -78,7 +79,7 @@ public:
     void step(World& world);  // after every World::step(); the computer administrators run along
 
     // The computer administrators, the second player first. Closed bulkheads keep them apart from the human, so each
-    // has a World of its own, station(), and nothing but its script acts in it yet.
+    // has a World of its own, station(), which its script and its Computer play.
     const std::vector<std::unique_ptr<MissionRun>>& opponents() const { return opponents_; }
     const World& station() const { return *station_; }  // of an opponent
     const std::string& race() const { return race_; }   // of an opponent: AI_PLAYER<n>_RACE
@@ -126,6 +127,8 @@ public:
     // A value by its name, as a condition of the script reads it: "tree_mtlm_count".
     int read(const World& world, const std::string& name) const { return value(world, {name}); }
     void archive(Archive& a);  // as World::archive
+    // Runs a block by its label, in lower case, whatever its condition says: tests move a mission on with it.
+    void trigger(World& world, const std::string& label);
 
 private:
     struct Block {
@@ -142,7 +145,6 @@ private:
     };
     void add_opponents(const std::string& game_dir, int mission);
     void seat(World& world);  // tells every script and every world who holds what
-    void trigger(World& world, const std::string& label);
     void run(World& world, size_t block);
     bool command(World& world, size_t block, const Words& w);
     void set(World& world, const std::string& name, const Words& value);
@@ -179,7 +181,8 @@ private:
     int depth_ = 0;                               // of triggers
     int player_ = 1;
     std::string race_;
-    std::unique_ptr<World> station_;  // of an opponent
+    std::unique_ptr<World> station_;
+    std::unique_ptr<Computer> computer_;  // of an opponent
     std::vector<std::unique_ptr<MissionRun>> opponents_;
     std::vector<Seat> seats_;  // all players, the human first; empty while there is only the one
 };

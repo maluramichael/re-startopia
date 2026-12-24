@@ -218,6 +218,7 @@ void MissionRun::archive(Archive& a) {
     for (const auto& other : opponents_) {
         other->station_->archive(a);
         other->archive(a);
+        other->computer_->archive(a);
     }
 }
 

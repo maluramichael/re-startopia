@@ -720,10 +720,14 @@ bool World::can_furnish(const std::string& type) const {
            knows("@" + tech_name(type));
 }
 
+int World::order_price(const RoomPlacement& at) const {
+    return data_.room(at.type).cost_to_build + price(at);
+}
+
 bool World::order(const RoomPlacement& at) {
     if (!can_order(at.type) || !can_place(at)) return false;
     if (room_scalable(at.type) && !sound(at, at.fittings)) return false;
-    if (!afford(data_.room(at.type).cost_to_build + price(at))) return false;
+    if (!afford(order_price(at))) return false;
     add_site(at);
     tag_price(-data_.room(at.type).cost_to_build, rooms_.back());
     return true;

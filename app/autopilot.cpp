@@ -7,6 +7,7 @@
 #include <re/log.h>
 
 #include "gfx/raster.h"
+#include "world/computer.h"
 #include "world/projection.h"
 
 namespace startopia {
@@ -35,41 +36,6 @@ bool under_way(const World& world, const std::string& type) {
 int residents(const World& world, const char* race) {
     return static_cast<int>(std::count_if(world.peeps().begin(), world.peeps().end(),
                                           [&](const Peep& p) { return p.resident && p.race == race; }));
-}
-
-// The first spot a room fits, from the near wall on; a room of free size drawn five by five and furnished, the door in
-// the near wall and the pieces along the far one.
-std::optional<RoomPlacement> spot(const World& world, const std::string& type) {
-    if (type == "brig") return brig_plan(world, 5);
-    RoomPlacement room{type, 0, 0, Deck::kSub, 0};
-    if (room_scalable(type)) room.along = room.across = 5;
-    if (type == "laboratory") room.along = 8;
-    for (room.y = 1; room.y < kSegmentCellsAcross - 1; ++room.y)
-        for (room.x = world.span().first_cell() + 1; room.x < world.span().end_cell() - 1; ++room.x)
-            for (room.quarter_turns = 0; room.quarter_turns < (room_scalable(type) ? 1 : 4); ++room.quarter_turns) {
-                if (!world.can_place(room)) continue;
-                if (!room_scalable(type)) return room;
-                const std::string piece = room_furniture(type).at(0);
-                room.fittings = {{"door", room.x + 2, room.y, 0}};
-                // The analyser in a near corner, the benches, one for every scientist, along the far wall, and the
-                // projector, without which the script sends no trader.
-                if (type == "laboratory") {
-                    room.fittings = {{"door", room.x + 6, room.y, 0}, {piece, room.x, room.y, 0}};
-                    for (int i = 1; i < room.along; ++i)
-                        room.fittings.push_back({"lab_bench", room.x + i, room.y + 4, 2});
-                    room.fittings.push_back({"projector", room.x + 4, room.y + 1, 0});
-                } else if (piece == "bunk")
-                    for (int i = 0; i < 5; ++i) room.fittings.push_back({piece, room.x + i, room.y + 4, 2});
-                else
-                    room.fittings.insert(room.fittings.end(), {{piece, room.x + 1, room.y + 3, 0},
-                                                               {"waiting_couch", room.x + 4, room.y + 1, 0},
-                                                               {"waiting_couch", room.x + 4, room.y + 2, 0},
-                                                               {"waiting_couch", room.x + 4, room.y + 3, 0}});
-                if (piece == "health_charts" && world.can_furnish("dispenser"))
-                    room.fittings.push_back({"dispenser", room.x + 3, room.y + 4, 2});
-                return room;
-            }
-    return std::nullopt;
 }
 
 // How many of a kind of room it wants, and how many of a race in its pay.
@@ -659,7 +625,7 @@ bool Autopilot::start_something(const StationPlay& play) {
             if (!free_analyser(world)) continue;
         } else if (crate.type == "hard_plan_crate") {
             if (play.mission == kLab && !to_build(play, crate.content)) continue;
-            plan_ = spot(world, crate.content);
+            plan_ = room_plan(world, crate.content);
             if (!plan_) continue;
         } else if (crate.type == "medical_supply_crate") {
             if (std::none_of(world.rooms().begin(), world.rooms().end(),
@@ -697,7 +663,7 @@ bool Autopilot::start_something(const StationPlay& play) {
     // More of what the technology offers, one at a time.
     for (const std::string& type : play.hand.orders(world)) {
         if (world.standing(type) >= wanted(play, type) || under_way(world, type)) continue;
-        plan_ = spot(world, type);
+        plan_ = room_plan(world, type);
         if (!plan_ || world.energy.stored < world.list_price("hard_plan_crate", type)) continue;
         // With nothing chosen, and beside every crate, it opens the build menu.
         const std::optional<Point> beside = find(play, 0, [&](const Vec3& at) {
