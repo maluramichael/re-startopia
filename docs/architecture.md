@@ -779,7 +779,7 @@ The ring's radius is 65536 / 2 pi = 10430.
 
 **Offen.** Forschung an Pflanzen (hebt `TREE_GROW_MAX`), die fallenden Blätter, Schatten, die Computerspieler, die ernten.
 
-**Speicherstand.** Version 24: die Pflanzen und ihr eigener Würfel.
+**Speicherstand.** Version 25: die Pflanzen und ihr eigener Würfel.
 
 ## Rendering
 
