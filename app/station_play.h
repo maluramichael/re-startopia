@@ -1,6 +1,7 @@
 // The station while it is played: keys and mouse move the camera, 24 ticks a second, and the station runs
 // its rounds, 6 a second. Pictures come as fast as the screen takes them; between two ticks the camera is blended.
 #pragma once
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -113,6 +114,9 @@ private:
     void draw_pointer(std::vector<Layer>& out);
     // The brush over the land under the pointer: raises it, or lowers it.
     void paint(bool raise);
+    // The nearest to the pointer of so many things of the bio deck; place(i): where one is, z above the land, nothing
+    // if it is not there. -1: none is near.
+    int bio_pointed(size_t count, const std::function<std::optional<Vec3>(size_t)>& place) const;
     // The bio deck: the station from the inside of its hull with the land in it.
     bool on_bio_deck() const { return deck == Deck::kBio && !exterior; }
     // What the player did with the Hand, and the state of its cursor: tutorials wait for both.
@@ -123,9 +127,10 @@ private:
     std::string game_dir_;
     std::unique_ptr<Exterior> bio_view_;  // made when the bio deck is first shown
     std::unique_ptr<BioBrush> brush_;
-    int drawn_ = 0;        // the world's revision the scene shows
-    bool docked_ = false;  // and whether with a merchant's ship in the dock
-    bool stale_ = false;   // redraw() was called since the scene was built
+    int drawn_ = 0;            // the world's revision the scene shows
+    bool docked_ = false;      // and whether with a merchant's ship in the dock
+    Deck built_ = Deck::kSub;  // the deck the scene was built for
+    bool stale_ = false;       // redraw() was called since the scene was built
 
     long long since_ = clock_now();
     long long paused_ = 0;  // the clock when the pause began, 0: not paused

@@ -91,7 +91,7 @@ Sofern nicht anders markiert (einfach). Maße in Feldern.
 - Unterhaltung: Disco (ab 5x5), Holodrome (8x8), Oroflex (12x12), Roulesse Wheel (10x10), Viewing Gallery (9x8), Plaza Fountain (10x10, gratis).
 - Läden (6x5), je mit Warenart: Music (Luxus), General (Nahrung), Computer (Hardware), Combat (Schwarzmarkt), Curiosity (Alien-Artefakte), Leisure (Luxus). Ohne Kiste wird die Ware gegen Energie repliziert.
 
-**Biodeck:** keine Bauten außer dem Sterntempel. Geländehöhe, Wasserstand, Feuchte und Temperatur per Pinsel (doppelt). Neun Klimazonen mit je einem Baum (2 Kisten) und Strauch (1 Kiste), dazu Wasserpflanzen (einfach).
+**Biodeck:** keine Bauten außer dem Sterntempel. Geländehöhe, Wasserstand, Feuchte und Temperatur per Pinsel (doppelt). Neun Klimazonen mit je einem Baum (2 Kisten) und Strauch (1 Kiste), dazu Wasserpflanzen. Die Tabelle unten stimmt mit der Ertragstabelle der Exe überein (belegt, `0x41B920`).
 
 | Klima | Pflanzen (Ertrag) |
 |---|---|

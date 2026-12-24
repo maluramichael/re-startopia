@@ -267,9 +267,8 @@ struct Peep : Talker {
     std::array<int, kNeeds> needs{};
     int money = 0;  // what a visitor can still pay with
     Job job = Job::kIdle;
-    int target =
-        -1;  // the room it walks to or is in; kAttack: the number of its victim; kFlee, kPanic, kGarden: a cell; kSmash:
-             // a room
+    int target = -1;  // the room it walks to or is in; kAttack: the number of its victim; kFlee, kPanic, kGarden: a
+                      // cell; kSmash: a room
     // Rounds in the room, below 0: until it is out of the recycler. kPanic: the runs it has still in it.
     int busy = 0;
     int since = -1;  // the round it took its place in the room's queue, -1: not there yet
@@ -320,16 +319,16 @@ void change(Peep& p, const std::vector<int>& by);
 // A tree, bush or water plant of the bio deck (the exe: class TREE).
 struct Plant {
     int number = 0;
-    int type = 0;  // (humidity band x 3 + temperature band) x 2, a bush one more; 18 to 20 live in water
-    int x = 0, y = 0;  // its cell, both even
-    int heading = 0;   // 2048 per turn
+    int type = 0;                // (humidity band x 3 + temperature band) x 2, a bush one more; 18 to 20 live in water
+    int x = 0, y = 0;            // its cell, both even
+    int heading = 0;             // 2048 per turn
     float size = 0, before = 0;  // 1: the middle of what plants grow to; before: a round ago
     float full = 1;              // what this one grows to
     float state = 0;             // to 1 growing up, 1 grown, to 2 withering
     bool harvest = false;        // the player wants it cut as soon as it is full
 };
 constexpr int kPlantTypes = 21;
-const char* plant_name(int type);                 // as the scripts count them: "tree_mtlm"
+const char* plant_name(int type);                  // as the scripts count them: "tree_mtlm"
 std::array<const char*, 2> plant_yield(int type);  // the crates it gives; nullptr: no second one
 
 // The exe's order of the races; the scripts' numbers of them begin with 5.

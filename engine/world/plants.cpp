@@ -10,10 +10,9 @@ namespace {
 
 // The crates a full plant leaves behind, as the numbers of the goods, 0: no second one (the exe, the table that
 // 0x41B920 fills).
-constexpr std::array<std::array<int, 2>, kPlantTypes> kYield{{{1, 10}, {10, 0}, {3, 1}, {3, 0},  {3, 2},  {1, 0},
-                                                              {3, 8},  {6, 0},  {2, 1}, {6, 0},  {3, 1},  {8, 0},
-                                                              {1, 2},  {2, 0},  {3, 1}, {8, 0},  {3, 6},  {3, 0},
-                                                              {2, 0},  {8, 0},  {6, 0}}};
+constexpr std::array<std::array<int, 2>, kPlantTypes> kYield{
+    {{1, 10}, {10, 0}, {3, 1}, {3, 0}, {3, 2}, {1, 0}, {3, 8}, {6, 0}, {2, 1}, {6, 0}, {3, 1},
+     {8, 0},  {1, 2},  {2, 0}, {3, 1}, {8, 0}, {3, 6}, {3, 0}, {2, 0}, {8, 0}, {6, 0}}};
 // What a scientist of that skill does in a round (0x77FCE8); the Karmarama's planting takes (1 - this) x 500 rounds.
 constexpr float kEfficiency[] = {0.1f, 0.2f, 0.4f, 0.6f, 0.8f, 1.0f};
 constexpr int kPlantRounds = 500, kShortestPlanting = 18;
@@ -21,13 +20,20 @@ constexpr int kRush = 18, kWeeds = 19, kLily = 20;
 
 const char* goods_type(int number) {
     switch (number) {
-        case 1: return "industrial_crate";
-        case 2: return "medical_supply_crate";
-        case 3: return "food_supply_crate";
-        case 6: return "luxury_item_crate";
-        case 8: return "black_market_goods_crate";
-        case 10: return "alien_artifact_crate";
-        default: return nullptr;
+        case 1:
+            return "industrial_crate";
+        case 2:
+            return "medical_supply_crate";
+        case 3:
+            return "food_supply_crate";
+        case 6:
+            return "luxury_item_crate";
+        case 8:
+            return "black_market_goods_crate";
+        case 10:
+            return "alien_artifact_crate";
+        default:
+            return nullptr;
     }
 }
 
@@ -35,9 +41,9 @@ const char* goods_type(int number) {
 
 const char* plant_name(int type) {
     static constexpr const char* kNames[kPlantTypes] = {
-        "tree_ltlm", "bush_ltlm", "tree_mtlm",    "bush_mtlm",   "tree_htlm", "bush_htlm", "tree_ltmm",
-        "bush_ltmm", "tree_mtmm", "bush_mtmm",    "tree_htmm",   "bush_htmm", "tree_lthm", "bush_lthm",
-        "tree_mthm", "bush_mthm", "tree_hthm",    "bush_hthm",   "water_rushes", "water_weeds", "water_lily"};
+        "tree_ltlm", "bush_ltlm", "tree_mtlm", "bush_mtlm", "tree_htlm",    "bush_htlm",   "tree_ltmm",
+        "bush_ltmm", "tree_mtmm", "bush_mtmm", "tree_htmm", "bush_htmm",    "tree_lthm",   "bush_lthm",
+        "tree_mthm", "bush_mthm", "tree_hthm", "bush_hthm", "water_rushes", "water_weeds", "water_lily"};
     return kNames[type];
 }
 
@@ -111,8 +117,8 @@ bool World::mark_harvest(size_t plant) {
 }
 
 int World::plant_count(const std::string& name) const {
-    return static_cast<int>(std::count_if(plants_.begin(), plants_.end(),
-                                          [&](const Plant& p) { return name == plant_name(p.type); }));
+    return static_cast<int>(
+        std::count_if(plants_.begin(), plants_.end(), [&](const Plant& p) { return name == plant_name(p.type); }));
 }
 
 // The crates of the plant land on the free cells around it (the exe, 0x41C900), and everybody has a mood about it.

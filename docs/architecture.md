@@ -761,6 +761,26 @@ The ring's radius is 65536 / 2 pi = 10430.
 
 **Pinselleiste.** Bild `Interface/32bio.tga`: fünf Größenknöpfe und vier Werkzeugknöpfe, der Abstand von 31 Pixeln und das Maß 23 x 18 sind die Werte `OSD_BIO_BUTTON_STEP`, `_WIDTH`, `_DEPTH` aus dem Speicher des Originals. `assumption:` was jeder der vier Knöpfe tut (hier: Land, Wasser, Feuchte, Temperatur), die Größen 1, 2, 4, 6, 8 und der Platz der Leiste. Linke Maustaste hebt, rechte senkt. Offen: die Sperre der Größe und das Glätten per Taste.
 
+## Pflanzen und Ernte
+
+`world/plants.cpp` hält die Bäume, Sträucher und Wasserpflanzen des Biodecks (im Original die Klasse `TREE`) und das Gärtnern der Karmaramas.
+
+**Arten (belegt).** 21 Stück. Die ersten 18 sind `(Feuchteband * 3 + Temperaturband) * 2`, ein Strauch eins mehr; 18 bis 20 sind Binsen, Wasserkraut und Seerose. Die Skripte zählen sie als `tree_mtlm_count`, `bush_hthm_count` usw. (erstes Paar Temperatur, zweites Feuchte). Der Ertrag je Art steht in einer Tabelle, die `0x41B920` füllt; sie passt zur [Spielmechanik](mechanik.md): Bäume geben zwei Kisten, der Rest eine.
+
+**Wachsen (belegt, `0x44CD10`, `0x44D150`).** Jede vierte Runde wächst eine Pflanze um das, was ihre Stelle hergibt, dazwischen um denselben Schritt. Das Ergebnis hängt von der Stärke ihres Klimas an der Stelle ab: unter `TREE_NO_CHANGE_MIN` geht sie ein, bis `TREE_NO_CHANGE_MAX` steht sie still, darüber wächst sie, ab `TREE_PERFECT` mit `TREE_GROW_MAX`. Wasserpflanzen brauchen die passende Tiefe, alle anderen trockenen Boden. `TREE_GROW_SCALERS_0000` bis `0020` geben jeder Art ihr Tempo. Eine Pflanze wächst bis zu ihrer eigenen Größe (`1 ± TREE_SIZE_VARIATION`), die Größe ist zugleich der Maßstab ihres Modells; bei 0 ist sie weg.
+
+**Von selbst wächst nichts.** Die Werte `TREE_SPAWN_*` liest die Exe nirgends, die Nachricht, die eine Pflanze aus dem Nichts setzt, schickt nur die Cheat-Konsole. Pflanzen kommen also allein von den Karmaramas.
+
+**Karmaramas (Ziel `0x41C180`).** Ein angestelltes Karmarama fährt ins Biodeck, geht ein paar Zellen weit und pflanzt: zufällig eine Art, die dort wachsen würde, mit der Wahrscheinlichkeit `(Können + 1) * KARMA_PLANT_CHANCE_UNIT` in Prozent den Baum, sonst den Strauch. Die Dauer ist `(1 - Wirkungsgrad des Könnens) * 500` Runden. Ein Bedürfnis geht vor. Gepflanzt wird nur auf Zellen mit geradem x und y, nicht an der Wand, ohne etwas darauf oder daneben (`0x44C7A0`). `assumption:` die Wahl des Ziels und die kürzeste Dauer von 18 Runden.
+
+**Ernte (belegt).** Die rechte Maustaste auf einer Pflanze markiert sie (nochmal: nicht mehr). Ist eine markierte Pflanze voll, verschwindet sie und lässt ihre Kisten liegen; alle haben dazu eine Meinung (`MOOD_INC_HARVEST_PLANT`, die Karmaramas eine schlechte). Die Kisten liegen im Biodeck, ein linker Klick holt sie in den Musterpuffer, von dort kommen sie ins Lager oder zum Händler. `assumption:` die Kisten landen auf den nächsten freien Zellen.
+
+**Ansicht.** Rumpf und Land zeichnet `Exterior`, darüber legt `StationScene` alles, was darauf steht: Pflanzen (`data/vegetation/trees.SSM` und `weeds.SSM`, je Art die Netze mit ihrem Namen), Kisten und Figuren, alle auf der Höhe des Lands (`ground_height`) und von einer Sonne beleuchtet. Welkende Pflanzen werden braun. Über einer markierten Pflanze steht ein Ring aus `data/Interface/clock` (grün: gewachsen, rot: fehlt) um die Sichel aus `32harvest.tga`. `assumption:` Größe und Höhe des Rings, die Farbe beim Welken. Der Zeiger findet eine Pflanze an Fuß oder halber Höhe, nicht an jedem Blatt.
+
+**Offen.** Forschung an Pflanzen (hebt `TREE_GROW_MAX`), die fallenden Blätter, Schatten, die Computerspieler, die ernten.
+
+**Speicherstand.** Version 24: die Pflanzen und ihr eigener Würfel.
+
 ## Rendering
 
 `Renderer::draw` clears to black, puts a texture into a rectangle with nearest sampling and can return the drawn picture (`-shot`). Both implementations produce the same pixels; `gfx_d3d9_readback` checks it at integer and fractional scales. `d3d9.dll` is loaded at run time.

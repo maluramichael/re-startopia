@@ -18,9 +18,9 @@ bool same_cell(const PortablePlacement& a, const PortablePlacement& b) {
 constexpr int kDrainPerRound = 40;  // COLLECTOR_DRAIN 240 a second, taken from what is stored beyond that
 constexpr int kPowerRate = 8;       // ROOM_POWER_RATE
 constexpr int kCollectorStrength = 16, kNodeStrength = 4;  // ENERGY_COLLECTOR(_NODE)_STRENGTH
-constexpr std::pair<const char*, int> kGoods[] = {{"industrial_crate", 1},        {"medical_supply_crate", 2},
-                                                  {"food_supply_crate", 3},       {"hardware_crate", 4},
-                                                  {"luxury_item_crate", 6},       {"ore_crate", 7},
+constexpr std::pair<const char*, int> kGoods[] = {{"industrial_crate", 1},         {"medical_supply_crate", 2},
+                                                  {"food_supply_crate", 3},        {"hardware_crate", 4},
+                                                  {"luxury_item_crate", 6},        {"ore_crate", 7},
                                                   {"black_market_goods_crate", 8}, {"alien_artifact_crate", 10}};
 
 int& cell(std::vector<int>& deck, int x, int y) {

@@ -11,6 +11,7 @@
 #include "formats/pose.h"
 #include "world/effects.h"
 #include "world/hand.h"
+#include "world/land.h"
 #include "world/projection.h"
 #include "world/world.h"
 
@@ -85,6 +86,12 @@ std::array<float, 3> mesh_light(const Vec3& p, const Vec3& normal, const std::ve
     const Vec3 n{normal.x * c + normal.z * s, normal.y, normal.z * c - normal.x * s};
     const float length = std::sqrt(dot(n, n));
     for (const Lamp& lamp : lamps) {
+        if (lamp.range <= 0) {  // the sun of the bio deck: a direction, not a place
+            const float size = std::sqrt(dot(normal, normal));
+            const float facing = size > 0 ? std::max(0.0f, dot(normal, lamp.position) / size) : 0;
+            for (int i = 0; i < 3; ++i) light[i] += lamp.colour[i] * (0.3f + 0.6f * facing);
+            continue;
+        }
         const Vec3 l = bend(lamp.position, 0), d{l.x - at.x, l.y - at.y, l.z - at.z};
         const float distance = std::sqrt(dot(d, d));
         if (distance >= lamp.range || distance <= 0 || length <= 0) continue;
@@ -812,7 +819,13 @@ struct StationScene::Parts {
     Span span;               // the player's segments
     Deck deck = Deck::kSub;  // the one that is drawn
     std::array<Model, Figure::kModels> actors;
-    Model crate, pod;             // the crate, and the one that opens
+    Model crate, pod;    // the crate, and the one that opens
+    Model trees, weeds;  // of the bio deck: a trunk "_t" and leaves "_lc" or "_lb" per tree, "_b" per bush
+    std::vector<std::vector<const Image*>> tree_pictures, weed_pictures;  // per mesh and submesh
+    std::array<const Image*, 7> clocks{};  // the ring over a plant to be harvested: all green to all red
+    const Image* sickle = nullptr;         // and what is in it
+    std::vector<PlantPose> plants;
+    const Land* land = nullptr;
     std::vector<CratePose> open;  // those that move
     std::vector<Thing> things;    // what the pointer can find in the standing picture
     Image mark;                   // hilite/border1 in the colour it is drawn with
@@ -948,6 +961,12 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
                               ? nullptr
                               : &load_texture(parts_->textures, parts_->data, parts_->data + "Cargo/", s.texture));
     }
+    room_parts(parts_->trees, "vegetation/", "trees.SSM", parts_->tree_pictures);
+    room_parts(parts_->weeds, "vegetation/", "weeds.SSM", parts_->weed_pictures);
+    for (int i = 0; i < 7; ++i)
+        parts_->clocks[static_cast<size_t>(i)] = &load_texture(
+            parts_->textures, parts_->data, parts_->data + "Interface/clock/", std::to_string(i) + ".tga");
+    parts_->sickle = &load_texture(parts_->textures, parts_->data, parts_->data + "Interface/", "32harvest.tga");
     parts_->prison = load_ssm(read_file(parts_->data + kPrisonFolder + kPrisonFile));
     for (const Mesh& mesh : parts_->prison.meshes) {
         std::vector<const Image*>& own = parts_->prison_pictures.emplace_back();
@@ -1109,6 +1128,22 @@ void in_bay(const World& world, const Peep& p, float fraction, Figure& figure) {
 
 }  // namespace
 
+std::vector<PlantPose> plant_poses(const World& world, float fraction) {
+    std::vector<PlantPose> out;
+    for (const Plant& p : world.plants()) {
+        PlantPose pose;
+        pose.at = {(p.x + 0.5f) * kCellSize, (p.y + 0.5f) * kCellSize, 0};
+        const LandCell& c = world.land().at(p.x, p.y);
+        pose.at.z = -ground_height(world.land(), pose.at.x, pose.at.y);
+        if (p.type == 20) pose.at.z -= c.water;  // the lily floats
+        pose.type = p.type, pose.heading = p.heading, pose.state = p.state, pose.harvest = p.harvest;
+        pose.size = std::max(0.0f, p.size + (p.size - p.before) * fraction);
+        pose.grown = std::max(0.0f, std::min(1.0f, p.size / p.full));
+        out.push_back(pose);
+    }
+    return out;
+}
+
 std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
     std::vector<Figure> out;
     // Where it is between the cell it comes from and the one it walks to; true while under way.
@@ -1118,6 +1153,7 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
         figure.position = {(w.from_x + (w.x - w.from_x) * done + 0.5f) * kCellSize,
                            (w.from_y + (w.y - w.from_y) * done + 0.5f) * kCellSize, 0};
         figure.heading = w.heading;
+        if (deck == Deck::kBio) figure.position.z = -ground_height(world.land(), figure.position.x, figure.position.y);
         return walking;
     };
     // How long ago it took the lift, in rounds.
@@ -1222,6 +1258,7 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
             figure.restless = world.restless(p);
             if (walking && walks_as_convict(p.race)) figure.take = "convictwalk";
         }
+        if (p.job == Peep::Job::kGarden && p.busy > 0 && !walking) figure.take = "dig";
         const bool shooting = p.job == Peep::Job::kAttack || p.job == Peep::Job::kSmash;
         if (shooting && p.busy > 0 && !walking && shot_take(p.race)) figure.take = shot_take(p.race);
         // Who is in a panic runs; turakken and gem slugs have no take for that.
@@ -1589,6 +1626,14 @@ std::vector<Rise> rises(const World& world, Deck deck) {
     return out;
 }
 
+void StationScene::plant(std::vector<PlantPose> plants) {
+    parts_->plants = std::move(plants);
+}
+
+void StationScene::ground(const Land* land) {
+    parts_->land = land;
+}
+
 void StationScene::raise(std::vector<Rise> rises) {
     parts_->rises = std::move(rises);
 }
@@ -1598,7 +1643,9 @@ void StationScene::slide(int bulkhead) {
 }
 
 void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vector<PortablePlacement>& portables,
-                         const std::vector<Litter>& litter, const Span& segments, bool ship, Deck deck) {
+                         const std::vector<Litter>& litter, const Span& whole_span, bool ship, Deck deck) {
+    // On the bio deck the hull and the land are the exterior's; only what stands on it is drawn here.
+    const Span segments = deck == Deck::kBio ? Span{whole_span.first, 0} : whole_span;
     Parts* const parts = parts_.get();
     parts->deck = deck;
     const std::string& data = parts->data;
@@ -1626,6 +1673,7 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
     };
     Builder scene(data, parts->textures, parts->models, parts->lamps, parts->triangles, parts->moving, parts->blinking);
     std::vector<Vec3> collectors, nodes;
+    if (deck == Deck::kBio) parts->lamps.push_back({{-0.35f, 0.25f, -0.9f}, {0.85f, 0.85f, 0.8f}, 0});
 
     // The inside of a segment is one model, centred on the middle of the floor, with the long wall on the -y side and
     // the end wall with its two doors on the +x side. The other two walls are the same ones turned around.
@@ -1865,6 +1913,7 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
         Transform at;
         at.turn = static_cast<float>(portable.angle);
         at.offset = portable_position(portable);
+        if (deck == Deck::kBio && parts->land) at.offset.z = -ground_height(*parts->land, at.offset.x, at.offset.y);
         const size_t first = parts->opening.size(), moving = parts->moving.size();
         if (portable.type != "bomb") parts->landings.push_back({at.offset, portable.landed});
         if (portable.type == kDeadBody) continue;  // one of the figures
@@ -2249,6 +2298,42 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
             emit(mesh, std::vector<const Image*>(mesh.submeshes.size(), &skin), at, &joints, parts_->lamps, posed);
         }
     }
+    std::vector<std::pair<Vec3, float>> rings;  // over the plants marked for harvest: where, and how far they are
+    // A plant is the meshes of the file that carry its name: "bush_hthm" is "hthm_b", "tree_hthm" the trunk and leaves.
+    for (const PlantPose& p : parts_->plants) {
+        const std::string name = plant_name(p.type);
+        const bool water = p.type >= 18;
+        const std::string mesh_name = water ? name.substr(6) : name.substr(5) + (name[0] == 'b' ? "_b" : "_");
+        const Model& model = water ? parts_->weeds : parts_->trees;
+        Transform at;
+        at.turn = static_cast<float>(p.heading);
+        at.offset = p.at;
+        at.scale = p.size;
+        const size_t first = posed.size();
+        for (size_t m = 0; m < model.meshes.size(); ++m) {
+            const std::string& own = model.meshes[m].name;
+            // "weeds" is one of two words for water_weeds; the lily has stalks under it.
+            const bool fits = water ? (own == mesh_name || (own == "stalks" && mesh_name == "lily"))
+                              : name[0] == 'b'
+                                  ? own == mesh_name
+                                  : own.compare(0, mesh_name.size(), mesh_name) == 0 && own != name.substr(5) + "_b";
+            if (fits)
+                emit(model.meshes[m], water ? parts_->weed_pictures[m] : parts_->tree_pictures[m], at, nullptr,
+                     parts_->lamps, posed);
+        }
+        if (p.harvest) {
+            float top = p.at.z;
+            for (size_t i = first; i < posed.size(); ++i)
+                for (const WorldCorner& corner : posed[i].c) top = std::min(top, corner.p.z);
+            rings.push_back({{p.at.x, p.at.y, top - 70}, p.grown});
+        }
+        // A withering one turns brown.
+        const float dead = std::max(0.0f, std::min(1.0f, p.state - 1));
+        for (size_t i = first; dead > 0 && i < posed.size(); ++i)
+            for (WorldCorner& corner : posed[i].c)
+                corner.light = {corner.light[0], corner.light[1] * (1 - 0.35f * dead),
+                                corner.light[2] * (1 - 0.7f * dead)};
+    }
     for (const Moving& m : parts_->moving) {
         const std::vector<Affine> joints =
             pose(m.mesh.animation, take_moment(m.mesh.animation, m.take, seconds * m.rate));
@@ -2451,6 +2536,25 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
         for (size_t i = first; i < posed.size(); ++i) posed[i].thing = number;
     }
     for (const WorldTriangle& t : posed) add(t);
+    // Flat against the screen: a ring of how far the plant is, green, and what is missing, red, round a sickle.
+    for (const auto& [place, grown] : rings) {
+        const Vec3 b = bend(place, eye.x), d{b.x, b.y - eye.y, b.z - eye.z};
+        const Vec3 at{dot(d, right), dot(d, down), dot(d, forward)};
+        const auto board = [&](float half, const Image* picture) {
+            static constexpr float kU[4] = {0, 1, 1, 0}, kV[4] = {0, 0, 1, 1};
+            static constexpr int kOrder[2][3] = {{0, 2, 1}, {0, 3, 2}};
+            for (const auto& tri : kOrder) {
+                ViewCorner corner[3];
+                for (int i = 0; i < 3; ++i) {
+                    const float u = kU[tri[i]], v = kV[tri[i]];
+                    corner[i] = {{at.x + (2 * u - 1) * half, at.y + (2 * v - 1) * half, at.z}, u, v, {1, 1, 1}};
+                }
+                clip_and_project(corner, picture, out, true);
+            }
+        };
+        board(34, parts_->sickle);
+        board(60, parts_->clocks[static_cast<size_t>((1 - grown) * 6 + 0.5f)]);
+    }
     // The rims and models of the blueprints go over everything else that is see-through.
     std::vector<Triangle> plans;
     // What is being built (the exe, 0x5BCA40): in the first third of the work a scaffold grows out of the blueprint, in

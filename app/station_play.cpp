@@ -157,10 +157,20 @@ Frame StationPlay::view(double seconds, bool opening) {
         out.triangles = exterior->view(shown_, seconds);
     } else if (bio) {
         out.triangles = bio_view_->view(shown_, seconds, &world.land());
+        // What stands on the land: plants, crates and whoever is there.
+        const double into = seconds * World::kRoundsPerSecond - world.round();
+        const float share = static_cast<float>(std::max(0.0, std::min(1.0, into)));
+        scene.ground(&world.land());
+        if (stale_ || built_ != deck) build();
+        scene.plant(plant_poses(world, share));
+        scene.unpack({}), scene.guard({}), scene.analyse({}), scene.treat({});
+        const std::vector<Triangle> stands =
+            scene.view(shown_, seconds, opening, {}, figures(world, share, Deck::kBio));
+        out.triangles.insert(out.triangles.end(), stands.begin(), stands.end());
         out.layers.push_back({&brush_->picture(), layout_.place(BioBrush::where(layout_.ui_height))});
     } else {
         const double into = seconds * World::kRoundsPerSecond - world.round();
-        if (stale_) build();
+        if (stale_ || built_ != deck) build();
         scene.slide(world.span().opened);
         const float share = static_cast<float>(std::max(0.0, std::min(1.0, into)));
         scene.work(recyclers(world, share));
@@ -275,7 +285,17 @@ void StationPlay::press() {
     }
     if (exterior) return;
     if (on_bio_deck()) {
-        if (!brush_ || !brush_->press(x, y, layout_.ui_height)) paint(true);
+        if (brush_ && brush_->press(x, y, layout_.ui_height)) return;
+        // A crate under the pointer goes aboard, else the brush raises.
+        const int crate = bio_pointed(world.portables.size(), [&](size_t i) -> std::optional<Vec3> {
+            const PortablePlacement& p = world.portables[i];
+            if (p.deck != Deck::kBio) return std::nullopt;
+            return Vec3{(p.x + 0.5f) * kCellSize, (p.y + 0.5f) * kCellSize, -40};
+        });
+        if (crate < 0)
+            paint(true);
+        else if (!world.beam_in(static_cast<size_t>(crate)))
+            panel.say(world.buffer.size() >= kBufferSlots ? "general_Patternbufferfull" : "general_Cannotbeamup");
         return;
     }
     // The alien panel lies over the list.
@@ -293,7 +313,18 @@ void StationPlay::press() {
 void StationPlay::cancel() {
     if (paused_ || panel.cancel(script, layout_.ui_x(mouse_x_), layout_.ui_y(mouse_y_))) return;
     if (on_bio_deck()) {
-        if (!brush_ || !BioBrush::where(layout_.ui_height).contains(layout_.ui_x(mouse_x_), layout_.ui_y(mouse_y_)))
+        if (brush_ && BioBrush::where(layout_.ui_height).contains(layout_.ui_x(mouse_x_), layout_.ui_y(mouse_y_)))
+            return;
+        // A plant under the pointer is marked for harvest, or no longer (the original's right button).
+        // ponytail: the pointer finds a plant by its foot or the middle of its height, not by its leaves.
+        const int plant = bio_pointed(world.plants().size() * 2, [&](size_t i) -> std::optional<Vec3> {
+            const Plant& p = world.plants()[i / 2];
+            const float tall = (p.type & 1) || p.type >= 18 ? 150.0f : 800.0f;
+            return Vec3{(p.x + 0.5f) * kCellSize, (p.y + 0.5f) * kCellSize, i % 2 ? -tall * p.size / 2 : 0};
+        });
+        if (plant >= 0)
+            world.mark_harvest(static_cast<size_t>(plant / 2));
+        else
             paint(false);
         return;
     }
@@ -337,7 +368,23 @@ void StationPlay::redraw() {
 
 void StationPlay::build() {
     stale_ = false;
+    built_ = deck;
     scene.place(hand.rooms(world), world.portables, world.litter(), world.span(), docked_, deck);
+}
+
+int StationPlay::bio_pointed(size_t count, const std::function<std::optional<Vec3>(size_t)>& place) const {
+    constexpr int kReach = 30;  // design pixels
+    int found = -1, nearest = kReach * kReach + 1;
+    for (size_t i = 0; i < count; ++i) {
+        std::optional<Vec3> at = place(i);
+        if (!at) continue;
+        at->z -= ground_height(world.land(), at->x, at->y);
+        const auto seen = screen_of(shown_, *at);
+        if (!seen) continue;
+        const int dx = (*seen)[0] - layout_.scene_x(mouse_x_), dy = (*seen)[1] - layout_.scene_y(mouse_y_);
+        if (dx * dx + dy * dy < nearest) nearest = dx * dx + dy * dy, found = static_cast<int>(i);
+    }
+    return found;
 }
 
 // The spot of the land under the pointer: the ray meets the floor, then the land's height there, a few times over.

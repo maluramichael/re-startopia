@@ -18,6 +18,7 @@
 
 namespace startopia {
 
+class Land;
 class World;
 struct Litter;
 
@@ -116,6 +117,18 @@ struct Occupancy {
 };
 // Those of a deck, so far into the world's next round (0 to 1).
 std::vector<Occupancy> occupancies(const World& world, float fraction, Deck deck = Deck::kSub);
+
+// A tree, bush or water plant of the bio deck as it is drawn at one moment.
+struct PlantPose {
+    Vec3 at;               // grid coordinates, on the land
+    int type = 0;          // as Plant::type
+    float size = 0;        // the scale of its model
+    float state = 0;       // to 2: above 1 it withers
+    int heading = 0;       // 2048 per turn
+    float grown = 0;       // of what it grows to, 0 to 1
+    bool harvest = false;  // the player wants it: a ring over it shows how far it is
+};
+std::vector<PlantPose> plant_poses(const World& world, float fraction);
 
 // A recycler as it is drawn at one moment.
 struct RecyclerPose {
@@ -218,6 +231,10 @@ public:
 
     // How far the bulkhead to the newest segment has opened, after place().
     void slide(int bulkhead);
+    // The plants of the bio deck.
+    void plant(std::vector<PlantPose> plants);
+    // The land of the bio deck, on which place() puts the crates down.
+    void ground(const Land* land);
     // How far the building sites are; one that is not named here is as far as the stage of its room says.
     void raise(std::vector<Rise> rises);
     // What the recyclers do; one that is not named here is at rest.

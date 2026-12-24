@@ -82,6 +82,7 @@ const char* cargo_icon(const std::string& type, const std::string& content) {
     if (type == "luxury_item_crate") return "32cargo_luxury_item";
     if (type == "ore_crate") return "32cargo_ore";
     if (type == "black_market_goods_crate") return "32cargo_black_market_goods";
+    if (type == "alien_artifact_crate") return "32cargo_alien_artifact";
     if (type == "damaged_goods_crate") return "32cargo_damaged_goods";
     return "32cargo_litter";
 }

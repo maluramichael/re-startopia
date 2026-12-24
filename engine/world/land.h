@@ -130,4 +130,13 @@ std::array<uint8_t, 9> climate_scores(uint8_t temperature, uint8_t humidity);
 // The texture that shows most.
 int dominant_climate(uint8_t temperature, uint8_t humidity);
 
+// The height of the drawn land at a point of the deck in model units, between the four corners around it.
+inline float ground_height(const Land& land, float x, float y) {
+    const int ix = static_cast<int>(x / 256), iy = std::max(0, std::min(kLandRows - 2, static_cast<int>(y / 256)));
+    const float fx = x / 256 - static_cast<float>(ix), fy = y / 256 - static_cast<float>(iy);
+    const auto h = [&](int a, int b) { return static_cast<float>(land.at(a, b).height); };
+    return (h(ix, iy) * (1 - fx) + h(ix + 1, iy) * fx) * (1 - fy) +
+           (h(ix, iy + 1) * (1 - fx) + h(ix + 1, iy + 1) * fx) * fy;
+}
+
 }  // namespace startopia

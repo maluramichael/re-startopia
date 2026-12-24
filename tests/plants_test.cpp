@@ -1,12 +1,21 @@
 // The plants of the bio deck and the Karmaramas who plant them (docs/architecture.md, "Pflanzen und Ernte").
+#include <algorithm>
+#include <cstdlib>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include <re/test.h>
 
+#include "gfx/bmp.h"
+#include "gfx/layout.h"
+#include "station_play.h"
+#include "world/hand.h"
+#include "world/land.h"
 #include "world/mission.h"
 #include "world/mission_run.h"
+#include "world/projection.h"
 #include "world/world.h"
 
 using namespace startopia;
@@ -95,4 +104,56 @@ RE_TEST_DATA(plants_karmarama_to_crate) {
     check(crate < world.portables.size(), "it lies on the bio deck");
     check(world.beam_in(crate), "beamed aboard");
     check(script.read(world, goods + "_count") > before, "the script counts it");
+}
+
+// The bio deck with plants in the game: they are drawn, and the right button on one marks it for harvest.
+RE_TEST_DATA(plants_in_the_picture) {
+    StationPlay play(game_dir + "/app", 1);  // the script of mission 6 does not load yet (STP-6107)
+    play.set_layout(make_layout(640, 480, 0, true, false));
+    play.world.lock(Deck::kBio, false);
+    play.deck = Deck::kBio;
+    play.camera.use_bio_limits(true);
+    play.camera.position = {2048, 5000, -2500};
+    play.camera.pitch = 250;
+    const Frame bare = play.view(0, false);
+    // On every other spot ahead of the camera something that grows there, another kind each time where there is a
+    // choice.
+    World& world = play.world;
+    int type = 0;
+    for (int y = 12; y <= 26; y += 4)
+        for (int x = 2; x <= 14; x += 4)
+            for (int k = 1; k <= kPlantTypes; ++k)
+                if (world.plant_growth((type + k) % kPlantTypes, x, y) > 0 &&
+                    world.sow((type + k) % kPlantTypes, x, y)) {
+                    type = (type + k) % kPlantTypes;
+                    break;
+                }
+    check(world.plants().size() > 4, "sown");
+    for (int i = 0; i < 12000; ++i) world.step();
+    check(!world.plants().empty(), "some live");
+    const Plant first = world.plants().at(0);
+    const Frame planted = play.view(0, false);
+    check(planted.triangles.size() > bare.triangles.size() + 200, "they are drawn");
+    const float height = ground_height(world.land(), (first.x + 0.5f) * 256, (first.y + 0.5f) * 256);
+    const auto seen = screen_of(play.seen(), {(first.x + 0.5f) * 256, (first.y + 0.5f) * 256, -height});
+    check(seen.has_value(), "the first is in front of the camera");
+    const Layout& l = play.layout();
+    play.point(static_cast<int>(l.x + (*seen)[0] * l.scale), static_cast<int>(l.y + (*seen)[1] * l.scale));
+    play.cancel();
+    check(std::any_of(world.plants().begin(), world.plants().end(), [](const Plant& p) { return p.harvest; }),
+          "the right button marks it");
+    const Frame ringed = play.view(0, false);
+    check(ringed.triangles.size() > planted.triangles.size(), "with a ring over it");
+    const std::unique_ptr<StationPlay> loaded = StationPlay::load(game_dir + "/app", play.save());
+    const auto same = [](const Plant& a, const Plant& b) {
+        return a.type == b.type && a.x == b.x && a.y == b.y && a.size == b.size && a.harvest == b.harvest;
+    };
+    check(loaded->world.plants().size() == world.plants().size() &&
+              std::equal(world.plants().begin(), world.plants().end(), loaded->world.plants().begin(), same),
+          "a saved game keeps them");
+    if (const char* folder = std::getenv("STARTOPIA_SHOTS")) {
+        Image picture(kSceneWidth, kSceneHeight);
+        draw_scene(ringed.triangles, picture);
+        check(write_bmp(std::string(folder) + "/plants.bmp", picture), "write the picture");
+    }
 }
