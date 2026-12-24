@@ -9,7 +9,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 build="$root/.local/build-mac"
 bin="$root/.local/bin-mac"
 cmake -S "$root" -B "$build" -DCMAKE_BUILD_TYPE=Release ${ANVIL_DIR:+"-DFETCHCONTENT_SOURCE_DIR_ANVIL=$ANVIL_DIR"}
-cmake --build "$build" --parallel
+cmake --build "$build" --parallel "$(sysctl -n hw.ncpu)"
 mkdir -p "$bin"
 # A new file each time: macOS kills a signed program that was overwritten in place.
 rm -f "$bin/startopia" "$bin/startopia_test"
