@@ -1,5 +1,6 @@
 {
  "cases": [
+  "ambient_sounds_follow_deck_and_height",
   "analysing_leads_along_the_technology_tree",
   "app_pause_menu",
   "app_plays_the_films",
@@ -102,6 +103,8 @@
   "mission_crate_window_opens_the_crate",
   "mission_panel_moves_the_camera",
   "music_fades_from_where_it_was",
+  "music_of_a_deck_goes_on_where_it_was_left",
+  "music_outside_is_the_one_of_space",
   "options_language_manual_credits",
   "own_texts_in_every_language",
   "roster_droids_and_overview",
@@ -125,6 +128,7 @@
   "security_without_cells",
   "setup_installation_reaches_the_first_mission",
   "setup_installs_and_removes",
+  "soundscape_files_are_there",
   "station_beams_bodies_scuzzers_and_furniture",
   "station_blueprint_arrows",
   "station_blueprint_shows_the_room",
@@ -157,6 +161,7 @@
   "tutorial_2_is_finished",
   "tutorial_3_is_finished",
   "tutorial_scripts_load",
+  "voice_starts_in_the_middle_and_takes_a_volume",
   "world_applications",
   "world_berth_with_five_bunks",
   "world_bodies_are_beamed",
