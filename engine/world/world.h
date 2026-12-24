@@ -2,6 +2,7 @@
 // frame rate (docs/oracle.md), every round the rooms settle their energy and the scuzzers do their work
 // (docs/architecture.md, "Energy" and "Scuzzers").
 #pragma once
+#include <algorithm>
 #include <array>
 #include <map>
 #include <optional>

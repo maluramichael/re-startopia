@@ -1,8 +1,11 @@
 #include <dirent.h>
+#ifdef __APPLE__
 #include <mach-o/dyld.h>
+#endif
 #include <spawn.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <unistd.h>
 
 #include <climits>
 #include <cstdint>
@@ -19,8 +22,12 @@ namespace startopia {
 
 std::string exe_folder() {
     char buf[PATH_MAX] = {};
+#ifdef __APPLE__
     uint32_t size = sizeof(buf);
     if (_NSGetExecutablePath(buf, &size) != 0) return "./";
+#else
+    if (readlink("/proc/self/exe", buf, sizeof(buf) - 1) <= 0) return "./";
+#endif
     const std::string path = buf;
     return path.substr(0, path.find_last_of('/') + 1);
 }
