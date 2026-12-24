@@ -17,6 +17,8 @@
   "bink_films_match_the_reference",
   "bink_rejects_other_files",
   "bink_survives_damage",
+  "bio_deck_ground_is_where_the_camera_looks",
+  "bio_deck_layers_follow_the_ground_and_the_water",
   "bits_lowest_first",
   "camera_between_two_ticks_blends",
   "camera_glides_to_cam_pos",
