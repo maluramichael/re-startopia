@@ -140,6 +140,47 @@ bool same(const World& a, const World& b) {
 
 }  // namespace
 
+// The shapes of the exe's table (0x412CF0): which cells a piece takes beside its own, the cell where its user stands
+// among them.
+RE_TEST(world_furniture_takes_the_cells_of_the_exes_shapes) {
+    using Cells = std::vector<std::array<int, 2>>;
+    const auto sorted = [](Cells cells) {
+        std::sort(cells.begin(), cells.end());
+        return cells;
+    };
+    const auto block = [&](int x0, int y0, int x1, int y1) {
+        Cells cells;
+        for (int x = x0; x <= x1; ++x)
+            for (int y = y0; y <= y1; ++y) cells.push_back({x, y});
+        return cells;
+    };
+    const auto takes = [&](const Fitting& piece) { return sorted(fitting_cells(piece)); };
+    for (const char* type : {"lab_bench", "workstation", "microscope", "matter_replicator"}) {
+        check(takes({type, 5, 5, 0}) == block(5, 5, 5, 6), "a bench or machine and the cell before it");
+        check(takes({type, 5, 5, 2}) == block(5, 4, 5, 5), "turned about");
+        check(fitting_cells({type, 5, 5, 0}, true) == Cells{{5, 5}}, "its model's floor is one cell");
+    }
+    check(takes({"analysis_bin", 5, 5, 0}) == block(5, 5, 7, 7), "the analysis bin is three by three from its corner");
+    check(takes({"analysis_bin", 5, 5, 2}) == block(3, 3, 5, 5), "also turned");
+    check(takes({"dispenser", 5, 5, 0}) == sorted({{5, 5}, {6, 5}, {5, 6}}), "the dispenser");
+
+    RoomPlacement lab{"laboratory", 1, 1, Deck::kSub, 0};
+    lab.along = lab.across = 5;
+    lab.fittings = {{"lab_bench", 2, 2, 0}};
+    check(!can_fit(lab, {"lab_bench", 2, 3, 0}), "nothing goes where the user stands");
+    check(can_fit(lab, {"lab_bench", 2, 4, 0}), "behind that it does");
+    check(!can_fit(lab, {"lab_bench", 3, 5, 0}), "nor may the user stand outside the room");
+
+    // A cell of the brig hangs on the pointer by the (1, 1) of its two by three, every other piece by its own cell.
+    const Cells around[4] = {block(9, 9, 10, 11), block(8, 9, 10, 10), block(9, 8, 10, 10), block(9, 9, 11, 10)};
+    for (int q = 0; q < 4; ++q) {
+        const Fitting held = held_fitting({"cell", 10, 10, q});
+        check(takes(held) == around[q], "where a cell goes");
+        check(fitting_pointer(held) == std::array<int, 2>{10, 10}, "and back to the pointer");
+    }
+    check(held_fitting({"bunk", 10, 10, 3}).x == 10 && held_fitting({"bunk", 10, 10, 3}).y == 10, "a bunk");
+}
+
 RE_TEST(world_reads_class_data_and_tuning) {
     const ClassData data = load_class_data(made_up_game(), 1);
     check(data.room("collector").running_cost_per_square == -100 && data.room("collector").cost_to_build == 50000,

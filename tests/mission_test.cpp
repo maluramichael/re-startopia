@@ -68,7 +68,7 @@ struct Player {
                                                        {"waiting_couch", room.x + 4, room.y + 2, 0},
                                                        {"waiting_couch", room.x + 4, room.y + 3, 0}});
         if (room.type == "sick_bay" && world.can_furnish("dispenser"))
-            room.fittings.push_back({"dispenser", room.x + 2, room.y + 4, 2});
+            room.fittings.push_back({"dispenser", room.x + 3, room.y + 4, 2});
         return true;
     }
 

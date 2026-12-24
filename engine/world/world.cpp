@@ -56,10 +56,11 @@ bool sound(const RoomPlacement& room, const std::vector<Fitting>& fittings) {
 
 }  // namespace
 
-// The floors of the models say how much of the room a piece takes, seen from its own cell before it is turned: the
-// bunk that cell and the ramp south of it, the diagnosis unit its corner with an arm to the west and one to the south,
-// the medi bed three cells from west to east and two southwards.
-std::vector<std::array<int, 2>> fitting_cells(const Fitting& piece) {
+// The shapes the exe builds at run time (0x412CF0), seen from the piece's own cell before it is turned: the bunk that
+// cell and the ramp south of it, the diagnosis unit its corner with an arm to the west and one to the south, the medi
+// bed three cells from west to east and two southwards. The floors of the models cover the same cells, but for those
+// where the user of the dispenser or of a bench in the laboratory stands.
+std::vector<std::array<int, 2>> fitting_cells(const Fitting& piece, bool floor_only) {
     std::vector<std::array<int, 2>> local{{0, 0}};
     if (piece.type == "bunk" || piece.type == "love_chair") local.push_back({0, 1});
     // Two by two cells and the strip in front of its door.
@@ -70,12 +71,32 @@ std::vector<std::array<int, 2>> fitting_cells(const Fitting& piece) {
     if (piece.type == "x_ray_machine") local = {{0, 0}, {1, 0}, {2, 0}, {0, 1}, {1, 1}};
     if (piece.type == "projector")  // its model is three cells across, around its own
         local = {{0, 0}, {-1, -1}, {0, -1}, {1, -1}, {-1, 0}, {1, 0}, {-1, 1}, {0, 1}, {1, 1}};
+    if (piece.type == "analysis_bin")  // three by three, from its own corner
+        local = {{0, 0}, {1, 0}, {2, 0}, {0, 1}, {1, 1}, {2, 1}, {0, 2}, {1, 2}, {2, 2}};
+    if (!floor_only && (piece.type == "dispenser" || piece.type == "lab_bench" || piece.type == "workstation" ||
+                        piece.type == "microscope" || piece.type == "matter_replicator"))
+        local.push_back({0, 1});
     std::vector<std::array<int, 2>> cells;
     for (std::array<int, 2> at : local) {
         for (int q = 0; q < (piece.quarter_turns & 3); ++q) at = {-at[1], at[0]};
         cells.push_back({piece.x + at[0], piece.y + at[1]});
     }
     return cells;
+}
+
+// The exe turns a shape about its pivot and hangs that on the pointer's cell. For the brig's cell the pivot is the
+// corner between its first four cells, for every other piece here the middle of its own one.
+std::array<int, 2> fitting_pointer(const Fitting& piece) {
+    static constexpr std::array<int, 2> kBehindPivot[4] = {{1, 1}, {0, 1}, {0, 0}, {1, 0}};
+    if (piece.type != "cell") return {piece.x, piece.y};
+    const std::array<int, 2>& step = kBehindPivot[piece.quarter_turns & 3];
+    return {piece.x + step[0], piece.y + step[1]};
+}
+
+Fitting held_fitting(Fitting piece) {
+    const std::array<int, 2> at = fitting_pointer(piece);
+    piece.x -= at[0] - piece.x, piece.y -= at[1] - piece.y;
+    return piece;
 }
 
 // From the shapes the exe builds at run time (0x412CF0): 24 x 24 characters, three to a cell, with up to two letters
@@ -347,7 +368,7 @@ bool World::put_down(size_t slot, Deck deck, int x, int y, int quarter_turns) {
     // A furniture crate goes into a room like a beamed piece and stays a crate on the open floor.
     if (buffer[slot].type == kBeamedPiece || (under && buffer[slot].type == "furniture_crate")) {
         if (!under || !under->built() || !room_scalable(under->at.type)) return false;
-        const Fitting piece = against_wall(under->at, {buffer[slot].content, x, y, quarter_turns});
+        const Fitting piece = against_wall(under->at, held_fitting({buffer[slot].content, x, y, quarter_turns}));
         if (!can_fit(under->at, piece)) return false;
         Room& room = rooms_[static_cast<size_t>(under - rooms_.data())];
         // The droids are counted by the pieces.

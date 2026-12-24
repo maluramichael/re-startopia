@@ -51,13 +51,13 @@ std::optional<RoomPlacement> spot(const World& world, const std::string& type) {
                 if (!room_scalable(type)) return room;
                 const std::string piece = room_furniture(type).at(0);
                 room.fittings = {{"door", room.x + 2, room.y, 0}};
-                // The analyser in a corner, the benches, one for every scientist, along the far wall, and the
+                // The analyser in a near corner, the benches, one for every scientist, along the far wall, and the
                 // projector, without which the script sends no trader.
                 if (type == "laboratory") {
-                    room.fittings = {{"door", room.x + 5, room.y, 0}, {piece, room.x, room.y + 4, 2}};
+                    room.fittings = {{"door", room.x + 6, room.y, 0}, {piece, room.x, room.y, 0}};
                     for (int i = 1; i < room.along; ++i)
                         room.fittings.push_back({"lab_bench", room.x + i, room.y + 4, 2});
-                    room.fittings.push_back({"projector", room.x + 2, room.y + 2, 0});
+                    room.fittings.push_back({"projector", room.x + 4, room.y + 1, 0});
                 } else if (piece == "bunk")
                     for (int i = 0; i < 5; ++i) room.fittings.push_back({piece, room.x + i, room.y + 4, 2});
                 else
@@ -66,7 +66,7 @@ std::optional<RoomPlacement> spot(const World& world, const std::string& type) {
                                                                {"waiting_couch", room.x + 4, room.y + 2, 0},
                                                                {"waiting_couch", room.x + 4, room.y + 3, 0}});
                 if (piece == "health_charts" && world.can_furnish("dispenser"))
-                    room.fittings.push_back({"dispenser", room.x + 2, room.y + 4, 2});
+                    room.fittings.push_back({"dispenser", room.x + 3, room.y + 4, 2});
                 return room;
             }
     return std::nullopt;
@@ -529,7 +529,8 @@ bool Autopilot::finish_room(const StationPlay& play) {
         } else if (f.type != "door" && hand.turns() != f.quarter_turns) {
             send_({Input::Kind::kChar, 0, 0, 'r'});
         } else {
-            click_cell(play, kBlueprintHeight, f.x, f.y);
+            const std::array<int, 2> at = fitting_pointer(f);
+            click_cell(play, kBlueprintHeight, at[0], at[1]);
         }
         return true;
     }

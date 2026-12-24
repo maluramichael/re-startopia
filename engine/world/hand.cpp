@@ -361,8 +361,8 @@ std::optional<Fitting> Hand::beamed_piece(const Camera& camera, const World& wor
         return std::nullopt;
     const std::optional<Vec3> at = pick(camera, x_, y_);
     if (!at) return std::nullopt;
-    const Fitting piece{crate(world)->content, cell_of(at->x), cell_of(at->y), turns_};
-    const Room* const room = world.room_at(deck_, piece.x, piece.y);
+    const Fitting piece = held_fitting({crate(world)->content, cell_of(at->x), cell_of(at->y), turns_});
+    const Room* const room = world.room_at(deck_, cell_of(at->x), cell_of(at->y));
     return room && room_scalable(room->at.type) ? against_wall(room->at, piece) : piece;
 }
 
@@ -486,7 +486,7 @@ std::optional<Fitting> Hand::piece(const Camera& camera) const {
     if (!draft_ || tool_.empty()) return std::nullopt;
     const std::optional<Vec3> at = pick(camera, x_, y_, kBlueprintHeight);
     if (!at) return std::nullopt;
-    return against_wall(*draft_, {tool_, cell_of(at->x), cell_of(at->y), turns_});
+    return against_wall(*draft_, held_fitting({tool_, cell_of(at->x), cell_of(at->y), turns_}));
 }
 
 int Hand::piece_price(const World& world, const std::string& type) const {
@@ -500,7 +500,7 @@ bool Hand::furnish(const Camera& camera, World& world) {
     const std::optional<Fitting> next = piece(camera);
     if (!next || !draft_) return false;
     std::vector<Fitting>& fittings = draft_->fittings;
-    const std::array<int, 2> at{next->x, next->y};
+    const std::array<int, 2> at = fitting_pointer(*next);
     for (auto it = fittings.begin(); it != fittings.end(); ++it) {
         const auto cells = fitting_cells(*it);
         if (std::find(cells.begin(), cells.end(), at) == cells.end()) continue;
@@ -643,7 +643,8 @@ std::optional<Ghost> Hand::ghost(const Camera& camera, const World& world) const
         return piece_ghost(*next, *draft_, can_fit(*draft_, *next));
     }
     if (const std::optional<Fitting> held = beamed_piece(camera, world)) {
-        const Room* const room = world.room_at(deck_, held->x, held->y);
+        const std::array<int, 2> at = fitting_pointer(*held);
+        const Room* const room = world.room_at(deck_, at[0], at[1]);
         const bool fits = room && room->built() && room_scalable(room->at.type) && can_fit(room->at, *held);
         // Drawn as in a room it belongs in, wherever it is held.
         RoomPlacement own;

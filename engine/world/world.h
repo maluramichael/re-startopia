@@ -42,8 +42,12 @@ constexpr int kWearMost = 65535;  // Room::wear
 // The pieces a room of free size takes besides doors, in the order of the build window: the one it needs first, those
 // that only look nice last.
 std::vector<std::string> room_furniture(const std::string& room);
-// The cells a door or a piece of furniture takes, its own cell first.
-std::vector<std::array<int, 2>> fitting_cells(const Fitting& piece);
+// The cells a door or a piece of furniture takes, its own cell first. floor_only: those its model brings a floor for.
+std::vector<std::array<int, 2>> fitting_cells(const Fitting& piece, bool floor_only = false);
+// The cell of the pointer that holds the piece where it is, and the other way round: the piece held at the pointer's
+// cell, which comes in as its x and y.
+std::array<int, 2> fitting_pointer(const Fitting& piece);
+Fitting held_fitting(Fitting piece);
 // Where a piece is used from: cells from the middle of its own one, and which way the user faces (north 0, east 1,
 // south 2, west 3), both turned with the piece.
 struct UseSpot {

@@ -620,7 +620,7 @@ void build_free(Builder& scene, const std::string& data, const RoomPlacement& ro
     for (const Fitting& piece : room.fittings) {
         if (piece.type == "door") continue;
         const bool extra = piece.type == "clock" || piece.type == "teevee" || piece.type == "lavalamp";
-        for (const auto& cell : fitting_cells(piece))
+        for (const auto& cell : fitting_cells(piece, true))
             if (brings_floor(piece.type) && covers(area, cell[0], cell[1]))
                 taken[static_cast<size_t>((cell[1] - room.y) * f.along + cell[0] - room.x)] = true;
         if (!parts.fittings) continue;
@@ -2175,7 +2175,7 @@ void StationScene::draw_ghost(Parts& parts, const Camera& camera, double seconds
             for (int x = area.x; x < area.x + area.along; ++x) {
                 // A piece of furniture brings its own floor.
                 const bool taken = std::any_of(room.fittings.begin(), room.fittings.end(), [&](const Fitting& p) {
-                    const auto cells = fitting_cells(p);
+                    const auto cells = fitting_cells(p, true);
                     return brings_floor(p.type) &&
                            std::find(cells.begin(), cells.end(), std::array<int, 2>{x, y}) != cells.end();
                 });
