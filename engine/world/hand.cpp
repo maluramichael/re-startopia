@@ -651,7 +651,7 @@ std::optional<Ghost> Hand::ghost(const Camera& camera, const World& world) const
     }
     if (const std::optional<RoomPlacement> stood = free_piece(camera, world)) {
         const Footprint f = room_footprint(*stood);
-        return Ghost{stood->x, stood->y, f.along, f.across, world.can_stand(*stood), Ghost::kPlan, *stood};
+        return Ghost{stood->x, stood->y, f.along, f.across, world.can_stand(*stood), Ghost::kPlan, stood};
     }
     if (unpacking_ && crate_selected(world, "scutter_crate")) {
         const std::optional<Vec3> at = pick(camera, x_, y_);

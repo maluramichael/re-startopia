@@ -400,7 +400,7 @@ void World::work(Scuzzer& s) {
             if (s.busy == 1 && droid.barrier < CargoDroid::kBarrierOpen) return;
             if (++s.busy < kStowDrop) return;
             if (s.busy == kStowDrop) {
-                if (!store(room, *s.load)) return;  // run() finds it another place
+                if (!s.load || !store(room, *s.load)) return;  // run() finds it another place
                 droid.handed = rooms_[room].at.cargo.back().slot;
                 s.load.reset();
                 return;
