@@ -112,7 +112,7 @@ Missions | Mission 1: The Groulien Workers Party | mission_1_is_won
 Missions | Mission 2: The Grey Council | mission_2_is_won,mission_2_is_lost_by_neglect,mission_2_goes_on_from_saved_games
 Missions | Mission 3: The Targ Collective | mission_3_is_won,mission_3_loan_is_taken_and_repaid,mission_3_goes_on_from_saved_games
 Missions | Mission 4: The Galactic Rehabilitation Authority | mission_4_is_won,mission_4_is_lost_by_escapes,mission_4_goes_on_from_saved_games
-Missions | Mission 5: The Turakken Committee | -
+Missions | Mission 5: The Turakken Committee | autopilot_wins_mission_5
 Missions | Mission 6: The Karmarama Commune | -
 Missions | Mission 7: The Kasvagorian Kingdom | -
 Missions | Mission 8: The Zedem Conclave | -
