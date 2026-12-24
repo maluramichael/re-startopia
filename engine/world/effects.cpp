@@ -377,8 +377,8 @@ void Effects::analyser(const Camera& camera, const AnalyserPose& pose, std::vect
                 if (up < 0) continue;
                 sprite(seen_from(camera, {x + r * std::sin(a), y + r * std::cos(a), -up}), kLetterHalf,
                        {0, green * static_cast<float>(shade) / 255, 0}, letters_, out,
-                       static_cast<float>(column) * kStepU, static_cast<float>(row) * kStepV,
-                       kStepU - 1 / 128.0f, kStepV - 1 / 128.0f);
+                       static_cast<float>(column) * kStepU, static_cast<float>(row) * kStepV, kStepU - 1 / 128.0f,
+                       kStepV - 1 / 128.0f);
             }
         }
     }
