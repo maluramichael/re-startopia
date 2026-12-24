@@ -1179,7 +1179,10 @@ void World::lodge(Peep& p) {
         return;
     }
     if (p.busy == 0) {
-        if (!offers(p.target)) p.job = Peep::Job::kIdle;
+        if (!offers(p.target)) {
+            p.job = Peep::Job::kIdle;
+            return;  // and it does not touch the door
+        }
         if (!ask() || room.door < kDoorSteps) return;
     }
     if (p.busy <= way) {
