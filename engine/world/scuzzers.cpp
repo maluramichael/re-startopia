@@ -88,6 +88,14 @@ bool World::charger_ready(Deck deck) const {
                        [&](const Room& r) { return r.at.deck == deck && r.at.type == "charger" && r.working(); });
 }
 
+// The deck other than this one that has a charger at work, -1: none.
+int World::charger_elsewhere(Deck here) const {
+    for (int d = 0; d <= static_cast<int>(Deck::kBio); ++d)
+        if (static_cast<Deck>(d) != here && !locked(static_cast<Deck>(d)) && charger_ready(static_cast<Deck>(d)))
+            return d;
+    return -1;
+}
+
 bool World::full(const Room& bin) const {
     return bin.at.type == "litter_bin" && bin.units > tuned("LITTER_BIN_WORTH_EMPTYING", 3);
 }
@@ -196,7 +204,7 @@ bool World::wanted(const Scuzzer& s) const {
             return false;
         case Scuzzer::Job::kStow:
             return s.load || s.busy > 0 ||
-                   (hold_for(s.deck) >= 0 &&
+                   (stow_hold(s.deck) >= 0 &&
                     std::any_of(portables.begin(), portables.end(), [&](const PortablePlacement& p) {
                         return p.deck == s.deck && at(p.x, p.y) == s.target && stowable(p);
                     }));
@@ -210,6 +218,15 @@ bool World::stowable(const PortablePlacement& p) const {
     return storable(p.type) && round_ >= p.left_alone && round_ - p.landed >= kStowAfter &&
            std::none_of(orders_.begin(), orders_.end(),
                         [&](const Order& o) { return o.deck == p.deck && o.x == p.x && o.y == p.y; });
+}
+
+// A cargo hold with a free place, on that deck if there is one, else on any open one: the original's candidates lie on
+// every deck, those of another one behind all of its own (the exe, 0x43F2F0, 0x4409D0).
+int World::stow_hold(Deck from) const {
+    int hold = hold_for(from);
+    for (int d = 0; hold < 0 && d < static_cast<int>(Deck::kBio) + 1; ++d)
+        if (!locked(static_cast<Deck>(d))) hold = hold_for(static_cast<Deck>(d));
+    return hold;
 }
 
 bool World::lay_down(Scuzzer& s, int cell) {
@@ -259,6 +276,11 @@ void World::choose(Scuzzer& s) {
     };
 
     const int rooms = static_cast<int>(rooms_.size());
+    // With a low battery and the chargers on another deck it takes nothing new and goes to them.
+    if (low(s) && !s.police && !charger_ready(s.deck) && charger_elsewhere(s.deck) >= 0) {
+        s.busy = 0, s.job = Scuzzer::Job::kIdle, s.target = -1;
+        return;
+    }
     if (low(s) && charger_ready(s.deck))
         for (int i = 0; i < rooms; ++i)
             if (rooms_[i].at.deck == s.deck && rooms_[i].at.type == "charger" && rooms_[i].working())
@@ -293,7 +315,8 @@ void World::choose(Scuzzer& s) {
                 offer(Scuzzer::Job::kDump, i);
     for (const int cell : lying) offer(Scuzzer::Job::kClean, cell);
     for (const int i : bins) offer(Scuzzer::Job::kEmpty, i);
-    if (const int hold = hold_for(s.deck); hold >= 0 && from.steps[gate(rooms_[hold])] >= 0)
+    if (const int hold = stow_hold(s.deck);
+        hold >= 0 && (rooms_[hold].at.deck != s.deck || from.steps[gate(rooms_[hold])] >= 0))
         for (const PortablePlacement& p : portables)
             if (p.deck == s.deck && stowable(p) && !taken(Scuzzer::Job::kStow, at(p.x, p.y)))
                 offer(Scuzzer::Job::kStow, at(p.x, p.y));
@@ -385,7 +408,7 @@ void World::work(Scuzzer& s) {
                 });
                 s.load = *crate;
                 portables.erase(crate);
-                s.target = hold_for(s.deck);
+                s.target = stow_hold(s.deck);
                 ++revision_;
                 return;
             }
@@ -445,6 +468,11 @@ void World::run(Scuzzer& s) {
             if (to == Deck::kSub && p.deck != s.deck && !locked(p.deck) && sweepable(p)) to = p.deck;
         for (const Room& room : rooms_)
             if (to == Deck::kSub && room.at.deck != s.deck && !locked(room.at.deck) && full(room)) to = room.at.deck;
+        for (const PortablePlacement& p : portables)
+            if (to == Deck::kSub && p.deck != s.deck && !locked(p.deck) && stowable(p) && stow_hold(p.deck) >= 0)
+                to = p.deck;
+        if (low(s) && !charger_ready(s.deck))
+            if (const int charger = charger_elsewhere(s.deck); charger >= 0) to = static_cast<Deck>(charger);
         if (to != s.deck) ride(s, to);
         return;
     }
@@ -453,7 +481,7 @@ void World::run(Scuzzer& s) {
         // The hold it was going to is full or without energy by now: to another one, else down with it.
         const Room& hold = rooms_[static_cast<size_t>(s.target)];
         if (!hold.working() || hold.at.cargo.size() >= kCargoSlots) {
-            const int other = hold_for(s.deck);
+            const int other = stow_hold(s.deck);
             s.busy = 0;
             if (other < 0) {
                 s.load->left_alone = round_ + kStowAfter;
@@ -465,6 +493,17 @@ void World::run(Scuzzer& s) {
     }
 
     if (s.job == Scuzzer::Job::kStow && !s.load && s.busy) return work(s);  // on its way out of the barrier
+    // The crate's way to a hold on another deck leads through the lift; without one it is set down again.
+    if (s.job == Scuzzer::Job::kStow && s.load) {
+        const Deck to = rooms_[static_cast<size_t>(s.target)].at.deck;
+        if (to != s.deck) {
+            if (ride(s, to) < 0) {
+                s.load->left_alone = round_ + kStowAfter;
+                if (lay_down(s, at(s.x, s.y))) s.job = Scuzzer::Job::kIdle;
+            }
+            return;
+        }
+    }
     const int there = approach(s, places(s));
     if (there > 0) {
         // Turned to what it works on.

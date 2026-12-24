@@ -1498,3 +1498,133 @@ RE_TEST_DATA(missions_with_computer_administrators_load) {
               std::to_string(mission) + ": " + std::to_string(script.opponents().size()) + " opponents");
     }
 }
+
+namespace {
+
+// Mission 6 (folder 05) with the player's means, without the interface: rooms stand where they fit, the land is
+// brushed hot and wet, every food plant is marked, the bulkheads are bought as soon as the energy is there.
+struct Farm {
+    explicit Farm(const std::string& game_dir)
+        : dir(game_dir + "/app"), world(dir, 5, Play::without_crates(load_mission(dir, 5))), script(dir, 5) {}
+
+    bool place(const std::string& type) {
+        RoomPlacement room;
+        room.type = type;
+        const bool wall = room_at_wall(type), berth = type == "berth";
+        if (berth) room.along = room.across = 5;
+        for (int y = 0; y < kSegmentCellsAcross; ++y)
+            for (int x = world.span().first_cell() + 1; x < world.span().end_cell() - 1; ++x)
+                for (int turn = 0; turn < 4; ++turn) {
+                    room.x = x, room.y = y, room.quarter_turns = wall ? (y ? 2 : 0) : berth ? 0 : turn;
+                    if (!world.can_place(room)) continue;
+                    if (berth) {
+                        room.fittings = {{"door", x + 2, y, 0}};
+                        for (int i = 0; i < 5; ++i) room.fittings.push_back({"bunk", x + i, y + 4, 2});
+                    }
+                    world.add_room(room, room_footprint(room));
+                    return true;
+                }
+        return false;
+    }
+
+    void brush(int quantity) {
+        for (int x = world.span().first_cell() + 2; x < world.span().end_cell(); x += 4)
+            for (int y = 2; y < kLandRows - 1; y += 4)
+                world.land().command(x, y, static_cast<uint8_t>(quantity | 7 << 2 | 0x80));
+    }
+
+    // One round: messages are ticked, traders sent away.
+    void step() {
+        if (world.round() % (5 * World::kRoundsPerSecond) == 0) unpack_scuzzers();
+        world.step();
+        script.step(world);
+        if (const Message* m = script.shown(); m && world.round() % World::kRoundsPerSecond == 0) {
+            if (m->trade)
+                script.cross(world);
+            else
+                script.tick(world);
+        }
+    }
+
+    // Part 1 up to the point where the bio deck opens.
+    void settle() {
+        // The plans come as crates with the second message: nothing stands before it.
+        for (int round = 0; script.variable("speech") < 2 && round < 120 * World::kRoundsPerSecond; ++round) step();
+        for (const char* type : {"collector", "port", "collector_node", "charger", "berth", "vendor", "lavotron"})
+            check(place(type), std::string("room for the ") + type);
+        check(place("cargo_bay") && place("cargo_bay"), "two cargo holds");
+        for (int round = 0; script.variable("speech") < 5 || script.variable("karmatimer") == 0; ++round) {
+            if (round >= 600 * World::kRoundsPerSecond)
+                return check(false, "the bio deck opens: speech " + std::to_string(script.variable("speech")));
+            step();
+        }
+    }
+
+    void unpack_scuzzers() {
+        for (size_t i = world.portables.size(); i-- > 0;)
+            if (world.portables[i].type == "scutter_crate" && world.portables[i].deck == Deck::kSub)
+                world.unpack_standing(i, 0, 0, Deck::kSub, 0);
+    }
+
+    // Grows food until the script takes stage two, at most for the whole countdown.
+    void farm() {
+        for (int round = 0; script.variable("stage") < 2 && script.result() == MissionRun::Result::kRunning; ++round) {
+            if (round >= 3 * 3600 * World::kRoundsPerSecond) return check(false, "stage two: " + report());
+            if (round % (10 * World::kRoundsPerSecond) == 0 && round < 1200 * World::kRoundsPerSecond)
+                brush(round % (20 * World::kRoundsPerSecond) ? 2 : 3);
+            if (round % (5 * World::kRoundsPerSecond) == 0) {
+                for (size_t i = 0; i < world.plants().size(); ++i)
+                    if (!world.plants()[i].harvest && plant_yield(world.plants()[i].type)[0] &&
+                        world.plants()[i].type < 18)
+                        world.mark_harvest(i);
+            }
+            if (round % (300 * World::kRoundsPerSecond) == 0) std::fprintf(stderr, "%s\n", report().c_str());
+            step();
+        }
+    }
+
+    std::string report() const {
+        int bio = 0;
+        for (const PortablePlacement& p : world.portables) bio += p.deck == Deck::kBio;
+        return "round " + std::to_string(world.round()) + ", energy " + std::to_string(world.energy.stored) +
+               ", karmatimer " + std::to_string(script.variable("karmatimer")) + ", plants " +
+               std::to_string(world.plants().size()) + ", food crates " +
+               std::to_string(world.cargo("food_supply_crate")) + ", crates on the bio deck " + std::to_string(bio) +
+               ", scuzzers " + std::to_string(world.scutter_count()) + ", residents " +
+               std::to_string(world.resident_count());
+    }
+
+    std::string dir;
+    World world;
+    MissionRun script;
+};
+
+}  // namespace
+
+// Fifty food crates in a hundred rotations, then segment 1 on all three decks before the opponent has segment 8.
+RE_TEST_DATA(mission_6_is_won) {
+    Farm farm(game_dir);
+    farm.settle();
+    farm.farm();
+    check(farm.script.variable("cargomission") == 3, "the delivery is made: " + farm.report());
+    World& world = farm.world;
+    for (int round = 0; farm.script.result() == MissionRun::Result::kRunning; ++round) {
+        if (round >= 3600 * World::kRoundsPerSecond) return check(false, "segment 1: " + farm.report());
+        for (int n = -1; n >= -3; --n) world.open_segment(n);
+        farm.step();
+    }
+    check(farm.script.result() == MissionRun::Result::kWon, farm.script.result_key() + ", " + farm.report());
+    check(farm.script.result_key() == "lev05_win01", farm.script.result_key());
+}
+
+// Nobody grows anything: the countdown runs out and the delivery is missed.
+RE_TEST_DATA(mission_6_is_lost_by_a_missed_delivery) {
+    Farm farm(game_dir);
+    farm.settle();
+    for (int round = 0; farm.script.result() == MissionRun::Result::kRunning; ++round) {
+        if (round >= 3 * 3600 * World::kRoundsPerSecond) return check(false, "the countdown: " + farm.report());
+        farm.step();
+    }
+    check(farm.script.result() == MissionRun::Result::kLost, farm.report());
+    check(farm.script.variable("cargomission") == 2, "by the delivery: " + farm.report());
+}
