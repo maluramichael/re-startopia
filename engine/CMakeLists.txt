@@ -44,6 +44,7 @@ add_library(startopia_engine STATIC
   world/script.cpp
   world/recycler.cpp
   world/scuzzers.cpp
+  world/plants.cpp
   world/security.cpp
   world/soundscape.cpp
   world/research.cpp

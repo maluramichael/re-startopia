@@ -424,6 +424,7 @@ int MissionRun::value(const World& world, const Words& w) const {
         std::string what = name.substr(0, name.size() - 6);
         const std::string standing = "not_destroyed_";
         if (what.compare(0, standing.size(), standing) == 0) return world.standing(what.substr(standing.size()));
+        if (what.compare(0, 5, "tree_") == 0 || what.compare(0, 5, "bush_") == 0) return world.plant_count(what);
         return room_known(what) ? world.count(what) : world.peep_count(what);
     }
     return variable(name);

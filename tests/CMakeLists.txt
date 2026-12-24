@@ -1,5 +1,5 @@
 add_executable(startopia_test bink_test.cpp camera_test.cpp credits_test.cpp formats_test.cpp front_end_test.cpp tfa_test.cpp gfx_test.cpp language_test.cpp station_test.cpp world_test.cpp mission_test.cpp sandbox_test.cpp disasters_test.cpp security_test.cpp research_test.cpp roster_test.cpp tutorial_test.cpp
-  soundscape_test.cpp land_test.cpp
+  soundscape_test.cpp land_test.cpp plants_test.cpp
   display_test.cpp ../app/station_play.cpp ../app/options.cpp ../app/films.cpp)
 target_link_libraries(startopia_test PRIVATE startopia_engine)
 # The screenshot case plays the station as the program does.

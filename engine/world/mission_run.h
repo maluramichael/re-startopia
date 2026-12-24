@@ -115,6 +115,8 @@ public:
     int score(const World& world) const;
     int final_score() const { return final_score_; }  // when the time ran out
     int variable(const std::string& name) const;
+    // A value by its name, as a condition of the script reads it: "tree_mtlm_count".
+    int read(const World& world, const std::string& name) const { return value(world, {name}); }
     void archive(Archive& a);  // as World::archive
 
 private:

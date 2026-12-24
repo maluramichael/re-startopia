@@ -260,7 +260,7 @@ constexpr int kClimbRounds = 6, kDiveRounds = 5;
 
 // A visitor or, once hired, a resident.
 struct Peep : Talker {
-    enum class Job { kIdle, kGo, kUse, kLeave, kAttack, kPlant, kFlee, kPanic, kSmash };
+    enum class Job { kIdle, kGo, kUse, kLeave, kAttack, kPlant, kFlee, kPanic, kSmash, kGarden };
     enum Spy { kNoSpy, kAssassin, kSaboteur };
     std::string race;  // as in the scripts: "salt_hog", "grey", "male_siren"
     bool resident = false;
@@ -268,7 +268,8 @@ struct Peep : Talker {
     int money = 0;  // what a visitor can still pay with
     Job job = Job::kIdle;
     int target =
-        -1;  // the room it walks to or is in; kAttack: the number of its victim; kFlee, kPanic: a cell; kSmash: a room
+        -1;  // the room it walks to or is in; kAttack: the number of its victim; kFlee, kPanic, kGarden: a cell; kSmash:
+             // a room
     // Rounds in the room, below 0: until it is out of the recycler. kPanic: the runs it has still in it.
     int busy = 0;
     int since = -1;  // the round it took its place in the room's queue, -1: not there yet
@@ -315,6 +316,21 @@ constexpr int kExplodyHead = 1;
 int expected_rank(const Peep& p);
 // Its needs move by so much, within their limits.
 void change(Peep& p, const std::vector<int>& by);
+
+// A tree, bush or water plant of the bio deck (the exe: class TREE).
+struct Plant {
+    int number = 0;
+    int type = 0;  // (humidity band x 3 + temperature band) x 2, a bush one more; 18 to 20 live in water
+    int x = 0, y = 0;  // its cell, both even
+    int heading = 0;   // 2048 per turn
+    float size = 0, before = 0;  // 1: the middle of what plants grow to; before: a round ago
+    float full = 1;              // what this one grows to
+    float state = 0;             // to 1 growing up, 1 grown, to 2 withering
+    bool harvest = false;        // the player wants it cut as soon as it is full
+};
+constexpr int kPlantTypes = 21;
+const char* plant_name(int type);                 // as the scripts count them: "tree_mtlm"
+std::array<const char*, 2> plant_yield(int type);  // the crates it gives; nullptr: no second one
 
 // The exe's order of the races; the scripts' numbers of them begin with 5.
 constexpr const char* kRaces[] = {"salt_hog",   "grey",     "gor",   "targ",       "karmarama",
@@ -578,6 +594,14 @@ public:
     const std::vector<Scuzzer>& scuzzers() const { return scuzzers_; }
 
     const std::vector<Peep>& peeps() const { return peeps_; }
+    // plants.cpp. The plants of the bio deck: what a spot gives a plant of that type each round, whether one can be put
+    // on that cell, the planting itself, the player's mark for harvest, and the script's tree_*_count and bush_*_count.
+    const std::vector<Plant>& plants() const { return plants_; }
+    float plant_growth(int type, int x, int y) const;
+    bool plantable(int x, int y) const;
+    bool sow(int type, int x, int y, int heading = 0);
+    bool mark_harvest(size_t plant);
+    int plant_count(const std::string& name) const;
     // The mission's vermin_count is their number.
     const std::vector<Vermin>& vermin() const { return vermin_; }
     const std::vector<Burst>& bursts() const { return bursts_; }
@@ -708,6 +732,11 @@ private:
     };  // from one cell to all others of its deck
 
     void run(Room& room);
+    // plants.cpp
+    float plant_tuning(const char* name, float otherwise) const;
+    void grow();
+    void harvest(const Plant& plant);
+    void garden(Peep& p);
     // recycler.cpp
     void feed(Room& room, const PortablePlacement& crate);  // it is gone, and waits there as units of a value
     void swing(Room& room);                                 // a round of its doors and its arm
@@ -914,6 +943,8 @@ private:
     LevelRandom fall_{kOracleLevelSeed + 4};    // for meteors and who flees, likewise
     LevelRandom study_{kOracleLevelSeed + 5};   // for the laboratories, likewise
     LevelRandom shelve_{kOracleLevelSeed + 6};  // for the shelf a crate gets, likewise
+    LevelRandom sow_{kOracleLevelSeed + 7};     // for the plants, likewise
+    std::vector<Plant> plants_;
     int revision_ = 0;
     std::vector<int> served_;  // indices into rooms_, in the order they get energy
     // One cell per deck, along the ring and across: the index into rooms_, -1 if free.

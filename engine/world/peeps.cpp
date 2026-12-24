@@ -726,6 +726,11 @@ void World::choose(Peep& p) {
         }
         if (p.resident && p.race == "gor" && stand_guard(p)) return;
         if (p.resident && p.race == "turakken" && seek_bench(p)) return;
+        if (p.resident && p.race == "karmarama") {
+            // A hired Karmarama gardens on the bio deck.
+            if (!locked(Deck::kBio)) p.job = Peep::Job::kGarden, p.target = -1, p.busy = 0;
+            return;
+        }
         if (p.race != "salt_hog") return;
         // ponytail: of the crimes only this one is built; the original's salt hog goes to the factory every other time.
         p.thieving = tempted(p);
@@ -1030,6 +1035,11 @@ bool World::run(Peep& p) {
         const int spot = (p.number * 131 + round_ / (60 * kRoundsPerSecond) * 37) % cells;
         const int x = span_.first_cell() + spot % wide, y = spot / wide;
         if (!blocked(p.deck, x, y)) approach(p, {grid_cell(x, y)});
+        return true;
+    }
+
+    if (p.job == Peep::Job::kGarden) {
+        garden(p);
         return true;
     }
 

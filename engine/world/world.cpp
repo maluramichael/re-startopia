@@ -21,7 +21,7 @@ constexpr int kCollectorStrength = 16, kNodeStrength = 4;  // ENERGY_COLLECTOR(_
 constexpr std::pair<const char*, int> kGoods[] = {{"industrial_crate", 1},        {"medical_supply_crate", 2},
                                                   {"food_supply_crate", 3},       {"hardware_crate", 4},
                                                   {"luxury_item_crate", 6},       {"ore_crate", 7},
-                                                  {"black_market_goods_crate", 8}};
+                                                  {"black_market_goods_crate", 8}, {"alien_artifact_crate", 10}};
 
 int& cell(std::vector<int>& deck, int x, int y) {
     return deck[static_cast<size_t>(y) * kRingCells + static_cast<size_t>(x)];
@@ -612,7 +612,9 @@ bool World::goods(const std::string& type) {
 
 std::vector<Product> World::products() const {
     std::vector<Product> out;
-    for (const auto& goods : kGoods) out.push_back({goods.first, "", 0});
+    // Alien artifacts come from the bio deck; assumption: they cannot be ordered.
+    for (const auto& goods : kGoods)
+        if (goods.second != 10) out.push_back({goods.first, "", 0});
     out.push_back({"scutter_crate", "1", 0});
     if (knows("@scutter_level2")) out.push_back({"scutter_crate", "2", 0});
     if (knows("@police_scutter")) out.push_back({"scutter_crate", kPoliceScutter, 0});
@@ -728,6 +730,7 @@ const Room* World::room_at(Deck deck, int x, int y) const {
 void World::step() {
     ++round_;
     land_.step();
+    grow();
     if (round_ % (60 * kRoundsPerSecond) == 0) {
         std::rotate(balance_.earned.begin(), balance_.earned.begin() + 1, balance_.earned.end());
         std::rotate(balance_.spent.begin(), balance_.spent.begin() + 1, balance_.spent.end());

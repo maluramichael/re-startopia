@@ -183,6 +183,11 @@ void World::archive(Archive& a) {
     a.list(orders_, [&](Order& o) { a(o.number, o.deck, o.x, o.y, o.to_x, o.to_y); });
     a.list(price_tags_, [&](PriceTag& t) { a(t.amount, t.x, t.y, t.round, t.lift, t.deck); });
     a(revision_, served_, round_, span_.first, span_.count, span_.moving, span_.opened, offered_);
+    a(sow_.state);
+    a.list(plants_, [&](Plant& p) {
+        a(p.number, p.type, p.x, p.y, p.heading, p.size, p.before, p.full, p.state, p.harvest);
+        if (p.type < 0 || p.type >= kPlantTypes) a.fail("an unknown plant");
+    });
     land_.archive(a);
     if (!a.loading()) return;
     crate_shows_.clear();  // only for the picture, not in the file
