@@ -599,13 +599,14 @@ Missing: the lid of the litter bin does not move (`LITTER_BIN_OPEN_RATE`).
 | A bomb sends the nearest scuzzer within 3 cells, within 5 with a guard on duty. It hurts everybody within `BLAST_RADIUS_BOMB` and wears the rooms by the share of them that lies in it. In the pattern buffer its fuse stands still | exe `0x404420`, `0x40C5D0`; the 12 rounds of defusing are assumed |
 | `prison double lod.SSM` has the fence, the ramp of a door, the cell with its door open and the pictures of ten races for its roof | model, recordings |
 | The Security Column (room 38, script word `gunner`, discovery `@gunner2`) takes 2 x 2 cells on the sub or middle deck, 5000 E and 200 E a cell to run | exe, room table `0x785F89`; class data |
-| It looks `GUNNER2_MIN_RANGE` (3) to `GUNNER2_MAX_RANGE` (8) cells far, the farther the more skill and dedication are at the security controls, and keeps its target up to `GUNNER2_SHOOTING_RANGE` (2) times that | exe `0x45C730`, `0x45BC30`, `0x474A50`; a thirtieth a point of skill is assumed |
+| It looks `GUNNER2_MIN_RANGE` (3) to `GUNNER2_MAX_RANGE` (8) cells far, the farther the more skill and dedication are at the security controls, and keeps its target up to `GUNNER2_SHOOTING_RANGE` (2) times that. The range is whole cells, cut off | exe `0x45C730`, `0x45BC30`, `0x474A50`; a thirtieth a point of skill is assumed |
+| While it is placed and built, a blue ring shows 3 cells (`GUNNER2_MIN_RANGE`), whatever the security controls add. A built column with power sends a green ring out to its range every 256 rounds: a quarter sine in 128 rounds, then 15 rounds of fading. No ring belongs to picking the column | exe `0x61EF70`, `0x648EA0`, `specialfx\circular.tga`; recording youtube `A0jjxHdDDcw` from 13:40 |
 | It comes out for whoever is near, an agent first, and shoots only agents, each hit `BLAST_AMT_GUNNER` (2) lasers strong. A criminal it sees it reports to the security scuzzers instead, at one look in twenty | exe `0x45C730`, `0x45B4D0`; looking once a second, 8 rounds to come out and 8 from shot to shot are assumed |
 | Whoever is shot at fights back if it is an agent, a criminal or a Salt Hog, Grey, Gor or Targ; at a column it shoots the column, which wears it. Everybody else panics: 1 to `PANIC_TIME` (4) runs to spots up to 4 cells away, one more for each further hit | exe `0x419D20`, `0x4A9960`, `0x4A96E0`, `0x4A9200`, `0x4A99E0` |
 | Residents of those four races that see a resident or an agent shot at may join in from `PEEP_FIGHT_PICKUP` (2000) away, the loyal ones likelier | exe `0x433F70`; one chance a shot is assumed |
 | Every laser hit frightens the deck (`PEEP_FIGHT_SCARY_HITBY`) | exe `0x4A9140` |
 
-Drawn by eye after recordings: the bars of the fence, the ball over a convict (green, then red the nearer it is to leaving). Assumed: the laser and the explosion, that a convict cannot be hired, that `scutter_count` leaves the security scuzzers out. Missing: the range circle of a column that is placed or picked, its shots at computer players and their fighters.
+Drawn by eye after recordings: the bars of the fence, the ball over a convict (green, then red the nearer it is to leaving). Assumed: the laser and the explosion, that a convict cannot be hired, that `scutter_count` leaves the security scuzzers out. Missing: its shots at computer players and their fighters.
 
 ## Research
 

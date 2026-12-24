@@ -221,6 +221,9 @@ SecurityPose security(const World& world, float fraction, Deck deck = Deck::kSub
 // technology's, for the caller to put into words.
 std::vector<AnalyserPose> analysers(const World& world, float fraction, Deck deck = Deck::kSub);
 
+// The rings of the Security Columns of that deck, the one in the pointer's hand (ghosts) among them.
+std::vector<RangeRing> range_rings(const World& world, const std::vector<Ghost>& ghosts, Deck deck = Deck::kSub);
+
 class StationScene {
 public:
     // level_seed: what turns the floor tiles and sprinkles decals in.
@@ -250,6 +253,7 @@ public:
     // And of the brigs; without it their cells stand open and the fences are off.
     void guard(SecurityPose security);
     void analyse(std::vector<AnalyserPose> analysers);
+    void range(std::vector<RangeRing> rings);
     // The rooms, crates or litter changed: the picture is built again from them. segments: the player's. deck: the one
     // to draw, the sub or the entertainment deck.
     void place(const std::vector<RoomPlacement>& rooms, const std::vector<PortablePlacement>& portables,

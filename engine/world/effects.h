@@ -36,6 +36,13 @@ struct Cone {
 void draw_cone(const Camera& camera, const Cone& cone, const std::array<float, 3>& colour, const Image* picture,
                std::vector<Triangle>& out);
 
+// The ring on the floor that shows how far a Security Column looks.
+struct RangeRing {
+    Vec3 middle;
+    float radius = 0;
+    std::array<float, 3> colour{};
+};
+
 // What shines over the analyser of a laboratory while a scientist works on what lies there.
 struct AnalyserPose {
     int x = 0, y = 0;          // the projector's cell
@@ -51,6 +58,7 @@ public:
     // Letters live this long, in rounds.
     static constexpr int kLetterRounds = 50;
     void analyser(const Camera& camera, const AnalyserPose& pose, std::vector<Triangle>& out) const;
+    void ring(const Camera& camera, const RangeRing& ring, std::vector<Triangle>& out) const;
 
     // collectors and nodes: where the rooms' models stand. textures: keeps the pictures, and must outlive this.
     Effects(const std::string& data, std::map<std::string, Image>& textures, std::vector<Vec3> collectors,

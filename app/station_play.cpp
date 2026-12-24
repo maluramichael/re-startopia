@@ -163,7 +163,7 @@ Frame StationPlay::view(double seconds, bool opening) {
         scene.ground(&world.land());
         if (stale_ || built_ != deck) build();
         scene.plant(plant_poses(world, share));
-        scene.unpack({}), scene.guard({}), scene.analyse({}), scene.treat({});
+        scene.unpack({}), scene.guard({}), scene.analyse({}), scene.treat({}), scene.range({});
         const std::vector<Triangle> stands =
             scene.view(shown_, seconds, opening, {}, figures(world, share, Deck::kBio));
         out.triangles.insert(out.triangles.end(), stands.begin(), stands.end());
@@ -184,6 +184,7 @@ Frame StationPlay::view(double seconds, bool opening) {
         for (AnalyserPose& a : lit) a.name = hand.tech_title(a.name);
         scene.analyse(std::move(lit));
         const std::vector<Ghost> ghosts = hand.ghosts(shown_, world);
+        scene.range(range_rings(world, ghosts, deck));
         // Label and marks are for the pointer over the station, not over a panel or a blueprint.
         std::optional<Aim> aim;
         if (pointed_ && !paused_ && ghosts.empty() && !over_interface(out.layers))

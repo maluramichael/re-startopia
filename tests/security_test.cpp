@@ -80,7 +80,8 @@ struct Prison {
     }
 
     // Seen from above and in front of a cell of the floor.
-    void picture(const std::string& name, float x, float y, float height = 1500, int pitch = 330) {
+    void picture(const std::string& name, float x, float y, float height = 1500, int pitch = 330,
+                 const std::vector<Ghost>& ghosts = {}) {
         const char* folder = std::getenv("STARTOPIA_SHOTS");
         if (!folder) return;
         if (!scene) scene = std::make_unique<StationScene>(dir, start);
@@ -88,11 +89,12 @@ struct Prison {
         for (const Room& r : world.rooms()) rooms.push_back(r.at);
         scene->place(rooms, world.portables, world.litter());
         scene->guard(security(world, 0));
+        scene->range(range_rings(world, ghosts));
         Camera camera;
         camera.position = {x * kCellSize, y * kCellSize, -height};
         camera.pitch = pitch;
         Frame frame;
-        frame.triangles = scene->view(camera, world.round() / 6.0, true, {}, figures(world, 0));
+        frame.triangles = scene->view(camera, world.round() / 6.0, true, ghosts, figures(world, 0));
         Image out(kSceneWidth, kSceneHeight);
         compose(frame, out);
         check(write_bmp(std::string(folder) + "/" + name + ".bmp", out), "write " + name);
@@ -324,6 +326,39 @@ RE_TEST_DATA(security_column_shoots_agents_only) {
     prison.picture("column_up", 8.0f, 17.0f, 1500, 330);
     const int wear = column().wear;
     check(prison.until([&] { return column().wear > wear; }, 200) >= 0, "and damages the column");
+}
+
+// The ring round a Security Column: blue while it is placed and built, at the range of one without guards; a built one
+// sends a green ring out to its range every 256 rounds.
+RE_TEST_DATA(security_column_shows_its_range) {
+    Prison prison(game_dir);
+    World& world = prison.world;
+    const RoomPlacement plan{"gunner", 7, 10};
+    const std::vector<Ghost> held{{7, 10, 2, 2, true, Ghost::kPlan, plan}};
+    const float cells = 3 * kCellSize;
+    std::vector<RangeRing> rings = range_rings(world, held);
+    check(rings.size() == 1 && rings[0].radius == cells && rings[0].colour[2] > 0 && rings[0].colour[1] == 0,
+          "blue in the hand");
+    check(rings[0].middle.x == 8 * kCellSize && rings[0].middle.y == 11 * kCellSize, "round its middle");
+    prison.picture("column_placed", 8.0f, 17.0f, 1900, 330, held);
+
+    prison.add(plan);
+    check(prison.until([&] { return world.rooms().back().working(); }, 100) >= 0, "it has power");
+    while (world.round() % 256) world.step();
+    check(range_rings(world, {}).at(0).radius == 0, "green starts in the middle");
+    for (int i = 0; i < 40; ++i) world.step();
+    const float half = range_rings(world, {}).at(0).radius;
+    check(half > 0.4f * cells && half < 0.55f * cells, "grows: " + std::to_string(half));
+    for (int i = 0; i < 80; ++i) world.step();
+    rings = range_rings(world, {});
+    check(rings.at(0).radius > 0.95f * cells && rings[0].colour[1] == 127 / 255.0f && rings[0].colour[2] == 0,
+          "out to the range");
+    prison.picture("column_range", 8.0f, 17.0f, 1900, 330);
+    for (int i = 0; i < 22; ++i) world.step();
+    check(range_rings(world, {}).at(0).colour[1] == 7 / 255.0f, "fades");
+    world.step();
+    check(range_rings(world, {}).empty(), "and is gone until the next one");
+    check(range_rings(world, {}, Deck::kMid).empty(), "not on another deck");
 }
 
 // A criminal within range is reported to the security scuzzers.

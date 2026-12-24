@@ -454,8 +454,12 @@ bool World::smash(Peep& p) {
     return true;
 }
 
-// The exe, 0x474A50: the skill and dedication of those at the security controls, a thirtieth each, take the range from
-// GUNNER2_MIN_RANGE to GUNNER2_MAX_RANGE.
+int World::column_least() const {
+    return tuned("GUNNER2_MIN_RANGE", 3);
+}
+
+// The exe, 0x474A50 and 0x45C730: the skill and dedication of those at the security controls, a thirtieth each, take
+// the range from GUNNER2_MIN_RANGE towards GUNNER2_MAX_RANGE, in whole cells, cut off.
 int World::column_range() const {
     int sum = 0;
     for (const Peep& p : peeps_) {
@@ -463,8 +467,8 @@ int World::column_range() const {
         const Room& room = rooms_[static_cast<size_t>(p.target)];
         if (room.at.type == "securitycontrol" && room.working()) sum += p.talent[0] + p.talent[1];
     }
-    const int least = tuned("GUNNER2_MIN_RANGE", 3), most = tuned("GUNNER2_MAX_RANGE", 8);
-    return least + static_cast<int>(std::lround((most - least) * std::min(1.0, sum / 30.0)));
+    const int least = column_least(), most = tuned("GUNNER2_MAX_RANGE", 8);
+    return least + static_cast<int>((most - least) * std::min(1.0, sum / 30.0));
 }
 
 // The exe, 0x45C730: the Security Column comes out for whoever is near, an agent before anybody else, and shoots the

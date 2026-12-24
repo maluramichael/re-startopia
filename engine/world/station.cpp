@@ -873,6 +873,7 @@ struct StationScene::Parts {
     std::vector<Fitting> doors;                                // the cells of the brigs, as many
     SecurityPose security;
     std::vector<AnalyserPose> analysers;
+    std::vector<RangeRing> rings;
     Model prison;
     std::vector<std::vector<const Image*>> prison_pictures;  // per mesh and submesh
     std::vector<MedidroidPose> droids;
@@ -1423,6 +1424,30 @@ std::vector<AnalyserPose> analysers(const World& world, float fraction, Deck dec
     return out;
 }
 
+// The exe, 0x61EF70: a column that is not built yet, in the pointer's hand as well, has a blue ring as far as a column
+// without guards looks. A built one with power sends a green ring out to its range every 256 rounds: a quarter sine in
+// 128 of them, then it fades for 15.
+std::vector<RangeRing> range_rings(const World& world, const std::vector<Ghost>& ghosts, Deck deck) {
+    std::vector<RangeRing> out;
+    const float fresh = static_cast<float>(world.column_least()) * kCellSize;
+    const std::array<float, 3> blue{0, 0, 180 / 255.0f};
+    for (const Ghost& ghost : ghosts)
+        if (ghost.room && ghost.room->type == "gunner") out.push_back({room_position(*ghost.room), fresh, blue});
+    const int beat = world.round() % 256;
+    const int grown = static_cast<int>(128 * std::sin(static_cast<float>(std::min(beat, 127)) * kPi / 256));
+    const int green = beat < 128 ? 127 : (119 - 8 * beat) & 0xff;
+    for (const Room& room : world.rooms()) {
+        if (room.at.type != "gunner" || room.at.deck != deck) continue;
+        if (!room.built()) {
+            out.push_back({room_position(room.at), fresh, blue});
+        } else if (room.working() && beat < 143) {
+            const float radius = static_cast<float>(world.column_range()) * kCellSize * static_cast<float>(grown) / 128;
+            out.push_back({room_position(room.at), radius, {0, static_cast<float>(green) / 255, 0}});
+        }
+    }
+    return out;
+}
+
 std::vector<MedidroidPose> medidroids(const World& world, float fraction, Deck deck) {
     std::vector<MedidroidPose> out;
     const auto units = [](const std::array<int, 3>& p) {
@@ -1517,6 +1542,10 @@ void StationScene::guard(SecurityPose security) {
 
 void StationScene::analyse(std::vector<AnalyserPose> analysers) {
     parts_->analysers = std::move(analysers);
+}
+
+void StationScene::range(std::vector<RangeRing> rings) {
+    parts_->rings = std::move(rings);
 }
 
 std::vector<CratePose> crate_poses(const World& world, float fraction, Deck deck) {
@@ -2694,6 +2723,7 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
         if (figure.marked > 0)
             parts_->effects->ball(camera, {figure.position.x, figure.position.y, -figure.marked}, figure.restless, out);
     for (const AnalyserPose& a : parts_->analysers) parts_->effects->analyser(camera, a, out);
+    for (const RangeRing& r : parts_->rings) parts_->effects->ring(camera, r, out);
     for (const SecurityPose::Shot& s : parts_->security.shots) parts_->effects->laser(camera, s.from, s.to, s.age, out);
     for (const SecurityPose::Blast& b : parts_->security.blasts) parts_->effects->blast(camera, b.at, b.age, out);
     if (opening)

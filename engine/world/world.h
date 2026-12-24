@@ -579,6 +579,8 @@ public:
     int guards() const;
     // How far a Security Column looks, in cells: the more skill at the security controls, the farther.
     int column_range() const;
+    // And one without anybody there: what a column that is not built yet shows.
+    int column_least() const;
     // The script's "disallow decks" and "allow decks".
     void lock(Deck deck, bool locked);
     // Whether the player can put that piece of furniture up: those for the hard cases have to be known, by a plan

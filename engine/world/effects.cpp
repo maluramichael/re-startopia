@@ -341,6 +341,14 @@ void Effects::treatment(const Camera& camera, const Vec3& droid, const Vec3& foo
               {bright, 0, bright / 8}, scan_, out);
 }
 
+// The exe, 0x61EF70 with 0x648EA0: a flat ring of circular.tga, 30 inside its radius and 20 outside, 20 above the
+// floor. The original draws it with 12 to 32 sides by distance.
+void Effects::ring(const Camera& camera, const RangeRing& ring, std::vector<Triangle>& out) const {
+    const Vec3 from{ring.middle.x, ring.middle.y, -20};
+    draw_cone(camera, {from, {0, 0, 5}, std::max(0.0f, ring.radius - 30), ring.radius + 20, 32, 0.48f, 0}, ring.colour,
+              scan_, out);
+}
+
 // The exe, 0x5DAD20 and 0x60BB80: a green cone out of the light above the analyser, letters that fall through it, and
 // in its middle the name of what is looked at, on two planes that cross, decoding as the work goes on.
 void Effects::analyser(const Camera& camera, const AnalyserPose& pose, std::vector<Triangle>& out) const {
