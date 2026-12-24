@@ -904,6 +904,19 @@ bool Hand::press(const Camera& camera, World& world) {
     return false;
 }
 
+std::string Hand::tech_title(const std::string& tech) {
+    if (tech.empty()) return tech;
+    const std::string key = text_key(tech.compare(0, 13, "scutter_level") == 0 ? "scutter" : tech);
+    for (const std::string& k : {key, key + "Crate"}) {
+        std::string text = texts_.interface_text(k);
+        if (text != k) return text;
+    }
+    // Without one in interface.txt: its own name, spelled out.
+    std::string out = tech;
+    std::replace(out.begin(), out.end(), '_', ' ');
+    return out;
+}
+
 std::string Hand::crate_name(const PortablePlacement& crate) {
     if (crate.type == kDeadBody) return texts_.interface_text(race_text(crate.content));
     return texts_.interface_text(crate.type == "scutter_crate" || crate.type == kBeamedScuzzer

@@ -78,6 +78,7 @@ struct Station {
         std::vector<RoomPlacement> rooms;
         for (const Room& r : world.rooms()) rooms.push_back(r.at);
         scene.place(rooms, world.portables, world.litter());
+        scene.analyse(analysers(world, 0));
         Camera camera;
         camera.position = {x * kCellSize, y * kCellSize, -height};
         camera.pitch = pitch;
@@ -122,11 +123,12 @@ RE_TEST_DATA(scientists_research_what_is_on_the_analyser) {
     check(!s.drop(crate("junk")), "the analyser takes no junk");
     check(s.drop(crate("food_supply_crate")), "it takes food");
     check(s.lab().studies == "vendor" && w.buffer.empty(), "and looks for the dine-o-mat in it");
+    check(s.lab().shines == w.round() + 24, "what has just been put there is shown for a while");
     check(!s.drop(crate("ore_crate")), "one thing at a time");
     for (int i = 0; i < 200; ++i) w.step();
     check(!w.knows("@vendor"), "nobody there, nothing found");
+    check(analysers(w, 0).empty(), "and nothing shines");
 
-    s.add_scientist();
     s.add_scientist();
     s.until(
         [&] {
@@ -134,6 +136,13 @@ RE_TEST_DATA(scientists_research_what_is_on_the_analyser) {
                                [](const Peep& p) { return p.job == Peep::Job::kUse && p.busy > 14; });
         },
         600);
+    check(s.until(
+              [&] {
+                  const std::vector<AnalyserPose> lit = analysers(w, 0);
+                  return lit.size() == 1 && lit[0].bright > 0.5f && lit[0].found > 0.6f;
+              },
+              1000),
+          "a scientist at work lights the analyser");
     s.picture("laboratory", 4, 11);
     s.picture("laboratory-top", 4, 6, 2200, 480);
     check(s.until([&] { return w.knows("@vendor"); }, 3000), "a Turakken finds it");
@@ -149,6 +158,8 @@ RE_TEST_DATA(scientists_research_what_is_on_the_analyser) {
     // With nothing on the analyser it is improved, which makes it cheaper.
     check(s.until([&] { return w.level("@vendor") >= 2; }, 6000), "it is improved without a crate");
     check(price() < first, "and costs less");
+    // Improving without a crate burns no light.
+    check(s.until([&] { return analysers(w, 0).empty(); }, 100), "the light has gone out again");
 }
 
 RE_TEST_DATA(technology_out_of_its_crate_takes_one_look) {

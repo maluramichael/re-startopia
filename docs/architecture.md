@@ -604,7 +604,17 @@ Drawn by eye after recordings: the bars of the fence, the ball over a convict (g
 | Every level above the first makes the factory's goods 5 % cheaper | assumed |
 | Only direct discoveries count, not the ones that come along | script `@x` |
 
-Assumed: the disguise a spy arrives in. Missing: what was discovered in earlier missions is not carried over, the green hologram of the projector, the lid of the analyser.
+**What shines over the analyser** (`Effects::analyser`, `world/effects`). The analyser of the original is the projector: a crate put on the laboratory lies on it. It shines for four seconds after that and then as long as a Turakken works in the laboratory and something is on it, about four seconds coming and going.
+
+| Part | Source |
+| --- | --- |
+| A green cone, narrow (radius 73) 512 above the floor, wide (281) on it, 16 sides, `specialfx\cloudcircular.tga`: black in the middle, so it fades out towards the top | exe `0x5DAD20`, `0x648EA0`; the strength (twice the picture's green) by a video |
+| Every third round two letters start 512 to 640 above the floor, up to 225 beside the middle, and fall 25 a round, each with a fading trail of letters above it (`specialfx\sillyfont.tga`) | exe `0x60B920`, `0x60BB80` |
+| The name of what is looked at, on two planes that cross at 256 above the floor (`JohnTestFont1.tga`). Every four rounds some letters are blank or wrong, the fewer the further the work is | exe `0x5DAD20`; the glyph size fits a video |
+
+The model `lab\bin.SSM` with its lid of 42 frames is never drawn by the original: its table of furniture models (`0x5DD250`) has no entry for the analysis bin, and no mission places one.
+
+Assumed: the disguise a spy arrives in. Missing: what was discovered in earlier missions is not carried over, the crate that lies on the analyser.
 
 ## Events
 

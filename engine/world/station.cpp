@@ -813,6 +813,7 @@ struct StationScene::Parts {
     std::vector<Fitting> charts;                               // each has a droid
     std::vector<Fitting> doors;                                // the cells of the brigs, as many
     SecurityPose security;
+    std::vector<AnalyserPose> analysers;
     Model prison;
     std::vector<std::vector<const Image*>> prison_pictures;  // per mesh and submesh
     std::vector<MedidroidPose> droids;
@@ -1279,6 +1280,23 @@ std::vector<RecyclerPose> recyclers(const World& world, float fraction) {
     return out;
 }
 
+std::vector<AnalyserPose> analysers(const World& world, float fraction, Deck deck) {
+    std::vector<AnalyserPose> out;
+    const float now = static_cast<float>(world.round()) + fraction;
+    for (const Room& lab : world.rooms()) {
+        const float gone = now - static_cast<float>(lab.shines);
+        if (lab.at.type != "laboratory" || lab.at.deck != deck || gone >= Effects::kLetterRounds) continue;
+        const float bright = std::clamp(
+            std::min(now - static_cast<float>(lab.shone), Room::kShineFade + 1 - gone) / Room::kShineFade, 0.0f, 1.0f);
+        const auto projector = std::find_if(lab.at.fittings.begin(), lab.at.fittings.end(),
+                                            [](const Fitting& piece) { return piece.type == "projector"; });
+        if (projector != lab.at.fittings.end())
+            out.push_back({projector->x, projector->y, bright, now, lab.shone, lab.shines, lab.studies,
+                           world.decoded(lab.studies)});
+    }
+    return out;
+}
+
 std::vector<MedidroidPose> medidroids(const World& world, float fraction, Deck deck) {
     std::vector<MedidroidPose> out;
     const auto units = [](const std::array<int, 3>& p) {
@@ -1369,6 +1387,10 @@ SecurityPose security(const World& world, float fraction, Deck deck) {
 
 void StationScene::guard(SecurityPose security) {
     parts_->security = std::move(security);
+}
+
+void StationScene::analyse(std::vector<AnalyserPose> analysers) {
+    parts_->analysers = std::move(analysers);
 }
 
 std::vector<CratePose> crate_poses(const World& world, float fraction, Deck deck) {
@@ -2401,6 +2423,7 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
     for (const Figure& figure : figures)
         if (figure.marked > 0)
             parts_->effects->ball(camera, {figure.position.x, figure.position.y, -figure.marked}, figure.restless, out);
+    for (const AnalyserPose& a : parts_->analysers) parts_->effects->analyser(camera, a, out);
     for (const SecurityPose::Shot& s : parts_->security.shots) parts_->effects->laser(camera, s.from, s.to, s.age, out);
     for (const SecurityPose::Blast& b : parts_->security.blasts) parts_->effects->blast(camera, b.at, b.age, out);
     if (opening)

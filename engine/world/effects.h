@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "formats/ssm.h"
+#include "gfx/canvas.h"
 #include "gfx/image.h"
 #include "gfx/raster.h"
 #include "world/camera.h"
@@ -35,8 +36,22 @@ struct Cone {
 void draw_cone(const Camera& camera, const Cone& cone, const std::array<float, 3>& colour, const Image* picture,
                std::vector<Triangle>& out);
 
+// What shines over the analyser of a laboratory while a scientist works on what lies there.
+struct AnalyserPose {
+    int x = 0, y = 0;          // the projector's cell
+    float bright = 0;          // 0 to 1
+    float round = 0;           // of the game
+    int since = 0, until = 0;  // the rounds in which it has thrown off letters
+    std::string name;          // of what is looked at, "": nothing any more
+    float found = 0;           // 0 to 1: how much of it has been found out
+};
+
 class Effects {
 public:
+    // Letters live this long, in rounds.
+    static constexpr int kLetterRounds = 50;
+    void analyser(const Camera& camera, const AnalyserPose& pose, std::vector<Triangle>& out) const;
+
     // collectors and nodes: where the rooms' models stand. textures: keeps the pictures, and must outlive this.
     Effects(const std::string& data, std::map<std::string, Image>& textures, std::vector<Vec3> collectors,
             std::vector<Vec3> nodes);
@@ -90,7 +105,8 @@ private:
 
     std::vector<Vec3> collectors_, nodes_;
     const Image *plasma_, *shine_, *bolt_, *spark_, *dot_, *digits_, *flame_, *scan_, *glow_, *field_, *haze_, *hum_,
-        *blast_, *white_;
+        *blast_, *white_, *letters_, *words_;
+    Font font_;  // of words_
     // The base shape of the ball, on the unit sphere and in the original's axes (y down, z across).
     std::vector<Vec3> sphere_;
     std::vector<std::array<int, 3>> faces_;

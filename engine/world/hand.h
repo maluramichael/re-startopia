@@ -54,6 +54,8 @@ public:
     void show(Deck deck);
     // The key in interface.txt of the alien panel's button at the pointer, empty if there is none.
     std::string hint(const World& world) const;
+    // The original's name of a technology ("vendor": Dine-o-Mat), for what shines over an analyser.
+    std::string tech_title(const std::string& tech);
     std::vector<std::string> take_sounds() {
         std::vector<std::string> out;
         out.swap(sounds_);

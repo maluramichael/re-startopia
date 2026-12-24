@@ -12,6 +12,7 @@
 #include "gfx/image.h"
 #include "gfx/raster.h"
 #include "world/camera.h"
+#include "world/effects.h"
 #include "world/floor.h"
 #include "world/mission.h"
 
@@ -190,6 +191,10 @@ struct SecurityPose {
 SecurityPose security(const World& world, float fraction, Deck deck = Deck::kSub);
 
 // One deck of the player's segments with the rooms and crates on it. Models and textures are read once.
+// The light over the analyser of every laboratory of that deck that burns or still has letters in the air; name is the
+// technology's, for the caller to put into words.
+std::vector<AnalyserPose> analysers(const World& world, float fraction, Deck deck = Deck::kSub);
+
 class StationScene {
 public:
     // level_seed: what turns the floor tiles and sprinkles decals in.
@@ -212,6 +217,7 @@ public:
     void sort(std::vector<HoldPose> holds);
     // And of the brigs; without it their cells stand open and the fences are off.
     void guard(SecurityPose security);
+    void analyse(std::vector<AnalyserPose> analysers);
     // The rooms, crates or litter changed: the picture is built again from them. segments: the player's. deck: the one
     // to draw, the sub or the entertainment deck.
     void place(const std::vector<RoomPlacement>& rooms, const std::vector<PortablePlacement>& portables,

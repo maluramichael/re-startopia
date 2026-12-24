@@ -96,7 +96,7 @@ Aliens | Residents panic or fight back | security_residents_panic_or_fight_back
 Economy | Trading with Arona Daal | mission_1_is_won,mission_2_is_won
 Economy | Star dock and merchant ships | mission_3_merchants_buy_at_the_star_dock,mission_3_is_won
 Economy | Factory production | mission_3_factory_makes_what_is_ordered,mission_3_is_won
-Economy | Research and technology tree | -
+Economy | Research and technology tree | analysing_leads_along_the_technology_tree,scientists_research_what_is_on_the_analyser,technology_out_of_its_crate_takes_one_look,sandbox_research_speed
 Economy | Auctions | -
 
 Conflict | Computer administrators | -

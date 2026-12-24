@@ -160,6 +160,9 @@ Frame StationPlay::view(double seconds, bool opening) {
         scene.raise(rises(world, deck));
         scene.unpack(crate_poses(world, share, deck));
         scene.guard(security(world, share, deck));
+        std::vector<AnalyserPose> lit = analysers(world, share, deck);
+        for (AnalyserPose& a : lit) a.name = hand.tech_title(a.name);
+        scene.analyse(std::move(lit));
         const std::vector<Ghost> ghosts = hand.ghosts(shown_, world);
         // Label and marks are for the pointer over the station, not over a panel or a blueprint.
         std::optional<Aim> aim;

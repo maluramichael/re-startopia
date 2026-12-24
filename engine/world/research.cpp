@@ -109,6 +109,12 @@ const Bench* bench(const std::string& piece) {
     return nullptr;
 }
 
+// The light over the analyser burns until then; what has faded of it comes back over the rest of the way only.
+void shine(Room& lab, int now, int until) {
+    if (now > lab.shines + 1) lab.shone = now - std::max(0, Room::kShineFade - (now - lab.shines));
+    lab.shines = std::max(lab.shines, until);
+}
+
 }  // namespace
 
 std::string tech_name(const std::string& type) {
@@ -125,6 +131,13 @@ int study_rounds(const std::string& piece) {
 int study_points(const std::string& piece, int skill) {
     const Bench* b = bench(piece);
     return b ? b->value * kEfficiency[std::max(0, std::min(5, skill))] / 10 : 0;
+}
+
+float World::decoded(const std::string& tech) const {
+    const auto found = data_.tech.find(tech);
+    const auto done = studied_.find("@" + tech);
+    if (found == data_.tech.end() || done == studied_.end() || found->second.first <= 0) return 0;
+    return std::min(1.0f, static_cast<float>(done->second) / static_cast<float>(found->second.first));
 }
 
 int World::level(const std::string& tech) const {
@@ -186,6 +199,8 @@ bool World::analyse(size_t room, const PortablePlacement& crate) {
     const std::string found = lesson(crate);
     if (found.empty()) return false;
     lab.studies = found;
+    // What has just been put there shows for four rounds of the laboratory's (the exe, lab + 0x12D).
+    shine(lab, round_, round_ + 4 * kRoundsPerSecond);
     // Technology out of its crate needs no more than one look (the exe, 0x4154DD).
     if (crate.type == "technology_crate" && !knows("@" + found)) studied_["@" + found] = data_.tech.at(found).first;
     ++revision_;
@@ -261,7 +276,8 @@ void World::research(Peep& p) {
     }
     const std::string piece = lab.at.fittings[static_cast<size_t>(p.place)].type;
     const int way = walk_in(p);
-    if (++p.busy < way + study_rounds(piece)) return;
+    if (++p.busy > way && !lab.studies.empty()) shine(lab, round_, round_);
+    if (p.busy < way + study_rounds(piece)) return;
     p.busy = way;
     use(static_cast<size_t>(p.target));
     study(p, lab, piece);

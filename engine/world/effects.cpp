@@ -4,6 +4,8 @@
 #include <array>
 #include <cmath>
 
+#include "core/bytes.h"
+#include "formats/tga.h"
 #include "world/projection.h"
 
 namespace startopia {
@@ -90,13 +92,13 @@ void jag(std::array<Vec3, kBoltPoints>& points, int from, int to, Random& random
 // A square that faces the camera. middle: in view coordinates (right, down, forward).
 // u, v, part: the corner and the size of the picture's part on it.
 void sprite(const Vec3& middle, float half, const std::array<float, 3>& colour, const Image* picture,
-            std::vector<Triangle>& out, float u = 0, float v = 0, float part = 1) {
+            std::vector<Triangle>& out, float u = 0, float v = 0, float part = 1, float part_v = 1) {
     ViewCorner c[4];
     for (int i = 0; i < 4; ++i) {
         const int x = i == 2 || i == 3, y = i == 1 || i == 2;
         c[i] = {{middle.x + (x ? half : -half), middle.y + (y ? half : -half), middle.z},
                 u + static_cast<float>(x) * part,
-                v + static_cast<float>(y) * part,
+                v + static_cast<float>(y) * part_v,
                 colour};
     }
     clip_and_project({c[0], c[1], c[2]}, picture, out, true);
@@ -205,6 +207,15 @@ Effects::Effects(const std::string& data, std::map<std::string, Image>& textures
     haze_ = &load_glow(textures, data, data + "prison/", "field02.tga");
     hum_ = &load_glow(textures, data, data + "prison/", "field03.tga");
     blast_ = &load_glow(textures, data, data + "explosion/", "explosion.tga");
+    letters_ = &load_glow(textures, data, data + "specialfx/", "sillyfont.tga");
+    Image letters = decode_tga(read_file(data + "JohnTestFont1.tga"));
+    font_ = Font(letters, 12);
+    // Added to the picture, the letters' shapes have to be in their colour.
+    for (uint32_t& p : letters.px) {
+        const uint32_t a = p >> 24;
+        p = ((p >> 16 & 255) * a / 255 << 16) | ((p >> 8 & 255) * a / 255 << 8) | ((p & 255) * a / 255);
+    }
+    words_ = &(textures["font:add"] = std::move(letters));
     Image& white = textures["white:add"] = Image(1, 1);
     white.at(0, 0) = 0x00FFFFFFu;
     white_ = &white;
@@ -330,6 +341,87 @@ void Effects::treatment(const Camera& camera, const Vec3& droid, const Vec3& foo
               {bright, 0, bright / 8}, scan_, out);
 }
 
+// The exe, 0x5DAD20 and 0x60BB80: a green cone out of the light above the analyser, letters that fall through it, and
+// in its middle the name of what is looked at, on two planes that cross, decoding as the work goes on.
+void Effects::analyser(const Camera& camera, const AnalyserPose& pose, std::vector<Triangle>& out) const {
+    constexpr float kTop = 512, kNarrow = 73, kWide = 281;
+    constexpr float kFall = 25, kSpread = 225, kLetterHalf = 8, kStepU = 7 / 64.0f, kStepV = 9 / 64.0f;
+    // A font pixel is a hundredth of the name's plane, which is 390 along and 256 high (size 0.01 in the exe; that it
+    // is meant this way fits what a video shows).
+    constexpr float kTextHalf = 138, kTextUp = 256, kPixel = 3.9f, kPixelUp = 2.56f;
+    constexpr int kTrail = 20;
+    const float x = (static_cast<float>(pose.x) + 0.5f) * 256, y = (static_cast<float>(pose.y) + 0.5f) * 256;
+    // Twice: in a video the cone adds twice its picture's green, and Direct3D takes no colour above 1.
+    for (int twice = 0; pose.bright > 0 && twice < 2; ++twice)
+        draw_cone(camera,
+                  {{x, y, -kTop}, {0, 0, kTop}, kNarrow, kWide, 16, 0.49f, std::fmod(pose.round, 2048.0f) * kPi / 1024},
+                  {0, pose.bright, 0}, flame_, out);
+
+    const int now = static_cast<int>(pose.round);
+    for (int born = std::max(pose.since, now - kLetterRounds + 1); born <= std::min(pose.until, now); ++born) {
+        const uint32_t seed = static_cast<uint32_t>(born) * 2654435761u ^ static_cast<uint32_t>(pose.x * 131 + pose.y);
+        Random random{seed}, glyphs{seed + static_cast<uint32_t>(now) * 40503u};
+        random.next(1);
+        glyphs.next(1);
+        if (random.next(0x7FFF) % 3) continue;
+        const float age = pose.round - static_cast<float>(born), green = (255 - 2 * age) / 255;
+        for (int i = 0; i < 2; ++i) {
+            const float r = static_cast<float>(random.next(0x7FFF)) / 32767 * kSpread,
+                        a = static_cast<float>(random.next(0x7FF)) * kPi / 1024,
+                        head = kTop + static_cast<float>(random.next(0x7FFF)) / 32767 * 128 - kFall * age;
+            for (int k = 0; k <= std::min(static_cast<int>(age), kTrail); ++k) {
+                const int shade = k ? 0x7F - 10 * (k - 1) : 255;
+                if (shade <= 10) break;
+                const int glyph = glyphs.next(0x7FFF) % 26;
+                const float up = head + kFall * static_cast<float>(k);
+                if (up < 0) continue;
+                sprite(seen_from(camera, {x + r * std::sin(a), y + r * std::cos(a), -up}), kLetterHalf,
+                       {0, green * static_cast<float>(shade) / 255, 0}, letters_, out,
+                       static_cast<float>(glyph % 9) * kStepU, static_cast<float>(glyph / 9) * kStepV,
+                       kStepU - 1 / 128.0f, kStepV - 1 / 128.0f);
+            }
+        }
+    }
+
+    if (pose.bright <= 0 || pose.name.empty()) return;
+    // The same letters for four rounds; the further the work, the fewer are blank or wrong.
+    Random random{static_cast<uint32_t>(now >> 2)};
+    std::string shown = pose.name;
+    float width = 0;
+    for (char& c : shown) {
+        const int drawn = random.next(0x1F) + static_cast<int>(pose.found * 256);
+        if (drawn < 0x80)
+            c = ' ';
+        else if (drawn < 0xDC)
+            c = static_cast<char>('A' + random.next(0x7FFF) % 26);
+        const Rect* g = font_.glyph(static_cast<unsigned char>(c));
+        width += static_cast<float>(g ? g->w : font_.height() / 2);
+    }
+    const float half = static_cast<float>(font_.height()) * kPixelUp / 2;
+    for (const float side : {kTextHalf, -kTextHalf}) {
+        Vec3 from{x - kTextHalf, y - side, -kTextUp}, to{x + kTextHalf, y + side, -kTextUp};
+        if (seen_from(camera, from).x > seen_from(camera, to).x) std::swap(from, to);  // read from left to right
+        const Vec3 along = unit(to - from);
+        Vec3 at = (from + to) * 0.5f - along * (width * kPixel / 2);
+        for (const char c : shown) {
+            const Rect* g = font_.glyph(static_cast<unsigned char>(c));
+            const Vec3 next = at + along * (static_cast<float>(g ? g->w : font_.height() / 2) * kPixel);
+            if (g) {
+                const float u = static_cast<float>(g->x) / words_->w, u2 = static_cast<float>(g->x + g->w) / words_->w,
+                            v = static_cast<float>(g->y) / words_->h, v2 = static_cast<float>(g->y + g->h) / words_->h;
+                const std::array<float, 3> colour{0, pose.bright, 0};
+                const ViewCorner q[4] = {{seen_from(camera, {at.x, at.y, at.z - half}), u, v, colour},
+                                         {seen_from(camera, {at.x, at.y, at.z + half}), u, v2, colour},
+                                         {seen_from(camera, {next.x, next.y, next.z + half}), u2, v2, colour},
+                                         {seen_from(camera, {next.x, next.y, next.z - half}), u2, v, colour}};
+                clip_and_project({q[0], q[1], q[2]}, words_, out, true);
+                clip_and_project({q[0], q[2], q[3]}, words_, out, true);
+            }
+            at = next;
+        }
+    }
+}
+
 // The exe, 0x6AE570: the numbers of its table at 0x753B64.
 void Effects::number(const Camera& camera, const Vec3& place, int amount, float age, std::vector<Triangle>& out) const {
     const Vec3 eye = camera.position, b = bend({place.x, place.y, place.z - 256 - 50 * age}, eye.x);
@@ -345,7 +437,8 @@ void Effects::number(const Camera& camera, const Vec3& place, int amount, float 
     at.x -= step * static_cast<float>(cells.size() - 1) / 2;
     for (const int cell : cells) {
         const int column = cell % 4, row = cell / 4;
-        sprite(at, half, colour, digits_, out, static_cast<float>(column) / 4, static_cast<float>(row) / 4, 0.25f);
+        sprite(at, half, colour, digits_, out, static_cast<float>(column) / 4, static_cast<float>(row) / 4, 0.25f,
+               0.25f);
         at.x += step;
     }
 }

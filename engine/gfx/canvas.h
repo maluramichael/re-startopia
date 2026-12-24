@@ -27,6 +27,8 @@ public:
 
     int height() const { return height_; }
     int glyphs() const { return count_; }
+    // Where its glyph lies in the font's image, nullptr: it has none.
+    const Rect* glyph(unsigned char c) const;
     // Width in pixels; a space and characters without a glyph count half a cell height.
     int width(const std::string& text) const;
     // The text as a picture one cell high, colours as in the font's image (weighted with its alpha), for drawing it
@@ -36,8 +38,6 @@ public:
     void draw(Image& target, const std::string& text, int x, int y, uint32_t rgb) const;
 
 private:
-    const Rect* glyph(unsigned char c) const;
-
     Image image_;
     std::array<Rect, 256> glyphs_{};
     int height_ = 0, count_ = 0;

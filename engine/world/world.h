@@ -162,6 +162,10 @@ struct Room {
     // Laboratory: what is on its analyser, "": nothing, and the round in which the last of it was found out.
     std::string studies;
     int found = -1000;
+    // Laboratory, for the picture only and not saved: since and until which round the light over its analyser burns. It
+    // takes kShineFade rounds to come and to go.
+    static constexpr int kShineFade = 26;
+    int shone = 0, shines = -1000;
     CargoDroid droid;  // cargo hold only
     // Security Column: the number of the peep it has its eye on, 0: none, the round it came out or went back, the round
     // of its last shot.
@@ -486,6 +490,8 @@ public:
     void remove_portable(size_t portable);
     // Technology the player knows: "@berths", "@vendor". discover, a technology crate unpacked, or research.
     bool knows(const std::string& tech) const { return level(tech) > 0; }
+    // How much of the points to the next level of that technology have been done, 0 to 1; the name without '@'.
+    float decoded(const std::string& tech) const;
     // 0: unknown, 1: discovered, above that improved, 10 at most: what the scripts read as "@vendor".
     int level(const std::string& tech) const;
     void discover(const std::string& tech);
