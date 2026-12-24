@@ -14,11 +14,14 @@
 # 3. Hat sich dadurch etwas geändert, hält der Hook den Push an: committen und erneut pushen.
 # 4. tools/shots.ps1 -Check: Galerie im README passt zu docs/images/shots.txt, alle Bilder da. Die Bilder selbst
 #    erzeugt tools/shots.ps1 (braucht Spieldaten), das gehört zum Ende jeder Welle, die etwas Sichtbares ändert.
-# 5. tools/check.ps1: Format, Lint der geänderten Dateien, Tests mit AddressSanitizer (Abschnitt 26).
+# 5. tools/check.ps1: Format und Lint der geänderten Dateien (Abschnitt 26).
 # 6. tools/sauber.py --gate: keine Datei schlechter als .sauber-basis.json, neue Dateien sauber (Abschnitt 35,
 #    code/08-pruefungen.md). clang-tidy nur über die geänderten .cpp.
 #    RE_CHECK_SKIP=1 git push überspringt 5 und 6, nur wenn der Rechner gerade nicht bauen darf; die CI prüft 5
 #    trotzdem, 6 nicht (sauber.py läuft nur hier, Entscheidung vom 08.12.2026).
+# On Windows check.ps1 runs only format and the lint of the changed files here. The builds and the tests with
+# AddressSanitizer run on GitHub after the push (build.yml: check.ps1 -Full), a release is built only after them.
+# The whole check by hand: pwsh -File tools/check.ps1
 rules="$(cd "$(dirname "$0")" && pwd)/re-history"
 if [ ! -f "$rules" ]; then echo "pre-push: $rules fehlt (aus re-playbook/templates/.githooks/ kopieren)" >&2; exit 1; fi
 refs=$(cat)
@@ -57,7 +60,7 @@ if [ "${RE_CHECK_SKIP:-0}" != 1 ]; then
   else
     if [ $windows = 1 ]; then
       if [ -f tools/check.ps1 ]; then
-        pwsh -NoProfile -File tools/check.ps1 < /dev/null >&2 || { echo "pre-push: tools/check.ps1 fehlgeschlagen" >&2; exit 1; }
+        pwsh -NoProfile -File tools/check.ps1 -Only format,tidy < /dev/null >&2 || { echo "pre-push: tools/check.ps1 fehlgeschlagen" >&2; exit 1; }
       fi
       if [ -f tools/sauber.py ]; then
         uv run --no-project python -I tools/sauber.py --gate < /dev/null >&2 || { echo "pre-push: tools/sauber.py --gate: Funde oben abbauen (code/06-aufraeumen.md)" >&2; exit 1; }
