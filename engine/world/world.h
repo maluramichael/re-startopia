@@ -154,6 +154,10 @@ struct Room {
     // supplies last for.
     int units = 0, value = 0;
     Arm arm;  // recycler only
+    // Motel only, its one door (the exe, 0x45FA70): 0 shut to World::kDoorSteps open, what the last round moved it, the
+    // number of the guest that has it (0: nobody), the rounds it stays shut after closing, and whether it is closing.
+    int door = 0, door_moved = 0, door_held = 0, door_wait = 0;
+    bool closing = false;
     // Sick bay: one for each of the fittings, those of the health charts are used. Empty: all are at home.
     std::vector<Medidroid> medidroids;
     // Factory: what it has to make, the first one in work, and the labour that has gone into that.
@@ -175,6 +179,13 @@ struct Room {
     bool working() const { return built() && power > 127; }
 };
 
+// A ride in the lift: the deck, cell and heading it was taken from, and the round it was taken in.
+struct Ride {
+    Deck from = Deck::kSub;
+    int x = 0, y = 0, heading = 0;
+    int round = -1000;  // none yet
+};
+
 // Whoever walks from cell to cell of a deck, around rooms and crates.
 struct Walker {
     Deck deck = Deck::kSub;
@@ -182,6 +193,7 @@ struct Walker {
     int from_x = 0, from_y = 0;  // the cell it comes from
     int walked = 0;              // rounds of that step behind it
     int heading = 0;             // 2048 per turn, 0 towards +y
+    Ride lift;                   // the last one
 };
 
 // A droid.
@@ -395,6 +407,12 @@ public:
     static constexpr int kVendorRounds = 24;
     // How long a customer stays in a shop (the exe, 0x476F60).
     static constexpr int kShopRounds = 80;
+    // The lift (the exe, 0x423AB0): a passenger is on the other deck at once, takes this long to appear there (it does
+    // nothing meanwhile), and this long to vanish where it was (CZSuckyPeep, 0x5CC0B0).
+    static constexpr int kAppearRounds = 16, kVanishRounds = 32;
+    // The motel's door (0x4600C0, 0x45FA70): HOTEL_DOOR_OPEN_RATE 0.05 times 4 a round, shut for HOTEL_DOOR_DELAY / 4
+    // after closing. A guest takes one of the compartments, each of which has a window.
+    static constexpr int kDoorSteps = 5, kDoorPause = 7, kCompartments = 9;
     // The exe's defaults: a crate of medical supplies lasts for so many treatments, without one each costs its share.
     static constexpr int kCrateUses = 20, kCrateWorth = 1000;
     // What a piece of junk or litter is worth in the recycler, and how many of them a scuzzer carries (the exe's
@@ -574,6 +592,8 @@ public:
     // Where a peep that has gone into its room ends up, in cells, and the rounds it takes to walk there.
     std::array<float, 2> inside(const Peep& p) const;
     int walk_in(const Peep& p) const;
+    // Somebody that has just come out of the lift.
+    bool appearing(const Walker& w) const { return round_ - w.lift.round < kAppearRounds; }
     // Where a patient or a doctor is at that piece of the sick bay it is in, in cells; -1: outside.
     std::array<float, 2> bay_spot(const Peep& p, int place) const;
     int bay_way(const Peep& p) const;  // the rounds of its walk from Peep::came to Peep::place
@@ -737,6 +757,8 @@ private:
     bool arrived(const Peep& p) const { return p.stride >= bay_way(p); }
     void go_on(Peep& p);  // after a treatment
     void attend(Peep& p);
+    void lodge(Peep& p);      // a round of a guest of the motel
+    void swing(size_t room);  // and of its door
     // sickbay.cpp
     void tend(size_t room);          // a round of the droids of a sick bay
     bool take_supplies(Room& room);  // for one treatment. false if there are none and no energy for them
@@ -779,6 +801,7 @@ private:
     bool send_police(const Peep& p, int within);
     // Whether the guards see what it does; if they or a scuzzer nearby do, it is known as a criminal and hunted.
     void witness(Peep& p);
+    void shoplifted(const Peep& p);  // only police droids hear of it
     // {room, piece} of a free cell the peep can walk to, one of them by chance; {-1, -1}: none.
     std::array<int, 2> find_cell(const Peep& p);
     bool cell_taken(int room, int place) const;

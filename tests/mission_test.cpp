@@ -981,6 +981,137 @@ RE_TEST_DATA(mission_2_entertainment_deck) {
     check(serves(guest("salt_hog", kLove, false), "love_nest", kLove), "love");
 }
 
+// Mission 2 with the entertainment deck open and these rooms of it standing.
+MissionStart fun_deck(const std::string& game_dir, std::initializer_list<RoomPlacement> rooms) {
+    MissionStart start = load_mission(game_dir + "/app", 2);
+    start.rooms.insert(start.rooms.end(), rooms);
+    return start;
+}
+
+// A salt hog at the port's end of the engineering deck who lacks nothing but that.
+int fun_guest(World& world, Need need) {
+    world.lock(Deck::kMid, false);
+    world.energy.stored = 200000;
+    Guest who;
+    who.race = "salt_hog";
+    who.needs.fill(kNeedMost);
+    who.needs[need] = 1000;
+    who.at = {{14, 20}};
+    world.add_peep(who);
+    return world.peeps().back().number;
+}
+
+// Steps until the condition holds; false after that many rounds.
+template <class Done>
+bool step_until(World& world, int rounds, Done done) {
+    for (int i = 0; i < rounds && !done(); ++i) world.step();
+    return done();
+}
+
+RE_TEST_DATA(mission_2_lift_ride_takes_its_time) {
+    World world(game_dir + "/app", 2, fun_deck(game_dir, {{"shop_general", 2, 4, Deck::kMid, 0}}));
+    const int number = fun_guest(world, kFun);
+    const auto peep = [&] { return world.peep(number); };
+    check(step_until(world, 600, [&] { return peep()->deck == Deck::kMid; }), "it takes the lift");
+    const Peep arrived = *peep();
+    check(world.appearing(arrived) && arrived.lift.from == Deck::kSub && arrived.x == arrived.lift.x &&
+              arrived.y == arrived.lift.y && arrived.heading == ((arrived.lift.heading + 1024) & 2047),
+          "out of the same lift on the other deck, facing back");
+    const auto in_lift = [&](Deck deck, Figure::Ride ride) {
+        const std::vector<Figure> all = figures(world, 0, deck);
+        return std::count_if(all.begin(), all.end(), [&](const Figure& f) { return f.suck >= 0 && f.ride == ride; });
+    };
+    check(in_lift(Deck::kSub, Figure::kLeavesUp) == 1 && in_lift(Deck::kMid, Figure::kArrivesUp) == 1,
+          "vanishing below and appearing above");
+    for (int i = 1; i < World::kAppearRounds; ++i) {
+        world.step();
+        check(peep()->x == arrived.x && peep()->y == arrived.y, "it does not walk yet");
+    }
+    world.step();
+    check(!world.appearing(*peep()) && !in_lift(Deck::kMid, Figure::kArrivesUp), "there");
+    check(in_lift(Deck::kSub, Figure::kLeavesUp) == 1, "the other end takes twice as long");
+    check(step_until(world, 8, [&] { return peep()->x != arrived.x || peep()->y != arrived.y; }), "and walks on");
+    for (int i = 0; i < World::kVanishRounds; ++i) world.step();
+    check(!in_lift(Deck::kSub, Figure::kLeavesUp), "gone below");
+}
+
+RE_TEST_DATA(mission_2_criminals_shoplift) {
+    for (const bool criminal : {false, true}) {
+        World world(game_dir + "/app", 2, fun_deck(game_dir, {{"shop_general", 2, 4, Deck::kMid, 0}}));
+        world.buffer.push_back({"scutter_crate", kPoliceScutter, 0, 0, Deck::kSub, 0});
+        const size_t crate = world.buffer.size() - 1;
+        const int number = fun_guest(world, kFun);
+        const auto peep = [&] { return world.peep(number); };
+        const int money = peep()->money;
+        check(step_until(world, 1200, [&] { return peep()->job == Peep::Job::kUse; }), "into the shop");
+        check(peep()->money == money, "nothing to pay on the way in");
+        // A criminal only from now on: a police droid that sees one does not wait for the theft. 600: always tempted.
+        if (criminal) peep()->crime = 600;
+        check(world.unpack(crate, 2, 9, Deck::kMid, 0), "a police droid within earshot of the shop");
+        check(step_until(world, World::kShopRounds, [&] { return peep()->job != Peep::Job::kUse; }), "served");
+        const auto after = std::count_if(world.scuzzers().begin(), world.scuzzers().end(), [&](const Scuzzer& s) {
+            return s.job == Scuzzer::Job::kArrest && s.target == number;
+        });
+        check(peep()->wrapper, "with its goods");
+        if (criminal) check(peep()->money == money && after == 1, "unpaid, and the police droid is after it");
+        if (!criminal) check(peep()->money < money && after == 0, "paid on the way out");
+    }
+}
+
+RE_TEST_DATA(mission_2_motel_doors_and_windows) {
+    World world(game_dir + "/app", 2, fun_deck(game_dir, {{"hotel_one", 9, 4, Deck::kMid, 0}}));
+    const std::array<int, 2> guests{fun_guest(world, kSleep), fun_guest(world, kSleep)};
+    size_t motel = 0;
+    while (world.rooms()[motel].at.type != "hotel_one") ++motel;
+    const Room& room = world.rooms()[motel];
+    const auto now = [&] { return occupancies(world, 1, Deck::kMid).at(0); };
+    check(now().lit == 0 && now().door == 0, "shut and dark");
+    const int money = world.peep(guests[0])->money;
+    check(step_until(world, 900, [&] { return room.door == World::kDoorSteps; }), "the door opens");
+    check(now().door == 1 && now().lit == 0, "the guest still outside");
+    const auto windows = [&] {
+        int lit = 0;
+        for (int i = 0; i < World::kCompartments; ++i) lit += now().lit >> i & 1;
+        return lit;
+    };
+    check(step_until(world, 60, [&] { return windows() == 1; }), "a window lights up");
+    check(room.door == 0, "behind the shut door");
+    check(step_until(world, 300, [&] { return windows() == 2; }), "and another one");
+    const auto shown = [&] {
+        const std::vector<Figure> all = figures(world, 0, Deck::kMid);
+        return std::count_if(all.begin(), all.end(), [](const Figure& f) { return f.model == Figure::kSaltHog; });
+    };
+    check(shown() == 0, "both are inside");
+    bool opened = false;
+    check(step_until(world, 3000,
+                     [&] {
+                         opened = opened || (windows() < 2 && room.door > 0);
+                         return world.peep(guests[0])->job != Peep::Job::kUse &&
+                                world.peep(guests[1])->job != Peep::Job::kUse;
+                     }),
+          "and out again");
+    check(opened, "through the door");
+    check(windows() == 0 && world.peep(guests[0])->needs[kSleep] > 3000 && world.peep(guests[0])->money < money,
+          "rested, paid and dark");
+    check(step_until(world, 30, [&] { return room.door == 0 && !room.door_held; }), "shut");
+}
+
+RE_TEST_DATA(mission_2_lavotron_lamp) {
+    World world(game_dir + "/app", 2, fun_deck(game_dir, {{"lavotron", 2, 4, Deck::kMid, 0}}));
+    const int number = fun_guest(world, kToilet);
+    const auto lit = [&] {
+        for (const Deck deck : {Deck::kSub, Deck::kMid})
+            for (const Occupancy& o : occupancies(world, 0, deck))
+                if (o.lit) return true;
+        return false;
+    };
+    check(!lit(), "vacant");
+    check(step_until(world, 1200, lit), "engaged");
+    check(world.peep(number)->job == Peep::Job::kUse, "with somebody in");
+    check(step_until(world, 600, [&] { return world.peep(number)->job != Peep::Job::kUse; }), "done");
+    check(!lit(), "vacant again");
+}
+
 // Every line of the four lists of mission 2's traders can be offered, the plans of the entertainment deck and the goods
 // for its rooms included.
 RE_TEST_DATA(mission_2_traders_offer_all_their_goods) {

@@ -120,10 +120,14 @@ std::vector<int> World::lift_cells() const {
     return out;
 }
 
-// ponytail: it is on the other deck at once; the original's lift takes its time.
+// The exe, 0x423AB0: the deck changes at once, and it comes out of the lift facing back.
 int World::ride(Walker& w, Deck to) {
     const int there = approach(w, lift_cells());
-    if (there > 0) w.deck = to, w.from_x = w.x, w.from_y = w.y;
+    if (there > 0) {
+        w.lift = {w.deck, w.x, w.y, w.heading, round_};
+        w.deck = to, w.from_x = w.x, w.from_y = w.y;
+        w.heading = (w.heading + 1024) & 2047;
+    }
     return there;
 }
 
@@ -419,6 +423,7 @@ void World::run(Scuzzer& s) {
         ++s.walked;
         if (s.walked < kRoundsPerCell) return;
     }
+    if (appearing(s)) return;
     // An empty scuzzer stays where it is, until the player beams it up and sets it down beside a recharger.
     if (!s.battery) return;
     if (s.police) return police(s);

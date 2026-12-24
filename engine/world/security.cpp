@@ -195,6 +195,12 @@ void World::witness(Peep& p) {
     send_police(p, seen ? kWholeDeck : kHearing);
 }
 
+// The exe, 0x433F70 without its flag for the security control: a police droid within earshot comes, to a hired thief
+// one from anywhere on the deck.
+void World::shoplifted(const Peep& p) {
+    send_police(p, p.resident ? kWholeDeck : kHearing);
+}
+
 // What is within sight: a bomb first, then the nearest criminal. A convict only if there is a cell for it.
 void World::search(Scuzzer& s) {
     const Ways from = ways(s.deck, s.x, s.y);

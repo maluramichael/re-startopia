@@ -217,6 +217,38 @@ void scatter(std::vector<WorldTriangle>& posed, size_t first, const Figure& figu
     }
 }
 
+// A passenger of the lift (the exe, 0x5CC200): the figure itself, unlit. Leaving upwards it rises and whatever passes
+// a line that comes down from its head is drawn out to a thread; leaving downwards its feet are pulled into the floor
+// up to a line that rises. Arriving is the same run backwards: upwards it grows out of the floor, downwards it comes
+// down from above. What is deformed darkens.
+void suck(std::vector<WorldTriangle>& posed, size_t first, const Figure& figure) {
+    float height = 1;
+    for (size_t i = first; i < posed.size(); ++i)
+        for (const WorldCorner& c : posed[i].c) height = std::max(height, -c.p.z);
+    const bool into_floor = figure.ride == Figure::kLeavesDown || figure.ride == Figure::kArrivesUp;
+    const float t = figure.ride >= Figure::kArrivesUp ? 1023 - figure.suck : figure.suck;
+    const float line = height * (into_floor ? t / 512 : 1 - t / 512);
+    for (size_t i = first; i < posed.size(); ++i)
+        for (WorldCorner& c : posed[i].c) {
+            c.light = {1, 1, 1};
+            c.p.z -= t * (into_floor ? -0.1f : 1.0f);
+            const float over = into_floor ? line + c.p.z : -c.p.z - line;
+            if (over <= 0) continue;
+            const float part = std::min(1.0f, over / height), turn = std::cos(kPi * part);
+            float narrow = (turn + 1) / 2;
+            if (into_floor) {
+                c.p.z += (1 - turn) * 512;
+            } else {
+                narrow *= narrow;
+                c.p.z *= 2 - turn;
+            }
+            c.p.x = figure.position.x + (c.p.x - figure.position.x) * narrow;
+            c.p.y = figure.position.y + (c.p.y - figure.position.y) * narrow;
+            const float shade = std::cos(kPi / 2 * part);
+            c.light = {shade, shade, shade};
+        }
+}
+
 // A crate being beamed down (the exe, 0x5D15D0 and 0x5D17B0): it turns solid as alpha goes from 0 to 1, and out of
 // every face grows a spike, cyan at its foot and black at its tip, that lights up and goes out again.
 void beam_ghost(const std::vector<WorldTriangle>& crate, const Vec3& place, float alpha, const Image& spark,
@@ -429,10 +461,10 @@ const RoomModel& room_model(const std::string& type) {
         {"gunner", "gunner/", "gunner.SSM", {"gunner body"}},
         {"charger", "Charger/", "charger.ssm", {}},
         {"vendor", "Vending/", "vending.SSM", {}},
-        // "refresh engaged" is the lamp that shows somebody is in.
         {"securitycontrol", "weaponcontrol/", "weapons room.SSM", {}},
+        // Once built its lamp says whether somebody is in: StationScene::view().
         {"lavotron", "refresh/", "refresh.SSM", {"refresh door", "refresh", "refresh fan", "refresh vacant", "below"}},
-        // ponytail: the motel's doors and windows stand still.
+        // Once built its door and windows move: StationScene::view().
         {"hotel_one", "Hotels/", "1star.SSM", {}},
         // One model holds all six shops, in the order of their numbers.
         {"shop_music", "shops/", "shops.SSM", {"shop01", "shop door01", "curb", "below"}},
@@ -650,6 +682,10 @@ RigidRoom build_rigid(Builder& scene, const std::string& data, const RoomPlaceme
         for (int slot = 0; slot < kCargoSlots; ++slot)
             only.push_back(std::to_string(slot / 10) + std::to_string(slot % 10));
     }
+    // Once built the motel's door and windows and the lavotron's lamp move: StationScene::view().
+    if (room.type == "hotel_one" && room.stage >= kStageBuilt) only = {"hotel", "below"};
+    if (room.type == "lavotron" && room.stage >= kStageBuilt)
+        only = {"refresh door", "refresh", "refresh fan", "below"};
     if (room.type != "gunner" || room.stage < kStageBuilt) scene.model(folder, model.file, at, only);
     if (room.type == "recycler") {
         Transform machine = at;
@@ -802,8 +838,18 @@ struct StationScene::Parts {
         int x, y, thing;
         Transform at;
     };
-    std::vector<Recycler> recyclers;  // the finished ones
-    std::vector<Recycler> holds;      // and cargo holds
+    std::vector<Recycler> recyclers;          // the finished ones
+    std::vector<Recycler> holds;              // and cargo holds
+    std::vector<Recycler> motels, lavotrons;  // and the rooms that show who is in
+    std::vector<Occupancy> occupied;
+    Model motel, lavotron;
+    std::vector<std::vector<const Image*>> motel_pictures, lavotron_pictures;  // per mesh and submesh
+    const Image* window_dark = nullptr;  // of a motel's window with nobody behind it
+    Occupancy occupancy_of(const Recycler& r) const {
+        for (const Occupancy& o : occupied)
+            if (o.x == r.x && o.y == r.y) return o;
+        return {};
+    }
     std::vector<HoldPose> sorting;
     Model cargo;                                            // the model of the hold, for its droid and barrier
     std::vector<std::vector<const Image*>> cargo_pictures;  // per mesh and submesh
@@ -880,6 +926,20 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
                               ? nullptr
                               : &load_texture(parts_->textures, parts_->data, parts_->data + "Recycler/", s.texture));
     }
+    const auto room_parts = [&](Model& model, const std::string& folder, const std::string& file,
+                                std::vector<std::vector<const Image*>>& out) {
+        model = load_ssm(read_file(parts_->data + folder + file));
+        for (const Mesh& mesh : model.meshes) {
+            std::vector<const Image*>& own = out.emplace_back();
+            for (const Submesh& s : mesh.submeshes)
+                own.push_back(s.texture.empty()
+                                  ? nullptr
+                                  : &load_texture(parts_->textures, parts_->data, parts_->data + folder, s.texture));
+        }
+    };
+    room_parts(parts_->motel, "Hotels/", "1star.SSM", parts_->motel_pictures);
+    room_parts(parts_->lavotron, "refresh/", "refresh.SSM", parts_->lavotron_pictures);
+    parts_->window_dark = &load_texture(parts_->textures, parts_->data, parts_->data + "Hotels/", "windowoff.tga");
     parts_->cargo = load_ssm(read_file(parts_->data + "Cargo/cargo.SSM"));
     for (const Mesh& mesh : parts_->cargo.meshes) {
         std::vector<const Image*>& own = parts_->cargo_pictures.emplace_back();
@@ -1060,7 +1120,28 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
         figure.heading = w.heading;
         return walking;
     };
+    // How long ago it took the lift, in rounds.
+    const auto rode = [&](const Walker& w) { return static_cast<float>(world.round() - w.lift.round) + fraction; };
+    // The exe's effect goes 32 of its 1024 a round, an arrival only through the second half of them.
+    const auto arrive = [&](const Walker& w, Figure& figure) {
+        if (!world.appearing(w)) return;
+        figure.suck = std::min(1023.0f, 512 + 32 * rode(w));
+        figure.ride = w.deck > w.lift.from ? Figure::kArrivesUp : Figure::kArrivesDown;
+    };
+    // What still vanishes on the deck it left.
+    const auto leave = [&](const Walker& w, Figure figure) {
+        if (w.lift.from != deck || rode(w) >= World::kVanishRounds) return;
+        figure.position = {(w.lift.x + 0.5f) * kCellSize, (w.lift.y + 0.5f) * kCellSize, 0};
+        figure.heading = w.lift.heading;
+        figure.suck = std::min(1023.0f, 32 * rode(w));
+        figure.ride = w.deck > w.lift.from ? Figure::kLeavesUp : Figure::kLeavesDown;
+        out.push_back(figure);
+    };
     for (const Scuzzer& s : world.scuzzers()) {
+        Figure left;
+        left.crate = s.load ? s.load->type : "";
+        if (s.police) left.model = Figure::kPoliceScuzzer, left.key = "PoliceScutter";
+        leave(s, left);
         if (s.deck != deck) continue;
         Figure figure;
         const bool walking = stand(s, figure);
@@ -1088,6 +1169,7 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
                       : !figure.crate.empty()                        ? "boxstand"
                                                                      : "stand";
         if (s.police) figure.model = Figure::kPoliceScuzzer, figure.key = "PoliceScutter";
+        arrive(s, figure);
         out.push_back(figure);
     }
     // A Security Column sits closed until it has its eye on somebody, comes out, turns after it and shoots.
@@ -1123,6 +1205,9 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
         out.push_back(figure);
     }
     for (const Peep& p : world.peeps()) {
+        Figure left;
+        left.model = model_of(p.race), left.key = name_key(p.race), left.take = "Stand";
+        leave(p, left);
         if (p.deck != deck || hidden(world, p)) continue;
         Figure figure;
         const bool walking = stand(p, figure);
@@ -1166,6 +1251,9 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
             if (out_again) figure.heading = (figure.heading + 1024) & 2047;
             if (works) figure.heading = ((p.place & 3) * 512) & 2047;
             figure.take = works ? "fix" : "Walk";
+            // The motel's guest waits for the door, before it and behind it.
+            if (room == "hotel_one" && !out_again && (p.busy == 0 || done >= 1)) figure.take = "Stand";
+            if (room == "hotel_one" && p.place == -2 && !out_again) figure.heading = (figure.heading + 1024) & 2047;
         } else if (room == "sick_bay") {
             in_bay(world, p, fraction, figure);
         } else if (room == "laboratory") {
@@ -1207,6 +1295,7 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
         if (p.partner && !walking && room.empty()) figure.take = talks(world.round(), p.chat, p.number, p.partner);
         figure.disease = shows(p.skin) ? p.skin : 0;
         figure.strength = static_cast<float>(p.strength) / 255;
+        arrive(p, figure);
         out.push_back(figure);
     }
     for (const Vermin& v : world.vermin()) {
@@ -1470,6 +1559,28 @@ void StationScene::work(std::vector<RecyclerPose> recyclers) {
     parts_->poses = std::move(recyclers);
 }
 
+void StationScene::occupy(std::vector<Occupancy> rooms) {
+    parts_->occupied = std::move(rooms);
+}
+
+std::vector<Occupancy> occupancies(const World& world, float fraction, Deck deck) {
+    std::vector<Occupancy> out;
+    for (size_t i = 0; i < world.rooms().size(); ++i) {
+        const Room& room = world.rooms()[i];
+        const bool motel = room.at.type == "hotel_one";
+        if ((!motel && room.at.type != "lavotron") || room.at.deck != deck || !room.built()) continue;
+        Occupancy o{room.at.x, room.at.y};
+        o.door = (room.door - room.door_moved * (1 - fraction)) / World::kDoorSteps;
+        for (const Peep& p : world.peeps()) {
+            if (p.job != Peep::Job::kUse || p.target != static_cast<int>(i)) continue;
+            if (motel && p.place >= 0) o.lit |= 1 << p.place;
+            if (!motel && p.busy >= world.walk_in(p)) o.lit |= 1;
+        }
+        out.push_back(o);
+    }
+    return out;
+}
+
 std::vector<Rise> rises(const World& world, Deck deck) {
     std::vector<Rise> out;
     for (const Room& room : world.rooms())
@@ -1500,6 +1611,9 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
     parts->blinking.clear();
     parts->things.clear();
     parts->recyclers.clear();
+    parts->holds.clear();
+    parts->motels.clear();
+    parts->lavotrons.clear();
     parts->charts.clear();
     parts->doors.clear();
     parts->sites.clear();
@@ -1689,6 +1803,9 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
             parts->recyclers.push_back({room.x, room.y, static_cast<int>(parts->things.size()), at});
         if (built && room.type == "cargo_bay")
             parts->holds.push_back({room.x, room.y, static_cast<int>(parts->things.size()), at});
+        if (built && (room.type == "hotel_one" || room.type == "lavotron"))
+            (room.type == "lavotron" ? parts->lavotrons : parts->motels)
+                .push_back({room.x, room.y, static_cast<int>(parts->things.size()), at});
         for (const StoredCrate& stored : room.cargo) {
             if (stored.waiting) continue;  // the droid has it, or has yet to fetch it
             Transform shelf = at;
@@ -2148,6 +2265,54 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
                 emit(mesh, parts_->recycler_pictures[m], part.at, nullptr, parts_->lamps, posed);
                 for (size_t i = first; i < posed.size(); ++i) posed[i].thing = r.thing;
             }
+    const auto room_part = [&](const Mesh& mesh, const std::vector<const Image*>& pictures, const Transform& at,
+                               int thing) {
+        const size_t first = posed.size();
+        emit(mesh, pictures, at, nullptr, parts_->lamps, posed);
+        for (size_t i = first; i < posed.size(); ++i) posed[i].thing = thing;
+    };
+    // The exe, 0x625670: the motel's door turns half around while its upper half rises and its lower half sinks, each
+    // by its own height. A window "roomNN" is lit while somebody is in compartment NN.
+    for (const Parts::Recycler& r : parts_->motels) {
+        const Occupancy now = parts_->occupancy_of(r);
+        Vec3 low{1e9f, 1e9f, 1e9f}, high{-1e9f, -1e9f, -1e9f};  // of the upper half
+        for (const Mesh& mesh : parts_->motel.meshes) {
+            if (mesh.name != "door1") continue;
+            for (const Vec3& p : mesh.points) {
+                low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)};
+                high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)};
+            }
+        }
+        const Vec3 pivot{(low.x + high.x) / 2, (low.y + high.y) / 2, 0};
+        for (size_t m = 0; m < parts_->motel.meshes.size(); ++m) {
+            const Mesh& mesh = parts_->motel.meshes[m];
+            if (mesh.name == "door1" || mesh.name == "door2") {
+                Transform turned = r.at;
+                turned.turn += now.door * 1024;
+                const Vec3 held = r.at.apply(pivot), moved = turned.rotate(pivot);
+                const float rise = (mesh.name == "door1" ? -1 : 1) * now.door * (high.z - low.z);
+                turned.offset = {held.x - moved.x, held.y - moved.y, r.at.offset.z + rise};
+                const size_t first = posed.size();
+                room_part(mesh, parts_->motel_pictures[m], turned, r.thing);
+                // Its picture counts as see-through like the hull's (DXT3), but the halves are solid: drawn as such
+                // they write their depth, and the platform hides what has sunk into it.
+                for (size_t i = first; i < posed.size(); ++i) posed[i].blend = false;
+            } else if (mesh.name.compare(0, 4, "room") == 0) {
+                const int number = std::atoi(mesh.name.c_str() + 4) - 1;
+                std::vector<const Image*> pictures = parts_->motel_pictures[m];
+                if (number < 0 || !(now.lit >> number & 1))
+                    for (const Image*& picture : pictures) picture = parts_->window_dark;
+                room_part(mesh, pictures, r.at, r.thing);
+            }
+        }
+    }
+    // The exe, 0x627073.
+    for (const Parts::Recycler& r : parts_->lavotrons) {
+        const char* const lamp = parts_->occupancy_of(r).lit ? "refresh engaged" : "refresh vacant";
+        for (size_t m = 0; m < parts_->lavotron.meshes.size(); ++m)
+            if (parts_->lavotron.meshes[m].name == lamp)
+                room_part(parts_->lavotron.meshes[m], parts_->lavotron_pictures[m], r.at, r.thing);
+    }
     for (const Parts::Recycler& hold : parts_->holds) {
         const auto news = std::find_if(parts_->sorting.begin(), parts_->sorting.end(),
                                        [&](const HoldPose& p) { return p.x == hold.x && p.y == hold.y; });
@@ -2282,6 +2447,7 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
             }
         }
         if (figure.burst >= 0) scatter(posed, first, figure, parts_->textures);
+        if (figure.suck >= 0) suck(posed, first, figure);
         for (size_t i = first; i < posed.size(); ++i) posed[i].thing = number;
     }
     for (const WorldTriangle& t : posed) add(t);

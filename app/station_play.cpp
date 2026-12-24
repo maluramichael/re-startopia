@@ -155,6 +155,7 @@ Frame StationPlay::view(double seconds, bool opening) {
         scene.slide(world.span().opened);
         const float share = static_cast<float>(std::max(0.0, std::min(1.0, into)));
         scene.work(recyclers(world, share));
+        scene.occupy(occupancies(world, share, deck));
         scene.treat(medidroids(world, share, deck));
         scene.sort(cargo_holds(world, share, deck));
         scene.raise(rises(world, deck));

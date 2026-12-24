@@ -115,8 +115,11 @@ int expected_rank(const Peep& p) {
 }
 
 bool hidden(const World& world, const Peep& p) {
-    return world.locked_up(p) || (p.job == Peep::Job::kUse && enters(world.rooms()[static_cast<size_t>(p.target)]) &&
-                                  p.busy >= world.walk_in(p));
+    if (world.locked_up(p)) return true;
+    if (p.job != Peep::Job::kUse) return false;
+    const Room& room = world.rooms()[static_cast<size_t>(p.target)];
+    if (room.at.type == "hotel_one") return p.place >= 0;  // behind its window
+    return enters(room) && p.busy >= world.walk_in(p);
 }
 
 std::array<float, 2> World::inside(const Peep& p) const {
@@ -151,7 +154,11 @@ std::array<float, 2> World::inside(const Peep& p) const {
         for (int q = 0; q < (piece.quarter_turns & 3); ++q) at = {-at[1], at[0]};
         return {piece.x + 0.5f + at[0], piece.y + 0.5f + at[1]};
     }
-    return {room.at.x + room.size.along / 2.0f, room.at.y + room.size.across / 2.0f};
+    std::array<float, 2> middle{0, 0};
+    // The motel's door stands half a cell from its middle towards its front, by the meshes of its model.
+    if (room.at.type == "hotel_one") middle = {0, 0.5f};
+    for (int q = 0; q < (room.at.quarter_turns & 3); ++q) middle = {-middle[1], middle[0]};
+    return {room.at.x + room.size.along / 2.0f + middle[0], room.at.y + room.size.across / 2.0f + middle[1]};
 }
 
 // Doctor and patient at the pieces, in cells from the piece's own before it is turned. Every piece has
@@ -925,6 +932,10 @@ bool World::run(Peep& p) {
         serve(p);
         return true;
     }
+    if (p.job == Peep::Job::kUse && rooms_[static_cast<size_t>(p.target)].at.type == "hotel_one") {
+        lodge(p);
+        return true;
+    }
     if (p.job == Peep::Job::kUse &&
         (rooms_[static_cast<size_t>(p.target)].at.type == "satcom" ||
          rooms_[static_cast<size_t>(p.target)].at.type == "securitycontrol" ||
@@ -947,6 +958,17 @@ bool World::run(Peep& p) {
             // What a shop sells it keeps in hand for some seconds (the exe, 0x47751E).
             if (vending || !p.wrapper) p.drops_after = vending ? 0 : round_ + (p.number % 3 + 6) * kRoundsPerSecond;
             p.wrapper = true;
+            if (!vending) {
+                // The exe, 0x476F60: a criminal may walk out without paying, one chance in 255 for each level of its
+                // crime.
+                if (p.crime > 0 && static_cast<int>(dice_.next() % 255) < p.crime)
+                    shoplifted(p);
+                else if (!p.resident) {
+                    char price[32];
+                    std::snprintf(price, sizeof(price), "ROOM_ENERGY_USE_COST_%04d", used.number);
+                    pay(p, room, data_.number(price));
+                }
+            }
         } else if (p.needs[used.need] < kNeedMost && offers(p.target)) {
             return true;
         }
@@ -958,6 +980,7 @@ bool World::run(Peep& p) {
         ++p.walked;
         if (p.walked < kRoundsPerCell) return true;
     }
+    if (appearing(p)) return true;
     if (p.halted >= round_) {  // under arrest
         if (p.partner) p.partner = 0;
         return true;
@@ -1104,7 +1127,7 @@ bool World::run(Peep& p) {
     if (p.since < 0) p.since = round_;
     if (!room_scalable(room.at.type)) face(p, room);
     if (spot > 0 || users >= places_of(room)) return true;
-    if (!p.resident) {
+    if (!p.resident && !shop(room.at.type)) {  // a shop's customer pays when it leaves
         char price[32];
         std::snprintf(price, sizeof(price), "ROOM_ENERGY_USE_COST_%04d", service(room.at.type)->number);
         pay(p, room, data_.number(price));
@@ -1129,6 +1152,75 @@ bool World::run(Peep& p) {
     ++room.uses;
     use(static_cast<size_t>(p.target));
     return true;
+}
+
+// The exe, 0x4600C0: the guest opens the door, walks in, the door shuts behind it and it is in one of the compartments.
+// To leave it waits for the door again. busy: 1 to the way in and one more, below 0 on the way out. place: -1 not in
+// yet, the compartment, -2 leaving.
+void World::lodge(Peep& p) {
+    Room& room = rooms_[static_cast<size_t>(p.target)];
+    const int way = std::max(1, walk_in(p));
+    const auto ask = [&] {
+        if (room.door_wait || (room.door_held && room.door_held != p.number)) return false;
+        room.door_held = p.number, room.closing = false;
+        return true;
+    };
+    if (p.busy < 0) {
+        if (++p.busy == 0) p.job = Peep::Job::kIdle, p.place = -1;
+        return;
+    }
+    if (p.place >= 0) {
+        if (p.needs[kSleep] < kNeedMost && offers(p.target)) return;
+        if (ask()) p.place = -2, p.busy = way + 1;
+        return;
+    }
+    if (p.place == -2) {
+        if (ask() && room.door == kDoorSteps) p.busy = -way;
+        return;
+    }
+    if (p.busy == 0) {
+        if (!offers(p.target)) p.job = Peep::Job::kIdle;
+        if (!ask() || room.door < kDoorSteps) return;
+    }
+    if (p.busy <= way) {
+        ++p.busy;
+        return;
+    }
+    if (room.door_held == p.number) {
+        room.closing = true;
+        return;
+    }
+    // Any free one of the nine.
+    const int first = static_cast<int>(dice_.next() % kCompartments);
+    for (int i = 0; i < kCompartments && p.place < 0; ++i) {
+        const int number = (first + i) % kCompartments;
+        if (std::none_of(peeps_.begin(), peeps_.end(), [&](const Peep& o) {
+                return o.job == Peep::Job::kUse && o.target == p.target && o.place == number;
+            }))
+            p.place = number;
+    }
+}
+
+void World::swing(size_t index) {
+    Room& room = rooms_[index];
+    room.door_moved = 0;
+    if (room.door_wait) {
+        --room.door_wait;
+        return;
+    }
+    if (!room.door_held) return;
+    // Whoever has it may have been beamed away, arrested or frightened off.
+    if (std::none_of(peeps_.begin(), peeps_.end(), [&](const Peep& p) {
+            return p.number == room.door_held && p.job == Peep::Job::kUse && p.target == static_cast<int>(index);
+        }))
+        room.closing = true;
+    if (!room.closing) {
+        if (room.door < kDoorSteps) ++room.door, room.door_moved = 1;
+    } else if (room.door > 0) {
+        --room.door, room.door_moved = -1;
+    } else {
+        room.door_held = 0, room.closing = false, room.door_wait = kDoorPause;
+    }
 }
 
 }  // namespace startopia
