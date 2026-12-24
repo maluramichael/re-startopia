@@ -364,7 +364,7 @@ Not built: furniture that stands free in the corridors (the engine only has it i
 | Modell in zwei Durchgängen: erst grau und durchsichtig, auf 0,88 verkleinert und zum Auge gezogen, mit Tiefe; dann dasselbe Modell in Blau oder Rot, von dem nur der Umriss übrig bleibt | Exe `0x5BD0B0` |
 | Rand von einem Feld um den Plan, blau oder rot, bis Accept | Video; Farben daraus gemessen, die Routine ist nicht gefunden |
 | Gewähltes Möbelstück als blaues oder rotes Modell über seinen Feldern | Video |
-| Helligkeit der Flächen, halbe Leuchtkraft der gesetzten Möbel über dem Bogen | nach Augenmaß |
+| Helligkeit der Flächen; die beim Einrichten gesetzten Möbel stehen in ihren eigenen Bildern auf dem Bogen | nach Augenmaß; Video |
 
 Für den ersten Durchgang schreibt ein durchsichtiges Dreieck mit `Triangle::deep` trotzdem seine Tiefe. Welche Felder verboten sind, sagt `World::blocked_cells`. Nicht gebaut: die Pfeile des Originals beim Ziehen und Einrichten.
 
@@ -406,7 +406,7 @@ The segments (`World::span`): 0 is the one the mission starts with, those before
 | Regel | Beleg |
 | --- | --- |
 | Raum: je Grundfeld 255 Bauarbeit, ein Scuzzer leistet je Runde `SCUTTER_BUILD_RATE` (15, nur als Vorgabe in der Exe) x 4 | Exe `0x46F860`, `0x441790` |
-| Baustufen Hologramm, Gerüst, Innenleben, Hülle | Original; die Grenzen in Dritteln sind vermutet |
+| Baustelle in drei Dritteln der Arbeit, siehe unten | Exe `0x5BCA40` |
 | Ein unfertiger Raum gibt und nimmt keine Energie und zählt nicht | vermutet |
 | Abnutzung je Benutzung `FURNITURE_DETERIORATION_RATE`, repariert ab `..._FIXIT`, je Runde `..._FIX_RATE` x 4 | `build changers`, Faktor aus `0x441110` |
 | Akku und Zustand `SCUTTER_BATTERY_SIZE`; je Sekunde sinkt der Akku um 2, der Zustand um 1 | Zeile `(Scutter)` unter `MOOD_INC_DEFAULT` in `moods in<NN>.txt` |
@@ -419,7 +419,19 @@ The segments (`World::span`): 0 is the one the mission starts with, those before
 | Ein Feld in zwei Runden, Laden 18 Runden, Aufheben 12 Runden, Leeren 3 Runden | vermutet |
 | Ein leerer Scuzzer bleibt stehen | vermutet |
 
-Die Vorgaben der Tuning-Werte, die keine Datei nennt, stehen in der Exe an der Stelle, die den Namen anmeldet. Gezeichnet wird `data/scutter.ssm` (MkI) mit den Takes `stand`, `Walk`, `work`, `work2`, `sweep`, `throwobject`, `charge`, `boxstand`, `boxshuffle`, Müll ist je Stück ein Teil aus `data/Garbage/garbage.SSM` (Müllkisten) oder `vending garbage.SSM` (Abfall der Gäste), ausgewählt nach der Nummer (Exe `0x402EA0`). Die getragene Kiste sitzt zwischen den Händen des Modells, kleiner als am Boden; `SCUTTER_CARRY_X`, `_Y`, `_Z` (42, 225, 179) der Exe sind noch nicht gedeutet. Die Baustufen nehmen die Form des fertigen Modells mit den Bildern `data/building/3and1.tga` und `internals.tga`, das Hologramm ist das Modell durchscheinend; wie das Original sie auflegt, ist nicht gelesen.
+Die Vorgaben der Tuning-Werte, die keine Datei nennt, stehen in der Exe an der Stelle, die den Namen anmeldet. Gezeichnet wird `data/scutter.ssm` (MkI) mit den Takes `stand`, `Walk`, `work`, `work2`, `sweep`, `throwobject`, `charge`, `boxstand`, `boxshuffle`, Müll ist je Stück ein Teil aus `data/Garbage/garbage.SSM` (Müllkisten) oder `vending garbage.SSM` (Abfall der Gäste), ausgewählt nach der Nummer (Exe `0x402EA0`). Die getragene Kiste sitzt zwischen den Händen des Modells, kleiner als am Boden; `SCUTTER_CARRY_X`, `_Y`, `_Z` (42, 225, 179) der Exe sind noch nicht gedeutet.
+
+**Baustelle** (`StationScene::raise`, `rises`): Die Höhe, bis zu der ein Modell gebaut ist, läuft in jedem Drittel der Arbeit vom Boden zu seiner Oberkante; was in einer Grube liegt, ist von Anfang an dabei (Video: der Boden des Recyclers ist nach Sekunden Gerüst). Ob die Exe die Grube zur Höhe des Modells zählt, ist nicht geklärt.
+
+| Teil | Beleg |
+| --- | --- |
+| Solange niemand gearbeitet hat: Bogen ohne Rand und darauf das Modell durchsichtig mit Umriss wie bei der Blaupause | Exe `0x614B60`, Video des zweiten Tutorials |
+| Erstes Drittel: unter der Höhe das Gerüst (`data/building/3and1.tga`), darüber die Blaupause. Die Exe füllt darüber zusätzlich flach blau (`0x80000080`); im Video ist davon am wachsenden Modell nichts zu sehen, weggelassen | Exe `0x5BCA40`, Video |
+| Zweites Drittel: unter der Höhe wächst das Innenleben (`internals.tga`) ins Gerüst | Exe `0x5BCA40` |
+| Letztes Drittel: unter der Höhe das fertige Modell, darüber Innenleben und Gerüst | Exe `0x5BCA40` |
+| Möbel eines Raums mit freiem Grundriss bleiben blau (`0x80000080`), bis der Raum steht; der Raumboden wächst auch unter ihnen | Video; der Boden darunter vermutet |
+
+Die Höhe wird an den Dreiecken geschnitten; die Zeile des Originals, die je nach Dreieck das zweite Gerüstbild `2.tga` wählt (`0x5BCE30`), ist nicht nachgebaut.
 
 Nicht gebaut: Scuzzer MkII und MkIII, Security Scuzzer, die Oberfläche zum Befehlen (Kisten tragen geht über `World::carry`), Abnutzung durch Benutzer und neuer Müll (kommen mit den Bewohnern, Schritt 5), andere Decks als das Technikdeck.
 

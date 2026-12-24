@@ -41,7 +41,8 @@ struct Ghost {
         kCells,
         kPlan,       // the sheet, the see-through model of the room on it and a rim one cell wide around it
         kConfirmed,  // the same without the rim: the plan is being furnished, its pieces are drawn with the rooms
-        kPiece       // the only fitting of the room, in colour, over its coloured cells
+        kPiece,      // the only fitting of the room, in colour, over its coloured cells
+        kSheet       // the sheet alone: under a room nobody has started to build
     };
     int x, y, along, across;  // cells
     bool fits;
@@ -114,6 +115,14 @@ struct RecyclerPose {
 };
 // Those of the sub deck, so far into the world's next round (0 to 1).
 std::vector<RecyclerPose> recyclers(const World& world, float fraction);
+
+// How far the scuzzers have come with a room that is being built.
+struct Rise {
+    int x = 0, y = 0;    // of its room, by which it is found
+    float progress = 0;  // 0 to 1
+};
+// Those of a deck.
+std::vector<Rise> rises(const World& world, Deck deck = Deck::kSub);
 
 // The beaming of a crate: how long its ghost takes to turn solid (the exe's BEAM_GHOST_TIME, 1916 ms).
 constexpr float kBeamGhostSeconds = 1.916f;
@@ -190,6 +199,8 @@ public:
 
     // How far the bulkhead to the newest segment has opened, after place().
     void slide(int bulkhead);
+    // How far the building sites are; one that is not named here is as far as the stage of its room says.
+    void raise(std::vector<Rise> rises);
     // What the recyclers do; one that is not named here is at rest.
     void work(std::vector<RecyclerPose> recyclers);
     // The crates that move; place() is not given these.

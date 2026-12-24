@@ -60,7 +60,7 @@ Jobs: (doppelt). Kämpfer: (doppelt). Klima, Platzzahlen: (einfach). Gem-Slug-Ka
 
 - Rechtsklick auf freie Fläche öffnet das Baumenü. Feste Grundrisse (Fabrik, Sammler, Dine-o-Mat) und frei skalierbare (Koje, Labor, Disco). Bei skalierbaren folgt die Möblierung. Abbruch vor Bestätigung kostet nichts. (doppelt)
 - Blaupause blau = gültig, rot = ungültig. (doppelt)
-- Scuzzer bauen sichtbar in Stufen (Hologramm, Gerüst, Innenleben, Hülle). (einfach)
+- Scuzzer bauen sichtbar in drei Schritten aus der Blaupause heraus, von unten nach oben: Gerüst, Innenleben, Hülle. (belegt, Exe `0x5BCA40` und Video)
 - Gebäude-Menü: Strom an/aus, einpacken, Info, Inhalt bearbeiten. (doppelt)
 - Einpacken gibt Hardplan, Gerätekisten und Müll zurück; stark beschädigte Bauten sind verloren. (einfach)
 

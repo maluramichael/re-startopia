@@ -32,7 +32,7 @@ Interface | Mission selection | front_end_click_to_mission_1,saved_games_and_pro
 Interface | Animated menu ship | front_end_animation
 Interface | Game interface and panels | mission_1_is_won,station_mission_1_crates_become_rooms,mission_panel_moves_the_camera,station_interface
 Interface | Unpack a crate and place its blueprint | station_mission_1_crates_become_rooms,station_crate_window
-Interface | Build menu and blueprints | station_mission_1_crates_become_rooms,station_blueprint_shows_the_room,tutorial_1_is_finished
+Interface | Build menu and blueprints | station_mission_1_crates_become_rooms,station_blueprint_shows_the_room,station_built_part_grows_with_the_work,tutorial_1_is_finished
 Interface | Resize and move a drawn floor plan | station_mission_1_crates_become_rooms
 Interface | Room editing and furniture placement | world_berth_with_five_bunks,station_mission_1_crates_become_rooms
 Interface | Alien information window | world_applications,station_mission_1_crates_become_rooms

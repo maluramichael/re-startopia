@@ -883,6 +883,56 @@ RE_TEST_DATA(station_blueprint_shows_the_room) {
     check(count(drawn({13, 10, 2, 3, false, Ghost::kPiece, brig, {}}), true) > 20, "the model of the cell");
 }
 
+// A room that is being built: its blueprint model gives way to what has been built, from the bottom up.
+RE_TEST_DATA(station_built_part_grows_with_the_work) {
+    const std::string dir = game_dir + "/app";
+    const MissionStart start = load_mission(dir, 1);
+    const World world(dir, 1, start);
+    StationScene scene(dir, start);
+    const Camera camera;
+    std::vector<RoomPlacement> rooms;
+    for (const Room& room : world.rooms()) rooms.push_back(room.at);
+    const auto picture = [&](float progress) {
+        scene.raise({{8, 7, progress}});
+        Frame frame;
+        frame.triangles = scene.view(camera, 0, false);
+        Image out(kSceneWidth, kSceneHeight);
+        compose(frame, out);
+        return std::pair{frame.triangles, out};
+    };
+    const auto differing = [](const Image& a, const Image& b) {
+        size_t n = 0;
+        for (size_t i = 0; i < a.px.size(); ++i) n += a.px[i] != b.px[i];
+        return n;
+    };
+    // How much of the picture the see-through model takes: what has not been built.
+    const auto blueprint = [](const std::vector<Triangle>& triangles) {
+        float sum = 0;
+        for (const Triangle& t : triangles) {
+            if (!t.blend || !t.deep) continue;
+            const RasterVertex* v = t.v;
+            sum += std::abs((v[1].x - v[0].x) * (v[2].y - v[0].y) - (v[2].x - v[0].x) * (v[1].y - v[0].y));
+        }
+        return sum;
+    };
+    rooms.push_back({"port", 8, 7, Deck::kSub, 0});
+    rooms.back().stage = 0;
+    scene.place(rooms, {}, {});
+    const float all = blueprint(picture(0).first), half = blueprint(picture(0.16f).first),
+                little = blueprint(picture(0.3f).first);
+    check(all > half && half > little && little > 0, "the blueprint gives way to the scaffold");
+    check(blueprint(picture(0.34f).first) == 0, "and is gone after the first third");
+    const Image scaffold = picture(0.34f).second;
+    check(differing(picture(0.45f).second, scaffold) < differing(picture(0.65f).second, scaffold),
+          "the machinery grows in the second");
+    const Image early = picture(0.7f).second, late = picture(0.85f).second, done = picture(0.999f).second;
+    rooms.back().stage = kStageBuilt;
+    scene.place(rooms, {}, {});
+    const Image built = picture(1).second;
+    check(differing(early, built) > differing(late, built) && differing(late, built) > differing(done, built),
+          "the finished model grows in the last");
+}
+
 // The player's first actions in mission 1, clicked through the station camera: beam a crate into the pattern buffer,
 // unpack it, place the room, and so on to the charger.
 RE_TEST_DATA(station_mission_1_crates_become_rooms) {
@@ -935,17 +985,26 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
         check(write_bmp(std::string(folder) + "/" + name + ".bmp", picture), "write " + name);
     };
 
-    // The scuzzers build what was placed; a picture of each stage of the first room.
+    // The scuzzers build what was placed; pictures of the port and the berth before they start and in each third.
     const auto build = [&](const char* type) {
-        int stage = 0;
+        const float wanted[] = {0, 1 / 6.0f, 1 / 2.0f, 5 / 6.0f};
+        size_t taken = 0;
+        float before = 0;
         for (int round = 0; round < 2000 && !world.count(type); ++round) {
             world.step();
-            const RoomPlacement& site = world.rooms().back().at;
-            if (type == std::string("port") && site.stage != stage && site.stage < kStageBuilt) {
+            const std::vector<Rise> risen = rises(world);
+            if ((type != std::string("port") && type != std::string("berth")) || risen.empty()) continue;
+            check(risen.back().progress >= before, "the work only grows");
+            before = risen.back().progress;
+            if (taken < std::size(wanted) && before >= wanted[taken]) {
                 redraw();
-                shot(("port_stage_" + std::to_string(stage = site.stage)).c_str());
+                scene.raise(risen);
+                const std::string name = std::string(type) + "_built_" + std::to_string(taken++);
+                shot(name.c_str());
+                closeup(name + "_near", world.rooms().back().at.x + 2, world.rooms().back().at.y + 3);
             }
         }
+        if (type == std::string("port")) check(taken == std::size(wanted), "a picture of every third");
         check(world.count(type) == 1, std::string(type) + "_count once the scuzzers are done");
         redraw();
     };

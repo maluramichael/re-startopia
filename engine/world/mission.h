@@ -47,7 +47,7 @@ struct Fitting {
     int quarter_turns = 0;
 };
 
-// How far a room is drawn: 0 a hologram, 1 its scaffold, 2 its insides, 3 finished.
+// The third of the work a room is in: 0 its scaffold grows, 1 its insides, 2 its shell; 3 finished.
 constexpr int kStageBuilt = 3;
 constexpr int kStagePlan = -1;  // of a room that is still being furnished
 // What a factory can have in its queue (the exe, 0x47F460).

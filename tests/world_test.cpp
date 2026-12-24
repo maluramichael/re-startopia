@@ -315,7 +315,7 @@ RE_TEST(world_scuzzers_build_what_is_placed) {
     steps(world, 600);
     check(world.count("port") == 0 && world.scutter_count() == 0 && world.rooms()[2].work == 0,
           "without scuzzers it stays unbuilt");
-    check(world.rooms()[2].at.stage == 0 && !world.rooms()[2].working(), "a hologram, and it does nothing");
+    check(world.rooms()[2].at.stage == 0 && !world.rooms()[2].working(), "a building site, and it does nothing");
     check(world.energy.demand == 0, "a building site takes no energy");
 
     add_scuzzer(world, 1, 28);
