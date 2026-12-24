@@ -56,10 +56,8 @@ void World::evacuate(Deck deck, int segment, int seconds) {
 // ponytail: the original also flees to the deck above or below; nobody changes the deck here yet.
 bool World::flee(Peep& p) {
     const int here = segment_of(p.x);
-    // Who is at a deed or a fight stays, and so do the residents of the four fighting races (the exe, 0x4A6840).
-    const bool stays =
-        p.job == Peep::Job::kAttack || p.job == Peep::Job::kPlant ||
-        (p.resident && (p.race == "salt_hog" || p.race == "grey" || p.race == "gor" || p.race == "targ"));
+    // Who is at a deed or a fight stays.
+    const bool stays = p.job == Peep::Job::kAttack || p.job == Peep::Job::kPlant;
     if (p.crime < 0 || stays || p.job == Peep::Job::kFlee || p.job == Peep::Job::kLeave || !scared(p.deck, here))
         return false;
     int to = 0;
