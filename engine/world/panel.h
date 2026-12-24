@@ -70,6 +70,8 @@ public:
     std::vector<std::string> take_sounds();
     // Shows a text of the game ("general_Saved") in the line at the bottom for ten seconds.
     void note(const std::string& key) { note_ = texts_.get(key), note_until_ = -1; }
+    // A text with these numbers in place of its %d, in the order they come.
+    void note(const std::string& key, const std::array<int, 2>& numbers);
     // The same, and the voice that says it (data/Speech/<language>/general/..., else the English one): what the
     // original does for a click that is refused (exe 0x508FB0, 0x539EA0).
     void say(const std::string& key);

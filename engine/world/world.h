@@ -702,7 +702,9 @@ public:
         return (n == span_.first - 1 || n == span_.end()) && n >= -kGridSegmentsBefore &&
                n < kGridSegments - kGridSegmentsBefore && offered_ >> (n & 15) & 1;
     }
-    // The player's click on the bulkhead. false if it cannot be opened.
+    // What opening it costs: the mission's SEGMENT_FROM_SCRATCH_COST (exe 0x4FB3A0).
+    int segment_price() const { return data_.number("SEGMENT_FROM_SCRATCH_COST"); }
+    // The player's click on the bulkhead. false if it cannot be opened or the energy is short of the price.
     bool open_segment(int n);
     // x counts along the whole ring, y across the tube; nullptr if the cell is free.
     const Room* room_at(Deck deck, int x, int y) const;

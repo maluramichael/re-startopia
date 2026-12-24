@@ -54,6 +54,7 @@ Station | Hull, bio doors, hub and space seen from outside | station_exterior
 Station | Collector plasma ball and lightning, node ring, blinking lights | station_mission_1
 Station | Three decks of sixteen segments | -
 Station | Open and close segment doors | world_second_segment_is_used,world_segment_before_the_first_is_used,station_both_segments,station_left_bulkhead,mission_1_is_won
+Station | Opening a segment costs the mission's price | station_bulkhead_price
 Station | Game rounds and world state | world_rooms_take_their_cells,world_mission_1_energy
 Station | Energy and power supply | world_energy_runs_out,world_mission_1_energy
 Station | Segment upkeep and energy from content visitors | -

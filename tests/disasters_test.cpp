@@ -40,6 +40,7 @@ struct Site {
     void open_next_segment() {
         const int next = world.span().end();
         world.offer_segment(next);
+        world.energy.stored += world.segment_price();  // the sandbox charges for it
         check(world.open_segment(next), "the next segment");
         run(400);  // until the bulkhead is open
     }

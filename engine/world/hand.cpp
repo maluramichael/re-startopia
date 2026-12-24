@@ -27,7 +27,8 @@ constexpr Hand::Button kButtons[] = {Hand::kUnpack,  Hand::kRotate, Hand::kCance
 constexpr int kWindowWide = 162, kRowHigh = 12, kPanelHigh = 95;
 // Colours premultiplied by alpha, for the see-through slots and lists.
 constexpr uint32_t kSlotBack = 0xA0104050u, kListBack = 0xD0081418u, kMarkBack = 0xFF205060u;
-constexpr uint32_t kCyan = 0x30E0C0, kWhite = 0xF0F0F0;
+constexpr uint32_t kCyan = 0x30E0C0, kWhite = 0xF0F0F0, kRed = 0xFF0000;
+constexpr int kPriceTop = 107;  // the text in the dark bar of "32unlock price"
 
 Rect panel_at(int ui_width, int ui_height) {
     return {ui_width * 68 / 100, ui_height * 57 / 100 + 66, kWindowWide, kPanelHigh};
@@ -797,7 +798,11 @@ bool Hand::press(const Camera& camera, World& world) {
         const int segment = door_->segment;
         door_.reset();
         if (button->contains(ui_x_, ui_y_)) {
-            if (!world.open_segment(segment)) return false;
+            if (!world.open_segment(segment)) {
+                if (world.energy.stored < world.segment_price())
+                    shortfall_ = {world.segment_price(), world.energy.stored};
+                return false;
+            }
             actions_.push_back("segmentdoor");
             return true;
         }
@@ -1341,10 +1346,14 @@ void Hand::draw(const World& world, std::vector<Layer>& out) {
     draw_alien(world, out);
     draw_crate(world, out);
     if (const std::optional<Rect> at = door_button()) {
-        Image& image = pictures_["bulkhead button"];
+        // The price stands in the bar at the foot of the picture, red while the energy is short (exe 0x569E10).
+        const std::string price = std::to_string(world.segment_price());
+        const bool short_of = world.energy.stored < world.segment_price();
+        Image& image = pictures_["bulkhead button " + price + (short_of ? "*" : "")];
         if (image.px.empty()) {
             image = Image(at->w, at->h);
-            draw_sprite(image, art("door icons/32unlock"), {0, 0, at->w, at->h}, 0, 0);
+            draw_sprite(image, art("door icons/32unlock price"), {0, 0, at->w, at->h}, 0, 0);
+            font_.draw(image, price, (at->w - font_.width(price)) / 2, kPriceTop, short_of ? kRed : kWhite);
         }
         add(*at, image);
     }

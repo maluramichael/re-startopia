@@ -428,6 +428,12 @@ void MissionPanel::update(const MissionRun& script, double seconds) {
     }
 }
 
+void MissionPanel::note(const std::string& key, const std::array<int, 2>& numbers) {
+    note(key);
+    for (const int number : numbers)
+        if (const size_t at = note_.find("%d"); at != std::string::npos) note_.replace(at, 2, std::to_string(number));
+}
+
 void MissionPanel::say(const std::string& key) {
     note(key);
     const auto [prefix, rest] = split(lower(key));

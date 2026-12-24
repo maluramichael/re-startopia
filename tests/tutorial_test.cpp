@@ -308,7 +308,10 @@ struct Play {
             }
             if (t.what == "segmentdoor") {
                 if (const std::optional<Rect> button = station.hand.door_button()) {
+                    const int stored = world().energy.stored, segments = world().segments();
                     left(*button);
+                    if (world().segments() > segments)
+                        check(world().energy.stored <= stored - world().segment_price(), "the segment is paid");
                     return;
                 }
                 const std::array<int, 2> to = look_at(world().span().end_cell() - 0.5f, 8.5f);

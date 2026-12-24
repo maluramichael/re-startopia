@@ -618,7 +618,7 @@ bool Autopilot::start_something(const StationPlay& play) {
     const World& world = play.world;
     const int w = play.layout().ui_width, h = play.layout().ui_height;
     plan_.reset();
-    if (world.can_open(world.span().end())) {
+    if (world.can_open(world.span().end()) && world.energy.stored >= world.segment_price()) {
         step_ = "Opening a new segment";
         // The right button on the bulkhead brings up the button that opens it.
         if (const std::optional<Rect> button = play.hand.door_button()) {

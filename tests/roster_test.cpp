@@ -439,6 +439,44 @@ RE_TEST_DATA(station_cargo_hold) {
     play.shot("cargo_hold_barrier");
 }
 
+// The price on the bulkhead's button (tutorial 2 names none, so 10000): short of it only the message comes, else the
+// click takes it.
+RE_TEST_DATA(station_bulkhead_price) {
+    Player play(game_dir, 31);
+    StationPlay& station = play.station;
+    World& world = station.world;
+    const int end = world.span().end_cell();
+    station.camera.position = {(end - 9.0f) * kCellSize, 16.0f * kCellSize, -900};
+    station.camera.yaw = 1536, station.camera.pitch = 60;
+    play.run(24);
+    world.offer_segment(world.span().end());
+    const auto click = [&] {
+        const auto on = screen_of(station.camera, {(end - 0.5f) * kCellSize, 15.5f * kCellSize, 0});
+        check(on.has_value(), "in view");
+        if (!on) return;
+        station.point((*on)[0], (*on)[1]);
+        station.cancel();
+        check(station.hand.door_button().has_value(), "the button is up");
+        if (const std::optional<Rect> button = station.hand.door_button()) {
+            play.shot("bulkhead_price_" + std::to_string(world.energy.stored));
+            const re::ViewRect v = station.layout().place(*button);
+            station.point(v.x + v.w / 2, v.y + v.h / 2);
+            play.press();
+        }
+    };
+    check(world.segment_price() == 10000, "the default price");
+    world.energy.stored = 9999;
+    click();
+    check(world.segments() == 1 && world.energy.stored == 9999, "short of energy nothing opens");
+    check(station.panel.noted().find("10000") != std::string::npos &&
+              station.panel.noted().find("9999") != std::string::npos,
+          "and the line says the price and what there is");
+    play.shot("bulkhead_price_short");
+    world.energy.stored = 25000;
+    click();
+    check(world.segments() == 2 && world.energy.stored == 15000, "the price is taken");
+}
+
 // The bulkhead before the first segment too has its button once the script offers it, and the camera may go there.
 RE_TEST_DATA(station_left_bulkhead) {
     Player play(game_dir, 3);

@@ -709,7 +709,8 @@ bool World::order(const RoomPlacement& at) {
 }
 
 bool World::open_segment(int n) {
-    if (!can_open(n)) return false;
+    if (!can_open(n) || energy.stored < segment_price()) return false;
+    energy.take(segment_price());
     offered_ &= ~(1 << (n & 15));
     span_.moving = n < span_.first ? span_.first : n;
     span_.first = std::min(span_.first, n);

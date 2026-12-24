@@ -307,6 +307,7 @@ void StationPlay::press() {
     }
     if (hand.press(shown_, world)) redraw();
     for (const std::string& key : hand.take_notices()) panel.say(key);
+    if (const auto numbers = hand.take_shortfall()) panel.note("interface_OpeningFreshSegXYouOnlyHaveY", *numbers);
     tell_script();
 }
 

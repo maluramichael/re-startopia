@@ -57,6 +57,7 @@ std::string made_up_game() {
           "ROOM_ENERGY_USE_COST_0013                                            50\r\n"
           "ROOM_ENERGY_USE_COST_0024                                            20\r\n"
           "PLAYER_1_SEGMENT                                                      0\r\n"
+          "SEGMENT_FROM_SCRATCH_COST                                           100\r\n"
           "PEEP_COST_HIRE_SCALER                                                25\r\n");
     write(dir + "/missions/00/moods in00.txt",
           "MOOD_AT_BIRTH: at the start\r\n10000 10000 10000 10000 10000 (Scutter)\r\n"
@@ -913,7 +914,11 @@ RE_TEST(world_second_segment_is_used) {
           "shut");
     check(!world.open_segment(1), "not offered");
     world.offer_segment(1);
+    world.energy.stored = 99;
+    check(!world.open_segment(1) && world.segments() == 1 && world.energy.stored == 99, "one short of the price");
+    world.energy.stored = 1000;
     check(world.open_segment(1) && world.segments() == 2 && world.span().opened == 0, "opened");
+    check(world.energy.stored == 900, "and paid");
     check(world.can_place(charger) && world.free_cell(Deck::kSub, 24, 10), "the player's");
     world.buffer.push_back({"hard_plan_crate", "charger", 0, 0, Deck::kSub, 0});
     check(world.unpack(0, 24, 10, Deck::kSub, 0), "a site behind it");

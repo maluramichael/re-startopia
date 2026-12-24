@@ -6,6 +6,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "gfx/canvas.h"
@@ -134,6 +135,8 @@ public:
         if (!shown(world, kAccept)) return std::nullopt;
         return button(kAccept, ui_.ui_width, ui_.ui_height);
     }
+    // Price and stored energy of a bulkhead click the energy was short for, read once.
+    std::optional<std::array<int, 2>> take_shortfall() { return std::exchange(shortfall_, std::nullopt); }
     // Where the edit button of a room's window and the button over a bulkhead are, while they are shown.
     std::optional<Rect> edit_button(const World& world) const {
         if (!shown(world, kEdit)) return std::nullopt;
@@ -228,6 +231,7 @@ private:
     std::optional<Door> door_;
     std::string tool_;  // the piece to set down; none while the plan itself is still open
     std::vector<std::string> actions_, sounds_, notices_;
+    std::optional<std::array<int, 2>> shortfall_;
     std::string dir_;
     Texts texts_;
     Font font_;
