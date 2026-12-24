@@ -140,6 +140,7 @@
   "security_brig_holds_one_convict_a_cell",
   "security_column_reports_criminals",
   "security_column_shoots_agents_only",
+  "security_column_shows_its_range",
   "security_residents_panic_or_fight_back",
   "security_saved_and_changed",
   "security_sentence_and_after",
