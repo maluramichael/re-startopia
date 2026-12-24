@@ -125,18 +125,22 @@ public:
     std::vector<std::string> pieces(const World& world) const;
 
     // kHire hires the chosen visitor, kFire fires the chosen resident, kPromote gives it the next rank. kAccept and
-    // kDecline are those of the build window.
-    enum Button { kUnpack, kRotate, kCancel, kAccept, kHire, kFire, kDecline, kPromote, kEdit };
+    // kDecline are those of the build window and, after kDemolish, the two bars of a room's window: tear it down, or
+    // leave it. kPower, kEdit and kDemolish are the three slots of that window, which the factory and the cargo hold
+    // share (their middle slot is their own).
+    enum Button { kUnpack, kRotate, kCancel, kAccept, kHire, kFire, kDecline, kPromote, kEdit, kPower, kDemolish };
     // Where the Accept button of the build window is, while it is shown.
     std::optional<Rect> accept_button(const World& world) const {
         if (!shown(world, kAccept)) return std::nullopt;
         return button(kAccept, ui_.ui_width, ui_.ui_height);
     }
     // Where the edit button of a room's window and the button over a bulkhead are, while they are shown.
-    std::optional<Rect> edit_button() const {
-        if (room_ < 0) return std::nullopt;
+    std::optional<Rect> edit_button(const World& world) const {
+        if (!shown(world, kEdit)) return std::nullopt;
         return button(kEdit, ui_.ui_width, ui_.ui_height);
     }
+    // A merchant's ship lies in the star dock: it cannot be torn down then (the exe, 0x54C5A0).
+    void docked(bool ship) { docked_ = ship; }
     std::optional<Rect> door_button() const;
     // Where they are in a window this many interface pixels large.
     static Rect slot(int index, int ui_width = kScreenWidth, int ui_height = kScreenHeight);
@@ -188,7 +192,9 @@ private:
     std::vector<Shelf> shelves(const World& world) const;  // all kinds of the chosen category in the open hold
     std::optional<bool> press_hold(World& world);          // as press(); nothing: the click was not on its window
     void draw_hold(const World& world, std::vector<Layer>& out);
-    void draw_panel(const std::string& title, std::vector<Layer>& out);  // the foot of a list with only Decline
+    // The room whose window is up, also that of the open factory or cargo hold; an index into rooms(), -1: none.
+    int panel_room() const { return room_ >= 0 ? room_ : factory_ >= 0 ? factory_ : hold_; }
+    void draw_room(const World& world, std::vector<Layer>& out);
     void draw_alien(const World& world, std::vector<Layer>& out);
     void draw_crate(const World& world, std::vector<Layer>& out);
 
@@ -213,7 +219,8 @@ private:
     bool standing_ = false;  // that crate is being unpacked, instead of one from the buffer
     int editing_ = -1;       // index of that room, -1: draft_ is a new one
     int factory_ = -1, hold_ = -1, category_ = -1, page_ = 0;
-    int room_ = -1;  // the room whose window is up
+    int room_ = -1;                              // the room whose window is up
+    bool demolishing_ = false, docked_ = false;  // its demolish button was pressed: the two bars are lit
     struct Door {
         int segment;     // behind the bulkhead
         int ui_x, ui_y;  // of the pointer when its button came up

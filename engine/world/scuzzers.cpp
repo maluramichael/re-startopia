@@ -329,7 +329,7 @@ void World::work(Scuzzer& s) {
             } else {
                 const auto junk = std::find_if(portables.begin(), portables.end(),
                                                [&](const PortablePlacement& p) { return sweepable(p) && here(p); });
-                if (junk->type == kDeadBody) worth = recycle_value(*junk);
+                if (junk->type == kDeadBody || junk->value) worth = recycle_value(*junk);
                 forget_orders(*junk);
                 portables.erase(junk);
             }

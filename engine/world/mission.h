@@ -73,6 +73,10 @@ struct PortablePlacement {
     int number = 0, died = 0, skin = 0;        // a body's: the number of the peep, the round of its death, Peep::skin
 };
 constexpr const char *kBeamedScuzzer = "scuzzer", *kDeadBody = "body", *kBeamedPiece = "furniture";
+// A piece of furniture that goes into a room as it is: beamed up, or in the crate a demolished room leaves.
+inline bool is_piece(const PortablePlacement& p) {
+    return p.type == kBeamedPiece || p.type == "furniture_crate";
+}
 
 // How much of its rot is to be seen on a crate: from the half on, 0 to 8.
 inline int rot_look(const PortablePlacement& crate) {

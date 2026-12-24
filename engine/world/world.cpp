@@ -344,7 +344,8 @@ bool World::put_down(size_t slot, Deck deck, int x, int y, int quarter_turns) {
         add_room(at, room_footprint(at));
         return true;
     }
-    if (buffer[slot].type == kBeamedPiece) {
+    // A furniture crate goes into a room like a beamed piece and stays a crate on the open floor.
+    if (buffer[slot].type == kBeamedPiece || (under && buffer[slot].type == "furniture_crate")) {
         if (!under || !under->built() || !room_scalable(under->at.type)) return false;
         const Fitting piece = against_wall(under->at, {buffer[slot].content, x, y, quarter_turns});
         if (!can_fit(under->at, piece)) return false;
@@ -412,7 +413,7 @@ bool World::unpack(const PortablePlacement& crate, int x, int y, Deck deck, int 
         if (crate.type != "hard_plan_crate") return false;
         const RoomPlacement at{crate.content, x, y, deck, quarter_turns};
         if (!can_place(at)) return false;
-        add_site(at);
+        add_site(at, true);
     }
     return true;
 }
@@ -469,9 +470,10 @@ void World::hold_open(const PortablePlacement* crate) {
 }
 
 // A room as the player places it: nothing of it stands until the scuzzers have built it.
-void World::add_site(const RoomPlacement& at) {
+void World::add_site(const RoomPlacement& at, bool packed) {
     add_room(at, room_footprint(at));
     Room& room = rooms_.back();
+    room.packed = packed;
     room.work_needed = room.size.along * room.size.across * kWorkPerCell;
     room.at.stage = 0;
     reorder();
@@ -526,7 +528,7 @@ bool World::build(const PortablePlacement& crate, const RoomPlacement& plan) {
     if (crate.type != "hard_plan_crate" || crate.content != plan.type || !room_scalable(plan.type) ||
         !can_place(plan) || !sound(plan, plan.fittings) || !afford(price(plan)))
         return false;
-    add_site(plan);
+    add_site(plan, true);
     return true;
 }
 

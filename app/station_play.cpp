@@ -209,7 +209,7 @@ void StationPlay::draw_pointer(std::vector<Layer>& out) {
     std::optional<Rect> button;
     if (t.what == "opencratebutton") button = hand.crate_icon(world);
     if (t.what == "roompanelokbutton") button = hand.accept_button(world);
-    if (t.what == "addfurniturebutton") button = hand.edit_button();
+    if (t.what == "addfurniturebutton") button = hand.edit_button(world);
     if (t.what == "segmentdoor") button = hand.door_button();
     // A point on the deck in view.
     const auto at_grid = [&](float x, float y, float height) {
@@ -329,6 +329,7 @@ void StationPlay::tell_script() {
 void StationPlay::redraw() {
     drawn_ = world.revision();
     docked_ = merchant_docked();
+    hand.docked(docked_);
     stale_ = true;  // put together when a picture is asked for: every click on a panel comes here
     camera.max_x = world.span().end_cell() * kCellSize - 356;
     camera.min_x = world.span().first_cell() * kCellSize + 512;

@@ -62,7 +62,7 @@ Jobs: (doppelt). Kämpfer: (doppelt). Klima, Platzzahlen: (einfach). Gem-Slug-Ka
 - Blaupause blau = gültig, rot = ungültig. (doppelt)
 - Scuzzer bauen sichtbar in drei Schritten aus der Blaupause heraus, von unten nach oben: Gerüst, Innenleben, Hülle. (belegt, Exe `0x5BCA40` und Video)
 - Gebäude-Menü: Strom an/aus, einpacken, Info, Inhalt bearbeiten. (doppelt)
-- Einpacken gibt Hardplan, Gerätekisten und Müll zurück; stark beschädigte Bauten sind verloren. (einfach)
+- Einpacken gibt Hardplan und Gerätekisten zurück, der Wert der Türen liegt als Müll da; beschädigte Räume geben nur Müll. Einen eigenen Info- oder Einpack-Knopf hat das Fenster nicht, Abriss ist Einpacken. (belegt, Exe `0x523750` und `0x54B950`; Einzelheiten in `architecture.md`)
 
 Baupreise laut Menü-Abbildung im Handbuch (einfach):
 

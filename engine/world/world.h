@@ -171,7 +171,10 @@ struct Room {
     // takes kShineFade rounds to come and to go.
     static constexpr int kShineFade = 26;
     int shone = 0, shines = -1000;
-    CargoDroid droid;  // cargo hold only
+    // Laboratory: the crate that lies on the analyser while studies names something; it comes out when the room goes.
+    std::optional<PortablePlacement> sample;
+    bool packed = false;  // planned from a crate: a building site of it goes back into one
+    CargoDroid droid;     // cargo hold only
     // Security Column: the number of the peep it has its eye on, 0: none, the round it came out or went back, the round
     // of its last shot.
     int watches = 0, roused = -1000, fired = -1000;
@@ -447,6 +450,13 @@ public:
     // A bench, lamp or litter bin standing free (room_is_furniture): the same, into the buffer as a piece of furniture
     // that comes down on any free cells again (can_stand). false while somebody is on the way to it.
     bool beam_free(size_t room);
+    // The power switch of a room's window; a collector has none.
+    bool switch_room(size_t room);
+    // Tears a room down (beam.cpp). One that shows no damage comes back as a crate with its plan, once it is built
+    // every piece of furniture as a crate of its own; a building site from the build menu and a damaged room bring the
+    // room's RecycleValue instead, and so does every door. Of a finished room that lies around as rubbish for the
+    // scuzzers, a site pays it back at once. Whoever had to do with the room lets go of it.
+    bool demolish(size_t room);
     // Whether such a piece fits on the cells of that placement: all of them free floor, nothing else asked.
     bool can_stand(const RoomPlacement& at) const;
     // The crate in buffer[slot] goes back onto the floor, whatever it is also into a recycler, medical supplies into a
@@ -773,7 +783,7 @@ private:
     void add_scuzzer(Deck deck, int x, int y, bool police);
     bool build(const PortablePlacement& crate, const RoomPlacement& plan);
     void tag_price(int amount, const Room& room);
-    void add_site(const RoomPlacement& at);
+    void add_site(const RoomPlacement& at, bool packed = false);
 
     // contagion.cpp
     // One of the numbered walkers; nullptr if it is gone.

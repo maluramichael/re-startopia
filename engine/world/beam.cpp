@@ -99,21 +99,95 @@ bool World::can_stand(const RoomPlacement& at) const {
     return true;
 }
 
+bool World::switch_room(size_t room) {
+    if (room >= rooms_.size() || rooms_[room].at.type == "collector" || room_is_furniture(rooms_[room].at.type))
+        return false;
+    rooms_[room].switched_on = !rooms_[room].switched_on;
+    ++revision_;
+    return true;
+}
+
+// The exe, 0x523750. assumption: what else a room holds (the factory's orders, rubbish in the recycler, supplies and
+// shop stock) is lost with it.
+bool World::demolish(size_t index) {
+    if (index >= rooms_.size() || room_is_furniture(rooms_[index].at.type)) return false;
+    const Room room = rooms_[index];
+    const RoomPlacement& at = room.at;
+    const bool damaged = room.wear > data_.number("ROOM_DETERIORATION_START");
+    const int shell = data_.room(at.type).recycle_value;
+    const int middle = at.x + room.size.along / 2, deep = at.y + room.size.across / 2;
+    std::vector<PortablePlacement> crates;
+    int back = 0;
+    for (const Fitting& f : at.fittings) {
+        if (f.type == "door")
+            back += shell;
+        else if (room.built() && !damaged)
+            crates.push_back({"furniture_crate", f.type, f.x, f.y, at.deck});
+        else
+            back += data_.furniture(f.type).recycle_value;
+    }
+    if (!damaged && (room.built() || room.packed))
+        crates.push_back({"hard_plan_crate", at.type, middle, deep, at.deck});
+    else
+        back += shell;
+    // What lay on the analyser and on the shelves of a hold stays on the floor (the exe, 0x576D70).
+    if (room.sample && !room.studies.empty()) {
+        crates.push_back(*room.sample);
+        crates.back().x = middle, crates.back().y = deep, crates.back().deck = at.deck;
+    }
+    for (const StoredCrate& stored : at.cargo) {
+        crates.push_back(stored.crate);
+        crates.back().x = at.x + stored.slot % room.size.along;
+        crates.back().y = at.y + stored.slot / room.size.along % room.size.across;
+        crates.back().deck = at.deck;
+    }
+
+    erase_room(index);
+    for (const PortablePlacement& crate : crates) add_portable(crate);
+    if (!back) return true;
+    if (!room.built()) {
+        energy.take(-back);
+        tag_price(back, room);
+        return true;
+    }
+    // Pieces of rubbish that carry the value, over the floor where the room stood.
+    const int pieces = static_cast<int>(at.fittings.size()) / 4 + 5;
+    for (int i = 0; i < pieces; ++i) {
+        PortablePlacement junk{"junk", "", at.x + (i * 3 + 1) % room.size.along, at.y + i * room.size.across / pieces,
+                               at.deck};
+        junk.value = back / pieces;
+        add_portable(junk);
+    }
+    return true;
+}
+
 void World::erase_room(size_t room) {
     const int gone = static_cast<int>(room);
     for (std::vector<int>& deck : cells_)
         for (int& cell : deck) cell = cell == gone ? -1 : cell - (cell > gone);
     rooms_.erase(rooms_.begin() + static_cast<std::ptrdiff_t>(room));
+    // Whoever had to do with it lets go: a peep in it stands where it was (the exe, goal 0x12).
     for (Peep& p : peeps_) {
         if (p.job == Peep::Job::kGo || p.job == Peep::Job::kUse || p.job == Peep::Job::kLeave ||
-            p.job == Peep::Job::kSmash)
-            p.target -= p.target > gone;
-        p.bin -= p.bin > gone;
+            p.job == Peep::Job::kSmash || p.job == Peep::Job::kPlant) {
+            if (p.target == gone)
+                p.job = Peep::Job::kIdle, p.place = p.came = p.since = -1, p.stride = p.busy = 0;
+            else
+                p.target -= p.target > gone;
+        }
+        p.bin = p.bin == gone ? -1 : p.bin - (p.bin > gone);
     }
-    for (Scuzzer& s : scuzzers_)
-        if (has_room(s)) s.target -= s.target > gone;
-    for (Room& r : rooms_) r.arm.collector -= r.arm.collector > gone;
+    for (Room& r : rooms_) r.arm.collector = r.arm.collector == gone ? -1 : r.arm.collector - (r.arm.collector > gone);
     reorder();
+    for (Scuzzer& s : scuzzers_) {
+        if (!has_room(s)) continue;
+        if (s.target != gone) {
+            s.target -= s.target > gone;
+            continue;
+        }
+        if (s.load) lay_down(s, grid_cell(s.x, s.y));
+        s.job = Scuzzer::Job::kIdle, s.busy = 0;
+    }
     ++revision_;
 }
 

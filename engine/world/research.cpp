@@ -199,6 +199,7 @@ bool World::analyse(size_t room, const PortablePlacement& crate) {
     const std::string found = lesson(crate);
     if (found.empty()) return false;
     lab.studies = found;
+    lab.sample = crate;
     // What has just been put there shows for four rounds of the laboratory's (the exe, lab + 0x12D).
     shine(lab, round_, round_ + 4 * kRoundsPerSecond);
     // Technology out of its crate needs no more than one look (the exe, 0x4154DD).

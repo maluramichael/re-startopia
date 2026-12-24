@@ -301,7 +301,7 @@ struct Play {
                     }
             }
             if (t.what == "addfurniturebutton") {
-                const std::optional<Rect> edit = station.hand.edit_button();
+                const std::optional<Rect> edit = station.hand.edit_button(world());
                 check(edit.has_value(), "the room's window is up: " + progress());
                 left(*edit);
                 return;

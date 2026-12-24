@@ -20,8 +20,9 @@ constexpr float kCrateMiddle = 58;
 // The buttons in the bottom left.
 constexpr std::pair<Hand::Button, const char*> kCorner[] = {
     {Hand::kUnpack, "Unpack"}, {Hand::kRotate, "Rotate"}, {Hand::kCancel, "Cancel"}};
-constexpr Hand::Button kButtons[] = {Hand::kUnpack, Hand::kRotate, Hand::kCancel,  Hand::kAccept, Hand::kDecline,
-                                     Hand::kHire,   Hand::kFire,   Hand::kPromote, Hand::kEdit};
+constexpr Hand::Button kButtons[] = {Hand::kUnpack,  Hand::kRotate, Hand::kCancel,  Hand::kAccept,
+                                     Hand::kDecline, Hand::kHire,   Hand::kFire,    Hand::kPromote,
+                                     Hand::kEdit,    Hand::kPower,  Hand::kDemolish};
 // The build window: rows of 12 over the panel with Accept, Decline and the room's name.
 constexpr int kWindowWide = 162, kRowHigh = 12, kPanelHigh = 95;
 // Colours premultiplied by alpha, for the see-through slots and lists.
@@ -129,8 +130,12 @@ Rect Hand::button(Button which, int ui_width, int ui_height) {
             return {panel.x + 24, panel.y + 6, 55, 19};
         case kDecline:
             return {panel.x + 84, panel.y + 6, 55, 19};
-        case kEdit:  // the middle one of the three slots of the panel
-            return {panel.x + 64, panel.y + 50, 35, 31};
+        case kPower:  // the three slots of a room's window, where the original has them
+            return {panel.x + 14, panel.y + 49, 36, 33};
+        case kEdit:
+            return {panel.x + 63, panel.y + 49, 36, 33};
+        case kDemolish:
+            return {panel.x + 112, panel.y + 49, 36, 33};
         case kHire:
             return {alien_window(ui_width).x + 144, alien_window(ui_width).y + 36, 46, 43};
         case kFire:
@@ -171,7 +176,7 @@ const PortablePlacement* Hand::crate(const World& world) const {
 
 bool Hand::crate_selected(const World& world, const char* type) const {
     const PortablePlacement* const chosen = crate(world);
-    return chosen && chosen->type == type;
+    return chosen && (chosen->type == type || (std::string(type) == kBeamedPiece && is_piece(*chosen)));
 }
 
 // A crate that tells the player something: how to build a room, or a piece of furniture.
@@ -204,6 +209,7 @@ void Hand::show(Deck deck) {
     draft_.reset(), corner_.reset(), grab_.reset(), opened_.reset();
     menu_ = standing_ = false;
     peep_ = factory_ = hold_ = category_ = editing_ = room_ = -1;
+    demolishing_ = false;
     door_.reset();
 }
 
@@ -235,11 +241,18 @@ bool Hand::shown(const World& world, Button which) const {
         const Peep* p = numbered(world, peep_);
         return p && p->resident && p->rank < kRankMost;
     }
-    if (which == kEdit) return room_ >= 0;
+    if (which == kEdit || which == kPower || which == kDemolish) {
+        const int at = which == kEdit ? room_ : panel_room();
+        if (at < 0) return false;
+        const Room& room = world.rooms()[static_cast<size_t>(at)];
+        if (which == kEdit) return room.built() && room_scalable(room.at.type);
+        if (which == kPower) return room.at.type != "collector";
+        return !(docked_ && room.at.type == "dry_dock");
+    }
     // While the plan is taken up there is no window, the next click sets it down.
     const bool planned = draft_ && !grab_ && !single_piece(world);
-    if (which == kDecline) return planned || menu_ || factory_ >= 0 || hold_ >= 0 || room_ >= 0;
-    return planned;
+    if (which == kDecline) return planned || menu_ || demolishing_;
+    return planned || demolishing_;
 }
 
 int Hand::cursor(const World& world) const {
@@ -258,6 +271,8 @@ void Hand::show_peep(const World& world, int number) {
 std::string Hand::hint(const World& world) const {
     for (const auto& [which, key] : {std::pair(kHire, "PeepHire"), {kFire, "PeepFire"}, {kPromote, "PeepPromote"}})
         if (shown(world, which) && button(which, ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) return key;
+    for (const auto& [which, key] : {std::pair(kPower, "RoomPower"), {kEdit, "RoomEdit"}, {kDemolish, "RoomDemolish"}})
+        if (shown(world, which) && button(which, ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) return key;
     if (hold_ >= 0) {
         if (button(kEdit, ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) return "CargobayAuction";
         for (int i = 0; category_ < 0 && i < kCategoryCount; ++i)
@@ -270,6 +285,7 @@ void Hand::cancel(const World& world) {
     const bool anything = opened(world) >= 0 || selected_ >= 0 || peep_ >= 0 || unpacking_ || draft_ || menu_ ||
                           factory_ >= 0 || hold_ >= 0 || room_ >= 0 || door_;
     factory_ = hold_ = category_ = room_ = -1;
+    demolishing_ = false;
     door_.reset();
     page_ = 0;
     selected_ = -1;
@@ -391,17 +407,11 @@ void Hand::menu_press(const Camera& camera, const World& world) {
     }
     if (const std::optional<Vec3> at = pick(camera, x_, y_)) {
         const Room* room = world.room_at(deck_, cell_of(at->x), cell_of(at->y));
-        // The cargo hold shows what lies in it (tutorial 3).
-        if (room && room->built() && room->at.type == "cargo_bay") {
-            hold_ = static_cast<int>(room - world.rooms().data());
-            actions_.push_back("findroom " + room->at.type);
-            return;
-        }
-        // A room that takes furniture has its window, with the button that opens it again.
-        // ponytail: the original has one for every room (power, demolish); add them with those buttons.
-        if (room && room->built() && room_scalable(room->at.type)) {
-            room_ = static_cast<int>(room - world.rooms().data());
-            actions_.push_back("findroom " + room->at.type);
+        // Every room has its window, a building site too; the cargo hold's also shows what lies in it (tutorial 3).
+        if (room && !room_is_furniture(room->at.type)) {
+            const int index = static_cast<int>(room - world.rooms().data());
+            (room->built() && room->at.type == "cargo_bay" ? hold_ : room_) = index;
+            if (room->built()) actions_.push_back("findroom " + room->at.type);
             return;
         }
         // A bulkhead at either end of the player's segments, once the script offers the one behind it: the large
@@ -693,6 +703,25 @@ bool Hand::press(const Camera& camera, World& world) {
             rotate();
             return false;
         }
+        if (which == kPower) {
+            const size_t index = static_cast<size_t>(panel_room());
+            if (!world.switch_room(index)) return false;
+            sounds_.push_back(std::string("data/sfx/hi/sfx/panel/general/") +
+                              (world.rooms()[index].switched_on ? "poweron.TFA" : "poweroff.TFA"));
+            return true;
+        }
+        if (which == kDemolish) {
+            demolishing_ = true;
+            return false;
+        }
+        if (demolishing_ && (which == kAccept || which == kDecline)) {
+            demolishing_ = false;
+            if (which == kDecline || !world.demolish(static_cast<size_t>(panel_room()))) return false;
+            cancel(world);
+            menu_ = false;
+            sounds_.push_back("data/sfx/hi/sfx/panel/general/demolishroom.TFA");
+            return true;
+        }
         if (which == kEdit) {
             const int index = room_;
             const RoomPlacement at = world.rooms()[static_cast<size_t>(index)].at;
@@ -776,6 +805,7 @@ bool Hand::press(const Camera& camera, World& world) {
     if (room_ >= 0) {
         if (panel_at(ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) return false;
         room_ = -1;
+        demolishing_ = false;
     }
     if (numbered(world, peep_) && alien_window(ui_.ui_width).contains(ui_x_, ui_y_)) return false;
     if (const std::optional<Rect> window = crate_window(world)) {
@@ -871,7 +901,10 @@ bool Hand::press(const Camera& camera, World& world) {
     const std::optional<Vec3> at = pick(camera, x_, y_);
     const Room* room = at ? world.room_at(deck_, cell_of(at->x), cell_of(at->y)) : nullptr;
     if (at && room && room_is_furniture(room->at.type)) {
-        if (world.beam_free(static_cast<size_t>(room - world.rooms().data()))) return true;
+        if (world.beam_free(static_cast<size_t>(room - world.rooms().data()))) {
+            factory_ = hold_ = -1, demolishing_ = false;  // the rooms behind it have other numbers now
+            return true;
+        }
         refuse(world);
         return false;
     }
@@ -970,9 +1003,6 @@ void Hand::draw_factory(const World& world, std::vector<Layer>& out) {
         draw_row(row(rows - 1, rows, ui_.ui_width, ui_.ui_height),
                  texts_.interface_text("Decline") + ": " + name(room.queue.back().type, room.queue.back().content),
                  room.queue.back().price, false, out);
-    const std::string title = texts_.interface_text("Workshop") + " " + std::to_string(room.queue.size()) + " / " +
-                              std::to_string(kFactoryQueue);
-    draw_panel(title, out);
 }
 
 std::optional<bool> Hand::press_hold(World& world) {
@@ -1077,9 +1107,6 @@ void Hand::draw_hold(const World& world, std::vector<Layer>& out) {
         }
         if (rows > shown + 1) line(rows - 1, ">>  " + std::to_string(page_ + 1));
     }
-    draw_panel(
-        texts_.interface_text("CargoBay") + " " + std::to_string(cargo.size()) + " / " + std::to_string(kCargoSlots),
-        out);
     // What is being auctioned shows in the field.
     if (!world.auctions().empty()) {
         const PortablePlacement& crate = world.auctions().front().crate;
@@ -1090,17 +1117,48 @@ void Hand::draw_hold(const World& world, std::vector<Layer>& out) {
     }
 }
 
-void Hand::draw_panel(const std::string& title, std::vector<Layer>& out) {
+// The window of a room: what it is or what the lit bars are about to do, and in its slots power, furnishing and
+// demolishing. The sheet 32newmain has the lit bars and the faces of the buttons.
+void Hand::draw_room(const World& world, std::vector<Layer>& out) {
+    const int at = panel_room();
+    if (at < 0) return;
+    const Room& room = world.rooms()[static_cast<size_t>(at)];
+    std::string title;
+    if (demolishing_)
+        title = texts_.interface_text(!room.built() ? "CancelBlueprint" : room.packed ? "RePackRoom" : "Demolish");
+    else if (factory_ >= 0)
+        title = texts_.interface_text("Workshop") + " " + std::to_string(room.queue.size()) + " / " +
+                std::to_string(kFactoryQueue);
+    else if (hold_ >= 0)
+        title = texts_.interface_text("CargoBay") + " " + std::to_string(room.at.cargo.size()) + " / " +
+                std::to_string(kCargoSlots);
+    else
+        title = texts_.interface_text(text_key(room.at.type));
     const Rect panel = panel_at(ui_.ui_width, ui_.ui_height);
-    Image& image = pictures_["list " + title];
+    Image& image = pictures_[(demolishing_ ? "lit room " : "room ") + title];
     if (image.px.empty()) {
         image = Image(panel.w, panel.h);
         draw_sprite(image, art("32newmain"), {3, 9, kWindowWide, 95}, 0, 0);
-        const std::string decline = texts_.interface_text("Decline");
-        font_.draw(image, decline, 111 - font_.width(decline) / 2, 9, kWhite);
+        if (demolishing_) {
+            draw_sprite(image, art("32newmain"), {5, 107, 52, 17}, 25, 7);
+            draw_sprite(image, art("32newmain"), {115, 107, 52, 17}, 85, 7);
+        }
         font_.draw(image, title, (kWindowWide - font_.width(title)) / 2, 33, kCyan);
     }
     out.push_back({&image, ui_.place(panel)});
+    const auto face = [&](Button which, int x, int y) {
+        if (!shown(world, which)) return;
+        const Rect r = button(which, ui_.ui_width, ui_.ui_height);
+        Image& picture = pictures_["face " + std::to_string(x) + " " + std::to_string(y)];
+        if (picture.px.empty()) {
+            picture = Image(r.w, r.h);
+            draw_sprite(picture, art("32newmain"), {x, y, r.w, r.h}, 0, 0);
+        }
+        out.push_back({&picture, ui_.place(r)});
+    };
+    face(kPower, room.switched_on ? 2 : 41, 131);
+    face(kEdit, 153, 131);
+    face(kDemolish, demolishing_ ? 116 : 78, 131);
 }
 
 void Hand::draw_window(const World& world, std::vector<Layer>& out) {
@@ -1277,22 +1335,11 @@ void Hand::draw(const World& world, std::vector<Layer>& out) {
         add(r, picture(std::string("button ") + label, r, label, nullptr, kWhite, kMarkBack));
     }
     draw_window(world, out);
+    draw_room(world, out);
     draw_factory(world, out);
     draw_hold(world, out);
     draw_alien(world, out);
     draw_crate(world, out);
-    if (room_ >= 0) {
-        // The green cube of the three in the sheet is the one that furnishes the room.
-        const std::string title = texts_.interface_text(text_key(world.rooms()[static_cast<size_t>(room_)].at.type));
-        draw_panel(title, out);
-        const Rect r = button(kEdit, ui_.ui_width, ui_.ui_height);
-        Image& cube = pictures_["edit cube"];
-        if (cube.px.empty()) {
-            cube = Image(r.w, r.h);
-            draw_sprite(cube, art("32newmain"), {154, 132, r.w, r.h}, 0, 0);
-        }
-        add(r, cube);
-    }
     if (const std::optional<Rect> at = door_button()) {
         Image& image = pictures_["bulkhead button"];
         if (image.px.empty()) {

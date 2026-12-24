@@ -1212,8 +1212,8 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
         // Opened again: a bunk less, then left as it was.
         point_at(3.5f, 8.5f, 0);
         hand.menu_press(camera, world);
-        check(hand.edit_button() && !hand.draft(), "the right button brings up the room's window");
-        click(*hand.edit_button());
+        check(hand.edit_button(world) && !hand.draft(), "the right button brings up the room's window");
+        click(*hand.edit_button(world));
         check(hand.draft().has_value(), "the berth opens, at its furniture");
         check(hand.ghosts(camera, world).size() == 1, "on its own floor, without a sheet");
         check(cell(1, 6) && hand.draft()->fittings.size() == 8, "a bunk out");
@@ -1653,10 +1653,130 @@ RE_TEST_DATA(station_beams_bodies_scuzzers_and_furniture) {
     check(click(4.5f, 5.5f) && world.buffer.empty() && world.rooms()[number].at.fittings.back().x == 4, "put down");
     check(!click(3.5f, 8.5f) && !hand.draft(), "a click on the floor leaves the room shut");
     hand.menu_press(camera, world);
-    check(hand.edit_button().has_value(), "the right button brings up its window");
-    const Rect edit = *hand.edit_button();
+    check(hand.edit_button(world).has_value(), "the right button brings up its window");
+    const Rect edit = *hand.edit_button(world);
     hand.point(edit.x + 1, edit.y + 1);
     check(!hand.press(camera, world) && hand.draft(), "its button opens the room");
+}
+
+// A room's window, with the pointer and its buttons alone: off and on again, then torn down, and what that brings back
+// (the exe, 0x523750).
+RE_TEST_DATA(station_room_window_switches_off_and_demolishes) {
+    const std::string dir = game_dir + "/app";
+    MissionStart start = load_mission(dir, 1);
+    start.portables.clear();
+    World world(dir, 1, start);
+    StationScene scene(dir, start);
+    Hand hand(dir);
+    const RoomPlacement berth{"berth", 1, 5, Deck::kSub,
+                              0,       5, 5, {{"door", 3, 9, 2}, {"bunk", 1, 5, 0}, {"bunk", 2, 5, 0}}};
+    world.add_room(berth, room_footprint(berth));
+    const RoomPlacement hold{"cargo_bay", 8, 2, Deck::kSub, 0};
+    world.add_room(hold, room_footprint(hold));
+
+    Camera camera;
+    camera.position = {4.5f * kCellSize, 10 * kCellSize, -1900};
+    camera.pitch = 380;
+    const auto open = [&](float x, float y) {
+        const auto at = screen_of(camera, {x * kCellSize, y * kCellSize, 0});
+        check(at.has_value(), "in the picture");
+        hand.show(Deck::kSub);  // shuts whatever is up
+        hand.point((*at)[0], (*at)[1]);
+        hand.menu_press(camera, world);
+    };
+    const auto click = [&](Hand::Button which) {
+        const Rect r = Hand::button(which);
+        hand.point(r.x + r.w / 2, r.y + r.h / 2);
+        return hand.press(camera, world);
+    };
+    const auto shot = [&](const char* name, float seconds = 1) {
+        scene.place(hand.rooms(world), world.portables, world.litter());
+        Frame frame;
+        frame.triangles = scene.view(camera, seconds, true, hand.ghosts(camera, world), figures(world, 0));
+        hand.draw(world, frame.layers);
+        if (const char* folder = std::getenv("STARTOPIA_SHOTS")) {
+            Image picture(kSceneWidth, kSceneHeight);
+            compose(frame, picture);
+            check(write_bmp(std::string(folder) + "/" + name + ".bmp", picture), std::string("write ") + name);
+        }
+    };
+    const auto room = [&](const char* type) -> const Room* {
+        for (const Room& r : world.rooms())
+            if (r.at.type == type) return &r;
+        return nullptr;
+    };
+    const auto lying = [&](const char* type, const char* content) {
+        return std::count_if(world.portables.begin(), world.portables.end(),
+                             [&](const PortablePlacement& p) { return p.type == type && p.content == content; });
+    };
+    const auto rubbish = [&] {
+        int sum = 0;
+        for (const PortablePlacement& p : world.portables)
+            if (p.type == "junk") sum += p.value;
+        return sum;
+    };
+    const int shell = world.recycle_value("hard_plan_crate", "berth"),
+              bunk = world.recycle_value("furniture_crate", "bunk");
+    check(shell > 0 && bunk > 0, "the class data names what they are worth");
+
+    open(3.5f, 8.5f);
+    shot("room_window");
+    check(!hand.accept_button(world), "the bars are dark");
+    check(click(Hand::kPower) && !room("berth")->switched_on, "off");
+    shot("room_window_off");
+    check(click(Hand::kPower) && room("berth")->switched_on, "and on again");
+
+    check(!click(Hand::kDemolish) && hand.accept_button(world), "the bars light up");
+    shot("room_window_demolish");
+    check(!click(Hand::kDecline) && room("berth") && !hand.accept_button(world), "left standing");
+    click(Hand::kDemolish);
+    const int stored = world.energy.stored;
+    check(click(Hand::kAccept) && !room("berth"), "torn down");
+    check(!hand.edit_button(world) && !hand.accept_button(world), "the window goes with it");
+    check(lying("hard_plan_crate", "berth") == 1 && lying("furniture_crate", "bunk") == 2, "as crates");
+    const int pieces = static_cast<int>(lying("junk", ""));
+    check(pieces == 5 && rubbish() == shell / 5 * 5, "the door's worth as rubbish on the floor");
+    check(world.energy.stored == stored, "nothing for the store");
+    shot("room_demolished_beaming");
+    shot("room_demolished", 10);  // the crates have arrived
+
+    // The plans out of the crate again, and a bunk into the room that stands; a site from a crate goes back into one.
+    world.portables.clear();
+    world.buffer.push_back({"hard_plan_crate", "berth"});
+    check(world.build(0, berth), "the site");
+    open(3.5f, 8.5f);
+    click(Hand::kDemolish);
+    check(click(Hand::kAccept) && !room("berth"), "blueprint cancelled");
+    check(lying("hard_plan_crate", "berth") == 1 && lying("junk", "") == 0, "the crate comes back");
+
+    // A damaged room leaves no crates.
+    world.portables.clear();
+    world.add_room(berth, room_footprint(berth));
+    for (int i = 0; i < 10; ++i) world.quake(16, std::nullopt, std::nullopt);
+    open(3.5f, 8.5f);
+    click(Hand::kDemolish);
+    check(click(Hand::kAccept) && !room("berth"), "torn down");
+    check(lying("hard_plan_crate", "berth") == 0 && lying("furniture_crate", "bunk") == 0, "no crates");
+    check(rubbish() == (2 * shell + 2 * bunk) / 5 * 5, "shell, door and bunks as rubbish");
+
+    // The cargo hold's window has the same buttons, and what it stored stays on the floor.
+    world.portables.clear();
+    const size_t bay = static_cast<size_t>(room("cargo_bay") - world.rooms().data());
+    check(world.store(bay, {"technology_crate", "vendor"}), "a crate on a shelf");
+    open(9.5f, 4.5f);
+    check(hand.hold() == static_cast<int>(bay), "the right button shows the hold");
+    shot("room_window_hold");
+    check(click(Hand::kPower) && !room("cargo_bay")->switched_on, "off");
+    click(Hand::kDemolish);
+    check(click(Hand::kAccept) && !room("cargo_bay") && hand.hold() < 0, "torn down");
+    check(lying("technology_crate", "vendor") == 1, "the crate from the shelf");
+
+    // A furniture crate goes into a room as a piece does, and stays a crate on the open floor.
+    world.add_room(berth, room_footprint(berth));
+    world.buffer.assign({{"furniture_crate", "bunk"}, {"furniture_crate", "bunk"}});
+    const size_t fitted = room("berth")->at.fittings.size();
+    check(world.put_down(0, Deck::kSub, 4, 5) && room("berth")->at.fittings.size() == fitted + 1, "into the room");
+    check(world.put_down(0, Deck::kSub, 12, 12) && lying("furniture_crate", "bunk") == 1, "onto the floor");
 }
 
 // A bench stands in the corridor, is beamed up from there with a click and put down again; what cannot be beamed up is

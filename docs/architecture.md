@@ -332,7 +332,20 @@ Offen: ob das Original eine Kiste als Hindernis zählt, ließ sich nicht prüfen
 
 **Einrichten:** Danach setzt man Kojen und Türen in den Plan, ein Klick auf ein Stück nimmt es wieder heraus, Accept baut, Cancel verwirft ohne Kosten. Eine fertige Koje öffnet der Knopf ihres Raumfensters wieder (Rechtsklick auf den Raum).
 
-**Room window, bulkhead button, single pieces** (recordings of tutorial 2 and manual): a right click on a standing room of free size brings up its window, the green cube in the middle of its three slots (`32newmain`) opens it for furnishing again. The original has a window for every room, with power and demolish beside it; ours only where there is something to furnish. A right click on a closed bulkhead the script has offered brings up the large button (`door icons/32unlock`), a left click on it opens the segment. A bench or a lamp comes straight out of a `furniture_plan_crate`, also onto the engineering deck: the first click lays its blueprint, the second sets it up at once, without a scuzzer. Not built: segments cost nothing (the exe has `SEGMENT_FROM_SCRATCH_COST`), bench and lamp cannot be turned by dragging, and the build menu offers them on the entertainment deck only (assumption).
+**Room window** (exe `0x54B950`, show `0x54C220`, update `0x54C5A0`; recording of tutorial 2): a right click on any room, a building site too, brings up its window; free furniture has none. Three slots on `32newmain`: power (left, not on the energy collector), edit contents (middle, only a finished room of free size; the cargo hold has its auction field there) and demolish (right, not on a star dock with a ship in it). The manual also lists repack and info, the window has no button for either. Demolish lights the two bars above the slots and the text line asks what will happen; the right bar leaves the room standing. The cargo hold and the factory share this window below their lists.
+
+**Demolish** (`World::demolish`, exe `0x523750`):
+
+| Room | What comes back |
+| --- | --- |
+| finished, wear up to `ROOM_DETERIORATION_START` | the room's hardplan crate and a furniture crate for every piece |
+| building site from a crate | the hardplan crate; the pieces' `RecycleValue` straight into the store |
+| building site from the build menu | `RecycleValue` of room and pieces straight into the store |
+| damaged | no crates; `RecycleValue` of room and pieces |
+
+Every door adds the room's `RecycleValue` once more (price category 8 in the exe). What a finished room gives in energy lies on its floor as pieces of rubbish (number of pieces: fittings / 4 + 5) that the scuzzers take to the recycler. Who was on the way to the room or in it lets go and stands there, prisoners of a brig included. Differences: the pieces of rubbish are counted from the fittings instead of the occupied cells, there is no explosion effect, and the factory's orders and what lies in a recycler or on a shop's shelves is lost (assumption). A furniture crate goes into a room like a beamed piece.
+
+**Bulkhead button, single pieces** (recordings of tutorial 2 and manual): a right click on a closed bulkhead the script has offered brings up the large button (`door icons/32unlock`), a left click on it opens the segment. A bench or a lamp comes straight out of a `furniture_plan_crate`, also onto the engineering deck: the first click lays its blueprint, the second sets it up at once, without a scuzzer. Not built: segments cost nothing (the exe has `SEGMENT_FROM_SCRATCH_COST`), bench and lamp cannot be turned by dragging, and the build menu offers them on the entertainment deck only (assumption).
 
 | Regel | Beleg |
 | --- | --- |
