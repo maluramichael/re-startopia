@@ -372,12 +372,12 @@ void Effects::analyser(const Camera& camera, const AnalyserPose& pose, std::vect
             for (int k = 0; k <= std::min(static_cast<int>(age), kTrail); ++k) {
                 const int shade = k ? 0x7F - 10 * (k - 1) : 255;
                 if (shade <= 10) break;
-                const int glyph = glyphs.next(0x7FFF) % 26;
+                const int glyph = glyphs.next(0x7FFF) % 26, column = glyph % 9, row = glyph / 9;
                 const float up = head + kFall * static_cast<float>(k);
                 if (up < 0) continue;
                 sprite(seen_from(camera, {x + r * std::sin(a), y + r * std::cos(a), -up}), kLetterHalf,
                        {0, green * static_cast<float>(shade) / 255, 0}, letters_, out,
-                       static_cast<float>(glyph % 9) * kStepU, static_cast<float>(glyph / 9) * kStepV,
+                       static_cast<float>(column) * kStepU, static_cast<float>(row) * kStepV,
                        kStepU - 1 / 128.0f, kStepV - 1 / 128.0f);
             }
         }
