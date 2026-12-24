@@ -103,6 +103,8 @@ struct Exterior::Parts {
     std::vector<Face3> stars;             // counted from the camera, the far ones first
     std::vector<Planet> planets;          // in front of the stars
     std::vector<OutsideLight> lights;
+    std::array<const Image*, 9> soils{};  // the nine climates of Land, by climate_scores
+    const Image *cold_bed = nullptr, *warm_bed = nullptr, *water = nullptr;
 };
 
 Exterior::~Exterior() = default;
@@ -243,10 +245,17 @@ Exterior::Exterior(const std::string& game_dir, const MissionStart& start) {
         planet.faces.insert(planet.faces.end(), atmosphere.begin(), atmosphere.end());
         parts->planets.push_back(std::move(planet));
     }
+    static const char* const kSoils[9] = {"colddry", "moddry",  "hotdry", "coldmed", "modmed",
+                                          "hotmed",  "coldwet", "modwet", "hotwet"};
+    for (size_t i = 0; i < 9; ++i)
+        parts->soils[i] = &load_texture(parts->textures, data, data + "soils/", std::string(kSoils[i]) + ".tga");
+    parts->cold_bed = &load_texture(parts->textures, data, data + "soils/underwater/", "cold.tga");
+    parts->warm_bed = &load_texture(parts->textures, data, data + "soils/underwater/", "notcold.tga");
+    parts->water = &load_texture(parts->textures, data, data, "water.tga");
     parts_ = std::move(parts);
 }
 
-std::vector<Triangle> Exterior::view(const Camera& camera, double seconds) const {
+std::vector<Triangle> Exterior::view(const Camera& camera, double seconds, const Land* land) const {
     const Vec3 right = camera.right(), down = camera.down(), forward = camera.forward(), eye = camera.position;
     const auto radians = [](double degrees) { return static_cast<float>(std::fmod(degrees, 360.0)) * kPi / 180; };
     const float space = radians(seconds * kSpaceDegreesPerSecond);
@@ -290,6 +299,62 @@ std::vector<Triangle> Exterior::view(const Camera& camera, double seconds) const
     const auto ring = [&](const Vec3& p) { return from_eye(bend(p, eye.x)); };
     add(parts_->hull, ring, as_is);
     add(parts_->hull_glass, ring, as_is);
+    if (land) {
+        // The ground: one quad of two triangles per spot, lit from above and from one side.
+        constexpr Vec3 kUp{-0.35f, 0.25f, -0.9f};  // towards the light; z points down
+        const auto top = [&](int x, int y) {
+            const LandCell& c = land->at(x, y);
+            return Vec3{static_cast<float>(x) * 256, static_cast<float>(y) * 256, -kLandRise * c.height};
+        };
+        const auto normal = [&](int x, int y) {
+            const float dx = (land->at(x + 1, y).height - land->at(x - 1, y).height) * kLandRise / 512;
+            const float dy =
+                (land->at(x, std::min(y + 1, kLandRows - 1)).height - land->at(x, std::max(y - 1, 0)).height) *
+                kLandRise / 512;
+            const float length = std::sqrt(dx * dx + dy * dy + 1);
+            return Vec3{dx / length, dy / length, -1 / length};  // up is minus z
+        };
+        const auto lit = [&](const Vec3& n) {
+            const float k = std::min(1.0f, 0.45f + 0.7f * std::max(0.0f, dot(n, kUp)));
+            return std::array<float, 3>{k, k, k};
+        };
+        const auto put = [&](const Vec3(&p)[4], const std::array<float, 3>(&light)[4], const Image* picture) {
+            // The quad's corners 0 1 2 3 go round; u v run over it.
+            static constexpr float kU[4] = {0, 1, 1, 0}, kV[4] = {0, 0, 1, 1};
+            static constexpr int kOrder[2][3] = {{0, 2, 1}, {0, 3, 2}};
+            for (const auto& tri : kOrder) {
+                ViewCorner c[3];
+                for (int i = 0; i < 3; ++i) {
+                    const Vec3 d = ring(p[tri[i]]);
+                    c[i] = {{dot(d, right), dot(d, down), dot(d, forward)}, kU[tri[i]], kV[tri[i]], light[tri[i]]};
+                }
+                clip_and_project(c, picture, out, false);
+            }
+        };
+        for (int y = 0; y < kLandRows - 1; ++y)
+            for (int x = 0; x < kLandColumns; ++x) {
+                const LandCell& c = land->at(x, y);
+                const Vec3 corner[4] = {top(x, y), top(x + 1, y), top(x + 1, y + 1), top(x, y + 1)};
+                Vec3 p[4];
+                for (int i = 0; i < 4; ++i) p[i] = corner[i];
+                // x + 1 past the last column is the first: its place on the ring goes on counting.
+                p[1].x = p[2].x = static_cast<float>(x + 1) * 256;
+                const std::array<float, 3> light[4] = {lit(normal(x, y)), lit(normal(x + 1, y)),
+                                                       lit(normal(x + 1, y + 1)), lit(normal(x, y + 1))};
+                const bool under = c.water > 0;
+                const Image* ground =
+                    under ? (c.temperature < 0x60 ? parts_->cold_bed : parts_->warm_bed)
+                          : parts_->soils[static_cast<size_t>(dominant_climate(c.temperature, c.humidity))];
+                put(p, light, ground);
+                if (!under) continue;
+                const float surface = -kLandRise * (c.height + c.water);
+                Vec3 flat[4] = {p[0], p[1], p[2], p[3]};
+                for (Vec3& v : flat) v.z = surface;
+                const std::array<float, 3> sheet[4] = {
+                    {0.85f, 0.9f, 1}, {0.85f, 0.9f, 1}, {0.85f, 0.9f, 1}, {0.85f, 0.9f, 1}};
+                put(flat, sheet, parts_->water);
+            }
+    }
     // Lights last: added colour goes over what is already there.
     for (const OutsideLight& light : parts_->lights) {
         if (!light.rule.lit(seconds)) continue;

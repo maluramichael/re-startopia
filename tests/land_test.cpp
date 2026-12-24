@@ -1,6 +1,7 @@
 // The land of the bio deck: made from a level seed like the original makes it, shaped by the brushes, saved and loaded
 // (docs/architecture.md, "Bio deck land").
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -12,7 +13,15 @@
 
 #include "core/archive.h"
 #include "core/bytes.h"
+#include "gfx/bmp.h"
+#include "gfx/layout.h"
+#include "station_play.h"
+#include "world/bio_brush.h"
+#include "world/class_data.h"
+#include "world/exterior.h"
+#include "world/hand.h"
 #include "world/land.h"
+#include "world/mission.h"
 
 using namespace startopia;
 using re::test::check;
@@ -283,4 +292,98 @@ RE_TEST(land_save_and_load) {
         refused = true;
     }
     check(refused, "a cut save is refused");
+}
+
+// The ground textures follow the climate like the table in the original's memory: spots read from it.
+RE_TEST(land_climate_picks_the_soil) {
+    // Layers count by humidity (dry, medium, wet) times three plus temperature (cold, moderate, hot).
+    check(dominant_climate(0, 0) == 0 && dominant_climate(128, 0) == 1 && dominant_climate(255, 0) == 2, "dry");
+    check(dominant_climate(0, 128) == 3 && dominant_climate(128, 128) == 4 && dominant_climate(255, 128) == 5,
+          "medium");
+    check(dominant_climate(0, 255) == 6 && dominant_climate(128, 255) == 7 && dominant_climate(255, 255) == 8, "wet");
+    // Between two climates both show: temperature 160 (step 40), humidity 80 (step 20) in the original's table.
+    const std::array<uint8_t, 9> mix = climate_scores(160, 80);
+    check(std::abs(mix[1] - 68) <= 1 && std::abs(mix[4] - 182) <= 1 && mix[2] <= 2 && mix[5] <= 4, "the mix of layers");
+    int most = 0;
+    for (const uint8_t w : mix) most = std::max<int>(most, w);
+    check(most == mix[4], "the strongest of them");
+}
+
+// The bio deck seen from inside the hull: the land shows, follows the brush and is drawn the same every time.
+RE_TEST_DATA(land_bio_deck_picture) {
+    const std::string dir = game_dir + "/app";
+    const MissionStart start = load_mission(dir, 1);
+    const Exterior hull(dir, start);
+    World world(dir, 1, start, kOracleLevelSeed);
+    Camera camera;
+    camera.use_bio_limits(true);
+    camera.position = {2056, 7900, -3000};
+    camera.pitch = 250;
+    Image bare(kSceneWidth, kSceneHeight), land(kSceneWidth, kSceneHeight), again(kSceneWidth, kSceneHeight);
+    draw_scene(hull.view(camera, 0), bare);
+    draw_scene(hull.view(camera, 0, &world.land()), land);
+    draw_scene(hull.view(camera, 0, &world.land()), again);
+    const auto differing = [](const Image& a, const Image& b) {
+        int count = 0;
+        for (size_t i = 0; i < a.px.size(); ++i) count += a.px[i] != b.px[i];
+        return count;
+    };
+    check(differing(bare, land) > 20000, "the land fills much of the picture");
+    check(land.px == again.px, "the same land the same picture");
+    // A brush on the deck in front of the camera: a pit with water.
+    for (int i = 0; i < 40; ++i) world.land().command(8, 20, 0x00 | 7 << 2);
+    run(world.land(), 80);
+    Image pit(kSceneWidth, kSceneHeight);
+    draw_scene(hull.view(camera, 0, &world.land()), pit);
+    check(differing(land, pit) > 300, "the land the brush made is seen");
+    if (const char* folder = std::getenv("STARTOPIA_SHOTS")) {
+        check(write_bmp(std::string(folder) + "/biodeck.bmp", land), "write bio deck");
+        check(write_bmp(std::string(folder) + "/biodeck-pit.bmp", pit), "write bio deck");
+    }
+}
+
+// The panel's buttons choose what the brush changes and how wide it is; its byte is what Land::command takes.
+RE_TEST_DATA(land_brush_panel) {
+    BioBrush brush(game_dir + "/app");
+    const int high = 480;
+    const Rect panel = BioBrush::where(high);
+    check(!brush.press(panel.x + panel.w + 5, panel.y, high), "a click beside the panel is not for it");
+    check(brush.tool() == BioBrush::Tool::kLand && brush.size_index() == 1, "land, the second size to begin with");
+    // The third tool: its place on the panel, 31 pixels apart.
+    check(brush.press(panel.x + 4 + 2 * 31 + 5, panel.y + 24 + 5, high), "a click on the panel");
+    check(brush.tool() == BioBrush::Tool::kHumidity, "the third button");
+    check(brush.press(panel.x + 16 + 4 * 19 + 5, panel.y + 7 + 3, high), "a size");
+    check(brush.size_index() == 4, "the fifth size");
+    check(brush.command(true) == (0x80 | 7 << 2 | 2) && brush.command(false) == (7 << 2 | 2), "the bytes of the brush");
+    Land land;
+    const int before = land.at(30, 16).humidity;
+    land.command(30, 16, brush.command(true));
+    run(land, kSettle);
+    check(land.at(30, 16).humidity > before, "the brush moistens the land");
+    check(!brush.picture().px.empty() && brush.picture().w == panel.w && brush.picture().h == panel.h, "its picture");
+}
+
+// The game on the bio deck: the picture has the land and the brush panel, a click raises the land under the pointer
+// and a click with the other button lowers it.
+RE_TEST_DATA(land_the_brush_in_the_game) {
+    StationPlay station(game_dir + "/app", 1);
+    station.set_layout(make_layout(640, 480, 0, true, false));
+    station.deck = Deck::kBio;
+    station.camera.use_bio_limits(true);
+    station.camera.position = {2056, 7900, -3000};
+    station.camera.pitch = 250;
+    const Frame frame = station.view(0, false);
+    check(frame.triangles.size() > 5000, "the land and the hull are drawn");
+    check(!frame.layers.empty(), "the brush panel lies over it");
+    // A click in the middle of the picture, away from the panel.
+    const Layout& l = station.layout();
+    const Land before = station.world.land(), &land = station.world.land();
+    int most = 0;
+    station.point(static_cast<int>(l.x + 400 * l.scale), static_cast<int>(l.y + 300 * l.scale));
+    for (int round = 0; round < 3; ++round) station.press();
+    for (int i = 0; i < 60; ++i) station.world.step();
+    for (int y = 0; y < kLandRows; ++y)
+        for (int x = 0; x < kLandColumns; ++x)
+            most = std::max<int>(most, land.at(x, y).height - before.at(x, y).height);
+    check(most > 0, "a click raises the land");
 }

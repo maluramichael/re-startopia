@@ -34,12 +34,13 @@ StationPlay::StationPlay(const std::string& game_dir, int number, bool outside, 
       level_seed(seed.value_or(static_cast<uint32_t>(clock_now() / 1000000))),
       sandbox(rules),
       start(without_crates(load_mission(game_dir, number, options_of(number, rules)))),
-      world(game_dir, number, start),
+      world(game_dir, number, start, level_seed),
       script(game_dir, number, options_of(number, rules)),
       scene(game_dir, start, level_seed),
       hand(game_dir, language),
       panel(game_dir, language),
-      roster(game_dir, language, hand.applications()) {
+      roster(game_dir, language, hand.applications()),
+      game_dir_(game_dir) {
     if (outside) {
         exterior = std::make_unique<Exterior>(game_dir, start);
         camera.go_outside();
@@ -141,14 +142,22 @@ Frame StationPlay::view(double seconds, bool opening) {
     settle(seconds);
     Frame out;
     out.scale = layout_.scale, out.x = layout_.x, out.y = layout_.y;
-    if (!exterior && !panel.end_shown()) {
+    const bool bio = on_bio_deck();
+    if (bio && !bio_view_) {
+        bio_view_ = std::make_unique<Exterior>(game_dir_, start);
+        brush_ = std::make_unique<BioBrush>(game_dir_);
+    }
+    if (!exterior && !bio && !panel.end_shown()) {
         roster.draw(world, out.layers);
         hand.draw(world, out.layers);
     }
     panel.draw(world, script, out.layers);
-    if (!exterior && !panel.end_shown()) draw_pointer(out.layers);
+    if (!exterior && !bio && !panel.end_shown()) draw_pointer(out.layers);
     if (exterior) {
         out.triangles = exterior->view(shown_, seconds);
+    } else if (bio) {
+        out.triangles = bio_view_->view(shown_, seconds, &world.land());
+        out.layers.push_back({&brush_->picture(), layout_.place(BioBrush::where(layout_.ui_height))});
     } else {
         const double into = seconds * World::kRoundsPerSecond - world.round();
         if (stale_) build();
@@ -265,6 +274,10 @@ void StationPlay::press() {
         return;
     }
     if (exterior) return;
+    if (on_bio_deck()) {
+        if (!brush_ || !brush_->press(x, y, layout_.ui_height)) paint(true);
+        return;
+    }
     // The alien panel lies over the list.
     const bool on_alien = hand.peep() >= 0 && alien_window(layout_.ui_width).contains(x, y);
     if (!on_alien && roster.press(world)) {
@@ -279,6 +292,11 @@ void StationPlay::press() {
 
 void StationPlay::cancel() {
     if (paused_ || panel.cancel(script, layout_.ui_x(mouse_x_), layout_.ui_y(mouse_y_))) return;
+    if (on_bio_deck()) {
+        if (!brush_ || !BioBrush::where(layout_.ui_height).contains(layout_.ui_x(mouse_x_), layout_.ui_y(mouse_y_)))
+            paint(false);
+        return;
+    }
     if (hand.peep() < 0 && roster.over()) {
         roster.close();
         return;
@@ -321,9 +339,25 @@ void StationPlay::build() {
     scene.place(hand.rooms(world), world.portables, world.litter(), world.span(), docked_, deck);
 }
 
+// The spot of the land under the pointer: the ray meets the floor, then the land's height there, a few times over.
+void StationPlay::paint(bool raise) {
+    if (!brush_) return;
+    const int x = layout_.scene_x(mouse_x_), y = layout_.scene_y(mouse_y_);
+    float height = 0;
+    for (int tries = 0; tries < 4; ++tries) {
+        const std::optional<Vec3> at = pick(shown_, x, y, height);
+        if (!at) return;
+        const int column = static_cast<int>(std::floor(at->x / 256)), row = static_cast<int>(std::floor(at->y / 256));
+        if (row < 0 || row >= kLandRows - 1) return;
+        height = kLandRise * world.land().at(column, row).height;
+        if (tries == 3) world.land().command(column & (kLandColumns - 1), row, brush_->command(raise));
+    }
+}
+
 void StationPlay::show(Deck wanted) {
     if (wanted == deck || world.locked(wanted)) return;
     deck = wanted;
+    camera.use_bio_limits(deck == Deck::kBio);
     hand.show(deck);
     redraw();
 }

@@ -108,7 +108,6 @@ private:
     void settle(int index);
     void pull(int into, int from);
     void enqueue(int index);
-    void mirror_edge();
     LandCell& cell(int index) { return cells_[static_cast<size_t>(index)]; }
     void set_water(LandCell& c, int water);
 
@@ -121,5 +120,14 @@ private:
     int round_ = 0;
     uint32_t revision_ = 0;
 };
+
+// How much of each of the nine ground textures a spot with that climate shows, 0 to 255: counted by humidity (dry,
+// medium, wet) times three, plus temperature (cold, moderate, hot), the order of the soils folder. The original
+// builds a table of 9 x 64 x 64 of these at start (exe 0x5AF360 reads it); read from its memory, every layer is the
+// product of one curve of temperature and one of humidity.
+// assumption: the original's products round slightly differently (up to 1 apart), nothing depends on that.
+std::array<uint8_t, 9> climate_scores(uint8_t temperature, uint8_t humidity);
+// The texture that shows most.
+int dominant_climate(uint8_t temperature, uint8_t humidity);
 
 }  // namespace startopia

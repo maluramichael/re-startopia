@@ -40,6 +40,12 @@ public:
         position = {2056, 25808, -max_height};
     }
 
+    // The limits of the bio deck (on) or of the lower decks (off); the next tick pulls the camera back inside them.
+    void use_bio_limits(bool on) {
+        max_y = on ? 107972.0f : 7972.0f;
+        max_height = on ? 3800.0f : 2350.0f;
+    }
+
     void tick(const CameraInput& in);
     // The script command cam_pos: glides there, five numbers as written.
     void glide_to(const std::array<int, 5>& cam_pos);

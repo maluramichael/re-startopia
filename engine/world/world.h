@@ -13,6 +13,7 @@
 #include "formats/ssm.h"  // Vec3
 #include "world/class_data.h"
 #include "world/floor.h"
+#include "world/land.h"
 #include "world/mission.h"
 
 namespace startopia {
@@ -420,7 +421,8 @@ public:
     static constexpr int kJunkValue = 10, kMaxJunk = 10;
 
     // The mission's rooms, portables and energy, with the numbers from the game's files.
-    World(const std::string& game_dir, int mission, const MissionStart& start);
+    // level_seed: the land of the bio deck is made of it, as the floor is.
+    World(const std::string& game_dir, int mission, const MissionStart& start, uint32_t level_seed = kOracleLevelSeed);
 
     void step();  // one round
 
@@ -671,6 +673,9 @@ public:
     // x counts along the whole ring, y across the tube; nullptr if the cell is free.
     const Room* room_at(Deck deck, int x, int y) const;
     int round() const { return round_; }
+    // The bio deck's land: heights, water, humidity and temperature, shaped with the brushes of Land.
+    Land& land() { return land_; }
+    const Land& land() const { return land_; }
 
     // Everything that changes while the mission runs, for a saved game (save.cpp). Loading takes a World of the same
     // mission; after an exception it is of no use.
@@ -862,6 +867,7 @@ private:
     void work(Scuzzer& s);
 
     ClassData data_;
+    Land land_;
     std::vector<Deck> locked_;
     std::map<std::string, int> techs_;    // levels, by "@name"
     std::map<std::string, int> studied_;  // points done towards the next level

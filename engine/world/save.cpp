@@ -182,6 +182,7 @@ void World::archive(Archive& a) {
     a.list(orders_, [&](Order& o) { a(o.number, o.deck, o.x, o.y, o.to_x, o.to_y); });
     a.list(price_tags_, [&](PriceTag& t) { a(t.amount, t.x, t.y, t.round, t.lift, t.deck); });
     a(revision_, served_, round_, span_.first, span_.count, span_.moving, span_.opened, offered_);
+    land_.archive(a);
     if (!a.loading()) return;
     crate_shows_.clear();  // only for the picture, not in the file
     for (auto& deck : cells_) deck.assign(deck.size(), -1);

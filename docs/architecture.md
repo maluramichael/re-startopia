@@ -682,7 +682,7 @@ The ball is a pure function of the clock: fitted to two traced pictures, the rec
 | Draws | Used for |
 | --- | --- |
 | 1 | the mission loader |
-| 3 x 31 x 256 | heights, water and temperature of the bio deck |
+| 3 x 31 x 256 | heights, water and temperature of the bio deck (`world/land.cpp`, see [Land des Biodecks](#land-des-biodecks)) |
 | 8192 | one byte per cell of the sub deck, cell `y * 256 + x` |
 | 8192 + 1 | the other deck's cells, and one number nobody reads |
 | 1 + 2 x count | `count` = draw % 1000 decals: a cell (draw & 8191), then its tile `deck02` + draw % 19 |
@@ -724,7 +724,29 @@ The ring's radius is 65536 / 2 pi = 10430.
 - **Blending:** window glass, the holed plating (`greeble messed`), atmospheres and the near stars lie over what is behind them (colour + rest x (1 - alpha)), the window lights are added to it. Neither writes depth.
 - **Camera:** on the bio deck the original's camera may go back to y = 107972, 3800 above the floor, far outside the tube ([camera.md](camera.md), Start and limits). `Camera::go_outside` sets these limits and starts at y = 25808, a point on that way where the pictures were compared.
 
-`station_exterior` draws this view and compares patches of it with the colours of the original's picture. Beside the interface, 1.5 percent of the pixels differ by more than 24 levels from that picture, most of them in the window through which the original shows the terrain of the bio deck. Not drawn: that terrain, the `messed` doors. `-station 1 -outside` shows the view in the program.
+`station_exterior` draws this view and compares patches of it with the colours of the original's picture. Beside the interface, 1.5 percent of the pixels differ by more than 24 levels from that picture, most of them in the window through which the original shows the terrain of the bio deck. Not drawn: the `messed` doors. The terrain is drawn on the bio deck, see [Land des Biodecks](#land-des-biodecks). `-station 1 -outside` shows the view in the program.
+
+## Land des Biodecks
+
+`world/land.cpp` (`Land`) hält das Land des Biodecks und folgt dem Original (`Map::GenerateTerrain` `0x4B3890`, Pinsel ab `0x4B3150`, Fluss ab `0x4B4380`). Belegt heißt: Rechnung und Speicher des laufenden Originals stimmen überein.
+
+**Raster.** 256 Spalten entlang des Rings (16 je Segment) mal 33 Reihen quer zur Röhre. Reihe 32 ist eine Kopie von Reihe 0, beide sind die Rumpfwände. Eine Zelle hat 8 Bytes: Höhe (int16), Temperatur, Feuchte, Wassertiefe (int16), Trübung (`min(255, Wasser * 4)`), im Original ab `0x88C1E0`.
+
+**Erzeugung (belegt).** Aus dem Levelsamen (derselbe Würfel wie beim Boden, nach dem einen Zug des Missionsladers) in fünf Stufen von Mittelpunktverschiebung, Schritt 32, 16, 8, 4, 2. Je Quadrat gehen drei Züge an Höhe, Temperatur und Feuchte des linken Randpunkts und der Mitte, dazu bei Reihe > 0 drei an die obere Kante: das sind die 3 x 31 x 256 Züge der Tabelle bei [Boden](#station-geometry). Höhenrauschen `(r - 0xFFF) * (ALT_SCALER * Halbschritt) >> 12`, Byte-Rauschen `(r - 0xFFF) * (Halbschritt * 8) >> 12`. Danach Reihe 0 nach 32, Höhe zwischen `LAND_MIN_HEIGHT` und dem Rand der Reihe (`Kante + (Mitte - Kante) * sin(pi * Reihe / 32)`, Sinus auf sechs Stellen gerundet), Wasser `max(0, -400 - Höhe)`, Temperatur und Feuchte um `Höhe / Skala` verschoben. Der Meeresspiegel -400 steht als Gleitkommazahl im Speicher des Originals und wird nirgends geschrieben. `land_like_the_original` vergleicht den Fingerabdruck aller 8448 Zellen mit dem Speicherabbild von Mission 1 (Samen `0x2A3D5`, `ALT_SCALER` 70), mit `STARTOPIA_LAND_DUMP` auch Zelle für Zelle.
+
+**Pinsel (belegt).** Ein Befehlsbyte (`0x4B5180`): Bit 0 und 1 was (0 Land, 1 Wasser, 2 Feuchte, 3 Temperatur), Bit 2 bis 4 Größe - 1, Bit 6 glätten, Bit 7 heben. Radius `LAND_RAISE_RADIUS * Größe + LAND_RAISE_RADIUS_MIN`, Wirkung nimmt mit dem Abstand zum Quadrat ab. Eine Änderung ist ein Ziel (`0x4B3300`, höchstens 2500): Höhe ändert sich um `LAND_VIOLENCE_HEIGHT * Menge`, Temperatur und Feuchte der Zelle gehen mit `Änderung / Skala` mit. Je Runde läuft die Zelle um drei Viertel auf das Ziel zu; nach `LAND_SWELL_TIME / 4` ist sie dort.
+
+**Wasser (teils angenommen).** Eine Zelle zieht von ihren vier Nachbarn, wenn der Unterschied von Höhe plus Wasser mindestens 2 ist, die Hälfte, kappt bei der Wasserkante der Reihe und gibt dann ihrerseits weiter (`LAND_WATER_PROCESSING` * 4 Zellen je Runde aus einer Warteschlange). Belegt ist die Reihenfolge der ersten vier Züge. `assumption:` die genaue Menge, die eine Zelle abgibt, und dass alle vier Nachbarn dazugehören. Die Prüfung ist deshalb nur: Wasser geht nicht verloren, fließt bergab und kommt zur Ruhe.
+
+**Nicht gebaut.** Die Zahlen je Segment (`0x4B3F70`, Klimawerte, höchste Zelle) für die Pflanzen (STP-6106). Die Prüfung der Segmentbesitzer beim Pinsel. Die Fläche unter Gebäuden (`0x4B4710`). Krater und Bäume (STP-6048).
+
+**Speicherstand.** `Land::archive`, Version 22: Runde, alle Zellen, die Ziele und die Warteschlange.
+
+**Ansicht.** Der Deckknopf des Biodecks zeigt dieselbe Rumpfansicht wie `-outside`, mit der Kamera in der Röhre (Grenzen wie dort, `Camera::use_bio_limits`) und dem Land darin (`Exterior::view` mit `Land`). Je Zelle ein Viereck, Textur nach dem Klima aus `data/soils` (neun Böden, Reihenfolge trocken, mittel, nass mal kalt, mäßig, heiß). Das Original hält dafür eine Tabelle 9 x 64 x 64 (`0x5AF360`), jede Schicht ist das Produkt einer Kurve der Temperatur mit einer der Feuchte (`climate_scores`). Unter Wasser `soils/underwater`, die Wasserfläche mit `water.tga`.
+
+`assumption:` Höhe und Wasser sind Rasterhöhen, eine Einheit hebt um eine Einheit (`kLandRise`). Die Zelle zeigt den stärksten Boden, die Übergänge des Originals fehlen. Beleuchtung, Wasserfarbe und die Grenze von kalt zu nicht kalt unter Wasser (Temperatur 0x60) sind geschätzt.
+
+**Pinselleiste.** Bild `Interface/32bio.tga`: fünf Größenknöpfe und vier Werkzeugknöpfe, der Abstand von 31 Pixeln und das Maß 23 x 18 sind die Werte `OSD_BIO_BUTTON_STEP`, `_WIDTH`, `_DEPTH` aus dem Speicher des Originals. `assumption:` was jeder der vier Knöpfe tut (hier: Land, Wasser, Feuchte, Temperatur), die Größen 1, 2, 4, 6, 8 und der Platz der Leiste. Linke Maustaste hebt, rechte senkt. Offen: die Sperre der Größe und das Glätten per Taste.
 
 ## Rendering
 

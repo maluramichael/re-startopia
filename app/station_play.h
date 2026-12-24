@@ -11,6 +11,7 @@
 #include "gfx/frame.h"
 #include "gfx/layout.h"
 #include "platform/window.h"
+#include "world/bio_brush.h"
 #include "world/exterior.h"
 #include "world/hand.h"
 #include "world/mission_run.h"
@@ -110,11 +111,18 @@ private:
     void visit(const Walker& p);
     bool merchant_docked() const;  // a ship lies at the star dock
     void draw_pointer(std::vector<Layer>& out);
+    // The brush over the land under the pointer: raises it, or lowers it.
+    void paint(bool raise);
+    // The bio deck: the station from the inside of its hull with the land in it.
+    bool on_bio_deck() const { return deck == Deck::kBio && !exterior; }
     // What the player did with the Hand, and the state of its cursor: tutorials wait for both.
     void tell_script();
     void feel_quake();  // the picture trembles, if there was one in this round
     void archive(Archive& a);
 
+    std::string game_dir_;
+    std::unique_ptr<Exterior> bio_view_;  // made when the bio deck is first shown
+    std::unique_ptr<BioBrush> brush_;
     int drawn_ = 0;        // the world's revision the scene shows
     bool docked_ = false;  // and whether with a merchant's ship in the dock
     bool stale_ = false;   // redraw() was called since the scene was built

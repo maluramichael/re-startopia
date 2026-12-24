@@ -309,8 +309,7 @@ bool MissionPanel::press(World& world, MissionRun& script, int x, int y) {
         sounds_.push_back("data/sfx/hi/sfx/panel/osd/toggleradar.TFA");
         return true;
     }
-    // ponytail: the bio deck does not exist yet; its button does nothing.
-    for (const Deck deck : {Deck::kSub, Deck::kMid})
+    for (const Deck deck : {Deck::kSub, Deck::kMid, Deck::kBio})
         if (deck_button(static_cast<int>(deck) + 1).contains(x, y)) {
             deck_ = deck;
             sounds_.push_back("data/sfx/hi/sfx/panel/osd/changedeck1.TFA");

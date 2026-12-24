@@ -354,4 +354,38 @@ void Land::archive(Archive& a) {
     }
 }
 
+namespace {
+
+// 255 down to 0 over the steps 12 to 24 of a quarter of the value: the edge between two climates.
+constexpr uint8_t kFall[13] = {255, 250, 240, 220, 185, 155, 128, 100, 70, 35, 15, 5, 0};
+
+int fall(int step) {
+    return step <= 12 ? 255 : step >= 24 ? 0 : kFall[step - 12];
+}
+
+// The weight of band 0, 1 or 2 (low, middle, high) at a value: the middle one rises where the low one falls, and
+// falls where the high one rises.
+int band_weight(int band, int value) {
+    const int step = value >> 2;
+    if (band == 0) return fall(step);
+    if (band == 1) return std::min(fall(36 - step), fall(step - 27));
+    return fall(63 - step);
+}
+
+}  // namespace
+
+std::array<uint8_t, 9> climate_scores(uint8_t temperature, uint8_t humidity) {
+    std::array<uint8_t, 9> out{};
+    for (int h = 0; h < 3; ++h)
+        for (int t = 0; t < 3; ++t)
+            out[static_cast<size_t>(h * 3 + t)] =
+                static_cast<uint8_t>(band_weight(h, humidity) * band_weight(t, temperature) / 255);
+    return out;
+}
+
+int dominant_climate(uint8_t temperature, uint8_t humidity) {
+    const std::array<uint8_t, 9> scores = climate_scores(temperature, humidity);
+    return static_cast<int>(std::max_element(scores.begin(), scores.end()) - scores.begin());
+}
+
 }  // namespace startopia

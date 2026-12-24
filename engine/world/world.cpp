@@ -171,8 +171,11 @@ std::vector<std::string> room_furniture(const std::string& room) {
     return {};
 }
 
-World::World(const std::string& game_dir, int mission, const MissionStart& start)
-    : portables(start.portables), data_(load_class_data(game_dir, mission, start.loads)), locked_(start.locked_decks) {
+World::World(const std::string& game_dir, int mission, const MissionStart& start, uint32_t level_seed)
+    : portables(start.portables),
+      data_(load_class_data(game_dir, mission, start.loads)),
+      land_(Land::generate(level_seed, LandTuning::from(data_))),
+      locked_(start.locked_decks) {
     for (auto& deck : cells_) deck.assign(static_cast<size_t>(kRingCells) * kSegmentCellsAcross, -1);
     node_spend_ = data_.number("COLLECTOR_NODE_SPEND");
     node_seconds_ = data_.number("COLLECTOR_NODE_STORE");
@@ -722,6 +725,7 @@ const Room* World::room_at(Deck deck, int x, int y) const {
 // The original's round, 0x4A2180 and then 0x46F4B0 for every room.
 void World::step() {
     ++round_;
+    land_.step();
     if (round_ % (60 * kRoundsPerSecond) == 0) {
         std::rotate(balance_.earned.begin(), balance_.earned.begin() + 1, balance_.earned.end());
         std::rotate(balance_.spent.begin(), balance_.spent.begin() + 1, balance_.spent.end());
