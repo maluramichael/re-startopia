@@ -208,7 +208,8 @@ void Land::brush(Quantity what, int x, int y, float radius, float amount) {
     };
     for (int column = first; column <= last; ++column) {
         // The distance along the ring is a signed byte: the brush reaches around the end of it.
-        const int along = static_cast<int8_t>((column & 255) - (x & 255));
+        int along = (column - x) & 255;
+        if (along >= 128) along -= 256;
         for (int row = row_first; row <= row_last; ++row) {
             const float distance = static_cast<float>(along * along + (row - y) * (row - y));
             if (!(distance < square)) continue;
