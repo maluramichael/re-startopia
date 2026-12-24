@@ -104,7 +104,8 @@ private:
     CameraInput read(Window& window);
     // Whether the pointer is on a picture of the interface.
     bool over_interface(const std::vector<Layer>& layers) const;
-    void redraw();
+    void redraw();           // after a change of what the scene shows
+    void build();            // the scene from that, once a picture is asked for
     void show(Deck wanted);  // goes to that deck, if it is open
     void visit(const Walker& p);
     bool merchant_docked() const;  // a ship lies at the star dock
@@ -116,6 +117,7 @@ private:
 
     int drawn_ = 0;        // the world's revision the scene shows
     bool docked_ = false;  // and whether with a merchant's ship in the dock
+    bool stale_ = false;   // redraw() was called since the scene was built
 
     long long since_ = clock_now();
     long long paused_ = 0;  // the clock when the pause began, 0: not paused

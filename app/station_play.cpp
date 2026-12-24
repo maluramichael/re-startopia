@@ -151,6 +151,7 @@ Frame StationPlay::view(double seconds, bool opening) {
         out.triangles = exterior->view(shown_, seconds);
     } else {
         const double into = seconds * World::kRoundsPerSecond - world.round();
+        if (stale_) build();
         scene.slide(world.span().opened);
         const float share = static_cast<float>(std::max(0.0, std::min(1.0, into)));
         scene.work(recyclers(world, share));
@@ -306,9 +307,14 @@ void StationPlay::tell_script() {
 void StationPlay::redraw() {
     drawn_ = world.revision();
     docked_ = merchant_docked();
-    scene.place(hand.rooms(world), world.portables, world.litter(), world.span(), docked_, deck);
+    stale_ = true;  // put together when a picture is asked for: every click on a panel comes here
     camera.max_x = world.span().end_cell() * kCellSize - 356;
     camera.min_x = world.span().first_cell() * kCellSize + 512;
+}
+
+void StationPlay::build() {
+    stale_ = false;
+    scene.place(hand.rooms(world), world.portables, world.litter(), world.span(), docked_, deck);
 }
 
 void StationPlay::show(Deck wanted) {

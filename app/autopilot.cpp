@@ -244,13 +244,35 @@ std::optional<Autopilot::Point> Autopilot::find(const StationPlay& play, float h
     const re::ViewRect area = l.place({100, 40, l.ui_width - 150, l.ui_height - 70});
     const bool window = play.hand.draft() || play.hand.menu();
     const Rect corner = Hand::row(0, 6, l.ui_width, l.ui_height);
+    // Every sixth pixel. Its ray only changes with the view, which mostly rests: worked out anew for every search, the
+    // rays were most of a run's processor time.
+    const Camera& c = play.seen();
+    const std::array<float, 13> view{c.position.x,
+                                     c.position.y,
+                                     c.position.z,
+                                     c.yaw + c.yaw_part,
+                                     c.pitch + c.pitch_part,
+                                     height,
+                                     static_cast<float>(area.x),
+                                     static_cast<float>(area.y),
+                                     static_cast<float>(area.w),
+                                     static_cast<float>(area.h),
+                                     l.x,
+                                     l.y,
+                                     l.scale};
+    if (view != view_) {
+        view_ = view;
+        rays_.clear();
+        for (int y = area.y; y < area.y + area.h; y += 6)
+            for (int x = area.x; x < area.x + area.w; x += 6)
+                if (const std::optional<Vec3> at = pick(c, l.scene_x(x), l.scene_y(y), height))
+                    rays_.push_back({{x, y}, *at});
+    }
     std::vector<Point> hits;
-    for (int y = area.y; y < area.y + area.h; y += 6)
-        for (int x = area.x; x < area.x + area.w; x += 6) {
-            if (window && l.ui_x(x) >= corner.x && l.ui_y(y) >= corner.y - 4) continue;
-            const std::optional<Vec3> at = pick(play.seen(), l.scene_x(x), l.scene_y(y), height);
-            if (at && wanted(*at)) hits.push_back({x, y});
-        }
+    for (const Seen& s : rays_) {
+        if (window && l.ui_x(s.pixel[0]) >= corner.x && l.ui_y(s.pixel[1]) >= corner.y - 4) continue;
+        if (wanted(s.floor)) hits.push_back(s.pixel);
+    }
     if (hits.empty()) return std::nullopt;
     // The hit nearest the middle of all, as far from the edges of what is asked for as can be.
     long long sx = 0, sy = 0;

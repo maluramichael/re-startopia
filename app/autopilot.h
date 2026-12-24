@@ -6,6 +6,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "menu/front_end.h"
 #include "platform/window.h"
@@ -37,6 +38,10 @@ public:
 
 private:
     using Point = std::array<int, 2>;  // window pixels
+    struct Seen {
+        Point pixel;
+        Vec3 floor;  // where its ray meets the level
+    };
 
     // A visible floor pixel whose ray, at this height, meets what is asked for; nothing if the camera has to move.
     std::optional<Point> find(const StationPlay& play, float height, const std::function<bool(const Vec3&)>& wanted);
@@ -66,6 +71,8 @@ private:
     bool bring(const StationPlay& play, const std::string& type, bool empty);
 
     std::function<void(const Input&)> send_;
+    std::array<float, 13> view_{};  // what rays_ were worked out for
+    std::vector<Seen> rays_;
     int wait_ = 0;     // pictures to let pass before the next click
     int message_ = 0;  // number of the message being read
     int reading_ = 0;  // pictures it has been on screen
