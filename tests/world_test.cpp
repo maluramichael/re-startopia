@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <fstream>
 #include <map>
 #include <set>
@@ -728,6 +729,76 @@ RE_TEST_DATA(world_furniture_is_beamed) {
     }
     check(world.recycle_value(kBeamedPiece, "bunk") == 125 && world.recycle_value(kBeamedPiece, "x_ray_machine") == 750,
           "their RecycleValue");
+}
+
+// A bench, a lamp or a litter bin stands on free floor anywhere, is beamed up from there while nobody is on its way to
+// it, and comes down on any free cells again (the exe, 0x473140, 0x413900 and 0x414CC0).
+RE_TEST_DATA(world_free_furniture_is_beamed) {
+    const std::string dir = game_dir + "/app";
+    MissionStart start = load_mission(dir, 1);
+    start.portables.clear();
+    World world(dir, 1, start);
+    // Where the player may build a bench, found: from that column on.
+    const auto spot = [&](int from) {
+        for (int x = from; x < kRingCells - 8; ++x)
+            for (int y = 3; y < 26; ++y)
+                if (world.can_place({"plaza_bench", x, y, Deck::kSub, 0})) return std::array<int, 2>{x, y};
+        return std::array<int, 2>{-1, -1};
+    };
+    const auto [x, y] = spot(kGridFirst);
+    check(x >= 0, "free floor");
+    const size_t rooms = world.rooms().size();
+    world.buffer.assign(1, {"furniture_plan_crate", "plaza_bench", 0, 0, Deck::kSub, 0});
+    check(world.unpack(0, x, y, Deck::kSub, 0) && world.rooms().size() == rooms + 1, "a bench of its crate");
+    check(world.room_at(Deck::kSub, x + 1, y) && !world.can_stand({"plaza_lamp", x + 1, y, Deck::kSub, 0}),
+          "it takes two");
+
+    // Up it goes: its cells are free, the others are as they were.
+    const std::string last = world.rooms()[rooms - 1].at.type;
+    const int before = world.revision();
+    check(world.beam_free(rooms) && world.rooms().size() == rooms && world.revision() != before, "beamed up");
+    check(world.buffer.size() == 1 && world.buffer.back().type == kBeamedPiece &&
+              world.buffer.back().content == "plaza_bench" && !world.room_at(Deck::kSub, x, y),
+          "a piece of furniture in the buffer");
+    check(world.rooms().back().at.type == last && !world.beam_free(0),
+          "what stood before is untouched, and is no bench");
+
+    // Saved in between, then the corridor again, turned.
+    world = reloaded(world, dir, start);
+    check(world.buffer.size() == 1 && world.buffer[0].content == "plaza_bench", "it is still in the buffer");
+    const RoomPlacement taken = world.rooms().front().at;
+    check(!world.put_down(0, Deck::kSub, taken.x, taken.y, 0), "not onto a room");
+    check(!world.put_down(0, Deck::kSub, kRingCells, y, 0) && !world.put_down(0, Deck::kSub, x, kSegmentCellsAcross, 0),
+          "not off the deck");
+    check(world.put_down(0, Deck::kSub, x, y, 1) && world.buffer.empty() && world.rooms().size() == rooms + 1,
+          "set down");
+    const Room& stands = world.rooms().back();
+    check(stands.at.type == "plaza_bench" && stands.at.quarter_turns == 1 && world.room_at(Deck::kSub, x, y + 1) &&
+              !world.room_at(Deck::kSub, x + 1, y),
+          "turned, so it takes two cells down");
+    // Saved while it stands, it can still be beamed up.
+    world = reloaded(world, dir, start);
+    check(world.rooms().size() == rooms + 1 && world.room_at(Deck::kSub, x, y + 1) &&
+              world.room_at(Deck::kSub, x, y + 1)->at.type == "plaza_bench",
+          "it stands after loading");
+    check(world.beam_free(rooms) && world.rooms().size() == rooms && world.put_down(0, Deck::kSub, x, y, 1) &&
+              world.rooms().size() == rooms + 1,
+          "up and down again");
+    world.buffer.assign(kBufferSlots, {"junk", "", 0, 0, Deck::kSub, 0});
+    check(!world.beam_free(rooms) && world.rooms().size() == rooms + 1, "the buffer is full");
+    world.buffer.clear();
+
+    // Somebody on the way to the next room, which moves up.
+    world.buffer.assign(1, {"furniture_plan_crate", "litter_bin", 0, 0, Deck::kSub, 0});
+    const auto [bx, by] = spot(x + 4);
+    check(bx >= 0 && world.unpack(0, bx, by, Deck::kSub, 0), "a bin after it");
+    check(world.beam_free(rooms) && world.room_at(Deck::kSub, bx, by) == &world.rooms()[rooms] &&
+              world.room_at(Deck::kSub, bx, by)->at.type == "litter_bin",
+          "the room behind it moves up");
+    world.add_peep({"salt_hog", true});
+    Peep& peep = *world.peep(world.peeps().back().number);
+    peep.job = Peep::Job::kGo, peep.target = static_cast<int>(rooms);
+    check(!world.beam_free(rooms), "not with somebody on the way to it");
 }
 
 // The energy waits until the arm has turned to the collector (the exe, 0x46A8E0).

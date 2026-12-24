@@ -1658,3 +1658,80 @@ RE_TEST_DATA(station_beams_bodies_scuzzers_and_furniture) {
     hand.point(edit.x + 1, edit.y + 1);
     check(!hand.press(camera, world) && hand.draft(), "its button opens the room");
 }
+
+// A bench stands in the corridor, is beamed up from there with a click and put down again; what cannot be beamed up is
+// told so in the line at the bottom, and said (the exe, 0x4D65E0).
+RE_TEST_DATA(station_furniture_stands_free_and_refuses) {
+    const std::string dir = game_dir + "/app";
+    MissionStart start = load_mission(dir, 1);
+    start.portables.clear();
+    World world(dir, 1, start);
+    Hand hand(dir);
+    MissionPanel panel(dir, "English");
+    const RoomPlacement berth{"berth", 1, 5, Deck::kSub,
+                              0,       5, 5, {{"door", 3, 9, 2}, {"bunk", 1, 5, 0}, {"bunk", 2, 5, 0}}};
+    world.add_room(berth, room_footprint(berth));
+
+    Camera camera;
+    camera.position = {6.5f * kCellSize, 13.5f * kCellSize, -1500};
+    camera.pitch = 380;
+    const auto point = [&](float x, float y) {
+        const auto at = screen_of(camera, {x * kCellSize, y * kCellSize, 0});
+        check(at.has_value(), "in the picture");
+        hand.point((*at)[0], (*at)[1]);
+    };
+    const auto click = [&](float x, float y) {
+        point(x, y);
+        return hand.press(camera, world);
+    };
+    const auto told = [&] {
+        const std::vector<std::string> keys = hand.take_notices();
+        for (const std::string& key : keys) panel.say(key);
+        return keys;
+    };
+    using Keys = std::vector<std::string>;
+
+    const size_t rooms = world.rooms().size();
+    world.buffer.push_back({kBeamedPiece, "plaza_bench", 0, 0, Deck::kSub, 0});
+    const Rect slot = Hand::slot(0);
+    hand.point(slot.x + slot.w / 2, slot.y + slot.h / 2);
+    hand.press(camera, world);
+    check(hand.selected() == 0, "chosen");
+
+    // Blue over the free floor, red over the berth.
+    point(6.75f, 21.5f);
+    std::optional<Ghost> held = hand.ghost(camera, world);
+    check(held && held->fits && held->along == 2 && held->across == 1, "blue in the corridor");
+    point(3.5f, 7.5f);
+    held = hand.ghost(camera, world);
+    check(held && !held->fits, "red on a room");
+    check(!hand.press(camera, world) && world.buffer.size() == 1, "not there");
+    point(6.75f, 21.5f);
+    check(hand.press(camera, world) && world.buffer.empty() && world.rooms().size() == rooms + 1 &&
+              world.rooms().back().at.type == "plaza_bench" && world.room_at(Deck::kSub, 6, 21) &&
+              world.room_at(Deck::kSub, 7, 21),
+          "put down in the corridor");
+    check(told().empty(), "nothing is refused");
+
+    // A click on it beams it up again.
+    check(click(6.5f, 21.5f) && world.rooms().size() == rooms && world.buffer.size() == 1 &&
+              world.buffer[0].content == "plaza_bench" && !world.room_at(Deck::kSub, 6, 21),
+          "beamed up again");
+
+    // A door stays: the message and its voice.
+    check(!click(3.5f, 9.5f) && world.buffer.size() == 1 && world.rooms()[rooms - 1].at.fittings.size() == 3,
+          "the door stays");
+    check(told() == Keys{"general_Cannotbeamup"} && panel.noted() == "You cannot beam that up.", "and says so");
+    const std::vector<std::string> sounds = panel.take_sounds();
+    check(std::find(sounds.begin(), sounds.end(), "data/Speech/English/general/cannotbeamup.TFA") != sounds.end(),
+          "with its voice");
+
+    // With ten in the buffer it is another message.
+    world.buffer.assign(kBufferSlots - 1, {"junk", "", 0, 0, Deck::kSub, 0});
+    world.buffer.push_back({kBeamedPiece, "plaza_bench", 0, 0, Deck::kSub, 0});
+    world.put_down(kBufferSlots - 1, Deck::kSub, 6, 21, 0);
+    check(world.rooms().size() == rooms + 1 && world.buffer.size() == kBufferSlots - 1, "stands again");
+    world.buffer.push_back({"junk", "", 0, 0, Deck::kSub, 0});
+    check(!click(6.5f, 21.5f) && world.rooms().size() == rooms + 1, "no place in the buffer");
+    check(told() == Keys{"general_Patternbufferfull"} && panel.noted() == "Your pattern buffer is full.", "full");
+}

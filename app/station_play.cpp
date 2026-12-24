@@ -268,6 +268,7 @@ void StationPlay::press() {
         return;
     }
     if (hand.press(shown_, world)) redraw();
+    for (const std::string& key : hand.take_notices()) panel.say(key);
     tell_script();
 }
 

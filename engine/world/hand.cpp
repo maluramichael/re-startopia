@@ -320,8 +320,28 @@ int Hand::scuzzer_under(const Camera& camera, const World& world) const {
     return -1;
 }
 
+std::optional<RoomPlacement> Hand::free_piece(const Camera& camera, const World& world) const {
+    if (draft_ || unpacking_ || !crate_selected(world, kBeamedPiece) || !room_is_furniture(crate(world)->content))
+        return std::nullopt;
+    const std::optional<Vec3> at = pick(camera, x_, y_);
+    if (!at) return std::nullopt;
+    // Centred on the cell under the pointer, as a rigid room is.
+    RoomPlacement piece{crate(world)->content, 0, 0, deck_, turns_};
+    const Footprint f = room_footprint(piece);
+    piece.x = cell_of(at->x - (f.along - 1) * kCellSize / 2);
+    piece.y = cell_of(at->y - (f.across - 1) * kCellSize / 2);
+    return piece;
+}
+
+// The exe, 0x4D65E0: a thing that says no to slot 0x70 gets "Cannotbeamup" and its voice, a full buffer
+// "Patternbufferfull".
+void Hand::refuse(const World& world) {
+    notices_.push_back(world.buffer.size() >= kBufferSlots ? "general_Patternbufferfull" : "general_Cannotbeamup");
+}
+
 std::optional<Fitting> Hand::beamed_piece(const Camera& camera, const World& world) const {
-    if (draft_ || unpacking_ || !crate_selected(world, kBeamedPiece)) return std::nullopt;
+    if (draft_ || unpacking_ || !crate_selected(world, kBeamedPiece) || room_is_furniture(crate(world)->content))
+        return std::nullopt;
     const std::optional<Vec3> at = pick(camera, x_, y_);
     if (!at) return std::nullopt;
     const Fitting piece{crate(world)->content, cell_of(at->x), cell_of(at->y), turns_};
@@ -619,6 +639,10 @@ std::optional<Ghost> Hand::ghost(const Camera& camera, const World& world) const
         own.type = fits ? room->at.type : "sick_bay";
         return piece_ghost(*held, own, fits || (room && room->built() && room->at.type == "recycler"));
     }
+    if (const std::optional<RoomPlacement> stood = free_piece(camera, world)) {
+        const Footprint f = room_footprint(*stood);
+        return Ghost{stood->x, stood->y, f.along, f.across, world.can_stand(*stood), Ghost::kPlan, *stood};
+    }
     if (unpacking_ && crate_selected(world, "scutter_crate")) {
         const std::optional<Vec3> at = pick(camera, x_, y_);
         if (!at) return std::nullopt;
@@ -823,7 +847,9 @@ bool Hand::press(const Camera& camera, World& world) {
     }
     if (selected_ >= 0) {
         const std::optional<Vec3> at = pick(camera, x_, y_);
-        if (!at || !world.put_down(static_cast<size_t>(selected_), deck_, cell_of(at->x), cell_of(at->y), turns_))
+        const std::optional<RoomPlacement> stood = free_piece(camera, world);
+        if (!at || !world.put_down(static_cast<size_t>(selected_), deck_, stood ? stood->x : cell_of(at->x),
+                                   stood ? stood->y : cell_of(at->y), turns_))
             return false;
         cancel(world);
         return true;
@@ -832,18 +858,35 @@ bool Hand::press(const Camera& camera, World& world) {
     // A click on a peep, at its chest or its feet, chooses it.
     peep_ = peep_under(camera, world);
     if (peep_ >= 0) return false;
-    if (const int crate = crate_under(camera, world); crate >= 0) return world.beam_in(static_cast<size_t>(crate));
-    if (const int droid = scuzzer_under(camera, world); droid >= 0)
-        return world.beam_scuzzer(static_cast<size_t>(droid));
+    if (const int crate = crate_under(camera, world); crate >= 0) {
+        if (world.beam_in(static_cast<size_t>(crate))) return true;
+        refuse(world);
+        return false;
+    }
+    if (const int droid = scuzzer_under(camera, world); droid >= 0) {
+        if (world.beam_scuzzer(static_cast<size_t>(droid))) return true;
+        refuse(world);
+        return false;
+    }
     const std::optional<Vec3> at = pick(camera, x_, y_);
     const Room* room = at ? world.room_at(deck_, cell_of(at->x), cell_of(at->y)) : nullptr;
+    if (at && room && room_is_furniture(room->at.type)) {
+        if (world.beam_free(static_cast<size_t>(room - world.rooms().data()))) return true;
+        refuse(world);
+        return false;
+    }
     if (at && room && room_scalable(room->at.type)) {
         const std::array<int, 2> here{cell_of(at->x), cell_of(at->y)};
+        bool refused = false;
         for (size_t i = 0; i < room->at.fittings.size(); ++i) {
             const auto cells = fitting_cells(room->at.fittings[i]);
-            if (std::find(cells.begin(), cells.end(), here) != cells.end() &&
-                world.beam_piece(static_cast<size_t>(room - world.rooms().data()), i))
-                return true;
+            if (std::find(cells.begin(), cells.end(), here) == cells.end()) continue;
+            if (world.beam_piece(static_cast<size_t>(room - world.rooms().data()), i)) return true;
+            refused = true;
+        }
+        if (refused && room->built()) {
+            refuse(world);
+            return false;
         }
     }
     if (room && room->built() && room->at.type == "workshop") {

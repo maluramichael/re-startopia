@@ -333,6 +333,14 @@ bool World::put_down(size_t slot, Deck deck, int x, int y, int quarter_turns) {
         buffer.erase(buffer.begin() + static_cast<std::ptrdiff_t>(slot));
         return true;
     }
+    if (buffer[slot].type == kBeamedPiece && room_is_furniture(buffer[slot].content)) {
+        // The exe, 0x473140 and 0x413900: out in the open it needs free floor, nothing else.
+        const RoomPlacement at{buffer[slot].content, x, y, deck, quarter_turns};
+        if (!can_stand(at)) return false;
+        buffer.erase(buffer.begin() + static_cast<std::ptrdiff_t>(slot));
+        add_room(at, room_footprint(at));
+        return true;
+    }
     if (buffer[slot].type == kBeamedPiece) {
         if (!under || !under->built() || !room_scalable(under->at.type)) return false;
         const Fitting piece = against_wall(under->at, {buffer[slot].content, x, y, quarter_turns});

@@ -59,6 +59,13 @@ public:
         out.swap(sounds_);
         return out;
     }
+    // The keys of the texts ("general_Cannotbeamup") of what a click was refused, each read once: the panel shows the
+    // text and speaks it (MissionPanel::say).
+    std::vector<std::string> take_notices() {
+        std::vector<std::string> out;
+        out.swap(notices_);
+        return out;
+    }
     const Applications& applications() const { return applications_; }
     void rotate() {
         if (!rigid_laid()) turns_ = (turns_ + 1) % 4;
@@ -153,7 +160,10 @@ private:
     int crate_under(const Camera& camera, const World& world) const;    // index into the world's portables, -1: none
     int peep_under(const Camera& camera, const World& world) const;     // its number, -1: none
     int scuzzer_under(const Camera& camera, const World& world) const;  // index into the world's scuzzers, -1: none
-    // The piece of furniture from the pattern buffer as it would stand at the pointer.
+    // The bench, lamp or litter bin from the pattern buffer as it would stand free at the pointer, centred on its cell.
+    std::optional<RoomPlacement> free_piece(const Camera& camera, const World& world) const;
+    void refuse(const World& world);  // the click could not beam something up: why, for the player to read and hear
+    // The piece of furniture from the pattern buffer as it would stand at the pointer, in a room.
     std::optional<Fitting> beamed_piece(const Camera& camera, const World& world) const;
     int opened(const World& world) const;                      // the same, of the crate whose window is up
     const PortablePlacement* crate(const World& world) const;  // the one in hand: from the buffer or on the floor
@@ -208,7 +218,7 @@ private:
     };
     std::optional<Door> door_;
     std::string tool_;  // the piece to set down; none while the plan itself is still open
-    std::vector<std::string> actions_, sounds_;
+    std::vector<std::string> actions_, sounds_, notices_;
     std::string dir_;
     Texts texts_;
     Font font_;

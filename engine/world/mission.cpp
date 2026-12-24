@@ -140,6 +140,10 @@ bool room_scalable(const std::string& type) {
     return found && !found->size.along;
 }
 
+bool room_is_furniture(const std::string& type) {
+    return type == "plaza_bench" || type == "plaza_lamp" || type == "litter_bin";
+}
+
 bool room_at_wall(const std::string& type) {
     const RoomType* found = room_type(type);
     return found && found->at_wall;

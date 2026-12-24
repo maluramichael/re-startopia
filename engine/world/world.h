@@ -420,6 +420,11 @@ public:
     // up, but their bodies are portables.
     bool beam_scuzzer(size_t scuzzer);
     bool beam_piece(size_t room, size_t piece);
+    // A bench, lamp or litter bin standing free (room_is_furniture): the same, into the buffer as a piece of furniture
+    // that comes down on any free cells again (can_stand). false while somebody is on the way to it.
+    bool beam_free(size_t room);
+    // Whether such a piece fits on the cells of that placement: all of them free floor, nothing else asked.
+    bool can_stand(const RoomPlacement& at) const;
     // The crate in buffer[slot] goes back onto the floor, whatever it is also into a recycler, medical supplies into a
     // sick bay and what keeps there into a cargo hold with a free place. A scuzzer goes on working, a piece of
     // furniture needs a room it belongs in and fits into with those quarter turns. false if there is no place for it.
@@ -809,6 +814,7 @@ private:
     void frighten(Deck deck, int segment, int rounds);
     bool flee(Peep& p);  // true: it is on its way out
     Room* room_on(Deck deck, int x, int y);
+    void erase_room(size_t room);  // the rooms behind it move up: whoever has one of them in mind is told
 
     // scuzzers.cpp
     void run(Scuzzer& s);

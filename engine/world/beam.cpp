@@ -56,6 +56,67 @@ bool World::beam_piece(size_t room, size_t piece) {
     return true;
 }
 
+namespace {
+// Whether the scuzzer's target is a room (charge, build, repair, dump, empty, and a crate in its arms on the way to
+// the cargo hold) and not a cell or a number.
+bool has_room(const Scuzzer& s) {
+    using Job = Scuzzer::Job;
+    return s.job == Job::kCharge || s.job == Job::kBuild || s.job == Job::kRepair || s.job == Job::kDump ||
+           s.job == Job::kEmpty || (s.job == Job::kStow && s.load);
+}
+}  // namespace
+
+// The exe, 0x414CC0: furniture goes while nobody uses it. A bench or a lamp is no room in the original, so nobody
+// goes there; here one counts that is on its way to the room or has it as the bin to throw a wrapper into.
+bool World::beam_free(size_t room) {
+    if (room >= rooms_.size() || buffer.size() >= kBufferSlots) return false;
+    const Room& r = rooms_[room];
+    if (!room_is_furniture(r.at.type)) return false;
+    const int number = static_cast<int>(room);
+    const auto room_job = [](Peep::Job job) {
+        return job == Peep::Job::kGo || job == Peep::Job::kUse || job == Peep::Job::kLeave || job == Peep::Job::kSmash;
+    };
+    if (std::any_of(peeps_.begin(), peeps_.end(), [&](const Peep& p) {
+            return (room_job(p.job) && p.target == number) || (p.wrapper && p.bin == number);
+        }))
+        return false;
+    if (std::any_of(scuzzers_.begin(), scuzzers_.end(),
+                    [&](const Scuzzer& s) { return has_room(s) && s.target == number; }))
+        return false;
+    // assumption: what is in a litter bin is lost with it, as with a room that is torn down.
+    buffer.push_back({kBeamedPiece, r.at.type, 0, 0, r.at.deck, (r.at.quarter_turns & 3) * 512});
+    erase_room(room);
+    return true;
+}
+
+bool World::can_stand(const RoomPlacement& at) const {
+    if (!room_is_furniture(at.type) || at.x < kGridFirst || at.x >= kRingCells) return false;
+    const Footprint f = room_footprint(at);
+    if (at.y < 0 || at.y + f.across > kSegmentCellsAcross || at.x + f.along > kRingCells) return false;
+    for (int y = at.y; y < at.y + f.across; ++y)
+        for (int x = at.x; x < at.x + f.along; ++x)
+            if (!free_cell(at.deck, x, y)) return false;
+    return true;
+}
+
+void World::erase_room(size_t room) {
+    const int gone = static_cast<int>(room);
+    for (std::vector<int>& deck : cells_)
+        for (int& cell : deck) cell = cell == gone ? -1 : cell - (cell > gone);
+    rooms_.erase(rooms_.begin() + static_cast<std::ptrdiff_t>(room));
+    for (Peep& p : peeps_) {
+        if (p.job == Peep::Job::kGo || p.job == Peep::Job::kUse || p.job == Peep::Job::kLeave ||
+            p.job == Peep::Job::kSmash)
+            p.target -= p.target > gone;
+        p.bin -= p.bin > gone;
+    }
+    for (Scuzzer& s : scuzzers_)
+        if (has_room(s)) s.target -= s.target > gone;
+    for (Room& r : rooms_) r.arm.collector -= r.arm.collector > gone;
+    reorder();
+    ++revision_;
+}
+
 // assumption: who dies inside a room lies in front of it, where it went in.
 void World::lay_out(const Peep& p) {
     PortablePlacement body{kDeadBody, p.race, p.x, p.y, p.deck, p.heading};

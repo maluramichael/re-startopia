@@ -428,6 +428,13 @@ void MissionPanel::update(const MissionRun& script, double seconds) {
     }
 }
 
+void MissionPanel::say(const std::string& key) {
+    note(key);
+    const auto [prefix, rest] = split(lower(key));
+    const std::string file = "/" + prefix + "/" + rest + ".TFA", own = "data/Speech/" + language_ + file;
+    sounds_.push_back(path_exists(dir_ + "/" + own) ? own : "data/Speech/English" + file);
+}
+
 std::vector<std::string> MissionPanel::take_sounds() {
     std::vector<std::string> out;
     out.swap(sounds_);

@@ -349,7 +349,15 @@ Jede Kiste ist dasselbe Modell mit dem Bild ihres Inhalts aus `data/Cargo/cargo 
 | Bodies are in nobody's way, but no room is built over them. Who dies inside a room lies in front of it | assumed |
 | `scutter_count` includes the scuzzers in the pattern buffer | assumed |
 
-Not built: furniture that stands free in the corridors (the engine only has it in rooms), the message and the voice when something cannot be beamed up, the beams themselves and their sounds.
+**Furniture standing free** (`World::beam_free`, `can_stand`): bench, lamp and litter bin are single pieces in the original and are rooms of their own here (`room_is_furniture`). A click on one beams it up as a `kBeamedPiece` with its type as content and takes the room out of `rooms_`; the rooms behind it move up, so the indices peeps (`target`, `bin`), scuzzers and recycler arms hold are moved with them (`erase_room`). It stays while a peep is on its way to it or a scuzzer has it as its job. Put down it needs nothing but free floor cells, no outline of its own and no distance from walls, as the original checks only the cells and its navigation map (`0x473140`, `0x413900`). Out of the buffer it is blue or red over the cells the pointer is on, centred like any blueprint of fixed size.
+
+| Rule | Source |
+| --- | --- |
+| A click that cannot beam something up (a door, a piece in use, a body still dying) shows `Cannotbeamup` in the line at the bottom and plays `general/cannotbeamup.TFA`; a full buffer gives `Patternbufferfull` and its voice, `Hand::refuse`, `MissionPanel::say` | exe `0x4D65E0` (text ids `0x9B32C8`, `0x9B32CC`), `0x508FB0`, `0x539EA0` |
+| What is in a litter bin goes with it | assumed |
+| The clock and the image projector hang on walls and stay in rooms | assumed: the engine has no wall free of a room for them |
+
+Not built: the beams themselves and their sounds.
 
 **Spätere Bauplankisten:** Mission 1 legt die Pläne für Lavotron, Dine-o-Mat und Recharger erst nach Zielen ab. Ohne Skript-VM sammelt `load_mission` den ersten solchen Befehl je Raumart, und nach jedem fertig gebauten Raum fällt die nächste bekannte Kiste in die Station, nach der Koje erst ab fünf Schlafplätzen (`berth_count > 0`, `bunk_count > 4` im Skript).
 

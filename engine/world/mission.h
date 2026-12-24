@@ -136,6 +136,9 @@ int room_number(const std::string& type);
 Deck deck_named(const std::string& name);
 // The player draws its floor plan and furnishes it.
 bool room_scalable(const std::string& type);
+// Whether it is one piece of furniture that stands where it is put, bench, lamp or litter bin, and not a room: it can
+// be beamed up and set down on any free cells (World::beam_free).
+bool room_is_furniture(const std::string& type);
 // Whether it has to stand at one of the two long walls of the hull, its back to it (the exe's flag 8).
 bool room_at_wall(const std::string& type);
 // Whether the type may be built on that deck.

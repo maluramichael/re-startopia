@@ -10,6 +10,7 @@
 #include "gfx/bmp.h"
 #include "gfx/raster.h"
 #include "station_play.h"
+#include "world/projection.h"
 
 using namespace startopia;
 using re::test::check;
@@ -480,4 +481,25 @@ RE_TEST_DATA(station_left_bulkhead) {
     const std::optional<Vec3> at = pick(station.camera, 320, 330);
     check(at && at->x < 0 && segment_of(static_cast<int>(std::floor(at->x / kCellSize))) == -1,
           "the pointer finds the floor there");
+}
+
+// A click that beams nothing up says why: the line at the bottom and the voice, through the whole game.
+RE_TEST_DATA(beaming_that_is_refused_is_said) {
+    Player play(game_dir, 1);
+    StationPlay& station = play.station;
+    World& world = station.world;
+    const Camera camera = station.seen();
+    const std::optional<Vec3> middle = pick(camera, 320, 240);
+    check(middle.has_value(), "the floor in the middle");
+    const int x = static_cast<int>(middle->x / kCellSize), y = static_cast<int>(middle->y / kCellSize);
+    world.portables.assign(1, {"ore_crate", "", x, y, station.deck, 0});
+    world.buffer.assign(kBufferSlots, {"junk", "", 0, 0, Deck::kSub, 0});
+    const auto at = screen_of(camera, {(x + 0.5f) * kCellSize, (y + 0.5f) * kCellSize, 0});
+    check(at.has_value(), "the crate is in the picture");
+    station.point((*at)[0], (*at)[1]);
+    play.heard("nothing");
+    play.press();
+    check(world.portables.size() == 1 && world.buffer.size() == kBufferSlots, "it stays");
+    check(station.panel.noted() == "Your pattern buffer is full.", "the line at the bottom: " + station.panel.noted());
+    check(play.heard("general/patternbufferfull.TFA"), "and the voice");
 }

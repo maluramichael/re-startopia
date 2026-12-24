@@ -70,6 +70,11 @@ public:
     std::vector<std::string> take_sounds();
     // Shows a text of the game ("general_Saved") in the line at the bottom for ten seconds.
     void note(const std::string& key) { note_ = texts_.get(key), note_until_ = -1; }
+    // The same, and the voice that says it (data/Speech/<language>/general/..., else the English one): what the
+    // original does for a click that is refused (exe 0x508FB0, 0x539EA0).
+    void say(const std::string& key);
+    // The text in the line at the bottom, empty once it is gone.
+    const std::string& noted() const { return note_; }
 
     // The buttons of the win and lose screens.
     enum class End { kNone, kNextLevel, kReplay, kQuit };
