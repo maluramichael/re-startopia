@@ -183,11 +183,16 @@ struct Play {
             }
     }
 
-    // The kinds of goods the hold's window lists.
+    // The kinds of goods the hold's window lists under basic cargo, its fifth.
     int rows_in_hold() {
         std::set<std::string> kinds;
         for (const Room& room : world().rooms())
-            for (const StoredCrate& stored : room.at.cargo) kinds.insert(stored.crate.type + stored.crate.content);
+            for (const StoredCrate& stored : room.at.cargo) {
+                const std::string& type = stored.crate.type;
+                if (type != "hard_plan_crate" && type != "furniture_crate" && type != "furniture_plan_crate" &&
+                    type != "technology_crate" && type != "scutter_crate")
+                    kinds.insert(type + stored.crate.content);
+            }
         check(!kinds.empty(), "something is in the hold: " + progress());
         return static_cast<int>(kinds.size());
     }
@@ -334,7 +339,9 @@ struct Play {
                     right(to[0], to[1]);
                     shot("hold_window");
                     const Layout& l = station.layout();
-                    left(Hand::row(0, rows_in_hold(), l.ui_width, l.ui_height));
+                    left(Hand::category_row(4, l.ui_width, l.ui_height));
+                    // Below the row that leads back.
+                    left(Hand::row(1, 1 + rows_in_hold(), l.ui_width, l.ui_height));
                     return;
                 }
             }
