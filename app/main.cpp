@@ -68,6 +68,7 @@
 #include "platform/window.h"
 #include "showcase.h"
 #include "station_play.h"
+#include "station_sound.h"
 #include "world/station.h"
 
 namespace {
@@ -332,6 +333,9 @@ int run(const Options& o) {
     double run_time = 0, speech_until = 0;  // of the autopilot's run, in seconds
     Voice music, effect, speech, hum;
     std::string tune;  // what the music voice plays
+    // In a mission the music voice plays the decks' tracks.
+    StationSound station_sound(dir, music, static_cast<uint32_t>(static_cast<uint64_t>(clock_seconds() * 1000)),
+                               filmed);
     // The mission that runs, for Restart Mission. Quit Mission goes back to the choice of a mission; without menus
     // (-station) it ends the program.
     int running = o.station;
@@ -369,8 +373,10 @@ int run(const Options& o) {
     };
     const auto play_music = [&](const char* name) {
         // A background run stays silent, so nothing is loaded or opened for it.
+        station_sound.leave();
         tune = name;
         if (!silent) music.play(decode_tfa(read_file(sfx + "music/" + name + ".TFA")), true);
+        music.set_volume(kMusicVolume);
     };
     size_t next_cue = 0;  // of the opening
     const auto play_cue = [&](const CreditsOpening::Cue& cue) {
@@ -388,12 +394,14 @@ int run(const Options& o) {
         next_cue = 0;
         const double seconds = credits_time();
         if (seconds >= opening_length()) return play_music("credits");
-        if (!o.background && !tune.empty() && seconds < opening->risen())
+        if (!o.background && !tune.empty() && seconds < opening->risen()) {
             music.play(faded(decode_tfa(read_file(sfx + "music/" + tune + ".TFA")), music.played(),
                              opening->risen() - seconds),
                        false);
-        else
+            music.set_volume(kMusicVolume);
+        } else {
             music.stop();
+        }
         tune.clear();
         // Of what is past only the loops still sound.
         for (; next_cue < opening->cues().size() && opening->cues()[next_cue].at < seconds; ++next_cue) {
@@ -572,6 +580,7 @@ int run(const Options& o) {
                 speech_until = run_time + static_cast<double>(sound.samples.size()) / sound.channels / sound.rate;
             (spoken ? speech : effect).play(std::move(sound), false);
         }
+        if (!silent) station_sound.update(*station, filmed ? film->seconds() : clock_seconds());
     };
     // The next mission is open from the moment of the victory, however its screen is left.
     const auto note_victory = [&] {

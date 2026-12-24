@@ -11,7 +11,7 @@ An own engine that reads the data of the player's StarTopia installation. No cod
 | `engine/gfx` | `Image`, the `Renderer` interface (Direct3D 9, software), what a picture is made of (`frame`), where it goes in the window (`layout`), sprites and bitmap fonts (`canvas`), a triangle rasteriser (`raster`), BMP writer | `formats`, anvil (`re/viewport.h`) |
 | `engine/menu` | the screens from start to mission choice and the display options, as a `Frame` | `formats`, `gfx` |
 | `engine/world` | the simulation (`world`, `scuzzers`, `class_data`, see [Simulation](#simulation)), the start of a mission (`mission`), the first station segment (`station`) and the station from outside (`exterior`) as 3D scenes, the game camera (`camera`) | `formats`, `gfx` |
-| `engine/platform` | the window with its modes, mouse and keyboard, including background mode; `startopia.ini` (`settings`); sound output (waveOut); folders (`files`). Win32 and, for macOS, SDL ([macos.md](macos.md)) | anvil (`re/background.h`, `re/sdl`) |
+| `engine/platform` | the window with its modes, mouse and keyboard, including background mode; `startopia.ini` (`settings`); sound output (a small mixer on waveOut); folders (`files`). Win32 and, for macOS, SDL ([macos.md](macos.md)) | anvil (`re/background.h`, `re/sdl`) |
 | `app` | `startopia.exe`: command line (`options`), wiring, the station while played (`station_play`: camera ticks and game rounds), the films before the menu (`films`), the autopilot of `-autopilot` (`autopilot`), its caption and video for `-showcase` (`showcase`, see [durchspielen.md](durchspielen.md)) | `engine` |
 | `launcher` | `re-startopia-launcher.exe`: the controls of this game (`startopia.cpp`: one per switch and ini key, the game folder, the title picture from the player's loading screen) on the launcher of anvil (core and window "Big Box") | anvil (`re/launcher`), `engine`, `setup/game_check` |
 | `tests` | `startopia_test.exe` on anvil's test frame | `engine` |
@@ -134,6 +134,20 @@ Fixed pixels of each screen are compared with the original in `front_end_click_t
 They run at every start into the menus unless `-skipintro` or `skip_intro=1` in `startopia.ini` says otherwise. The launcher's box is on from the start, so a start from there skips them. Runs of one picture (`-shot`, `-quit`) and the autopilot leave them out; `-playintro <seconds>` shows them there too, for a test (`app_plays_the_films`).
 
 The other five films (`credits3a`, `3b`, `3c`, `2`, `1`, without sound) belong to the background of the credits.
+
+## Ton im Spiel
+
+`platform/audio` hat ein Ausgabegerät und mischt selbst (`platform/mixer.h`), jede Stimme mit eigener Lautstärke. `waveOutSetVolume` taugt dafür nicht: es stellt die Lautstärke des ganzen Programms (am 2026-12-24 mit zwei offenen Geräten geprüft). Was in einer Mission zu hören ist, entscheidet `world/soundscape` ohne Ton und ohne Dateien, `app/station_sound` liest und spielt es.
+
+Belegt aus der Exe (`Sound::UpdateMusic`, `0x4FE820`):
+- **Musik je Deck** aus `data/sfx/music/music.txt` (`deck0` Sub, `deck1` Mitte, `deck2` Biodeck): zufällig, nie zweimal dasselbe Stück hintereinander, nicht wiederholt; alle 5 s wird nachgesehen, ob es zu Ende ist. Kein Überblenden, ein Wechsel schneidet hart.
+- Jedes Deck merkt sich die Stelle, an der es verlassen wurde, und setzt dort fort, abgerundet auf 10 s (so weit auseinander liegen die Sprungmarken der `.TFB`).
+- **Draußen** läuft `outside.TFA` in Schleife: auf dem Biodeck, wenn die Kamera den Kreis um y 4096, Höhe 200 mit Radius 4127,5 verlässt, und in der Außenansicht.
+- **Geräusche** (`data/sfx/hi/sfx/ambience`): je Deck Grundbrummen, Gedränge (`BUSTLE`) und Lüftung (`SHIPAMB2LOOP`, `AIRCONAMB1`), dazu alle 5 s ein zufälliger Effekt, immer nur einer. Gedränge ist unten laut (voll bis Kamerahöhe 1020, ab 1825 still), Lüftung und Effekte oben (still bis 675, voll ab 1825).
+
+Gemessen an zwei Aufnahmen des Originals (YouTube `pZkBA4n4D2Y`, `A0jjxHdDDcw`, Kreuzkorrelation mit den Spieldateien): `AmbTech1`, `AmbTech4` und `XxxTech22k` laufen auf dem Sub-Deck, ebenso Grundbrummen und Effekte; die Musik liegt bei 0,2 bis 0,25 der Lautstärke der Bedientöne. Daher `kMusicVolume` 0,25, in Menü und Mission.
+
+Vermutet: Ein- und Ausblenden der Geräusche in 0,4 s (das Original zählt Schleifendurchläufe). Es fehlen die neun Klimaschichten und das Wasser des Biodecks (`0x4FF300`).
 
 ## Credits
 
