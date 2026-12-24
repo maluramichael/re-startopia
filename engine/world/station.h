@@ -49,6 +49,7 @@ struct Ghost {
     Look look = kCells;
     std::optional<RoomPlacement> room = std::nullopt;
     std::vector<std::array<int, 2>> blocked = {};  // the cells of a red plan that are in the way: they pulse
+    int arrows = 0;  // the sides of a plan of free size that move with the pointer: 1 north, 2 east, 4 south, 8 west
 };
 
 // Something the pointer can rest on: the parts of its name (keys of interface.txt, shown with ": " between them) and

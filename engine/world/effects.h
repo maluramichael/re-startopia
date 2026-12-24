@@ -2,6 +2,7 @@
 // over the collector node. Shapes, numbers and blending are read from the running original (docs/architecture.md);
 // what the original leaves to chance is here the same for the same moment.
 #pragma once
+#include <array>
 #include <cstdint>
 #include <map>
 #include <string>
@@ -22,6 +23,17 @@ struct Random {
         return static_cast<int>(state >> 16) & mask;
     }
 };
+
+// The exe, 0x648EA0: the side of a cone from `from` along `axis`, seen from inside and outside. The picture has its
+// middle at the start and a circle of radius `part` around it at the end, turned by `turned`.
+struct Cone {
+    Vec3 from, axis;
+    float narrow, wide;  // its radius at the start and at the end
+    int sides;
+    float part, turned;
+};
+void draw_cone(const Camera& camera, const Cone& cone, const std::array<float, 3>& colour, const Image* picture,
+               std::vector<Triangle>& out);
 
 class Effects {
 public:

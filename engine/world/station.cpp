@@ -298,6 +298,8 @@ public:
     std::string skin;
     // If set: for every triangle where the origin of its model lies.
     std::vector<Vec3>* origins = nullptr;
+    // If set: the picture of the faces that bring none (the arrows).
+    const Image* plain = nullptr;
 
     // take and rate: what the meshes with joints play. blinkers: also the blinking lights that hang on the meshes.
     void model(const std::string& folder, const std::string& file, const Transform& at,
@@ -333,7 +335,7 @@ public:
             std::vector<const Image*> pictures;
             pictures.reserve(mesh.submeshes.size());
             for (const Submesh& s : mesh.submeshes)
-                pictures.push_back(s.texture.empty() ? nullptr : &picture_of(folder, s.texture));
+                pictures.push_back(s.texture.empty() ? plain : &picture_of(folder, s.texture));
             if (!still && !take.empty() && !mesh.animation.joints.empty()) {
                 moving_.push_back({mesh, at, pictures, take, rate, -1});
                 continue;
@@ -1854,6 +1856,9 @@ void StationScene::draw_ghost(Parts& parts, const Camera& camera, double seconds
     constexpr uint32_t kRim[] = {0x8C1400, 0x1E1E91};
     constexpr std::array<float, 3> kPieceLight[] = {{1, 0.2f, 0.15f}, {0.25f, 0.25f, 1}};
     constexpr float kPictureCells = 6;  // ROOM_DRAGABLE_REPEAT
+    // The arrows (the exe, 0x6141A0 and 0x5D8640): this far out of a side and above the floor, and above the floor over
+    // a glowing cone where a piece is used from.
+    constexpr float kArrowOut = kCellSize / 2, kArrowHeight = 128, kUseHeight = 32;
 
     const auto seen = view_of(camera);
     const auto flat = [&](int x, int y, float z, const Image& picture, std::vector<Triangle>& out, const auto& light,
@@ -1875,6 +1880,47 @@ void StationScene::draw_ghost(Parts& parts, const Camera& camera, double seconds
     const Area area{ghost.x, ghost.y, ghost.along, ghost.across};
     const bool plan = ghost.look != Ghost::kCells && ghost.look != Ghost::kPiece;
 
+    // The arrows come last, over what they belong to: first the glow and the arrow where a piece is used from, else
+    // those at the sides of a plan.
+    const auto arrows = [&] {
+        std::vector<Transform> at;
+        const float middle_x = (area.x + area.along / 2.0f) * kCellSize,
+                    middle_y = (area.y + area.across / 2.0f) * kCellSize;
+        const Vec3 sides[] = {{middle_x, area.y * kCellSize - kArrowOut, -kArrowHeight},
+                              {(area.x + area.along) * kCellSize + kArrowOut, middle_y, -kArrowHeight},
+                              {middle_x, (area.y + area.across) * kCellSize + kArrowOut, -kArrowHeight},
+                              {area.x * kCellSize - kArrowOut, middle_y, -kArrowHeight}};
+        for (int side = 0; side < 4; ++side)
+            if (ghost.arrows & 1 << side) at.push_back({sides[side], side * 512.0f});
+        if (ghost.look == Ghost::kPiece && ghost.room && !ghost.room->fittings.empty()) {
+            const Fitting& piece = ghost.room->fittings.front();
+            const Image& glow = load_glow(parts.textures, parts.data, parts.data, "glow.tga");
+            const std::array<float, 3> tint =
+                ghost.fits ? std::array<float, 3>{0, 0, 0.5f} : std::array<float, 3>{0.5f, 0, 0};
+            for (const UseSpot& use : fitting_uses(piece)) {
+                const Vec3 spot{(piece.x + 0.5f + use.x) * kCellSize, (piece.y + 0.5f + use.y) * kCellSize, 0};
+                draw_cone(camera, {spot, {0, 0, -64}, 128, 64, 16, 0.49f, 0}, tint, &glow, over);
+                at.push_back({{spot.x, spot.y, -kUseHeight}, use.quarter_turns * 512.0f});
+            }
+        }
+        if (at.empty()) return;
+        std::vector<WorldTriangle> solid_arrows;
+        std::vector<Moving> none_moving;
+        std::vector<BlinkingLight> none_blinking;
+        Builder arrow(parts.data, parts.textures, parts.models, parts.lamps, solid_arrows, none_moving, none_blinking);
+        arrow.plain = &solid(parts.textures, 0xFFFFFF, 255);  // the model has no pictures: its light is its colour
+        // The other mesh of the file is a helper box.
+        for (const Transform& where : at) arrow.model(parts.data + "arrows/", "arrows.SSM", where, {"Box01"});
+        for (const WorldTriangle& t : solid_arrows) {
+            // ponytail: how the exe lights them is not looked up; the tan of its pictures, the sides darker.
+            const bool top = std::abs(t.c[0].p.z - t.c[1].p.z) < 1 && std::abs(t.c[0].p.z - t.c[2].p.z) < 1;
+            const float shade = top ? 1.0f : 0.4f;
+            ViewCorner c[3];
+            for (int i = 0; i < 3; ++i) c[i] = {seen(t.c[i].p), 0, 0, {0.54f * shade, 0.48f * shade, 0.38f * shade}};
+            clip_and_project(c, t.texture, over, false);
+        }
+    };
+
     // The rim, or the cells of what has no sheet.
     const int margin = ghost.look == Ghost::kPlan ? 1 : 0;
     const Image& colour = solid(parts.textures, kRim[ghost.fits], kRimAlpha);
@@ -1883,7 +1929,7 @@ void StationScene::draw_ghost(Parts& parts, const Camera& camera, double seconds
         for (int x = area.x - margin; x < area.x + area.along + margin; ++x)
             if (on_deck(x, y) && !(plan && covers(area, x, y)))
                 flat(x, y, plan ? -kBlueprintHeight / 2 : -kBlueprintHeight - 2, colour, over, white, still);
-    if (!ghost.room) return;
+    if (!ghost.room) return arrows();
     const RoomPlacement& room = *ghost.room;
     const bool free = room_scalable(room.type);
 
@@ -1951,7 +1997,7 @@ void StationScene::draw_ghost(Parts& parts, const Camera& camera, double seconds
     }
     if (ghost.look != Ghost::kPiece) {
         blueprint_model(std::move(model), origins, ghost.fits, parts.textures, camera, over);
-        return;
+        return arrows();
     }
     stay_above_floor(model);
     const std::array<float, 3> tint = kPieceLight[ghost.fits];
@@ -1962,6 +2008,7 @@ void StationScene::draw_ghost(Parts& parts, const Camera& camera, double seconds
             return ViewCorner{seen(c.p), c.u, c.v, {tint[0] * s, tint[1] * s, tint[2] * s}};
         },
         [&](const WorldTriangle& t) { return &faded(parts.textures, *t.texture, 6); }, true, over);
+    arrows();
 }
 
 const std::vector<Lamp>& StationScene::lamps() const {

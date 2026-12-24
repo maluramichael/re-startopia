@@ -140,7 +140,8 @@ private:
     bool plan_selected(const World& world) const;
     bool knowledge_selected(const World& world) const;
     bool single_piece(const World& world) const;  // the crate in hand holds a bench or a lamp
-    bool build_rigid(World& world);               // the laid blueprint of fixed size
+    int plan_arrows(const Camera& camera, const World& world) const;
+    bool build_rigid(World& world);  // the laid blueprint of fixed size
     bool crate_selected(const World& world, const char* type) const;
     std::string plan_type(const World& world) const;  // of the blueprint: the crate's or the menu's
     bool drawing_plan(const World& world) const;

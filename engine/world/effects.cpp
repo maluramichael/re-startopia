@@ -109,36 +109,6 @@ Vec3 seen_from(const Camera& camera, const Vec3& p) {
     return {dot(d, camera.right()), dot(d, camera.down()), dot(d, camera.forward())};
 }
 
-// The exe, 0x648EA0: the side of a cone from `from` along `axis`, seen from inside and outside. The picture has its
-// middle at the start and a circle of radius `part` around it at the end, turned by `turned`.
-struct Cone {
-    Vec3 from, axis;
-    float narrow, wide;  // its radius at the start and at the end
-    int sides;
-    float part, turned;
-};
-void draw_cone(const Camera& camera, const Cone& cone, const std::array<float, 3>& colour, const Image* picture,
-               std::vector<Triangle>& out) {
-    const Vec3 &from = cone.from, &axis = cone.axis;
-    const Vec3 first = unit(cross(axis, std::abs(axis.z) < std::abs(axis.x) ? Vec3{0, 0, 1} : Vec3{1, 0, 0}));
-    const Vec3 second = unit(cross(axis, first));
-    ViewCorner last[2], now[2];
-    for (int i = 0; i <= cone.sides; ++i) {
-        const float a = static_cast<float>(i) * 2 * kPi / static_cast<float>(cone.sides);
-        const Vec3 aside = first * std::cos(a) + second * std::sin(a);
-        now[0] = {seen_from(camera, from + aside * cone.narrow), 0.5f, 0.5f, colour};
-        now[1] = {seen_from(camera, from + axis + aside * cone.wide), 0.5f + cone.part * std::cos(a + cone.turned),
-                  0.5f + cone.part * std::sin(a + cone.turned), colour};
-        if (i) {
-            for (const bool back : {false, true}) {
-                clip_and_project({last[0], back ? last[1] : now[1], back ? now[1] : last[1]}, picture, out, true);
-                clip_and_project({last[0], back ? now[1] : now[0], back ? now[0] : now[1]}, picture, out, true);
-            }
-        }
-        last[0] = now[0], last[1] = now[1];
-    }
-}
-
 // The colours of the sparks under a crate, as 0xRRGGBB (the exe, 0x609460). With an angle of 2048ths: a blue that
 // swells and fades, from three quarters of the turn on yellow.
 uint32_t swelling(int angle) {
@@ -176,6 +146,28 @@ std::array<std::array<int, 3>, kSparkRounds + 1> spark_colours() {
 }
 
 }  // namespace
+
+void draw_cone(const Camera& camera, const Cone& cone, const std::array<float, 3>& colour, const Image* picture,
+               std::vector<Triangle>& out) {
+    const Vec3 &from = cone.from, &axis = cone.axis;
+    const Vec3 first = unit(cross(axis, std::abs(axis.z) < std::abs(axis.x) ? Vec3{0, 0, 1} : Vec3{1, 0, 0}));
+    const Vec3 second = unit(cross(axis, first));
+    ViewCorner last[2], now[2];
+    for (int i = 0; i <= cone.sides; ++i) {
+        const float a = static_cast<float>(i) * 2 * kPi / static_cast<float>(cone.sides);
+        const Vec3 aside = first * std::cos(a) + second * std::sin(a);
+        now[0] = {seen_from(camera, from + aside * cone.narrow), 0.5f, 0.5f, colour};
+        now[1] = {seen_from(camera, from + axis + aside * cone.wide), 0.5f + cone.part * std::cos(a + cone.turned),
+                  0.5f + cone.part * std::sin(a + cone.turned), colour};
+        if (i) {
+            for (const bool back : {false, true}) {
+                clip_and_project({last[0], back ? last[1] : now[1], back ? now[1] : last[1]}, picture, out, true);
+                clip_and_project({last[0], back ? now[1] : now[0], back ? now[0] : now[1]}, picture, out, true);
+            }
+        }
+        last[0] = now[0], last[1] = now[1];
+    }
+}
 
 void Effects::Swing::step(Random& random) {
     const float before = speed;

@@ -871,7 +871,7 @@ RE_TEST_DATA(station_blueprint_shows_the_room) {
     const Frame fits = drawn({10, 5, 1, 2, true, Ghost::kPiece, berth, {}});
     const Frame not_there = drawn({10, 5, 1, 2, false, Ghost::kPiece, berth, {}});
     check(count(fits, true) > 20 && count(fits, true) == count(not_there, true), "the model of the bunk");
-    check(colour(picture(fits, nullptr), 10.5f, 6.5f)[1] > colour(picture(not_there, nullptr), 10.5f, 6.5f)[1],
+    check(colour(picture(fits, nullptr), 10.5f, 5.5f)[1] > colour(picture(not_there, nullptr), 10.5f, 5.5f)[1],
           "in blue, not in red");
 
     // The same for the brig, also with a cell at the pointer that reaches out of it.
@@ -931,6 +931,75 @@ RE_TEST_DATA(station_built_part_grows_with_the_work) {
     const Image built = picture(1).second;
     check(differing(early, built) > differing(late, built) && differing(late, built) > differing(done, built),
           "the finished model grows in the last");
+}
+
+// The arrows of the plan: at the sides that move with the pointer, and where the piece at the pointer is used from,
+// over a glow. Both turn: with the side, and with the piece.
+RE_TEST_DATA(station_blueprint_arrows) {
+    const auto one = [](const char* type, int turns) {
+        const std::vector<UseSpot> uses = fitting_uses({type, 10, 5, turns});
+        check(uses.size() == 1, "one spot");
+        return uses.front();
+    };
+    check(one("bunk", 0).y == 1 && one("bunk", 0).x == 0 && one("bunk", 0).quarter_turns == 0, "south of the bunk");
+    check(one("bunk", 1).x == -1 && one("bunk", 1).y == 0 && one("bunk", 1).quarter_turns == 1, "turned: west of it");
+    check(fitting_uses({"x_ray_machine", 0, 0, 0}).size() == 2, "the x-ray has two");
+    check(fitting_uses({"clock", 0, 0, 0}).empty(), "nobody uses a clock");
+
+    const std::string dir = game_dir + "/app";
+    const MissionStart start = load_mission(dir, 1);
+    const StationScene scene(dir, start);
+    const Camera camera;
+    // The middle of the arrows (one white pixel) or of the glow under them (all in the same half blue), on the screen.
+    struct Spot {
+        int count = 0;
+        float x = 0, y = 0;
+    };
+    const auto find = [&](const Ghost& ghost, bool cone, const char* name) {
+        Frame frame;
+        frame.triangles = scene.view(camera, 0, false, {ghost});
+        if (const char* folder = std::getenv("STARTOPIA_SHOTS"); folder && name) {
+            Image out(kSceneWidth, kSceneHeight);
+            compose(frame, out);
+            check(write_bmp(std::string(folder) + "/" + name + ".bmp", out), "write the picture");
+        }
+        Spot spot;
+        for (const Triangle& t : frame.triangles) {
+            const bool blue = std::all_of(std::begin(t.v), std::end(t.v), [](const RasterVertex& v) {
+                return v.light[0] == 0 && v.light[1] == 0 && v.light[2] == 0.5f;
+            });
+            if (cone ? !blue : t.texture->px != std::vector<uint32_t>{0xFFFFFFFF}) continue;
+            ++spot.count;
+            for (const RasterVertex& v : t.v) spot.x += v.x / 3, spot.y += v.y / 3;
+        }
+        if (spot.count) spot.x /= static_cast<float>(spot.count), spot.y /= static_cast<float>(spot.count);
+        return spot;
+    };
+
+    RoomPlacement berth{"berth", 8, 5, Deck::kSub, 0};
+    berth.along = 5, berth.across = 5;
+    Ghost plan{8, 5, 5, 5, true, Ghost::kPlan, berth, {}};
+    check(find(plan, false, nullptr).count == 0, "no arrow while the plan lies");
+    plan.arrows = 2;
+    const Spot east = find(plan, false, "arrows_plan_east");
+    plan.arrows = 8;
+    const Spot west = find(plan, false, nullptr);
+    plan.arrows = 15;
+    const Spot all = find(plan, false, "arrows_plan");
+    check(east.count > 0 && west.count > 0 && all.count > 3 * east.count, "an arrow for each side");
+    check(east.x > west.x + 100, "east of the plan and west of it");
+
+    berth.fittings = {{"bunk", 10, 7, 0}};
+    const auto bunk = [&](int turns) {
+        berth.fittings.front().quarter_turns = turns;
+        return Ghost{10, 7, 1, 2, true, Ghost::kPiece, berth, {}};
+    };
+    const Spot south = find(bunk(0), false, "arrows_bunk"), south_glow = find(bunk(0), true, nullptr);
+    const Spot north = find(bunk(2), false, "arrows_bunk_turned"), north_glow = find(bunk(2), true, nullptr);
+    check(south.count > 0 && south_glow.count > 0 && north.count > 0 && north_glow.count > 0, "arrow and glow");
+    check(south.y > north.y + 10 && south_glow.y > north_glow.y + 10, "both turn with the piece");  // two cells apart
+    berth.fittings.front().type = "clock";
+    check(find(Ghost{10, 7, 1, 1, true, Ghost::kPiece, berth, {}}, false, nullptr).count == 0, "none for a clock");
 }
 
 // The player's first actions in mission 1, clicked through the station camera: beam a crate into the pattern buffer,
@@ -1041,12 +1110,15 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
         const std::optional<Ghost> plan = hand.ghost(camera, world);
         check(plan && plan->fits && plan->x == 1 && plan->y == 6 && plan->along == 5 && plan->across == 5,
               "blue, five by five");
+        check(plan->arrows == (2 | 4), "arrows east and south, where the pointer pulls it");
         shot("berth_plan");
         check(cell(5, 10) && hand.draft(), "the plan is drawn");
         point_at(8.5f, 12.5f, kBlueprintHeight);
         const std::optional<Ghost> drawn = hand.ghost(camera, world);
         check(drawn && drawn->fits && drawn->x == 1 && drawn->along == 5 && drawn->across == 5,
               "it stays where it is, a blueprint");
+        check(drawn->arrows == 0, "a plan that lies has no arrow");
+        const auto arrows = [&] { return hand.ghost(camera, world).value_or(Ghost{}).arrows; };
 
         const auto plan_is = [&](int x, int y, int along, int across) {
             const auto& d = hand.draft();
@@ -1055,16 +1127,19 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
         };
         // By a corner: the corner opposite stays.
         check(cell(5, 10) && hand.rooms(world).size() == world.rooms().size(), "the corner is taken up");
+        check(arrows() == (2 | 4), "arrows on the two sides of the corner");
         check(cell(4, 9) && plan_is(1, 6, 4, 4), "dragged by a corner");
         // Picked up inside, it moves as far as the pointer does.
         check(cell(2, 7), "picked up");
+        check(arrows() == 15, "carried whole: an arrow on every side");
         point_at(3.5f, 8.5f, kBlueprintHeight);
         std::optional<Ghost> held = hand.ghost(camera, world);
         check(held && held->fits && held->x == 2 && held->y == 7 && held->along == 4, "it follows the pointer");
         shot("berth_moved");
         check(cell(3, 8) && plan_is(2, 7, 4, 4), "set down");
         // By each edge: only that side follows.
-        check(cell(2, 8) && cell(1, 8) && plan_is(1, 7, 5, 4), "the left edge");
+        check(cell(2, 8) && arrows() == 8, "the left edge is taken up, with its arrow");
+        check(cell(1, 8) && plan_is(1, 7, 5, 4), "the left edge");
         check(cell(5, 8) && cell(4, 8) && plan_is(1, 7, 4, 4), "the right edge");
         check(cell(2, 7) && cell(2, 6) && plan_is(1, 6, 4, 5), "the near edge");
         check(cell(2, 10) && cell(2, 9) && plan_is(1, 6, 4, 4), "the far edge");

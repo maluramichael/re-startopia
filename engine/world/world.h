@@ -42,6 +42,13 @@ constexpr int kWearMost = 65535;  // Room::wear
 std::vector<std::string> room_furniture(const std::string& room);
 // The cells a door or a piece of furniture takes, its own cell first.
 std::vector<std::array<int, 2>> fitting_cells(const Fitting& piece);
+// Where a piece is used from: cells from the middle of its own one, and which way the user faces (north 0, east 1,
+// south 2, west 3), both turned with the piece.
+struct UseSpot {
+    float x = 0, y = 0;
+    int quarter_turns = 0;
+};
+std::vector<UseSpot> fitting_uses(const Fitting& piece);
 // Whether the piece has a place in the plan beside what is in it: every cell inside and free, a door and what hangs on
 // a wall at the wall it is turned to.
 bool can_fit(const RoomPlacement& room, const Fitting& piece);

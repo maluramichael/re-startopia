@@ -504,6 +504,27 @@ std::optional<RoomPlacement> Hand::reshaped(const Camera& camera) const {
     return room;
 }
 
+// The arrows of a plan of free size (the exe, 0x522110 and 0x5206C0): at the sides that follow the pointer while it
+// is drawn or pulled, at all four while it is carried whole.
+int Hand::plan_arrows(const Camera& camera, const World& world) const {
+    const bool drawing = !draft_ && unpacking_ && corner_ && drawing_plan(world);
+    if (!drawing && !(draft_ && grab_ && room_scalable(draft_->type))) return 0;
+    if (!drawing && !grab_->sides) return 15;
+    const std::optional<Vec3> at = pick(camera, x_, y_, kBlueprintHeight);
+    if (!at) return 0;
+    // One axis: the end that stays, where the pointer is, and the bits of the two sides.
+    const auto side = [](int stays, int pointer, int low, int high, int grabbed) {
+        return pointer < stays ? low : pointer > stays ? high : grabbed;
+    };
+    const int x = cell_of(at->x), y = cell_of(at->y);
+    if (drawing) return side((*corner_)[1], y, 1, 4, 0) | side((*corner_)[0], x, 8, 2, 0);
+    const int sides = grab_->sides;
+    int out = 0;
+    if (sides & 5) out |= side(sides & 1 ? draft_->x + draft_->along - 1 : draft_->x, x, 8, 2, sides & 1 ? 8 : 2);
+    if (sides & 10) out |= side(sides & 2 ? draft_->y + draft_->across - 1 : draft_->y, y, 1, 4, sides & 2 ? 1 : 4);
+    return out;
+}
+
 // The first click takes the drawn plan up, the second sets it down.
 bool Hand::adjust(const Camera& camera, const World& world) {
     if (!draft_) return false;
@@ -581,7 +602,9 @@ std::optional<Ghost> Hand::ghost(const Camera& camera, const World& world) const
     if (draft_ && tool_.empty()) {
         const RoomPlacement plan = reshaped(camera).value_or(*draft_);
         const Footprint f = room_footprint(plan);
-        return plan_ghost(world, plan, f, world.can_place(plan));
+        Ghost out = plan_ghost(world, plan, f, world.can_place(plan));
+        out.arrows = plan_arrows(camera, world);
+        return out;
     }
     if (draft_) {
         const std::optional<Fitting> next = piece(camera);
@@ -606,7 +629,10 @@ std::optional<Ghost> Hand::ghost(const Camera& camera, const World& world) const
     if (!room) return std::nullopt;
     const Footprint f = room_footprint(*room);
     const bool first = drawing_plan(world) && !corner_;
-    return plan_ghost(world, *room, f, first ? world.free_cell(room->deck, room->x, room->y) : world.can_place(*room));
+    Ghost out =
+        plan_ghost(world, *room, f, first ? world.free_cell(room->deck, room->x, room->y) : world.can_place(*room));
+    out.arrows = plan_arrows(camera, world);
+    return out;
 }
 
 std::vector<Ghost> Hand::ghosts(const Camera& camera, const World& world) const {

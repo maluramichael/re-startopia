@@ -78,6 +78,42 @@ std::vector<std::array<int, 2>> fitting_cells(const Fitting& piece) {
     return cells;
 }
 
+// From the shapes the exe builds at run time (0x412CF0): 24 x 24 characters, three to a cell, with up to two letters
+// for where the piece is used from. Here in thirds of a cell from the middle of the piece's own one.
+std::vector<UseSpot> fitting_uses(const Fitting& piece) {
+    struct Use {
+        const char* type;
+        int x, y, facing;
+    };
+    static constexpr Use kUses[] = {{"projector", 3, 3, 0},
+                                    {"workstation", 0, 2, 0},
+                                    {"lab_bench", 0, 2, 0},
+                                    {"microscope", 0, 2, 0},
+                                    {"matter_replicator", 0, 2, 0},
+                                    {"analysis_bin", 6, 6, 0},
+                                    {"bunk", 0, 3, 0},
+                                    {"health_charts", -3, 0, 1},
+                                    {"health_charts", 0, 3, 0},
+                                    {"waiting_couch", 0, 0, 0},
+                                    {"dispenser", 3, 0, 3},
+                                    {"dispenser", 0, 1, 0},
+                                    {"medi_bed", -2, 1, 1},
+                                    {"medi_bed", 3, 3, 1},
+                                    {"x_ray_machine", 1, 0, 1},
+                                    {"x_ray_machine", 6, 0, 3},
+                                    {"cell", 1, 2, 0},
+                                    {"love_chair", 0, 2, 0},
+                                    {"love_bench", 0, 0, 2}};
+    std::vector<UseSpot> out;
+    for (const Use& use : kUses) {
+        if (piece.type != use.type) continue;
+        std::array<int, 2> at{use.x, use.y};
+        for (int q = 0; q < (piece.quarter_turns & 3); ++q) at = {-at[1], at[0]};
+        out.push_back({at[0] / 3.0f, at[1] / 3.0f, (use.facing + piece.quarter_turns) & 3});
+    }
+    return out;
+}
+
 // ponytail: without the original's check that the door can reach every piece; it matters once anybody walks.
 bool can_fit(const RoomPlacement& room, const Fitting& piece) {
     const Footprint f = room_footprint(room);

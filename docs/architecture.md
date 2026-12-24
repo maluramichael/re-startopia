@@ -362,11 +362,14 @@ Not built: furniture that stands free in the corridors (the engine only has it i
 | Bogen 10 Einheiten über dem Boden (`BLUEPRINT_HEIGHT`), Bild `data/blueprint/blueprint01` bis `04` nach der Nummer der Raumart; fester Grundriss: einmal über die Fläche und mit dem Raum gedreht, freier Grundriss: alle 6 Felder wiederholt | Exe `0x5BD470` |
 | Passt der Plan nicht, ist der Bogen dunkelrot, verbotene Felder schwellen in 32 Runden auf und ab | Exe `0x5BD470` |
 | Modell in zwei Durchgängen: erst grau und durchsichtig, auf 0,88 verkleinert und zum Auge gezogen, mit Tiefe; dann dasselbe Modell in Blau oder Rot, von dem nur der Umriss übrig bleibt | Exe `0x5BD0B0` |
-| Rand von einem Feld um den Plan, blau oder rot, bis Accept | Video; Farben daraus gemessen, die Routine ist nicht gefunden |
+| Rand von einem Feld um den Plan, blau oder rot, bis Accept | Exe `0x614710`; Farben aus dem Video gemessen |
 | Gewähltes Möbelstück als blaues oder rotes Modell über seinen Feldern | Video |
 | Helligkeit der Flächen; die beim Einrichten gesetzten Möbel stehen in ihren eigenen Bildern auf dem Bogen | nach Augenmaß; Video |
+| Pfeile (`data/arrows/arrows.SSM`, ohne eigenes Bild) an den Seiten eines freien Grundrisses, die dem Zeiger folgen: beim Aufziehen und Ziehen die gezogenen Seiten, beim Tragen alle vier; je ein halbes Feld außerhalb, 128 Einheiten hoch | Exe `0x6141A0`; welche Seiten: `0x522110` und `0x5206C0` |
+| Am gewählten Möbelstück je Benutzungsplatz ein Kegel mit `glow.tga` (unten 128, oben 64, 64 hoch, blau oder rot), darüber in 32 Höhe ein Pfeil, der zeigt, wie es benutzt wird; dreht mit dem Möbel | Exe `0x5D8640`; Plätze aus der Formtabelle, `0x412CF0` |
+| Farbe der Pfeile: ein Braungelb, die Seitenflächen dunkler | an Bildern des Originals gemessen, die Beleuchtung der Exe ist nicht nachgesehen |
 
-Für den ersten Durchgang schreibt ein durchsichtiges Dreieck mit `Triangle::deep` trotzdem seine Tiefe. Welche Felder verboten sind, sagt `World::blocked_cells`. Nicht gebaut: die Pfeile des Originals beim Ziehen und Einrichten.
+Für den ersten Durchgang schreibt ein durchsichtiges Dreieck mit `Triangle::deep` trotzdem seine Tiefe. Welche Felder verboten sind, sagt `World::blocked_cells`.
 
 ## Handel und Fabrik
 
