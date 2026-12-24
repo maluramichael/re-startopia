@@ -20,9 +20,9 @@
 namespace startopia {
 
 constexpr int kRingCells = 16 * kSegmentCellsAlong;
-// The numbers of the cells walkers go to, over a grid with room for the segments a mission opens on either side of the
-// first one.
-constexpr int kGridSegmentsBefore = 2, kGridSegments = 6;
+// The numbers of the cells walkers go to, over a grid of the whole ring: a player takes segments on either side of
+// the first one, mission 6 three of them before it.
+constexpr int kGridSegmentsBefore = 8, kGridSegments = 16;
 constexpr int kGridAlong = kGridSegments * kSegmentCellsAlong, kGridFirst = -kGridSegmentsBefore * kSegmentCellsAlong;
 constexpr int kGridCells = kGridAlong * kSegmentCellsAcross;
 constexpr int grid_cell(int x, int y) {
@@ -514,6 +514,7 @@ public:
     static bool storable(const std::string& type);
     // The working cargo hold of that deck with a free place, an index into rooms(), -1: none.
     int hold_for(Deck deck) const;
+    int stow_hold(Deck from) const;  // where a scuzzer takes a crate from there: any open deck
     // The crate into the hold rooms()[room]. false if it does not keep there, or there is no place.
     bool store(size_t room, const PortablePlacement& crate);
     // The crate on that place of the hold into the pattern buffer. false if there is none or the buffer is full.
@@ -916,6 +917,7 @@ private:
     bool wanted(const Scuzzer& s) const;
     bool low(const Scuzzer& s) const;
     bool charger_ready(Deck deck) const;
+    int charger_elsewhere(Deck here) const;
     void forget_orders(const PortablePlacement& crate);
     bool stowable(const PortablePlacement& p) const;
     bool lay_down(Scuzzer& s, int cell);  // what it carries, there or on the nearest free cell. false if there is none
