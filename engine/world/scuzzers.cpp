@@ -35,12 +35,17 @@ int heading_to(int dx, int dy, int before) {
 World::Ways World::ways(Deck deck, int x, int y) const {
     Ways out{std::vector<int>(kGridCells, -1), std::vector<int>(kGridCells, -1)};
     std::vector<char> inside(kGridCells, 0);  // reached from the start through blocked cells only
+    // blocked() over every cell, with the things on the floor looked up once: a big station has thousands of cells.
+    std::vector<char> things(kGridCells, 0);
+    for (const PortablePlacement& p : portables)
+        if (p.type != kDeadBody && p.deck == deck) things[at(p.x, p.y)] = 1;
+    const auto taken = [&](int bx, int by) { return things[at(bx, by)] || room_at(deck, bx, by); };
     std::vector<int> queue{at(x, y)};
     out.steps[queue[0]] = 0;
-    inside[queue[0]] = blocked(deck, x, y);
+    inside[queue[0]] = taken(x, y);
     for (size_t next = 0; next < queue.size(); ++next) {
         const int from = queue[next], fx = grid_x(from), fy = grid_y(from);
-        if (next && !inside[from] && blocked(deck, fx, fy)) continue;
+        if (next && !inside[from] && taken(fx, fy)) continue;
         constexpr int kSides[4][2] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
         for (const auto& side : kSides) {
             const int nx = fx + side[0], ny = fy + side[1];
@@ -49,7 +54,7 @@ World::Ways World::ways(Deck deck, int x, int y) const {
                 continue;
             out.steps[at(nx, ny)] = out.steps[from] + 1;
             out.previous[at(nx, ny)] = from;
-            inside[at(nx, ny)] = inside[from] && blocked(deck, nx, ny);
+            inside[at(nx, ny)] = inside[from] && taken(nx, ny);
             queue.push_back(at(nx, ny));
         }
     }

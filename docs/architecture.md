@@ -108,7 +108,7 @@ A font is a TGA sheet with glyphs in rows of fixed height, starting at `!`; a gl
 
 ## Front end
 
-`menu/front_end` holds the screens (profiles, new and delete profile, main menu, quit question, missions, pause menu, saved games) and reacts to mouse and keys; it returns which button sound to play and, once a mission is started, its number. It knows nothing about windows, so tests click through it directly (mouse in design pixels, see [Windows and scaling](#windows-and-scaling)). Options leads to buttons of our own: window, size, interface scale, language, manual and credits. Sandbox leads to the rules of a sandbox game: a box, a bar or a list per row, at the pixels of the original. War and computer players are greyed out, there are none yet. Texts come from `text/<language>/FrontEnd.txt`, `Patch1.txt` and `option.txt`, our own ones from `menu/own_text` (see [Languages](#languages)). Profiles are one line each in `%APPDATA%\re-startopia\profiles.txt`: the name, a tab and how many missions of the campaign are won. A win opens the next mission of the profile, in the order of the campaign (folders 1, 2, 3, 11, 12, 5 to 9); the list shows only what the engine can play.
+`menu/front_end` holds the screens (profiles, new and delete profile, main menu, quit question, missions, pause menu, saved games) and reacts to mouse and keys; it returns which button sound to play and, once a mission is started, its number. It knows nothing about windows, so tests click through it directly (mouse in design pixels, see [Windows and scaling](#windows-and-scaling)). Options leads to buttons of our own: window, size, interface scale, language, manual and credits. Sandbox leads to the rules of a sandbox game: a box, a bar or a list per row, at the pixels of the original. Texts come from `text/<language>/FrontEnd.txt`, `Patch1.txt` and `option.txt`, our own ones from `menu/own_text` (see [Languages](#languages)). Profiles are one line each in `%APPDATA%\re-startopia\profiles.txt`: the name, a tab and how many missions of the campaign are won. A win opens the next mission of the profile, in the order of the campaign (folders 1, 2, 3, 11, 12, 5 to 9); the list shows only what the engine can play.
 
 `menu/backdrop` draws what lies behind the widgets, as the original does: the flat picture `data/Screens/backdrop texture.tga.ddt` stretched over 640x480 (there is no 3D sky in the menus) and in front of it the whole avatar model `data/Avatar/avatar.SSM` through the rasteriser of `gfx/raster`. What looks like a station beside the screen is the avatar's own body.
 
@@ -233,8 +233,14 @@ to be told apart inside a `World`, and the picture and the panel show the human'
 - Saved games carry all of them.
 
 The scripts of the opponents run before their rounds, else an energy node would find the store empty in the first one
-and switch off for good (assumption about the original's order). Not there yet: computer players in the sandbox
-(STP-5970). How the players get at each other is in "War".
+and switch off for good (assumption about the original's order). How the players get at each other is in "War".
+
+In a sandbox there are as many as the rules ask for, at most `AI_PLAYERS` (exe `0x4BB9A0`), with the scripts
+`mish98-2.txt` to `mish98-4.txt`. The tuning is one for all of them, so the files the difficulty loads in the human's
+script count in their `World`s too. `UNLOCK_ALL_SEGS` of the sandbox offers every segment to everybody (exe
+`0x4FAC80`). The scripts' `place_peep spy ... enemies` puts one agent into the station of everybody the sender is at war
+with (exe `0x435320`), and `enemy_count` counts those (exe `0x4F5170`). A droid ordered without a spot turns up beside
+the script's crates (assumption).
 
 **Thinking** (`world/computer.cpp`, after `ComputerPlayer::Update` `0x4C6D00`). Each round it thinks
 `AI_THINKS_PER_TURN` thoughts. It holds tickets, a thought queued three times is three times as likely to be drawn, and
@@ -281,9 +287,10 @@ Das Panel steht wie im Original mittig, 0,175 der Bildhöhe von oben, mit weiße
 Mission 98 with `world/sandbox`: the 17 rows of the original's settings page and what the script reads of them
 (`OPT_...`, [mechanik.md](mechanik.md)). The same options go to `load_mission` (includes, what a collector holds) and
 `MissionRun`. `load_builds`, `load_class` and `load_moods` of the autorun blocks are read by `World` over the mission's
-numbers. The time limit is checked by `MissionRun`. What meteors and quakes do is under [Events](#events),
-the enemy's `spy` is not set down. Where a script sets a crate on a crate, it goes to the nearest free cell.
-`sandbox_*` checks each rule, `front_end_sandbox` the screen.
+numbers. The time limit is checked by `MissionRun`: the best score wins (exe `0x4F4100`, a tie goes to the human,
+assumed). What meteors and quakes do is under [Events](#events), computer players and their spies under
+[Computer administrators](#computer-administrators). Where a script sets a crate on a crate, it goes to the nearest free
+cell. `sandbox_*` checks each rule, `front_end_sandbox` the screen.
 
 ## Interface
 
@@ -693,6 +700,7 @@ of the tuning forbids it (folders 05 and 07).
 | A bulkhead to a held segment offers: break it open (at war), then take the segment or lock it again. A security scuzzer of the nearer side does it, in `SCUTTER_FIDDLE_SEG_LOCK_TIME` (120 s); ordering it again cancels | exe `0x4FAC80`, `0x4FB3A0`, `0x43B2D0`, `0x43A910` |
 | Taking a segment gives its rooms, switched off, and everything that stands in it to the taker. The droids in it shut down, its people go neutral | exe `0x4D50D0`, `0x4D5520`, `0x4F8BD0` |
 | Who loses the last energy collector is out: the droids shut down, the doors to its segments need no breaking, and `players` no longer counts it. The human loses the mission (`general_lose01`, assumed) | exe `0x4DD840` |
+| The sandbox rule "Allow war between players" off: nobody can declare war | exe `0x4DDC10`, `LEVELOPT_DECLARE_WAR` |
 | The computer declares war on a neighbour when its `AI_FIGHT_*` of the tuning allows it, sends for a security scuzzer, breaches and takes segments (`AI_TAKEOVER_DELAY`) and sends half its fighters through | exe `0x4C7E20`, `0x4CA270`; how it counts its strength is assumed |
 
 A hand-over moves walkers, rooms and things from one `World` into the other and shifts them, since each counts its cells

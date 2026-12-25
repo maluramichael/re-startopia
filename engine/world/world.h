@@ -744,10 +744,12 @@ public:
     void offer_segment(int n) {
         if (!span_.has(n)) offered_ |= 1 << (n & 15);
     }
-    // Whether it can be opened now: it is offered, lies beside the player's and nobody else holds it.
+    // Whether it can be opened now: it is offered, lies beside the player's and nobody else holds it. A sandbox's
+    // tuning offers them all (UNLOCK_ALL_SEGS, the exe, Segment::DoorState 0x4FAC80).
     bool can_open(int n) const {
         return (n == span_.first - 1 || n == span_.end()) && n >= -kGridSegmentsBefore &&
-               n < kGridSegments - kGridSegmentsBefore && offered_ >> (n & 15) & 1 && !holder(first_segment_ + n);
+               n < kGridSegments - kGridSegmentsBefore && (offered_ >> (n & 15) & 1 || tuned("UNLOCK_ALL_SEGS", 0)) &&
+               !holder(first_segment_ + n);
     }
     // Who holds each segment of the ring, by the scripts' numbers: 1 the human, 2 and up the computer's, 0 nobody.
     // MissionRun sets it where there are computer administrators; else all are 0.

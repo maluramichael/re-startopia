@@ -371,12 +371,10 @@ std::vector<FrontEnd::Control> FrontEnd::controls(Screen screen) const {
                 const SandboxRow& rule = sandbox_row(i);
                 const size_t at = static_cast<size_t>(i);
                 const int y = kRuleTop + kRuleStep * i;
-                // ponytail: there are no computer players yet, so none to choose and none to fight.
-                const bool there = i != kRowWar && i != kRowAis;
                 const std::string value = rule.kind == SandboxRow::Kind::kList
                                               ? rule_text(rule.entries[rules_.choice[at]])
                                               : rule_text(rules_.on[at] ? "On" : "Off");
-                add(Id::kRule, Look::kBox, {kRuleBox.x, y, kRuleBox.w, kRuleBox.h}, value, there, i);
+                add(Id::kRule, Look::kBox, {kRuleBox.x, y, kRuleBox.w, kRuleBox.h}, value, true, i);
                 if (rule.kind == SandboxRow::Kind::kSlider)
                     add(Id::kSlider, Look::kBar, {kRuleBar.x, y, kRuleBar.w, kRuleBar.h},
                         std::to_string(rules_.value(i)), true, i);

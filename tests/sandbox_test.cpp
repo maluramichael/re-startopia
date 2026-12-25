@@ -16,6 +16,8 @@ using re::test::check;
 
 namespace {
 
+constexpr int kHour = 60 * 60 * World::kRoundsPerSecond;
+
 SandboxSettings rules(int row, int choice, bool on = true) {
     SandboxSettings out;
     out.choice[static_cast<size_t>(row)] = static_cast<uint8_t>(choice);
@@ -212,6 +214,7 @@ RE_TEST_DATA(sandbox_goals) {
 RE_TEST_DATA(sandbox_rules_are_saved) {
     SandboxSettings chosen = rules(kRowEnergy, 2);
     chosen.on[kRowWinEnergy] = true;
+    chosen.choice[kRowAis] = 1;
     StationPlay play(game_dir + "/app", kSandboxMission, false, "English", 1u, chosen);
     check(play.script.option("opt_winenergy") == 600000 && play.start.collector_holds == 50000, "as chosen");
     for (int i = 0; i < 300; ++i) play.world.step(), play.script.step(play.world);
@@ -222,6 +225,9 @@ RE_TEST_DATA(sandbox_rules_are_saved) {
     const Bytes file = play.save();
     const auto again = StationPlay::load(game_dir + "/app", file);
     check(again->save().size() == file.size(), "nothing lost");
+    check(again->script.opponents().size() == 1 && again->script.opponents()[0]->station().energy.stored ==
+                                                       play.script.opponents()[0]->station().energy.stored,
+          "the computer player as well");
     // STARTOPIA_SHOTS=<folder> writes the picture of the running game.
     if (const char* folder = std::getenv("STARTOPIA_SHOTS")) {
         again->set_layout(Layout());
@@ -234,4 +240,86 @@ RE_TEST_DATA(sandbox_rules_are_saved) {
     check(again->script.option("opt_winenergy") == 600000 && again->start.collector_holds == 50000 &&
               again->sandbox.choice == chosen.choice && again->sandbox.on == chosen.on,
           "and as saved");
+}
+
+RE_TEST_DATA(sandbox_computer_players) {
+    const std::string dir = game_dir + "/app";
+    for (const int count : {0, 1, 2, 3}) {
+        Game game(dir, rules(kRowAis, count));
+        check(static_cast<int>(game.script.opponents().size()) == count, "Number of Computer Players");
+    }
+    // An hour of game time without a word from the player, at peace.
+    SandboxSettings peace = rules(kRowAis, 1);
+    peace.on[kRowWar] = false;
+    Game game(dir, peace);
+    for (int i = 0; i < kHour; ++i) {
+        game.world.step();
+        game.script.step(game.world);
+    }
+    const World& theirs = game.script.opponents()[0]->station();
+    std::printf("computer player after an hour: %zu rooms, %zu people, %d segments, %d energy\n", theirs.rooms().size(),
+                theirs.peeps().size(), theirs.segments(), theirs.energy.stored);
+    check(theirs.standing("collector") >= 1, "it has a collector");
+    check(theirs.rooms().size() > 6, "it builds");
+    check(theirs.scutter_count() > 0 && !theirs.peeps().empty(), "it has droids and people");
+    check(game.world.segments() == 1, "and leaves the player's station alone");
+}
+
+RE_TEST_DATA(sandbox_war_takes_the_idle_player) {
+    const std::string dir = game_dir + "/app";
+    Game game(dir, rules(kRowAis, 1));
+    while (game.world.round() < kHour && game.script.result() == MissionRun::Result::kRunning) {
+        game.world.step();
+        game.script.step(game.world);
+    }
+    std::printf("the player, doing nothing, has lost in round %d\n", game.world.round());
+    check(game.script.result() == MissionRun::Result::kLost && !game.world.segments(), "its station is taken");
+    // Nothing is left to play, and that must not bring the engine down.
+    for (int i = 0; i < 600; ++i) {
+        game.world.step();
+        game.script.step(game.world);
+    }
+}
+
+RE_TEST_DATA(sandbox_war) {
+    const std::string dir = game_dir + "/app";
+    for (const bool allowed : {false, true}) {
+        SandboxSettings settings = rules(kRowAis, 1);
+        settings.on[kRowWar] = allowed;
+        settings.choice[kRowSpies] = 2;
+        Game game(dir, settings);
+        game.settle();
+        const MissionRun& other = *game.script.opponents()[0];
+        const auto spies = [](const World& world) {
+            return std::count_if(world.peeps().begin(), world.peeps().end(),
+                                 [](const Peep& p) { return p.spy != Peep::kNoSpy; });
+        };
+        check(game.script.read(game.world, "enemy_count") == 0, "at peace");
+        game.script.trigger(game.world, ":spies103");  // the script's "place_peep spy saboteur enemies"
+        check(spies(other.station()) == 0 && spies(game.world) == 0, "nobody to send a spy to");
+        game.script.set_foe(game.world, 1, true);
+        check(game.script.read(game.world, "enemy_count") == (allowed ? 1 : 0), "Allow War Between Players");
+        game.script.trigger(game.world, ":spies103");
+        check(spies(other.station()) == (allowed ? 1 : 0), "the spy goes into the enemy's station");
+        check(spies(game.world) == 0, "and not into our own");
+    }
+}
+
+RE_TEST_DATA(sandbox_time_limit_with_others) {
+    const std::string dir = game_dir + "/app";
+    for (const bool richer : {false, true}) {
+        SandboxSettings settings = rules(kRowTimeLimit, 0);
+        settings.choice[kRowAis] = 1;
+        Game game(dir, settings);
+        game.script.step(game.world);  // the autorun blocks
+        while (game.world.round() < 30 * 360 - 1) game.world.step();
+        World& theirs = game.script.opponents()[0]->station();
+        theirs.energy.stored = richer ? 1000000 : 0;
+        game.world.energy.stored = richer ? 0 : 1000000;
+        game.world.step();
+        game.script.step(game.world);
+        check(game.script.result() == (richer ? MissionRun::Result::kLost : MissionRun::Result::kWon),
+              "the best score wins");
+        check(game.script.result_key() == (richer ? "patch1_timeuplose" : "patch1_timeupwin"), "and says so");
+    }
 }

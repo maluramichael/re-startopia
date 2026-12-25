@@ -45,7 +45,7 @@ All pictures are taken by the engine and the launcher themselves (`pwsh -File to
 
 ## Not there yet
 
-- Missions 8 to 10 and multiplayer. The sandbox has no computer players and no bio deck.
+- Missions 8 to 10 and multiplayer.
 - Mission 4 without the Security Column.
 - The other rooms of the entertainment deck (bars, holosuite, larger hotels and more).
 - The bio deck, combat and the rest of the economy.

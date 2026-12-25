@@ -502,9 +502,10 @@ RE_TEST_DATA(front_end_sandbox) {
     check(front.rules().choice[kRowEnergy] == 2 && front.screen() == Screen::kSandbox, "a click beside closes it");
     front.click(620, 460);
     front.click(388, row_y(kRowWar));
+    check(!front.rules().on[kRowWar], "war switched off");
     front.click(388, row_y(kRowAis));
-    front.click(388, row_y(kRowAis) + 30);
-    check(front.rules().on[kRowWar] && front.rules().choice[kRowAis] == 0, "no computer players yet");
+    front.click(388, row_y(kRowAis) + 16 + 14 * 1);  // the second entry of the list
+    check(front.rules().choice[kRowAis] == 1, "one computer player");
     front.click(288, 427);
     check(front.screen() == Screen::kMain, "back to the main menu");
     front.click(325, 179);

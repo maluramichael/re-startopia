@@ -216,7 +216,10 @@ Die Sandbox ist der Missionsordner 98 (belegt, Exe `0x4BB9A0`). „Sandbox“ im
 - Punkte: Energie + 1000 je Person + 20000 je Entdeckung und je dazugekauftem Segment. (Exe `0x4F4260`; dass nur die dazugekauften zählen, ist vermutet)
 - Forschungsgeschwindigkeit: ein Arbeitsschritt im Labor zählt 0,5 (Slow), 1 (Moderate) oder 2 (Fast), abgeschnitten; bei „sofort“ ist alles bekannt und Verbesserungen zählen 1. (belegt, Exe `0x43DB70`)
 - Zeitlimit: eine Minute sind 360 Runden, danach Ende mit Punktestand. (belegt, Exe `0x4ADD40`)
-- In der Engine fehlen: Computerspieler (und damit Krieg), das Biodeck (Meteore treffen in der Sandbox nur dort), die Spione der Gegner.
+- Computerspieler: so viele wie gewählt, höchstens `AI_PLAYERS` (3) der Tuningwerte, mit den Skripten `mish98-2.txt` bis `mish98-4.txt`; Start in den Segmenten `PLAYER_<n>_SEGMENT` (4, 8, 12). `UNLOCK_ALL_SEGS` gibt jedem jedes Segment zum Kauf. (belegt, Exe `0x4BB9A0`, `0x4FAC80`, Spieldateien)
+- Krieg aus: niemand kann Krieg erklären (`LEVELOPT_DECLARE_WAR`, Exe `0x4DDC10`). (belegt)
+- `place_peep spy ... enemies` setzt in die Station jedes Kriegsgegners des Absenders einen Agenten; `enemy_count` zählt die Kriegsgegner. (belegt, Exe `0x435320`, `0x4F5170`)
+- Am Ende des Zeitlimits gewinnt der höchste Punktestand (Exe `0x4F4100`); Gleichstand für den Menschen ist vermutet.
 
 Einstellungen laut Handbuch (einfach): Anzahl KI-Spieler, Eroberung an/aus, Forschungsdauer, Startenergie, Anspruch der Besucher, Anspruch der Bewohner, Häufigkeit von Sonneneruptionen, Meteoren, Sternbeben und Spionen.
 

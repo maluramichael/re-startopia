@@ -129,6 +129,7 @@ Modes | Tutorial 3: Cargo and Trading | tutorial_3_is_finished
 Modes | Tutorial 4: Biodeck Basics | tutorial_4_is_finished
 Modes | Tutorial 5: Combat and Conquest | tutorial_5_is_finished
 Modes | Sandbox with adjustable rules and difficulty | front_end_sandbox,sandbox_energy_and_difficulty,sandbox_research_speed,sandbox_events,sandbox_goals,sandbox_rules_are_saved
+Modes | Sandbox: computer players and war | sandbox_computer_players,sandbox_war,sandbox_war_takes_the_idle_player,sandbox_time_limit_with_others
 Modes | Multiplayer over the network | -
 
 Game | Save and load | mission_1_goes_on_from_saved_games,mission_2_goes_on_from_saved_games,saved_game_from_the_pause_menu,saved_games_and_progress_of_a_profile,front_end_save_and_load_screens

@@ -265,7 +265,8 @@ void MissionRun::resolve(int player) {
 void MissionRun::wage(World& world) {
     const int players = static_cast<int>(seats_.size());
     const auto part = [&](int k) -> World& { return *seats_[static_cast<size_t>(k)].world; };
-    war_.possible = !world.tuned("DISABLE_WAR", 0);
+    // The sandbox's switch is the exe's LEVELOPT_DECLARE_WAR (Player::DeclareWar 0x4DDC10).
+    war_.possible = !world.tuned("DISABLE_WAR", 0) && (!sandbox() || option("opt_war"));
 
     // Peace comes by itself.
     if (world.round() % War::kPeaceRounds == 0)

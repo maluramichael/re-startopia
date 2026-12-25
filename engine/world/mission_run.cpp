@@ -140,8 +140,7 @@ MissionRun::MissionRun(const std::string& game_dir, int mission, const ScriptOpt
         block.commands = std::move(read.commands);
         blocks_.push_back(std::move(block));
     }
-    // ponytail: the sandbox has none yet (STP-5970).
-    if (player == 1 && mission != kSandboxMission) add_opponents(game_dir, mission);
+    if (player == 1) add_opponents(game_dir, mission);
 }
 
 // The exe, 0x4D9170: every player has a script of its own, the human "mishNN.txt", the others "mishNN-<player>.txt".
@@ -151,10 +150,16 @@ void MissionRun::add_opponents(const std::string& game_dir, int mission) {
         std::snprintf(file, sizeof(file), "mish%02d-%d.txt", mission, player);
         if (!std::ifstream(re::ci_path(folder_ + file))) return;
         const ClassData data = load_class_data(game_dir, mission);
-        if (player > 1 + data.number("AI_PLAYERS")) return;
+        int others = data.number("AI_PLAYERS");
+        // A sandbox has as many as its rules ask for, at most those (the exe, Level::Start 0x4BB9A0).
+        if (mission == kSandboxMission) others = std::min(others, option("opt_number_of_ais"));
+        if (player > 1 + others) return;
         auto other = std::make_unique<MissionRun>(game_dir, mission, options_, player);
         MissionStart start = load_mission(game_dir, mission, options_, player);
         start.portables.clear();  // its script sets them down, as the human's does
+        // The tuning is one for all: the files a sandbox's difficulty loads in the human's script count for everyone.
+        const MissionStart human = load_mission(game_dir, mission, options_);
+        start.loads.insert(start.loads.begin(), human.loads.begin(), human.loads.end());
         other->station_ = std::make_unique<World>(game_dir, mission, start, kOracleLevelSeed, player);
         const int race = data.number("AI_PLAYER" + std::to_string(player - 1) + "_RACE") - 5;
         if (race >= 0 && race < static_cast<int>(std::size(kRaces))) other->race_ = kRaces[race];
@@ -234,12 +239,16 @@ void MissionRun::step(World& world) {
                        std::none_of(messages_.begin(), messages_.end(),
                                     [&](const Message& m) { return m.id == tutorial_->number; }))))
         finish_tutorial();
-    // A sandbox ends when its time is up, a minute being 360 rounds (the exe, 0x4ADD40).
+    // A sandbox ends when its time is up, a minute being 360 rounds (the exe, 0x4ADD40), and the best score wins
+    // (0x4F4100). assumption: a tie goes to the human.
     const int minutes = option("opt_wintimer");
     if (minutes && result_ == Result::kRunning && world.round() >= minutes * 60 * World::kRoundsPerSecond) {
-        result_ = Result::kWon;  // alone on the station, the best score is the player's
-        result_key_ = "patch1_timeupwin";
         final_score_ = score(world);
+        const bool best = std::none_of(opponents_.begin(), opponents_.end(), [&](const auto& other) {
+            return !war_.is_out(other->player_ - 1) && other->score(*other->station_) > final_score_;
+        });
+        result_ = best ? Result::kWon : Result::kLost;
+        result_key_ = best ? "patch1_timeupwin" : "patch1_timeuplose";
     }
     // Their scripts run before their rounds: an energy node that finds its store empty switches off for good.
     // Assumption: the original's order is the same, its opponents pay their nodes.
@@ -250,8 +259,7 @@ void MissionRun::step(World& world) {
             // of.
             if (other->station_->segments() > 0) other->computer_->think(*other->station_, *other);
         }
-        // With its last segment taken there is nothing left to play.
-        if (other->station_->segments() > 0) other->station_->step();
+        other->station_->step();
     }
 }
 
@@ -638,9 +646,12 @@ void MissionRun::place_peep(World& world, const Words& w) {
         if (race < 0 || race >= static_cast<int>(std::size(kRaces))) throw std::runtime_error("unknown race number");
         guest.race = kRaces[race];
     }
+    bool enemies = false;
     while (++i < w.size()) {
         const std::string word = lower(w[i]);
-        if (i + 2 < w.size() && ends_with(lower(w[i + 2]), "_deck")) {
+        if (word == "enemies") {
+            enemies = true;
+        } else if (i + 2 < w.size() && ends_with(lower(w[i + 2]), "_deck")) {
             guest.at = {number(i), number(i + 1)};
             break;
         }
@@ -670,7 +681,16 @@ void MissionRun::place_peep(World& world, const Words& w) {
             guest.transport |= 1 << number(i);
         }
     }
-    world.add_peep(guest);
+    // A droid without a spot, as the computer players order them: beside the crates of the script (assumption).
+    if (!guest.at && (guest.race == "scutter" || guest.race == "police_scutter")) {
+        int x = world.span().first_cell() + 12, y = 18;
+        if (!free_near(world, Deck::kSub, x, y)) return;
+        guest.at = {x, y};
+    }
+    if (!enemies) return world.add_peep(guest);
+    // One into the station of everybody this player is at war with, and nowhere if at peace (the exe, 0x435320).
+    for (int k = 0; k < static_cast<int>(seats_.size()); ++k)
+        if (k != player_ - 1 && war().at(player_ - 1, k) > 0) seats_[static_cast<size_t>(k)].world->add_peep(guest);
 }
 
 // w from `from` on is "say [!] [important] [arona] [n] key ...".

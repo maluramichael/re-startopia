@@ -756,6 +756,8 @@ const Room* World::room_at(Deck deck, int x, int y) const {
 // The original's round, 0x4A2180 and then 0x46F4B0 for every room.
 void World::step() {
     ++round_;
+    // With its last segment taken there is nothing left to play, only the clock of the scripts.
+    if (!span_.count) return;
     land_.step();
     grow();
     if (round_ % (60 * kRoundsPerSecond) == 0) {
