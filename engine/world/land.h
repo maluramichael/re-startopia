@@ -46,6 +46,13 @@ struct LandTuning {
 // The sea level the original starts its water at (the float at 0x00C986F8, -400 in the running game).
 constexpr int kLandWaterLevel = -400;
 
+// What the original adds up for one segment (0x4B3F70), for the peeps who visit the bio deck.
+struct SegmentLand {
+    std::array<int, 9> climate{};  // climate_scores summed over the dry spots
+    int wet = 0;                   // 255 for every spot with water deeper than 50: its tenth sum
+    int top_x = 0, top_y = 0;      // the highest spot, the first of them row by row
+};
+
 class Land {
 public:
     // What a brush changes. The numbers are the original's (0x4B3150).
@@ -88,6 +95,9 @@ public:
     uint32_t revision() const { return revision_; }
     int round() const { return round_; }
 
+    // Counted on demand from the sixteen columns of a segment; the original keeps it and counts again every 4th round.
+    SegmentLand segment(int segment) const;
+
     // The sum of the water on the deck, to see that it is neither lost nor made except at the edges.
     int64_t total_water() const;
 
@@ -126,9 +136,8 @@ private:
 
 // How much of each of the nine ground textures a spot with that climate shows, 0 to 255: counted by humidity (dry,
 // medium, wet) times three, plus temperature (cold, moderate, hot), the order of the soils folder. The original
-// builds a table of 9 x 64 x 64 of these at start (exe 0x5AF360 reads it); read from its memory, every layer is the
-// product of one curve of temperature and one of humidity.
-// assumption: the original's products round slightly differently (up to 1 apart), nothing depends on that.
+// builds a table of 9 x 64 x 64 of these at start (0x5B36B0, read by 0x5AF360): the product of one curve of humidity
+// and one of temperature, then the nine shares of a spot scaled to 255 together.
 std::array<uint8_t, 9> climate_scores(uint8_t temperature, uint8_t humidity);
 // The texture that shows most.
 int dominant_climate(uint8_t temperature, uint8_t humidity);

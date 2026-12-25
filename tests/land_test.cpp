@@ -104,10 +104,26 @@ RE_TEST(land_like_the_original) {
         check(land.at(x, 32).height == land.at(x, 0).height, "the last row is the first");
     }
 
+    // What the original had counted per segment (0x87E8D4 the nine climates and the wet spots, 0x87EB54 the highest).
+    struct Segment {
+        int segment;
+        std::array<int, 9> climate;
+        int wet, top_x, top_y;
+    };
+    constexpr Segment kSegments[] = {{0, {5579, 2597, 0, 27483, 72274, 0, 7774, 14776, 0}, 0, 12, 7},
+                                     {4, {1313, 1601, 0, 7286, 96927, 749, 2052, 11338, 14}, 9180, 79, 10},
+                                     {11, {0, 5107, 6416, 185, 50917, 41821, 70, 457, 2085}, 23460, 179, 30},
+                                     {15, {0, 280, 0, 2046, 53265, 12597, 3323, 30829, 11844}, 16320, 255, 24}};
+    for (const Segment& s : kSegments) {
+        const SegmentLand got = land.segment(s.segment);
+        check(got.climate == s.climate && got.wet == s.wet && got.top_x == s.top_x && got.top_y == s.top_y,
+              "the statistics of segment " + std::to_string(s.segment));
+    }
+
     if (const char* path = std::getenv("STARTOPIA_LAND_DUMP")) {
         std::ifstream file(path, std::ios::binary);
         const std::vector<char> dump((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-        constexpr size_t kHeader = 8, kGrid = 0x88c1e0 - 0x771000;
+        static constexpr size_t kHeader = 8, kGrid = 0x88c1e0 - 0x771000;
         check(dump.size() > kHeader + kGrid + 33 * 256 * 8, "a dump of the sections");
         int different = 0;
         for (int i = 0; i < kLandRows * kLandColumns; ++i) {
@@ -118,6 +134,33 @@ RE_TEST(land_like_the_original) {
                 ++different;
         }
         check(different == 0, "every spot like the dump");
+
+        const auto read = [&dump](size_t address) {
+            const unsigned char* p = reinterpret_cast<const unsigned char*>(dump.data()) + kHeader + address - 0x771000;
+            return static_cast<int>(p[0] | p[1] << 8 | p[2] << 16 | static_cast<unsigned>(p[3]) << 24);
+        };
+        for (int seg = 0; seg < 16; ++seg) {
+            const SegmentLand s = land.segment(seg);
+            const size_t sums = 0x87E8D4 + 40 * static_cast<size_t>(seg);
+            for (size_t i = 0; i < 9; ++i)
+                check(s.climate[i] == read(sums + 4 * i), "a climate sum of segment " + std::to_string(seg));
+            check(s.wet == read(sums + 36), "the wet spots of segment " + std::to_string(seg));
+            const int top = read(0x87EB54 + 4 * static_cast<size_t>(seg));
+            check(s.top_x == (top & 255) && s.top_y == (top >> 8 & 31), "the top of segment " + std::to_string(seg));
+        }
+        // The table itself: 9 layers of 64 humidity x 64 temperature steps.
+        const char* table = dump.data() + kHeader + 0xA187AC - 0x771000;
+        int off = 0;
+        for (int h = 0; h < 64; ++h)
+            for (int temperature = 0; temperature < 64; ++temperature) {
+                const std::array<uint8_t, 9> scores =
+                    climate_scores(static_cast<uint8_t>(temperature * 4), static_cast<uint8_t>(h * 4));
+                for (int layer = 0; layer < 9; ++layer)
+                    if (static_cast<uint8_t>(table[(layer * 64 + h) * 64 + temperature]) !=
+                        scores[static_cast<size_t>(layer)])
+                        ++off;
+            }
+        check(off == 0, "every byte of the climate table");
     }
 }
 
@@ -303,7 +346,7 @@ RE_TEST(land_climate_picks_the_soil) {
     check(dominant_climate(0, 255) == 6 && dominant_climate(128, 255) == 7 && dominant_climate(255, 255) == 8, "wet");
     // Between two climates both show: temperature 160 (step 40), humidity 80 (step 20) in the original's table.
     const std::array<uint8_t, 9> mix = climate_scores(160, 80);
-    check(std::abs(mix[1] - 68) <= 1 && std::abs(mix[4] - 182) <= 1 && mix[2] <= 2 && mix[5] <= 4, "the mix of layers");
+    check(mix == std::array<uint8_t, 9>{0, 68, 1, 0, 182, 3, 0, 0, 0}, "the mix of layers");
     int most = 0;
     for (const uint8_t w : mix) most = std::max<int>(most, w);
     check(most == mix[4], "the strongest of them");

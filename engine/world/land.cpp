@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "core/archive.h"
 #include "world/class_data.h"
@@ -377,23 +378,50 @@ int fall(int step) {
     return step <= 12 ? 255 : step >= 24 ? 0 : kFall[step - 12];
 }
 
+// A rising edge is the falling one mirrored, but for its middle (the exe's curves, 0x7A01D4).
+int rise(int step) {
+    const int v = fall(step);
+    return v == 128 ? 127 : v;
+}
+
 // The weight of band 0, 1 or 2 (low, middle, high) at a value: the middle one rises where the low one falls, and
 // falls where the high one rises.
 int band_weight(int band, int value) {
     const int step = value >> 2;
     if (band == 0) return fall(step);
-    if (band == 1) return std::min(fall(36 - step), fall(step - 27));
-    return fall(63 - step);
+    if (band == 1) return std::min(rise(36 - step), fall(step - 27));
+    return rise(63 - step);
 }
 
 }  // namespace
 
 std::array<uint8_t, 9> climate_scores(uint8_t temperature, uint8_t humidity) {
     std::array<uint8_t, 9> out{};
+    int sum = 0;
     for (int h = 0; h < 3; ++h)
-        for (int t = 0; t < 3; ++t)
-            out[static_cast<size_t>(h * 3 + t)] =
-                static_cast<uint8_t>(band_weight(h, humidity) * band_weight(t, temperature) / 255);
+        for (int t = 0; t < 3; ++t) {
+            const int share = band_weight(h, humidity) * band_weight(t, temperature) / 255;
+            out[static_cast<size_t>(h * 3 + t)] = static_cast<uint8_t>(share);
+            sum += share;
+        }
+    for (uint8_t& share : out) share = static_cast<uint8_t>(share * 255 / sum);
+    return out;
+}
+
+SegmentLand Land::segment(int segment) const {
+    SegmentLand out;
+    int top = std::numeric_limits<int>::min();
+    for (int y = 0; y < kLandRows - 1; ++y)  // the last row is the first again
+        for (int x = segment * 16; x < segment * 16 + 16; ++x) {
+            const LandCell& c = at(x, y);
+            if (c.height > top) top = c.height, out.top_x = x, out.top_y = y;
+            if (c.water > 50) {
+                out.wet += 255;
+                continue;
+            }
+            const std::array<uint8_t, 9> scores = climate_scores(c.temperature, c.humidity);
+            for (size_t i = 0; i < scores.size(); ++i) out.climate[i] += scores[i];
+        }
     return out;
 }
 
