@@ -905,7 +905,13 @@ Lage der offenen Schublade und die hellen Bilder sind an einem Video des Tutoria
 
 **Ansicht.** Rumpf und Land zeichnet `Exterior`, darüber legt `StationScene` alles, was darauf steht: Pflanzen (`data/vegetation/trees.SSM` und `weeds.SSM`, je Art die Netze mit ihrem Namen), Kisten und Figuren, alle auf der Höhe des Lands (`ground_height`) und von einer Sonne beleuchtet. Welkende Pflanzen werden braun. Über einer markierten Pflanze steht ein Ring aus `data/Interface/clock` (grün: gewachsen, rot: fehlt) um die Sichel aus `32harvest.tga`. `assumption:` Größe und Höhe des Rings, die Farbe beim Welken. Der Zeiger findet eine Pflanze an Fuß oder halber Höhe, nicht an jedem Blatt.
 
-**Offen.** Forschung an Pflanzen (hebt `TREE_GROW_MAX`), die fallenden Blätter, Schatten, die Computerspieler, die ernten.
+**Schatten (belegt, `0x63B900`, `0x63B750`).** Unter jeder Pflanze ab Größe 0.01 (`SHADOW_TREE_TOO_SMALL_LIMIT`) liegt `shadowtree.tga` in Schwarz auf dem Land, so stark wie die Alpha des Bildes mal `TREE_SHADOW_COLOUR` (203 von 255). Das Quadrat ist `3 * Größe / Wert` Zellen breit, der Wert steht je Art in einer Tabelle der Exe. Das Original legt ein Netz von 3 x 3 Zellen darunter; hier werden die Dreiecke des Lands auf das Quadrat zugeschnitten. `assumption:` Die Textur wird am Rand nicht wiederholt. Ein Bild eines Mission-6-Videos (youtube EhbQ46TTTYI) zeigt den weichen dunklen Fleck unter Sträuchern und Bäumen.
+
+**Forschung (belegt, `0x44D150`).** Jede Verbesserung der Technologie einer Art hebt ihr schnellstes Wachsen: `TREE_GROW_MAX + Verbesserungen * TREE_RESEARCH_MODIFIER`. Alle 21 Arten sind von Anfang an bekannt (`0x4C5500`). Im Spiel des Originals kommt es dazu fast nie: die Turakken verbessern Pflanzen nicht von sich aus (`0x4C5920` lässt die Nummern 50 bis 70 aus), keine Kiste lehrt eine Pflanze, und forschbar führt sie nur die Tabelle `Tech00.csv`, die der Missionen nicht. `assumption:` Im Original setzt nichts anderes die Stufe einer Pflanze.
+
+**Keine fallenden Blätter (belegt).** `TREE_DIEFROM` liest nur die Funktion `0x60CC90`, die Blätter von einer welkenden Pflanze streuen würde. Nichts in der Exe ruft sie auf oder zeigt auf sie. Deshalb baut die Engine sie nicht; welkende Pflanzen werden braun.
+
+**Computerspieler (belegt, `0x4CC9F0`).** Bei seinem Blick aufs Biodeck markiert er eine zufällige Pflanze ab Größe 0.15, die noch nicht markiert ist, wenn sein freies Geld höchstens `AI_TREE_CHOPPYNESS` mal deren Zahl ist, und nicht, solange mehr als 25 Kisten im Biodeck liegen. Geschnitten wird sie wie beim Spieler, wenn sie voll ist.
 
 **Speicherstand.** Version 25: die Pflanzen und ihr eigener Würfel.
 

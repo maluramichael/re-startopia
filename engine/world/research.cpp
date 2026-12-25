@@ -73,7 +73,7 @@ constexpr Node kTree[] = {
     {"love_nest", {"disco"}, nullptr},
 };
 
-// Known when a mission of the campaign starts (the exe, 0x4C5500), the plants left out.
+// Known when a mission of the campaign starts (the exe, 0x4C5500), and with them all the plants (World::level).
 // ponytail: the original also remembers what earlier missions have discovered; here every mission starts afresh.
 constexpr const char* kKnown[] = {"industrial", "hardware",    "luxury_item", "ore",      "junk",
                                   "litter",     "food_supply", "teevee",      "lavalamp", "clock"};
@@ -143,8 +143,11 @@ float World::decoded(const std::string& tech) const {
 int World::level(const std::string& tech) const {
     const auto found = techs_.find(tech);
     if (found != techs_.end()) return found->second;
-    return std::any_of(std::begin(kKnown), std::end(kKnown),
-                       [&](const char* known) { return tech.compare(1, std::string::npos, known) == 0; });
+    const auto same = [&](const char* known) { return tech.compare(1, std::string::npos, known) == 0; };
+    if (std::any_of(std::begin(kKnown), std::end(kKnown), same)) return 1;
+    for (int type = 0; type < kPlantTypes; ++type)
+        if (same(plant_name(type))) return 1;
+    return 0;
 }
 
 void World::discover(const std::string& tech) {

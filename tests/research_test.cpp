@@ -9,6 +9,7 @@
 #include "core/archive.h"
 #include "gfx/bmp.h"
 #include "gfx/frame.h"
+#include "world/sandbox.h"
 #include "world/station.h"
 #include "world/world.h"
 
@@ -25,7 +26,8 @@ PortablePlacement crate(const char* type, const char* content = "") {
 
 // The station of mission 5 with a port, energy and a laboratory. No script runs.
 struct Station {
-    explicit Station(const std::string& game_dir) : dir(game_dir + "/app"), world(dir, 12, bare(dir)) {
+    explicit Station(const std::string& game_dir, int mission = 12)
+        : dir(game_dir + "/app"), world(dir, mission, bare(dir, mission)) {
         add({"collector", 1, 22});
         add({"port", 9, 24});
         add({"laboratory",
@@ -44,8 +46,8 @@ struct Station {
               {"projector", 3, 4, 0}}});
         world.energy.stored = 50000;
     }
-    static MissionStart bare(const std::string& dir) {
-        MissionStart start = load_mission(dir, 12);
+    static MissionStart bare(const std::string& dir, int mission) {
+        MissionStart start = load_mission(dir, mission);
         start.rooms.clear(), start.portables.clear();
         return start;
     }
@@ -74,7 +76,7 @@ struct Station {
     void picture(const std::string& name, float x, float y, float height = 1500, int pitch = 330) {
         const char* folder = std::getenv("STARTOPIA_SHOTS");
         if (!folder) return;
-        const MissionStart start = bare(dir);
+        const MissionStart start = bare(dir, 12);
         StationScene scene(dir, start);
         std::vector<RoomPlacement> rooms;
         for (const Room& r : world.rooms()) rooms.push_back(r.at);
@@ -196,4 +198,30 @@ RE_TEST_DATA(technology_out_of_its_crate_takes_one_look) {
     check(s.drop(crate("technology_crate", "@satcom")), "the analyser takes it");
     // One step at the bench, not the thousands of points of the comsensor.
     check(s.until([&] { return s.world.knows("@satcom"); }, 200), "found out at once");
+}
+
+// The exe, 0x44D150: every improvement of a plant's technology raises the fastest it grows. Only the sandbox lets
+// plants be researched, and no crate of the original teaches one, so the test hands the laboratory a technology crate.
+RE_TEST_DATA(research_on_a_plant_makes_it_grow_faster) {
+    Station s(game_dir, kSandboxMission);
+    s.add_scientist();
+    World& w = s.world;
+    check(w.level("@water_lily") == 1, "every plant is known from the start");
+    // The fastest growth at any spot, whatever grows there.
+    const auto most = [&w] {
+        float out = 0;
+        for (int type = 0; type < kPlantTypes; ++type)
+            for (int x = 0; x < kLandColumns; ++x)
+                for (int y = 2; y < 30; y += 2) out = std::max(out, w.plant_growth(type, x, y));
+        return out;
+    };
+    const float before = most();
+    check(before > 0, "something grows somewhere");
+    for (int type = 0; type < kPlantTypes; ++type) {
+        check(s.drop(crate("technology_crate", ("@" + std::string(plant_name(type))).c_str())),
+              "the analyser takes it");
+        check(s.until([&] { return w.level("@" + std::string(plant_name(type))) == 2; }, 30000), "it is improved");
+        if (most() > before) return;
+    }
+    check(false, "an improved plant grows faster");
 }

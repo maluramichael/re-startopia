@@ -503,13 +503,16 @@ void Computer::bio(World& world) {
     if (!span.count) return;
     const int x = span.first_cell() + draw(span.end_cell() - span.first_cell()), y = 1 + draw(30);
     if (what < 40) {
-        // The fewer it has grown and the poorer it is, the less it picks.
+        // Any plant beyond a seedling, to be cut once it is full; the more there are and the poorer it is, the sooner.
+        // Not while more than 25 crates lie on the bio deck.
+        if (std::count_if(world.portables.begin(), world.portables.end(),
+                          [](const PortablePlacement& p) { return p.deck == Deck::kBio; }) > 25)
+            return;
         std::vector<size_t> ripe;
         for (size_t i = 0; i < world.plants().size(); ++i)
-            if (!world.plants()[i].harvest && world.plants()[i].size >= world.plants()[i].full) ripe.push_back(i);
+            if (!world.plants()[i].harvest && world.plants()[i].size > 0.15f) ripe.push_back(i);
         const int count = static_cast<int>(ripe.size());
-        if (count && world.portables.size() < 25 &&
-            world.energy.stored < world.tuned("AI_TREE_CHOPPYNESS", 1500) * count)
+        if (count && afford(world) <= world.tuned("AI_TREE_CHOPPYNESS", 1500) * count)
             world.mark_harvest(ripe[static_cast<size_t>(draw(count))]);
     } else if (what == 40) {
         int wet = 0, cells = 0;

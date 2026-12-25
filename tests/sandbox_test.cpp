@@ -265,6 +265,27 @@ RE_TEST_DATA(sandbox_computer_players) {
     check(game.world.segments() == 1, "and leaves the player's station alone");
 }
 
+// The exe, 0x4CC9F0: a computer player marks plants long before they are full, the sooner the poorer it is.
+RE_TEST_DATA(sandbox_computer_player_marks_young_plants) {
+    Game game(game_dir + "/app", rules(kRowAis, 1));
+    World& theirs = game.script.opponents()[0]->station();
+    theirs.lock(Deck::kBio, false);
+    for (int x = theirs.span(Deck::kBio).first_cell(); x < theirs.span(Deck::kBio).end_cell(); x += 2)
+        for (int y = 2; y <= 30; y += 2)
+            for (int type = 0; type < kPlantTypes; ++type)
+                if (theirs.plant_growth(type, x, y) > 0 && theirs.sow(type, x, y)) break;
+    check(theirs.plants().size() > 4, "sown");
+    bool marked = false;
+    for (int i = 0; i < kHour && !marked; ++i) {
+        theirs.energy.stored = 0;
+        game.world.step();
+        game.script.step(game.world);
+        marked = std::any_of(theirs.plants().begin(), theirs.plants().end(),
+                             [](const Plant& p) { return p.harvest && p.size < p.full; });
+    }
+    check(marked, "a plant that is still growing is marked");
+}
+
 RE_TEST_DATA(sandbox_war_takes_the_idle_player) {
     const std::string dir = game_dir + "/app";
     Game game(dir, rules(kRowAis, 1));

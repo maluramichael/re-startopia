@@ -57,9 +57,12 @@ float World::plant_tuning(const char* name, float otherwise) const {
 }
 
 // The exe, 0x44D150, four rounds in one.
-// ponytail: research on a plant does not raise TREE_GROW_MAX here, the laboratories have no plants yet.
 float World::plant_growth(int type, int x, int y) const {
-    const float most = plant_tuning("TREE_GROW_MAX", 0.0003f), least = plant_tuning("TREE_GROW_MIN", -0.0003f);
+    // Every improvement of the plant's technology raises the fastest it grows.
+    const int improved = std::max(0, level(std::string("@") + plant_name(type)) - 1);
+    const float most = plant_tuning("TREE_GROW_MAX", 0.0003f) +
+                       static_cast<float>(improved) * plant_tuning("TREE_RESEARCH_MODIFIER", 0.00001f);
+    const float least = plant_tuning("TREE_GROW_MIN", -0.0003f);
     float rate = least;
     if (room_at(Deck::kBio, x, y)) {
         rate = plant_tuning("TREE_DEATH_BY_CONCRETE", -0.002f);

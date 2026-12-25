@@ -134,6 +134,14 @@ RE_TEST_DATA(plants_in_the_picture) {
     const Plant first = world.plants().at(0);
     const Frame planted = play.view(0, false);
     check(planted.triangles.size() > bare.triangles.size() + 200, "they are drawn");
+    // A shadow is laid over the land, in black only.
+    const auto shadows = [](const Frame& frame) {
+        return std::count_if(frame.triangles.begin(), frame.triangles.end(), [](const Triangle& t) {
+            return t.blend && std::all_of(t.texture->px.begin(), t.texture->px.end(),
+                                          [](uint32_t p) { return (p & 0x00FFFFFF) == 0; });
+        });
+    };
+    check(shadows(bare) == 0 && shadows(planted) > 0, "with their shadows");
     const float height = ground_height(world.land(), (first.x + 0.5f) * 256, (first.y + 0.5f) * 256);
     const auto seen = screen_of(play.seen(), {(first.x + 0.5f) * 256, (first.y + 0.5f) * 256, -height});
     check(seen.has_value(), "the first is in front of the camera");

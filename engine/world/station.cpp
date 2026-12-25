@@ -11,6 +11,7 @@
 #include "formats/dds.h"
 #include "formats/pose.h"
 #include "world/effects.h"
+#include "world/exterior.h"
 #include "world/hand.h"
 #include "world/land.h"
 #include "world/projection.h"
@@ -155,6 +156,61 @@ void emit(const Mesh& mesh, const std::vector<const Image*>& pictures, const Tra
             out.push_back(t);
         }
     }
+}
+
+// The shadow of a plant lies on the land: a square of shadowtree.tga around its foot, 3 x size / kShadow[type] cells
+// wide, cut out of the land's own triangles (the exe, 0x63B900; the widths from 0x63B750).
+constexpr float kShadow[kPlantTypes] = {1.16f, 3.07f, 0.97f, 2.57f, 1.2f,  2.52f, 1.2f,  2.08f, 0.51f, 2.29f, 0.96f,
+                                        2.22f, 0.94f, 2.33f, 0.56f, 3.36f, 0.78f, 1.58f, 3.6f,  3.0f,  3.0f};
+
+void shadow(const Land& land, const Vec3& foot, float half, const Image& picture, std::vector<WorldTriangle>& out) {
+    const float low[2] = {foot.x - half, std::max(0.0f, foot.y - half)};
+    const float high[2] = {foot.x + half, std::min((kLandRows - 1) * 256.0f, foot.y + half)};
+    const auto corner = [&](int x, int y) {
+        // A little above the ground it lies on.
+        return Vec3{x * 256.0f, y * 256.0f, -kLandRise * land.at(x, y).height - 2};
+    };
+    for (int y = static_cast<int>(low[1]) / 256; y * 256 < high[1]; ++y)
+        for (int x = static_cast<int>(std::floor(low[0] / 256)); x * 256 < high[0]; ++x) {
+            const Vec3 q[4] = {corner(x, y), corner(x + 1, y), corner(x + 1, y + 1), corner(x, y + 1)};
+            for (const auto& half_of_cell : {std::array<int, 3>{0, 2, 1}, std::array<int, 3>{0, 3, 2}}) {
+                std::vector<Vec3> shape{q[half_of_cell[0]], q[half_of_cell[1]], q[half_of_cell[2]]}, cut;
+                // Against the square's four sides.
+                for (int side = 0; side < 4; ++side) {
+                    const auto inside = [&](const Vec3& p) {
+                        const float at = side & 1 ? p.y : p.x;
+                        return side < 2 ? at - low[side & 1] : high[side & 1] - at;
+                    };
+                    cut.clear();
+                    for (size_t i = 0; i < shape.size(); ++i) {
+                        const Vec3 &a = shape[i], &b = shape[(i + 1) % shape.size()];
+                        const float in = inside(a), next = inside(b);
+                        if (in >= 0) cut.push_back(a);
+                        if ((in < 0) != (next < 0)) {
+                            const float t = in / (in - next);
+                            cut.push_back({a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t});
+                        }
+                    }
+                    shape.swap(cut);
+                }
+                for (size_t i = 2; i < shape.size(); ++i) {
+                    WorldTriangle t{{}, &picture, true};
+                    const Vec3 p[3] = {shape[0], shape[i - 1], shape[i]};
+                    for (int k = 0; k < 3; ++k)
+                        t.c[k] = {p[k],
+                                  (p[k].x - foot.x + half) / (2 * half),
+                                  (p[k].y - foot.y + half) / (2 * half),
+                                  {1, 1, 1}};
+                    out.push_back(t);
+                }
+            }
+        }
+}
+
+// Black, as strong as the picture's alpha times TREE_SHADOW_COLOUR (203 of 255).
+void make_shadow(Image& image) {
+    for (uint32_t& p : image.px) p = ((p >> 24) * 203 / 255) << 24;
+    for (Image& level : image.smaller) make_shadow(level);
 }
 
 // A picture over one cell at height z, in its own colours. turn: see Builder::floor_cell.
@@ -827,6 +883,7 @@ struct StationScene::Parts {
     std::vector<std::vector<const Image*>> tree_pictures, weed_pictures;  // per mesh and submesh
     std::array<const Image*, 7> clocks{};  // the ring over a plant to be harvested: all green to all red
     const Image* sickle = nullptr;         // and what is in it
+    Image shadow;                          // under a plant
     std::vector<PlantPose> plants;
     const Land* land = nullptr;
     std::vector<CratePose> open;  // those that move
@@ -972,6 +1029,8 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
         parts_->clocks[static_cast<size_t>(i)] = &load_texture(
             parts_->textures, parts_->data, parts_->data + "Interface/clock/", std::to_string(i) + ".tga");
     parts_->sickle = &load_texture(parts_->textures, parts_->data, parts_->data + "Interface/", "32harvest.tga");
+    parts_->shadow = load_texture(parts_->textures, parts_->data, parts_->data, "shadowtree.tga");
+    make_shadow(parts_->shadow);
     parts_->prison = load_ssm(read_file(parts_->data + kPrisonFolder + kPrisonFile));
     for (const Mesh& mesh : parts_->prison.meshes) {
         std::vector<const Image*>& own = parts_->prison_pictures.emplace_back();
@@ -2396,6 +2455,10 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
         }
     }
     std::vector<std::pair<Vec3, float>> rings;  // over the plants marked for harvest: where, and how far they are
+    // The shadows first, so that no leaf of another plant is darkened by them. Below SHADOW_TREE_TOO_SMALL_LIMIT none.
+    for (const PlantPose& p : parts_->plants)
+        if (parts_->land && p.size >= 0.01f)
+            shadow(*parts_->land, p.at, 384 * p.size / kShadow[p.type], parts_->shadow, posed);
     // A plant is the meshes of the file that carry its name: "bush_hthm" is "hthm_b", "tree_hthm" the trunk and leaves.
     for (const PlantPose& p : parts_->plants) {
         const std::string name = plant_name(p.type);
