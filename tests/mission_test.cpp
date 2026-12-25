@@ -847,7 +847,10 @@ RE_TEST_DATA(saved_games_and_progress_of_a_profile) {
         check(front.missions().size() == 11 && front.missions().back().folder == 5, "winning opens mission 6");
         front.won(5);
         front.return_to_missions();
-        check(front.missions().size() == 11, "mission 7 is not offered yet");
+        check(front.missions().size() == 12 && front.missions().back().folder == 6, "winning opens mission 7");
+        front.won(6);
+        front.return_to_missions();
+        check(front.missions().size() == 12, "mission 8 is not offered yet");
         check(press(front, Id::kBack) && press(front, Id::kBack) && press(front, Id::kDelete) && press(front, Id::kYes),
               "the profile is deleted");
         check(!path_exists(file), "and its saved game with it");
