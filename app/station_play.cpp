@@ -592,8 +592,7 @@ void StationPlay::run(Window& window) {
     const double now = seconds();
     // As the original: it catches up with the clock, at most ten rounds per picture.
     const long long rounds = static_cast<long long>(now * World::kRoundsPerSecond);
-    for (int n = 0; n < 10 && world.round() < rounds; ++n)
-        world.step(), script.step(world), feel_quake(), hear_meteors();
+    for (int n = 0; n < 10 && world.round() < rounds; ++n) world.step(), script.step(world), feel_round();
     // The script may take the deck in view away (the bio deck's tutorial): then the first one that is left.
     for (const Deck open : {Deck::kBio, Deck::kMid, Deck::kSub})
         if (world.locked(deck)) show(open);

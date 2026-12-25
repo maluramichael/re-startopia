@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <fstream>
 #include <optional>
 #include <set>
 #include <string>
@@ -11,6 +12,7 @@
 #include <re/test.h>
 
 #include "core/archive.h"
+#include "station_play.h"
 #include "world/mission_run.h"
 #include "world/sandbox.h"
 #include "world/station.h"
@@ -234,6 +236,47 @@ RE_TEST_DATA(disasters_takes) {
     check(takes(true).count("run") == 1, "it runs for the lift");
     const std::set<std::string> caught = takes(false);
     check(caught.count("loopingcower") == 1 && !caught.count("run"), "nowhere to go: it cowers");
+}
+
+// What is seen and heard of a shower over the bio deck in view, and of a quake.
+RE_TEST_DATA(disasters_sky_and_sound) {
+    for (const char* file : {"system/starquake.TFA", "system/meteor1.TFA", "explomulti2.TFA"})
+        check(std::ifstream(game_dir + "/app/data/sfx/hi/sfx/" + file).good(), std::string("there is ") + file);
+    StationPlay play(game_dir + "/app", 1);
+    play.set_layout(make_layout(640, 480, 0, true, false));
+    World& world = play.world;
+    world.lock(Deck::kBio, false);
+    play.deck = Deck::kBio;
+    play.camera.use_bio_limits(true);
+    play.camera.position = {2048, 6500, -2800};
+    play.camera.pitch = 250;
+    const auto round = [&] { world.step(), play.feel_round(); };
+    const auto drawn = [&] { return play.view(world.round() / 6.0, false).triangles.size(); };
+    round();
+    const size_t quiet = drawn();
+    check(play.meteor_volume() == 0 && play.quake_volume() == 0, "quiet");
+
+    world.meteor_shower(Deck::kBio, 0, 3);
+    round();
+    const std::vector<Rock> rocks = world.rocks(Deck::kBio, 0);
+    check(rocks.size() == 3 && world.rocks(Deck::kSub, 0).empty(), "three in the air, over that deck only");
+    check(rocks[0].at.z < 0 && world.rocks(Deck::kBio, 0.5f)[0].at.z > rocks[0].at.z, "coming down within the round");
+    check(play.meteor_volume() > 0, "heard while they fall");
+    size_t most = 0, thrown = 0;
+    bool boom = false;
+    for (int i = 0; i < 40; ++i) {
+        most = std::max(most, drawn());
+        round();
+        thrown = std::max(thrown, world.impacts().size());
+        for (const std::string& sound : play.take_sounds()) boom |= sound.find("explomulti2") != std::string::npos;
+    }
+    check(most > quiet + 500, "they are seen in the sky");
+    check(thrown > 0 && world.impacts().empty(), "and throw something up where they come down");
+    check(boom && play.meteor_volume() == 0, "they go off, and it is quiet again");
+
+    world.quake(8);
+    play.feel_round();
+    check(play.quake_volume() > 0 && play.quake_volume() <= 1, "a quake is heard as loud as it shakes");
 }
 
 // On the bio deck a meteor leaves a crater, and the trees around its hit are gone.
