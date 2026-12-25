@@ -11,7 +11,7 @@ An own engine for StarTopia (Mucky Foot, 2001), written in C++ for Windows XP an
 ## Status
 
 <!-- status:start -->
-**Features: 115 of 133 (86 %).** Data 8/9, Graphics 6/9, Interface 19/20, Station 30/34, Aliens 14/16, Economy 4/5, Conflict 5/5, Missions 8/11, Modes 8/9, Game 2/3, Extras 11/12. As of 2026-12-25 14:15, details in [docs/progress.md](docs/progress.md).
+**Features: 115 of 134 (86 %).** Data 8/9, Graphics 6/9, Interface 19/20, Station 30/35, Aliens 14/16, Economy 4/5, Conflict 5/5, Missions 8/11, Modes 8/9, Game 2/3, Extras 11/12. As of 2026-12-25 16:57, details in [docs/progress.md](docs/progress.md).
 
 ![Progress](docs/progress.svg)
 <!-- status:end -->
