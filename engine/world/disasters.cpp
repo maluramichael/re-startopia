@@ -15,7 +15,8 @@ constexpr size_t kFalling = 3;
 constexpr int kStartDistance = 0xC04, kStartSpread = 0x200, kGoesOff = 0x26B;
 // The square around the place it hits: so many cells before it, and the size.
 constexpr int kReachBefore = 3, kReach = 6;
-constexpr int kUnits = 256;
+constexpr int kCrater = 3, kCraterSpread = 3;  // its radius in cells: 3 to 5
+constexpr int kUnits = 256, kHalf = kUnits / 2;
 
 }  // namespace
 
@@ -52,8 +53,8 @@ void World::evacuate(Deck deck, int segment, int seconds) {
     if (seconds > 0) frighten(deck, segment, seconds * kRoundsPerSecond);
 }
 
-// The exe, 0x4A6880: into the calmer of the neighbouring segments, to a spot by chance.
-// ponytail: the original also flees to the deck above or below; nobody changes the deck here yet.
+// The exe, 0x4A6880: into the calmer of the neighbouring segments, or to the deck above or below where that one is
+// calmer still. Both neighbours are asked for, whether they are the player's or not.
 bool World::flee(Peep& p) {
     const int here = segment_of(p.x);
     // Who is at a deed or a fight stays.
@@ -61,22 +62,50 @@ bool World::flee(Peep& p) {
                        p.job == Peep::Job::kMuster;
     if (p.crime < 0 || stays || p.job == Peep::Job::kFlee || p.job == Peep::Job::kLeave || !scared(p.deck, here))
         return false;
-    int to = 0;
-    bool found = false;
-    for (const int next : {here + 1, here - 1})
-        if (span_.has(next) && (!found || fright(p.deck, next) < fright(p.deck, to))) to = next, found = true;
-    if (!found) return false;
-    const Ways from = ways(p.deck, p.x, p.y);
+    // Down from the upper decks, up from the sub deck.
+    const Deck other = p.deck == Deck::kSub ? Deck::kMid : static_cast<Deck>(static_cast<int>(p.deck) - 1);
+    const int next = fright(p.deck, here + 1), last = fright(p.deck, here - 1), beside = fright(other, here);
+    if (next <= last && ((beside <= next && flee_to(p, other, here)) || flee_to(p, p.deck, here + 1))) return true;
+    return (beside <= last && flee_to(p, other, here)) || flee_to(p, p.deck, here - 1);
+}
+
+// The exe, 0x4A9C30: to a spot of that segment by chance, over the lift if it is on another deck.
+bool World::flee_to(Peep& p, Deck deck, int segment) {
+    if (!span_.has(segment) || locked(deck)) return false;
+    Ways from = ways(p.deck, p.x, p.y);
+    if (deck != p.deck) {
+        int lift = -1;
+        for (const int cell : lift_cells())
+            if (from.steps[cell] >= 0 && (lift < 0 || from.steps[cell] < from.steps[lift])) lift = cell;
+        if (lift < 0) return false;
+        from = ways(deck, grid_x(lift), grid_y(lift));
+    }
     for (int tries = 0; tries < 20; ++tries) {
-        const int x = to * kSegmentCellsAlong + fall_.next() % kSegmentCellsAlong;
+        const int x = segment * kSegmentCellsAlong + fall_.next() % kSegmentCellsAlong;
         const int y = fall_.next() % kSegmentCellsAcross;
         const int cell = grid_cell(x, y);
-        if (blocked(p.deck, x, y) || from.steps[static_cast<size_t>(cell)] < 0) continue;
-        p.job = Peep::Job::kFlee, p.target = cell, p.place = -1, p.since = -1, p.partner = 0, p.thieving = false;
+        if (blocked(deck, x, y) || from.steps[static_cast<size_t>(cell)] < 0) continue;
+        p.job = Peep::Job::kFlee, p.target = cell, p.place = static_cast<int>(deck), p.since = -1, p.partner = 0;
+        p.thieving = false;
         change(p, data_.mood("MOOD_INC_FLEE", p.race));
         return true;
     }
     return false;
+}
+
+std::vector<Rock> World::rocks(Deck deck, float into) const {
+    const float ahead = into * static_cast<float>(4 * tuned("METEOR_SPEED", 128));
+    std::vector<Rock> out;
+    for (const Shower& s : showers_) {
+        if (s.deck != deck) continue;
+        for (const Meteor& m : s.falling) {
+            const float far = static_cast<float>(m.distance) - ahead;
+            out.push_back(
+                {{static_cast<float>(m.x * kUnits + kHalf) + far, static_cast<float>(m.y * kUnits + kHalf) - far, -far},
+                 static_cast<uint32_t>(m.x * kSegmentCellsAcross + m.y + 1)});
+        }
+    }
+    return out;
 }
 
 void World::meteor_shower(Deck deck, int segment, int quantity) {
@@ -111,16 +140,26 @@ void World::tick_disasters() {
         falling.swap(shower.falling);
         for (Meteor& m : falling) {
             m.distance -= speed;
-            if (m.distance >= -kGoesOff) {
-                shower.falling.push_back(m);
-                continue;
-            }
             // The line goes on below the floor, towards the start of the ring and the far wall.
             const auto cell = [](int units) {
                 return static_cast<int>(std::floor(static_cast<double>(units) / kUnits));
             };
-            strike(shower.deck, cell(m.x * kUnits + kUnits / 2 + m.distance),
-                   std::clamp(cell(m.y * kUnits + kUnits / 2 - m.distance), 0, kSegmentCellsAcross - 1));
+            const int along = m.x * kUnits + kHalf + m.distance, across = m.y * kUnits + kHalf - m.distance;
+            const int x = cell(along), y = std::clamp(cell(across), 0, kSegmentCellsAcross - 1);
+            if (m.distance < -kGoesOff) {
+                strike(shower.deck, x, y);
+                continue;
+            }
+            shower.falling.push_back(m);
+            // The exe, 0x411250: under the land of the bio deck it digs, again every round until it goes off.
+            const auto under = [&](int distance, int a, int b) {
+                return static_cast<float>(distance) <
+                       ground_height(land_, static_cast<float>(a), static_cast<float>(b));
+            };
+            if (shower.deck != Deck::kBio || !under(m.distance, along, across)) continue;
+            // It comes to the ground once: what that throws up.
+            if (!under(m.distance + speed, along + speed, across - speed)) impacts_.push_back({along, across, round_});
+            land_.crater(x, y, kCrater + fall_.next() % kCraterSpread);
         }
         while (shower.falling.size() < kFalling && shower.left > 0) {
             --shower.left;
@@ -159,6 +198,16 @@ void World::strike(Deck deck, int x, int y) {
         else if (storable(p.type))
             ruin(p), ++revision_;
     }
+    // The exe, 0x44E0B0: a tree that is hit is gone at once.
+    if (deck == Deck::kBio)
+        plants_.erase(std::remove_if(plants_.begin(), plants_.end(),
+                                     [&](const Plant& p) {
+                                         if (!within(deck, p.x, p.y)) return false;
+                                         burnt_.push_back({p.x, p.y, round_});
+                                         ++revision_;
+                                         return true;
+                                     }),
+                      plants_.end());
     blasts_.push_back({deck, x, y, round_, true});
 }
 

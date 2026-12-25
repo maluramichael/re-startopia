@@ -94,6 +94,14 @@ bool factory_pays(const World& world) {
     return world.energy.stored > 30000 && world.energy.stored + stock_value(world) < 100000;
 }
 
+// No plan with a piece that is not researched yet: the hand does not offer it, and the room never gets finished.
+std::optional<RoomPlacement> finishable(const World& world, std::optional<RoomPlacement> plan) {
+    if (plan && std::any_of(plan->fittings.begin(), plan->fittings.end(),
+                            [&](const Fitting& f) { return !world.can_furnish(f.type); }))
+        plan.reset();
+    return plan;
+}
+
 // Whether the analyser would discover something new with that crate, which no laboratory is at already.
 bool fresh(const World& world, const std::string& type, const std::string& content) {
     PortablePlacement crate;
@@ -888,7 +896,7 @@ bool Autopilot::start_something(const StationPlay& play) {
                 world.cargo(crate.type, crate.content) < wanted(play, crate.content))
                 continue;
             // In mission 6 the near wall stays free for the two cargo holds, which have to stand there.
-            plan_ = room_plan(world, crate.content, Deck::kSub, farm ? kHoldDepth + 2 : 0);
+            plan_ = finishable(world, room_plan(world, crate.content, Deck::kSub, farm ? kHoldDepth + 2 : 0));
             // The camera looks at the near wall: a hold waits until there is a spot there.
             if (!plan_ || (room_at_wall(plan_->type) && plan_->y)) {
                 plan_.reset();
@@ -930,7 +938,7 @@ bool Autopilot::start_something(const StationPlay& play) {
     // More of what the technology offers, one at a time.
     for (const std::string& type : play.hand.orders(world)) {
         if (world.standing(type) >= wanted(play, type) || under_way(world, type)) continue;
-        plan_ = room_plan(world, type, Deck::kSub, farm ? kHoldDepth + 2 : 0);
+        plan_ = finishable(world, room_plan(world, type, Deck::kSub, farm ? kHoldDepth + 2 : 0));
         if (!plan_ || world.energy.stored < world.list_price("hard_plan_crate", type)) continue;
         // With nothing chosen, and beside every crate, it opens the build menu.
         const std::optional<Point> beside = find(play, 0, [&](const Vec3& at) {

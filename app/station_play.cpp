@@ -178,6 +178,7 @@ Frame StationPlay::view(double seconds, bool opening) {
         if (stale_ || built_ != deck) build();
         scene.plant(plant_poses(world, share));
         scene.unpack({}), scene.guard({}), scene.analyse({}), scene.treat({}), scene.range({});
+        scene.sky(sky(world, share));
         const std::vector<Triangle> stands =
             scene.view(shown_, seconds, opening, {}, figures(world, share, Deck::kBio));
         out.triangles.insert(out.triangles.end(), stands.begin(), stands.end());
@@ -196,6 +197,7 @@ Frame StationPlay::view(double seconds, bool opening) {
         scene.raise(rises(world, deck));
         scene.unpack(crate_poses(world, share, deck));
         scene.guard(security(world, share, deck));
+        scene.sky({});
         std::vector<AnalyserPose> lit = analysers(world, share, deck);
         for (AnalyserPose& a : lit) a.name = hand.tech_title(a.name);
         scene.analyse(std::move(lit));
@@ -576,7 +578,13 @@ void StationPlay::feel_quake() {
     const Vec3 middle{(static_cast<float>(segment * kSegmentCellsAlong + kMiddleAlong) + 0.5f) * kCellSize,
                       (static_cast<float>(kMiddleAcross) + 0.5f) * kCellSize, 0};
     shake_.start(middle, camera.position, quake.segment ? 0.75f : 1.0f);
-    if (shake_.strength() > 1) sounds_.push_back("data/sfx/hi/sfx/system/starquake.TFA");
+}
+
+// The exe, 0x411250: a meteor is heard when it goes off.
+void StationPlay::hear_meteors() {
+    for (const Blast& b : world.blasts())
+        if (b.meteor && b.round == world.round() && b.deck == deck && !exterior)
+            sounds_.push_back("data/sfx/hi/sfx/explomulti2.TFA");
 }
 
 void StationPlay::run(Window& window) {
@@ -584,7 +592,8 @@ void StationPlay::run(Window& window) {
     const double now = seconds();
     // As the original: it catches up with the clock, at most ten rounds per picture.
     const long long rounds = static_cast<long long>(now * World::kRoundsPerSecond);
-    for (int n = 0; n < 10 && world.round() < rounds; ++n) world.step(), script.step(world), feel_quake();
+    for (int n = 0; n < 10 && world.round() < rounds; ++n)
+        world.step(), script.step(world), feel_quake(), hear_meteors();
     // The script may take the deck in view away (the bio deck's tutorial): then the first one that is left.
     for (const Deck open : {Deck::kBio, Deck::kMid, Deck::kSub})
         if (world.locked(deck)) show(open);

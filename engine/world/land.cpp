@@ -240,6 +240,19 @@ void Land::command(int x, int y, uint8_t bits) {
     brush(what, x, y, radius, bits & 0x40 ? 0.0f : static_cast<float>(signed_size));
 }
 
+void Land::crater(int x, int y, int radius) {
+    constexpr int kPerCell = 64, kCellsPerRound = 20;
+    const int square = radius * radius, middle = at(x, y).height;
+    for (int row = std::max(0, y - radius + 1); row < std::min(kLandRows, y + radius); ++row)
+        for (int column = x - radius + 1; column < x + radius; ++column) {
+            const int far = (column - x) * (column - x) + (row - y) * (row - y);
+            if (far >= square) continue;
+            const int bowl = (far - square) * kPerCell + middle;
+            set_target(Quantity::kHeight, column, row, static_cast<float>(std::min<int>(at(column, row).height, bowl)),
+                       false, far / kCellsPerRound);
+        }
+}
+
 void Land::add_water(int x, int y, int amount) {
     if (y < 0 || y >= kLandRows) return;
     const int at = index(x, y);

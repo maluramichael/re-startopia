@@ -79,7 +79,7 @@ Station | Waste and recycling | world_scuzzers_leave_alone_what_was_just_put_dow
 Station | Vermin | world_vermin_grow_from_litter,mission_2_is_lost_by_the_inspectors
 Station | Litter bins | world_litter_bins
 Station | Scuzzers carry off the dead | world_scuzzers_sweep_the_dead
-Station | Solar flares, starquakes and meteors | sandbox_events,disasters_quake,disasters_worn_out_room,disasters_meteors,disasters_evacuation,disasters_sandbox_rules,camera_shakes_in_a_quake
+Station | Solar flares, starquakes and meteors | sandbox_events,disasters_quake,disasters_worn_out_room,disasters_meteors,disasters_evacuation,disasters_flee_up,disasters_takes,disasters_craters,disasters_sandbox_rules,camera_shakes_in_a_quake
 
 Aliens | Visitors arrive, pay and leave | world_peeps_use_the_basic_rooms,world_hire_and_fire
 Aliens | Residents and visitors use lavotron, dine-o-mat and berth | world_peeps_use_the_basic_rooms,station_mission_1_crates_become_rooms

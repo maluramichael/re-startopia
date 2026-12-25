@@ -76,6 +76,9 @@ public:
     void command(int x, int y, uint8_t bits);
     // Water to a spot (positive) or away from it (negative, as far as it has any). It runs off over the next rounds.
     void add_water(int x, int y, int amount);
+    // A meteor's crater (Terrain::Crater, 0x4B36F0): a bowl around the spot, deepest in the middle and nowhere higher
+    // than the land was. It sinks in over the next rounds, from the middle outwards.
+    void crater(int x, int y, int radius);
 
     // One round: the land swells towards its targets, the water flows, up to water_processing x 4 spots.
     void step();

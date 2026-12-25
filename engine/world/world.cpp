@@ -811,6 +811,12 @@ void World::step() {
     blasts_.erase(std::remove_if(blasts_.begin(), blasts_.end(),
                                  [&](const Blast& b) { return round_ - b.round >= kBlastRounds; }),
                   blasts_.end());
+    burnt_.erase(
+        std::remove_if(burnt_.begin(), burnt_.end(), [&](const Burnt& b) { return round_ - b.round >= kBurntRounds; }),
+        burnt_.end());
+    impacts_.erase(std::remove_if(impacts_.begin(), impacts_.end(),
+                                  [&](const Impact& i) { return round_ - i.round >= kImpactRounds; }),
+                   impacts_.end());
     if (round_ % kRoundsPerSecond == 0) breed();
     vermin_.erase(std::remove_if(vermin_.begin(), vermin_.end(), [&](Vermin& v) { return !run(v); }), vermin_.end());
     bursts_.erase(std::remove_if(bursts_.begin(), bursts_.end(),

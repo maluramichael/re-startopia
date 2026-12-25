@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <fstream>
 #include <map>
 #include <stdexcept>
@@ -872,6 +873,7 @@ struct StationScene::Parts {
     std::vector<Fitting> charts;                               // each has a droid
     std::vector<Fitting> doors;                                // the cells of the brigs, as many
     SecurityPose security;
+    SkyPose sky;
     std::vector<AnalyserPose> analysers;
     std::vector<RangeRing> rings;
     Model prison;
@@ -1050,6 +1052,8 @@ namespace {
 constexpr float kVerminScale = 0.5f;
 
 // The diseases with a picture in data/disease: alien spawn, cold and radiation sickness do not show.
+// The take of somebody frightened who stands, told apart by this pointer where it is drawn.
+constexpr const char* kCowers = "loopingcower";
 constexpr const char* kSkins[kDiseases] = {"ExplodyHead", "BlotchyGreen", "SpacePlague", nullptr,
                                            nullptr,       nullptr,        "SolarFever",  "LunaPsychosis",
                                            "Nymphitus",   "GutWorms",     "DroopEye",    "Hyperactivitus"};
@@ -1262,8 +1266,12 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
         if (p.job == Peep::Job::kGarden && p.busy > 0 && !walking) figure.take = "dig";
         const bool shooting = p.job == Peep::Job::kAttack || p.job == Peep::Job::kSmash;
         if (shooting && p.busy > 0 && !walking && shot_take(p.race)) figure.take = shot_take(p.race);
-        // Who is in a panic runs; turakken and gem slugs have no take for that.
-        if (p.job == Peep::Job::kPanic && walking && p.race != "turakken" && p.race != "gem_slug") figure.take = "run";
+        // Who is in a panic or runs away runs; turakken and gem slugs have no take for that.
+        const bool hurries = p.job == Peep::Job::kPanic || p.job == Peep::Job::kFlee;
+        if (hurries && walking && p.race != "turakken" && p.race != "gem_slug") figure.take = "run";
+        // The exe, 0x42DDC0: who stands where it is dangerous cowers, if its model can.
+        if (!walking && std::strcmp(figure.take, "Stand") == 0 && world.scared(p.deck, segment_of(p.x)))
+            figure.take = kCowers;
         if (room == "securitycontrol" || room == "brig" || room == "love_nest") {
             // To its seat or into the cell, where it stays in sight until the door is shut, and out again.
             const std::array<float, 2> to = world.inside(p);
@@ -1534,6 +1542,25 @@ SecurityPose security(const World& world, float fraction, Deck deck) {
             out.blasts.push_back({{(b.x + 0.5f) * kCellSize, (b.y + 0.5f) * kCellSize, 0},
                                   static_cast<float>(world.round() - b.round) + fraction});
     return out;
+}
+
+SkyPose sky(const World& world, float fraction) {
+    SkyPose out;
+    const float now = static_cast<float>(world.round()) + fraction;
+    const auto ground = [&](float x, float y) { return Vec3{x, y, -ground_height(world.land(), x, y)}; };
+    for (const Rock& r : world.rocks(Deck::kBio, fraction)) out.rocks.push_back({r.at, now, r.seed});
+    for (const Impact& i : world.impacts())
+        out.impacts.push_back({ground(static_cast<float>(i.x), static_cast<float>(i.y)),
+                               static_cast<float>(world.round() - i.round) + fraction,
+                               static_cast<uint32_t>(i.x + i.y)});
+    for (const Burnt& b : world.burnt())
+        out.burnt.push_back({ground((b.x + 0.5f) * kCellSize, (b.y + 0.5f) * kCellSize),
+                             static_cast<float>(world.round() - b.round) + fraction, 0});
+    return out;
+}
+
+void StationScene::sky(SkyPose sky) {
+    parts_->sky = std::move(sky);
 }
 
 void StationScene::guard(SecurityPose security) {
@@ -2526,6 +2553,11 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
     }
     const auto put = [&](const Model& model, const std::vector<const Image*>& all, const Transform& at,
                          const char* take, float since) {
+        // Not every race can.
+        if (take == kCowers && std::any_of(model.meshes.begin(), model.meshes.end(), [&](const Mesh& mesh) {
+                return !mesh.animation.joints.empty() && !has_take(mesh.animation, take);
+            }))
+            take = "Stand";
         size_t first = 0;
         for (const Mesh& mesh : model.meshes) {
             const std::vector<const Image*> pictures(
@@ -2739,6 +2771,10 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
     for (const RangeRing& r : parts_->rings) parts_->effects->ring(camera, r, out);
     for (const SecurityPose::Shot& s : parts_->security.shots) parts_->effects->laser(camera, s.from, s.to, s.age, out);
     for (const SecurityPose::Blast& b : parts_->security.blasts) parts_->effects->blast(camera, b.at, b.age, out);
+    for (const SkyPose::Thing& b : parts_->sky.burnt)
+        parts_->effects->landing(camera, b.at, b.age / World::kRoundsPerSecond, out);
+    for (const SkyPose::Thing& r : parts_->sky.rocks) parts_->effects->meteor(camera, r.at, r.age, r.seed, out);
+    for (const SkyPose::Thing& i : parts_->sky.impacts) parts_->effects->impact(camera, i.at, i.age, i.seed, out);
     if (opening)
         for (const Parts::Landing& l : parts_->landings) parts_->effects->landing(camera, l.place, age(l.round), out);
     for (const CratePose& c : parts_->open)

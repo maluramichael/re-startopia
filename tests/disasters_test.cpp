@@ -13,6 +13,7 @@
 #include "core/archive.h"
 #include "world/mission_run.h"
 #include "world/sandbox.h"
+#include "world/station.h"
 #include "world/world.h"
 
 using namespace startopia;
@@ -158,6 +159,7 @@ RE_TEST_DATA(disasters_meteors) {
     for (const PortablePlacement& p : world.portables)
         if (p.type == "damaged_goods_crate") check(world.recycle_value(p) == worth / 4, "worth a quarter");
 
+    world.lock(Deck::kMid, true);  // else the grey takes the lift and gets away
     world.meteor_shower(Deck::kSub, 0, 60);
     site.run(400);
     check(world.rooms()[0].wear == kWearMost && !world.rooms()[0].working(), "the collector is a wreck");
@@ -165,27 +167,104 @@ RE_TEST_DATA(disasters_meteors) {
     check(!hurt || hurt->needs[kBody] < kNeedMost / 2, "who stood there is hurt or dead");
 }
 
-// The evacuated segment empties and stays empty for the time named.
+// The evacuated segment empties and stays empty for the time named: into the next segment, or over the lift to the
+// deck above where that one is calmer.
 RE_TEST_DATA(disasters_evacuation) {
     Site site(game_dir);
     World& world = site.world;
     site.open_next_segment();
     for (int i = 0; i < 6; ++i) site.add_peep("grey", 8 + i % 3, 4 + 3 * i);
-    const auto there = [&](int segment) {
+    const auto on = [&](Deck deck, int segment) {
         return std::count_if(world.peeps().begin(), world.peeps().end(),
-                             [&](const Peep& p) { return segment_of(p.x) == segment; });
+                             [&](const Peep& p) { return p.deck == deck && segment_of(p.x) == segment; });
     };
-    check(there(0) == 6, "all in the first segment");
+    const auto all_on = [&](Deck deck, int segment) {
+        int rounds = 0;
+        while (on(deck, segment) < 6 && rounds < kMinute) site.run(1), ++rounds;
+        std::printf("all there after %d rounds\n", rounds);
+        return on(deck, segment) == 6;
+    };
+    check(on(Deck::kSub, 0) == 6, "all in the first segment");
     world.evacuate(Deck::kSub, 0, 0);
     check(!world.scared(Deck::kSub, 0), "no time, no evacuation");
+    // The deck above first, so that next door is the calmest way.
+    world.evacuate(Deck::kMid, 0, 240);
+    world.evacuate(Deck::kSub, 0, 240);
+    check(all_on(Deck::kSub, 1), "everybody has gone next door");
+    check(world.scared(Deck::kSub, 0) && !world.scared(Deck::kSub, 1), "it is still dangerous there");
+    // Now both neighbours are dangerous or not the player's: up.
+    world.evacuate(Deck::kSub, 1, 120);
+    check(all_on(Deck::kMid, 1), "everybody has gone up");
+    site.run(kMinute / 2);
+    check(on(Deck::kMid, 1) == 6, "and stays there while it is dangerous below");
+    site.run(4 * kMinute);
+    check(!world.scared(Deck::kSub, 0) && !world.scared(Deck::kSub, 1), "all clear");
+}
+
+// With a calm deck above as well as a calm segment next door, up is what the exe asks for first.
+RE_TEST_DATA(disasters_flee_up) {
+    Site site(game_dir);
+    World& world = site.world;
+    site.open_next_segment();
+    const int number = site.add_peep("grey", 8, 15);
     world.evacuate(Deck::kSub, 0, 60);
     int rounds = 0;
-    while (there(0) && rounds < kMinute) site.run(1), ++rounds;
-    std::printf("empty after %d rounds\n", rounds);
-    check(!there(0) && there(1) == 6, "everybody has gone next door");
-    check(world.scared(Deck::kSub, 0) && !world.scared(Deck::kSub, 1), "it is still dangerous there");
-    site.run(kMinute - rounds);
-    check(!world.scared(Deck::kSub, 0), "all clear");
+    while (world.peep(number)->deck == Deck::kSub && rounds < kMinute) site.run(1), ++rounds;
+    check(world.peep(number)->deck == Deck::kMid && segment_of(world.peep(number)->x) == 0, "over the lift");
+}
+
+// Who runs away runs, and who cannot get away cowers where it stands.
+RE_TEST_DATA(disasters_takes) {
+    const auto takes = [&](bool way_out) {
+        Site site(game_dir);
+        World& world = site.world;
+        world.lock(Deck::kMid, !way_out);
+        const int number = site.add_peep("grey", 8, 15);
+        site.run(1);
+        world.evacuate(Deck::kSub, 0, 60);
+        std::set<std::string> seen;
+        for (int i = 0; i < kMinute / 2; ++i) {
+            site.run(1);
+            if (!world.scared(world.peep(number)->deck, 0)) break;
+            for (const Figure& f : figures(world, 0.5f))
+                if (f.model == Figure::kGrey) seen.insert(f.take);
+        }
+        return seen;
+    };
+    check(takes(true).count("run") == 1, "it runs for the lift");
+    const std::set<std::string> caught = takes(false);
+    check(caught.count("loopingcower") == 1 && !caught.count("run"), "nowhere to go: it cowers");
+}
+
+// On the bio deck a meteor leaves a crater, and the trees around its hit are gone.
+RE_TEST_DATA(disasters_craters) {
+    Site site(game_dir);
+    World& world = site.world;
+    for (int y = 0; y < kSegmentCellsAcross; y += 2)
+        for (int x = 0; x < kSegmentCellsAlong; x += 2) world.sow((x + y) / 2 % kPlantTypes, x, y);
+    const size_t sown = world.plants().size();
+    check(sown > 100, "a wood: " + std::to_string(sown));
+    const auto heights = [&] {
+        std::vector<int> out;
+        for (int y = 0; y < kLandRows; ++y)
+            for (int x = 0; x < kLandColumns; ++x) out.push_back(world.land().at(x, y).height);
+        return out;
+    };
+    const std::vector<int> before = heights();
+    world.meteor_shower(Deck::kBio, 0, 5);
+    site.run(30);
+    const std::vector<int> after = heights();
+    int lower = 0, higher = 0, deepest = 0;
+    for (size_t i = 0; i < before.size(); ++i) {
+        lower += after[i]<before[i], higher += after[i]> before[i];
+        deepest = std::max(deepest, before[i] - after[i]);
+    }
+    std::printf("5 meteors: %d spots lower, up to %d, %zu of %zu trees gone\n", lower, deepest,
+                sown - world.plants().size(), sown);
+    check(lower > 20 && !higher && deepest >= 500, "craters, and nothing has risen");
+    check(world.plants().size() < sown && !world.burnt().empty(), "trees are gone, with their light");
+    site.run(kBurntRounds);
+    check(world.burnt().empty(), "which does not stay");
 }
 
 // All of it goes through a saved game in the middle of a shower, and both go on alike.

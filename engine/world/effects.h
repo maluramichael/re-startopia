@@ -33,8 +33,9 @@ struct Cone {
     int sides;
     float part, turned;
 };
+// wide_colour: at the end, if it is another one.
 void draw_cone(const Camera& camera, const Cone& cone, const std::array<float, 3>& colour, const Image* picture,
-               std::vector<Triangle>& out);
+               std::vector<Triangle>& out, const std::array<float, 3>* wide_colour = nullptr);
 
 // The ring on the floor that shows how far a Security Column looks.
 struct RangeRing {
@@ -95,9 +96,12 @@ public:
     // The ball over a convict, green at 0 and red at 1.
     void ball(const Camera& camera, const Vec3& middle, float restless, std::vector<Triangle>& out) const;
     // A laser shot so many rounds ago, and an explosion on the floor.
-    static constexpr float kLaserRounds = 3, kBlastRounds = 12;
+    static constexpr float kLaserRounds = 3, kBlastRounds = 12, kImpactRounds = 6;
     void laser(const Camera& camera, const Vec3& from, const Vec3& to, float age, std::vector<Triangle>& out) const;
     void blast(const Camera& camera, const Vec3& place, float age, std::vector<Triangle>& out) const;
+    // A meteor in flight, and what it throws up where it comes down, so many rounds ago (kImpactRounds).
+    void meteor(const Camera& camera, const Vec3& at, float round, uint32_t seed, std::vector<Triangle>& out) const;
+    void impact(const Camera& camera, const Vec3& at, float age, uint32_t seed, std::vector<Triangle>& out) const;
 
 private:
     // Swings between 0 and 1: two of them draw the ring.
@@ -113,7 +117,7 @@ private:
 
     std::vector<Vec3> collectors_, nodes_;
     const Image *plasma_, *shine_, *bolt_, *spark_, *dot_, *digits_, *flame_, *scan_, *glow_, *field_, *haze_, *hum_,
-        *blast_, *white_, *letters_, *words_;
+        *blast_, *white_, *letters_, *words_, *smoke_, *fire_, *glare_, *solid_;
     Font font_;  // of words_
     // The base shape of the ball, on the unit sphere and in the original's axes (y down, z across).
     std::vector<Vec3> sphere_;

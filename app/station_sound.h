@@ -33,6 +33,7 @@ private:
     std::future<Audio> reading_;  // the track that comes next
     Soundscape::Track next_;
     std::map<std::string, Voice> ambient_;
+    Voice quake_, meteor_;
     std::map<std::string, Audio> read_;  // ambient sounds read so far
 };
 

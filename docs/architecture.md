@@ -742,11 +742,14 @@ Assumed: the disguise a spy arrives in. Missing: what was discovered in earlier 
 | Rule | Source |
 | --- | --- |
 | **Meteors:** three are in the air at a time, each flies 8 or 9 rounds along a slanted line and hits up to five cells beside its aim. Every cell of the 6 x 6 around it takes `BLAST_AMT_BOMB`, so a room takes it once for each of its cells there: three cells wreck most rooms. Peeps and scuzzers are hurt, crates become damaged goods, a bomb goes off a second later | exe `0x411250`, `0x4063E0`, `0x404D70` |
-| **Starquake:** of all cells with a room, `strength` in 16 give it `BLAST_AMT_QUAKE`. Nobody is hurt, no crate breaks. The picture shakes by the distance to the middle of the segment, for up to four seconds | exe `0x411F10`, `0x412040`, `0x5C08E0`, `0x5BF880` |
+| **Meteors on the bio deck:** under the land one digs a crater of 3 to 5 cells radius, again every round until it goes off: a spot sinks to 64 for each cell² inside the radius below the middle, never rises, and starts 1 round later for every 20 cells² from the middle. Trees and bushes in the 6 x 6 are gone at once, with the light of a beamed crate where they stood | exe `0x411250`, `0x4B36F0`, `0x4B3300`, `0x44E0B0` |
+| **What is seen of a meteor:** a black cone, 75 puffs of `steamy.tga` from fire to smoke and six cones of `flameball.tga` and `fatglare2.tga`; where it comes to the ground, 48 balls of fire in three rings that a spring pulls back for 6 rounds. `meteor1.TFA` loops while one falls, `explomulti2.TFA` when it goes off | exe `0x5CA0E0`, `0x5C8090`, `0x5C8670` |
+| **Starquake:** of all cells with a room, `strength` in 16 give it `BLAST_AMT_QUAKE`. Nobody is hurt, no crate breaks. The picture shakes by the distance to the middle of the segment, for up to four seconds, and `starquake.TFA` loops as loud as it shakes | exe `0x411F10`, `0x412040`, `0x5C08E0`, `0x5BF880` |
 | A blow wears a room by `ROOM_DETERIORATIONS_LASER_<number>` x power. At 65535 it takes no energy and fails, until a scuzzer has repaired it | exe `0x4716F0`, `0x46F4B0` |
-| **Evacuation:** a segment deck counts down the rounds in which it is dangerous, 6 for each second of `evacuate`, 20 after a blow at a room. Whoever is there and not busy in a room runs to the calmer neighbouring segment, for `MOOD_INC_FLEE`. Convicts stay | exe `0x4FCBA0`, `0x4F93BE`, `0x4A6880` |
+| **Evacuation:** a segment deck counts down the rounds in which it is dangerous, 6 for each second of `evacuate`, 20 after a blow at a room. Whoever is there and not busy in a room runs for `MOOD_INC_FLEE` to the calmer neighbouring segment, or over the lift to the deck above or below (up from the sub deck, down from the others) where that one is no more dangerous. Convicts stay | exe `0x4FCBA0`, `0x4F93BE`, `0x4A6880`, `0x4A9C30` |
+| **Takes:** who runs away plays `run`; who stands where it is dangerous plays `loopingcower`, if its model has it | exe `0x4A9C30`, `0x42DDC0` |
 
-Assumed: 60 pictures a second for the shaking, which the original calms once a picture (a [recording](https://www.youtube.com/watch?v=yAYIpaBT7Yk) from a fast computer shows it for less than a second at 36:10), and that the sound of the quake is heard once. Missing: the bio deck itself, and with it craters, burnt trees and the meteors in the sky; fleeing to another deck; the takes of frightened peeps.
+Assumed: 60 pictures a second for the shaking, which the original calms once a picture (a [recording](https://www.youtube.com/watch?v=yAYIpaBT7Yk) from a fast computer shows it for less than a second at 36:10), that a resident does not ride down to the sub deck while it is dangerous there, and the loudness of a falling meteor, which the engine does not take from its distance. Missing: the dark smoke of a meteor is added to the picture instead of laid over it, the light of an impact, the splash in water, and trees that lasers and bombs hit.
 
 ## Station geometry
 
@@ -853,7 +856,7 @@ The ring's radius is 65536 / 2 pi = 10430.
 
 **Wasser (teils angenommen).** Eine Zelle zieht von ihren vier Nachbarn, wenn der Unterschied von Höhe plus Wasser mindestens 2 ist, die Hälfte, kappt bei der Wasserkante der Reihe und gibt dann ihrerseits weiter (`LAND_WATER_PROCESSING` * 4 Zellen je Runde aus einer Warteschlange). Belegt ist die Reihenfolge der ersten vier Züge. `assumption:` die genaue Menge, die eine Zelle abgibt, und dass alle vier Nachbarn dazugehören. Die Prüfung ist deshalb nur: Wasser geht nicht verloren, fließt bergab und kommt zur Ruhe.
 
-**Nicht gebaut.** Die Zahlen je Segment (`0x4B3F70`, Klimawerte, höchste Zelle) für die Pflanzen (STP-6106). Die Prüfung der Segmentbesitzer beim Pinsel. Die Fläche unter Gebäuden (`0x4B4710`). Krater und Bäume (STP-6048).
+**Nicht gebaut.** Die Zahlen je Segment (`0x4B3F70`, Klimawerte, höchste Zelle) für die Pflanzen (STP-6106). Die Prüfung der Segmentbesitzer beim Pinsel. Die Fläche unter Gebäuden (`0x4B4710`).
 
 **Speicherstand.** `Land::archive`, Version 23: Runde, alle Zellen, die Ziele und die Warteschlange.
 

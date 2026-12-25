@@ -63,14 +63,16 @@ Affine in_point_space(Affine a) {
 
 namespace {
 
+// Some models write "walk", others "Walk".
+bool same_take(const std::string& a, const std::string& b) {
+    return std::equal(a.begin(), a.end(), b.begin(), b.end(),
+                      [](unsigned char x, unsigned char y) { return std::tolower(x) == std::tolower(y); });
+}
+
 // First frame and frame after the last of a take.
 void take_range(const Animation& a, const std::string& take, uint32_t& first, uint32_t& end) {
     for (size_t i = 0; i < a.takes.size(); ++i) {
-        // Some models write "walk", others "Walk".
-        const std::string& name = a.takes[i].name;
-        if (!std::equal(name.begin(), name.end(), take.begin(), take.end(),
-                        [](unsigned char x, unsigned char y) { return std::tolower(x) == std::tolower(y); }))
-            continue;
+        if (!same_take(a.takes[i].name, take)) continue;
         first = a.takes[i].first_frame;
         end = i + 1 < a.takes.size() ? a.takes[i + 1].first_frame : a.frames;
         if (first < end && end <= a.frames) return;
@@ -80,6 +82,10 @@ void take_range(const Animation& a, const std::string& take, uint32_t& first, ui
 }
 
 }  // namespace
+
+bool has_take(const Animation& a, const std::string& take) {
+    return std::any_of(a.takes.begin(), a.takes.end(), [&](const auto& t) { return same_take(t.name, take); });
+}
 
 uint32_t take_length(const Animation& a, const std::string& take) {
     uint32_t first, end;

@@ -216,6 +216,17 @@ struct SecurityPose {
 };
 SecurityPose security(const World& world, float fraction, Deck deck = Deck::kSub);
 
+// What falls on the bio deck, what that throws up, and the light where a tree has stood.
+struct SkyPose {
+    struct Thing {
+        Vec3 at;
+        float age = 0;  // in rounds; of a rock: the game's
+        uint32_t seed = 0;
+    };
+    std::vector<Thing> rocks, impacts, burnt;
+};
+SkyPose sky(const World& world, float fraction);
+
 // One deck of the player's segments with the rooms and crates on it. Models and textures are read once.
 // The light over the analyser of every laboratory of that deck that burns or still has letters in the air; name is the
 // technology's, for the caller to put into words.
@@ -252,6 +263,7 @@ public:
     void sort(std::vector<HoldPose> holds);
     // And of the brigs; without it their cells stand open and the fences are off.
     void guard(SecurityPose security);
+    void sky(SkyPose sky);
     void analyse(std::vector<AnalyserPose> analysers);
     void range(std::vector<RangeRing> rings);
     // The rooms, crates or litter changed: the picture is built again from them. segments: the player's. deck: the one

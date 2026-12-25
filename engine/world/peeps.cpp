@@ -1019,7 +1019,12 @@ bool World::run(Peep& p) {
     flee(p);
     if (p.job == Peep::Job::kFlee) {
         p.bin = -1;
-        if (approach(p, {p.target}) != 0) p.job = Peep::Job::kIdle;
+        const Deck to = static_cast<Deck>(p.place);
+        if (p.deck != to) {
+            if (locked(to) || ride(p, to) < 0) p.job = Peep::Job::kIdle;
+        } else if (approach(p, {p.target}) != 0) {
+            p.job = Peep::Job::kIdle;
+        }
         return true;
     }
     if (p.job == Peep::Job::kMuster) {
@@ -1040,7 +1045,8 @@ bool World::run(Peep& p) {
     if (p.job == Peep::Job::kIdle) {
         if (p.crime >= 0 && !p.spy && chats(p)) return true;
         // The work of a resident is in the engineering deck; only the Sirens have theirs elsewhere.
-        if (p.resident && !siren(p) && p.deck != Deck::kSub) {
+        // assumption: not while it is dangerous down there, or it would ride up and down all the time.
+        if (p.resident && !siren(p) && p.deck != Deck::kSub && !scared(Deck::kSub, segment_of(p.x))) {
             ride(p, Deck::kSub);
             return true;
         }

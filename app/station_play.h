@@ -63,6 +63,9 @@ struct StationPlay {
     void key(char c);
     // Sound files below the game folder that are due: speech, chimes.
     std::vector<std::string> take_sounds();
+    // How loud the loop of a quake and that of falling meteors are now, 0: not at all.
+    float quake_volume() const { return exterior ? 0 : shake_.strength() / 255; }
+    float meteor_volume() const { return on_bio_deck() && !world.rocks(deck, 0).empty() ? 1.0f : 0; }
 
     // Pauses, and goes on again. The mission's clock stands still meanwhile and the station takes no input: the pause
     // menu (menu/front_end) lies over it.
@@ -142,6 +145,7 @@ private:
     Camera before_;  // the camera one tick ago
     Camera shown_;   // the camera of the last picture
     CameraShake shake_;
+    void hear_meteors();
     std::vector<std::string> sounds_;
     bool looking_ = false;
     bool left_down_ = false;  // the left button, for the brush: both buttons smooth the land

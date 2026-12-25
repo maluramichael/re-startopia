@@ -54,6 +54,20 @@ void StationSound::update(const StationPlay& station, double time) {
         music_.set_volume(kMusicVolume);
     }
 
+    // The exe, 0x5BF880: the quake is heard as long as the picture trembles, as loud as it does; 0x411250: a meteor as
+    // long as it falls.
+    const auto loop = [&](Voice& voice, const char* file, float volume) {
+        if (volume <= 0) return voice.stop();
+        if (!voice.playing()) {
+            auto [read, unread] = read_.try_emplace(file);
+            if (unread) read->second = sound(sfx_ + file);
+            voice.play(read->second, true);
+        }
+        voice.set_volume(std::min(1.0f, volume));
+    };
+    loop(quake_, "hi/sfx/system/starquake.TFA", station.quake_volume());
+    loop(meteor_, "hi/sfx/system/meteor1.TFA", station.meteor_volume());
+
     for (auto& [file, voice] : ambient_)
         if (!voice.playing()) plan_.ended(file);
     const std::vector<Soundscape::Layer>& layers = plan_.ambience(time, view);
@@ -79,6 +93,7 @@ void StationSound::leave() {
     plan_.leave(reading || music_.playing(), reading ? next_.from : music_.played());
     reading_ = {};
     ambient_.clear();
+    quake_.stop(), meteor_.stop();
 }
 
 }  // namespace startopia

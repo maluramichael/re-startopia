@@ -19,6 +19,8 @@ struct Moment {
     float blend = 0;
 };
 
+bool has_take(const Animation& a, const std::string& take);
+
 // How many frames a take has. Throws for an unknown take.
 uint32_t take_length(const Animation& a, const std::string& take);
 

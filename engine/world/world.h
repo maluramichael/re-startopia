@@ -393,6 +393,24 @@ constexpr int kBurstRounds = 64;  // until the pieces have faded
 // How long somebody takes to die; its body can be beamed up after that. The longest of the takes has 0.9 seconds.
 constexpr int kDyingRounds = 6;
 
+// A tree or bush that a meteor has taken: the light that goes with it stands where it stood.
+struct Burnt {
+    int x = 0, y = 0;  // its cell
+    int round = 0;     // when
+};
+constexpr int kBurntRounds = 40;  // until the light is gone
+
+// A meteor in the air, and where one has come to the ground. Model units, z below zero is above the floor.
+struct Rock {
+    Vec3 at;
+    uint32_t seed = 0;  // tells it apart
+};
+struct Impact {
+    int x = 0, y = 0;  // model units
+    int round = 0;     // when
+};
+constexpr int kImpactRounds = 6;  // until what it threw up is gone
+
 // A bomb that has gone off, or a meteor that has hit.
 struct Blast {
     Deck deck = Deck::kSub;
@@ -652,6 +670,12 @@ public:
     const std::vector<Vermin>& vermin() const { return vermin_; }
     const std::vector<Burst>& bursts() const { return bursts_; }
     const std::vector<Blast>& blasts() const { return blasts_; }
+    // Trees of the bio deck that have just gone. Only for the picture, so it is not saved.
+    const std::vector<Burnt>& burnt() const { return burnt_; }
+    // The meteors over a deck, so far (0 to 1) into the round.
+    std::vector<Rock> rocks(Deck deck, float into) const;
+    // Where one has just come to the ground; not saved either.
+    const std::vector<Impact>& impacts() const { return impacts_; }
 
     // disasters.cpp. Segments as ours, not as the scripts count them.
     // The script's meteor_shower: so many meteors hit that segment in the next rounds. Nothing happens to one that is
@@ -982,7 +1006,8 @@ private:
     void hit(Scuzzer& s, double power);
     int& fright(Deck deck, int segment);
     void frighten(Deck deck, int segment, int rounds);
-    bool flee(Peep& p);  // true: it is on its way out
+    bool flee(Peep& p);                             // true: it is on its way out
+    bool flee_to(Peep& p, Deck deck, int segment);  // Peep::target: the cell there, Peep::place: its deck
     Room* room_on(Deck deck, int x, int y);
     void erase_room(size_t room);  // the rooms behind it move up: whoever has one of them in mind is told
 
@@ -1018,6 +1043,8 @@ private:
     int vermin_born_ = 0;  // counts down: their numbers are below 0 and leave those of the peeps alone
     std::vector<Burst> bursts_;
     std::vector<Blast> blasts_;
+    std::vector<Burnt> burnt_;
+    std::vector<Impact> impacts_;
     std::vector<Shower> showers_;
     Quake quake_;
     std::array<int, 48> fright_{};  // per deck and segment (our number & 15): rounds in which peeps flee from there

@@ -150,7 +150,7 @@ std::array<std::array<int, 3>, kSparkRounds + 1> spark_colours() {
 }  // namespace
 
 void draw_cone(const Camera& camera, const Cone& cone, const std::array<float, 3>& colour, const Image* picture,
-               std::vector<Triangle>& out) {
+               std::vector<Triangle>& out, const std::array<float, 3>* wide_colour) {
     const Vec3 &from = cone.from, &axis = cone.axis;
     const Vec3 first = unit(cross(axis, std::abs(axis.z) < std::abs(axis.x) ? Vec3{0, 0, 1} : Vec3{1, 0, 0}));
     const Vec3 second = unit(cross(axis, first));
@@ -160,7 +160,7 @@ void draw_cone(const Camera& camera, const Cone& cone, const std::array<float, 3
         const Vec3 aside = first * std::cos(a) + second * std::sin(a);
         now[0] = {seen_from(camera, from + aside * cone.narrow), 0.5f, 0.5f, colour};
         now[1] = {seen_from(camera, from + axis + aside * cone.wide), 0.5f + cone.part * std::cos(a + cone.turned),
-                  0.5f + cone.part * std::sin(a + cone.turned), colour};
+                  0.5f + cone.part * std::sin(a + cone.turned), wide_colour ? *wide_colour : colour};
         if (i) {
             for (const bool back : {false, true}) {
                 clip_and_project({last[0], back ? last[1] : now[1], back ? now[1] : last[1]}, picture, out, true);
@@ -219,6 +219,12 @@ Effects::Effects(const std::string& data, std::map<std::string, Image>& textures
     Image& white = textures["white:add"] = Image(1, 1);
     white.at(0, 0) = 0x00FFFFFFu;
     white_ = &white;
+    Image& solid = textures["white:solid"] = Image(1, 1);
+    solid.at(0, 0) = 0xFFFFFFFFu;
+    solid_ = &solid;
+    smoke_ = &load_glow(textures, data, data + "specialfx/", "steamy.tga");
+    fire_ = &load_glow(textures, data, data + "specialfx/", "flameball.tga");
+    glare_ = &load_glow(textures, data, data + "specialfx/", "fatglare2.tga");
 
     // An icosahedron with its poles on z, every face cut into four, twice.
     const float height = 1 / std::sqrt(5.0f), radius = 2 * height;
@@ -544,6 +550,80 @@ void Effects::blast(const Camera& camera, const Vec3& place, float age, std::vec
     sprite(at, 200 + 700 * grown, {left, left, left}, blast_, out);
     sprite(at, 150 + 500 * grown, {left, 0.6f * left * left, 0.2f * left * left}, spark_, out);
     if (age < 3) sprite(at, 600, {1 - age / 3, 1 - age / 3, 0.8f - 0.8f * age / 3}, glow_, out);
+}
+
+// The exe, 0x5CA0E0: a dark rock, smoke and fire behind it and glows around it.
+void Effects::meteor(const Camera& camera, const Vec3& at, float round, uint32_t seed,
+                     std::vector<Triangle>& out) const {
+    // METEOR_RADIUS, _SHELL_FACTOR, _TAIL_LENGTH, _TAIL_SPREAD, _TAIL_OFFSETTINESS, _BURN_LENGTH, _BURN_SPREAD.
+    constexpr float kRock = 128, kShell = kRock * 1.185f, kGlare = kShell * 1.185f, kTail = 619, kTailSpread = 2.6f,
+                    kBack = 0.458f, kBurn = 271, kBurnSpread = 4.4f;
+    constexpr int kPuffs = 75, kSides = 16;
+    // Where it comes from.
+    const Vec3 back{1, -1, -1}, near = unit(camera.position - at);
+    draw_cone(camera, {at, near * kRock, 0, kRock, kSides, 0, 0}, {0, 0, 0}, solid_, out);
+    // The colour of a puff by its place in the tail, as 0xAARRGGBB: fire at the head, smoke behind.
+    static constexpr uint32_t kColours[] = {0x00000000, 0x804b4b4b, 0xff323232, 0xff191919, 0xff000000, 0xff220e07,
+                                            0xff69240c, 0xffc03100, 0xffff8b24, 0xffffd566, 0xa0ffffff};
+    const auto shade = [](float index) {
+        const int i = static_cast<int>(index);
+        std::array<float, 3> mixed{};
+        for (int c = 0; c < 3; ++c) {
+            // ponytail: added to the picture by its alpha; the original lays the dark smoke over it.
+            const auto part = [&](uint32_t argb) {
+                return static_cast<float>(argb >> (16 - 8 * c) & 255) * static_cast<float>(argb >> 24) / (255.0f * 255);
+            };
+            mixed[static_cast<size_t>(c)] =
+                part(kColours[i]) + (part(kColours[i + 1]) - part(kColours[i])) * (index - static_cast<float>(i));
+        }
+        return mixed;
+    };
+    Random random{seed};
+    for (int i = 0; i < kPuffs; ++i) {
+        Vec3 aside;
+        aside.x = static_cast<float>(random.next(255) - 127), aside.y = static_cast<float>(random.next(255) - 127),
+        aside.z = static_cast<float>(random.next(255) - 127);
+        const int pace = random.next(3) + 3, start = random.next(0x7FFF);
+        const float t = std::fmod(static_cast<float>(pace) * round + static_cast<float>(start), 1024.0f);
+        const float half = static_cast<float>(20 + random.next(31));
+        sprite(seen_from(camera, at + aside + back * t), half, shade(9.66f - t * 12 / 2048), smoke_, out);
+    }
+    const std::array<float, 3> white{1, 1, 1}, grey{0.5f, 0.5f, 0.5f}, none{0, 0, 0};
+    const auto shell = [&](const Vec3& from, const Vec3& axis, float narrow, float wide, float turns,
+                           const std::array<float, 3>& colour, const Image* picture) {
+        const float turned = std::fmod(round * turns, 2048.0f) * kPi / 1024;
+        draw_cone(camera, {from, axis, narrow, wide, kSides, 0.5f, turned}, colour, picture, out, &none);
+    };
+    shell(at + near * (kRock * 1.2f), near * kRock, 0, kShell, 4, white, fire_);
+    const Vec3 tail = at - back * (kRock * kBack), ahead = at - back * kRock;
+    shell(tail, back * kTail, kShell, kShell * kTailSpread, 16, white, fire_);
+    shell(tail, back * kTail, 0, kShell, 32, white, fire_);
+    shell(ahead, back * kBurn, 0, kShell * kBurnSpread, 32, white, fire_);
+    shell(tail, back * kTail, kGlare * 0.5f, kGlare * kTailSpread, -16, grey, glare_);
+    shell(ahead, back * kBurn, 0, kGlare * kBurnSpread * 1.5f, 0, grey, glare_);
+}
+
+// The exe, 0x5C8090 and 0x5C8670: three rings of sixteen balls of fire fly out, a spring pulls them back.
+void Effects::impact(const Camera& camera, const Vec3& at, float age, uint32_t seed, std::vector<Triangle>& out) const {
+    if (age < 0 || age >= kImpactRounds) return;
+    constexpr int kRings = 3, kBalls = 16;
+    constexpr float kStart = 512, kPull = 0.04f, kBall = 65, kDeep = 25;
+    const float left = 1 - age / kImpactRounds;
+    const std::array<float, 3> colour{left, left, left}, none{0, 0, 0};
+    const Vec3 near = unit(camera.position - at);
+    Random random{seed};
+    for (int ring = 0; ring < kRings; ++ring) {
+        const float up = static_cast<float>(ring) * kPi / 6;
+        float turn = static_cast<float>(random.next(255)) * kPi / 1024;
+        for (int i = 0; i < kBalls; ++i, turn += kPi / 8) {
+            Vec3 p = Vec3{std::cos(up) * std::cos(turn), std::cos(up) * std::sin(turn), -std::sin(up)} * kStart;
+            Vec3 speed = p * (static_cast<float>(127 + random.next(127)) / 256);
+            for (int round = 0; round < static_cast<int>(age); ++round) p = p + speed, speed = speed - p * kPull;
+            p = p + speed * (age - std::floor(age));
+            // Round: the flames' picture up to its circle, dark at the rim.
+            draw_cone(camera, {at + p, near * kDeep, 0, kBall, 8, 0.49f, age}, colour, fire_, out, &none);
+        }
+    }
 }
 
 void Effects::add(const Camera& camera, double seconds, std::vector<Triangle>& out) const {
