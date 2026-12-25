@@ -114,13 +114,13 @@ std::optional<RoomPlacement> room_plan(const World& world, const std::string& ty
                 if (!room_scalable(type)) return room;
                 const std::string piece = room_furniture(type).at(0);
                 room.fittings = {{"door", room.x + 2, room.y, 0}};
-                // The analyser in a near corner, the benches, one for every scientist, along the far wall, and the
-                // projector, without which the script sends no trader.
+                // The benches, one for every scientist, along the far wall, and the projector, the analyser, without
+                // which the script sends no trader.
                 if (type == "laboratory") {
-                    room.fittings = {{"door", room.x + 6, room.y, 0}, {piece, room.x, room.y, 0}};
+                    room.fittings = {{"door", room.x + 6, room.y, 0}};
                     for (int i = 1; i < room.along; ++i)
                         room.fittings.push_back({"lab_bench", room.x + i, room.y + 4, 2});
-                    room.fittings.push_back({"projector", room.x + 4, room.y + 1, 0});
+                    room.fittings.push_back({piece, room.x + 4, room.y + 1, 0});
                 } else if (piece == "love_chair")
                     room.fittings.insert(room.fittings.end(), {{piece, room.x + 1, room.y + 3, 0},
                                                                {"love_bench", room.x + 4, room.y + 1, 0}});

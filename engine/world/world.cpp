@@ -184,9 +184,10 @@ std::vector<std::string> room_furniture(const std::string& room) {
     if (room == "sick_bay")
         return {"health_charts", "waiting_couch", "dispenser", "medi_bed",
                 "x_ray_machine", "clock",         "teevee",    "lavalamp"};
+    // The projector is the analyser. The bin may stand there, but nothing offers it (can_furnish).
     if (room == "laboratory")
-        return {"analysis_bin", "lab_bench", "workstation", "microscope", "matter_replicator",
-                "projector",    "clock",     "teevee",      "lavalamp"};
+        return {"projector",    "lab_bench", "workstation", "microscope", "matter_replicator",
+                "analysis_bin", "clock",     "teevee",      "lavalamp"};
     // The chair is the Siren's, the benches are for her guests.
     if (room == "love_nest") return {"love_chair", "love_bench", "clock", "teevee", "lavalamp"};
     return {};
@@ -714,8 +715,8 @@ bool World::can_order(const std::string& type) const {
 }
 
 bool World::can_furnish(const std::string& type) const {
-    constexpr const char* kKnownFirst[] = {"dispenser", "medi_bed",    "x_ray_machine", "projector",
-                                           "lab_bench", "workstation", "microscope",    "matter_replicator"};
+    constexpr const char* kKnownFirst[] = {"dispenser",   "medi_bed",   "x_ray_machine",     "projector",   "lab_bench",
+                                           "workstation", "microscope", "matter_replicator", "analysis_bin"};
     return std::none_of(std::begin(kKnownFirst), std::end(kKnownFirst),
                         [&](const char* piece) { return type == piece; }) ||
            knows("@" + tech_name(type));

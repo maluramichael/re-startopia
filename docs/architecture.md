@@ -733,7 +733,7 @@ administrator's segment yet; a forced bulkhead stands an eighth open, without th
 | Every third round two letters start 512 to 640 above the floor, up to 225 beside the middle, and fall 25 a round, each with a fading trail of letters above it (`specialfx\sillyfont.tga`) | exe `0x60B920`, `0x60BB80` |
 | The name of what is looked at, on two planes that cross at 256 above the floor (`JohnTestFont1.tga`). Every four rounds some letters are blank or wrong, the fewer the further the work is | exe `0x5DAD20`; the glyph size fits a video |
 
-The model `lab\bin.SSM` with its lid of 42 frames is never drawn by the original: its table of furniture models (`0x5DD250`) has no entry for the analysis bin, and no mission places one.
+The model `lab\bin.SSM` with its lid of 42 frames is never drawn by the original: its table of furniture models (`0x5DD250`) has no entry for the analysis bin, and no mission places one. It cannot be researched (`Tech00.csv`), so the engine does not offer it either; a laboratory needs a door and the projector.
 
 Assumed: the disguise a spy arrives in. Missing: what was discovered in earlier missions is not carried over.
 

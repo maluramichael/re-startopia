@@ -115,8 +115,13 @@ RE_TEST_DATA(analysing_leads_along_the_technology_tree) {
     check(!w.knows("@projector"), "no projector yet");
     w.discover("@laboratory");
     check(w.knows("@projector") && w.knows("@lab_bench"), "a laboratory comes with its projector and bench");
-    check(w.can_furnish("analysis_bin") && w.can_furnish("lab_bench") && !w.can_furnish("microscope"),
+    check(w.can_furnish("projector") && w.can_furnish("lab_bench") && !w.can_furnish("microscope"),
           "what a laboratory can be furnished with");
+    // The exe has no model for the bin and nothing researches it: not offered, and no laboratory needs one.
+    check(!w.can_furnish("analysis_bin"), "no analysis bin");
+    RoomPlacement lab{"laboratory", 1, 1, Deck::kSub, 0, 8, 5};
+    lab.fittings = {{"door", 7, 1, 0}, {"projector", 5, 2, 0}};
+    check(furnished(lab), "a door and the analyser make a laboratory");
 }
 
 RE_TEST_DATA(scientists_research_what_is_on_the_analyser) {
