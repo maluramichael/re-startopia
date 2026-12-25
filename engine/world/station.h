@@ -163,6 +163,9 @@ struct CratePose {
     float sheet = 0;     // the sheet over a room's plans, 0 to 1
     float fade = 0;      // of it, 1: gone
     float rounds = 0;    // since the crate started to open, for the sheet's tumbling
+    // On the analyser of a laboratory: whole, over the projector's cell, turned by turn (2048 a full turn).
+    bool analysed = false;
+    float turn = 0;
 };
 // Those of a deck, so far into the world's next round (0 to 1).
 std::vector<CratePose> crate_poses(const World& world, float fraction, Deck deck = Deck::kSub);

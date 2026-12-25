@@ -29,6 +29,8 @@ constexpr Vec3 kCarryAt{0, 100, -35};
 constexpr float kCarryScale = 0.65f;
 // How far the door of a cell slides, and how far outside the room the bars of a brig's fence are.
 constexpr float kCellDoorWay = 194, kFenceOut = 28;
+// How high above the floor a crate lies on the analyser (the exe, 0x4D6B90).
+constexpr float kAnalyserHeight = 90;
 
 struct Transform {
     Vec3 offset{};
@@ -1595,6 +1597,20 @@ std::vector<CratePose> crate_poses(const World& world, float fraction, Deck deck
         }
         out.push_back(pose);
     }
+    // What is researched lies on the projector until it is found out. The exe turns it by 3 of 1024 a round
+    // (Projectah::Update 0x415160; that a full turn is 1024 is measured in a video of mission 5).
+    const float turn = -std::fmod(6 * (static_cast<float>(world.round()) + fraction), 2048.0f);
+    for (const Room& lab : world.rooms()) {
+        if (lab.at.deck != deck || lab.studies.empty() || !lab.sample) continue;
+        for (const Fitting& piece : lab.at.fittings) {
+            if (piece.type != "projector") continue;
+            CratePose pose{*lab.sample, ""};
+            pose.crate.x = piece.x, pose.crate.y = piece.y, pose.crate.deck = deck;
+            pose.analysed = true, pose.turn = turn;
+            out.push_back(pose);
+            break;
+        }
+    }
     return out;
 }
 
@@ -2340,7 +2356,7 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
             // An open one is drawn from the model that opens, below.
             const bool shut = std::none_of(parts_->open.begin(), parts_->open.end(), [&](const CratePose& c) {
                 const Vec3 at = portable_position(c.crate);
-                return std::string(c.take) != "folddown" && at.x == l.place.x && at.y == l.place.y;
+                return !c.analysed && std::string(c.take) != "folddown" && at.x == l.place.x && at.y == l.place.y;
             });
             if (!l.count || (shut && (alpha >= 1 || alpha < 0))) continue;
             for (; next < l.first; ++next) add(parts_->opening[next]);
@@ -2358,6 +2374,13 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
         at.offset = portable_position(pose_of_crate.crate);
         const Image& skin =
             load_texture(parts_->textures, parts_->data, parts_->data + "Cargo/", crate_skin(pose_of_crate.crate.type));
+        if (pose_of_crate.analysed) {
+            at.turn = pose_of_crate.turn;
+            at.offset.z = -kAnalyserHeight;
+            for (const Mesh& mesh : parts_->crate.meshes)
+                emit(mesh, std::vector<const Image*>(mesh.submeshes.size(), &skin), at, nullptr, parts_->lamps, posed);
+            continue;
+        }
         for (const Mesh& mesh : parts_->pod.meshes) {
             // The other mesh of the file is a crate that does not move.
             if (mesh.animation.joints.empty() || mesh.name != "pod1") continue;

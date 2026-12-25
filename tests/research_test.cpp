@@ -6,6 +6,7 @@
 
 #include <re/test.h>
 
+#include "core/archive.h"
 #include "gfx/bmp.h"
 #include "gfx/frame.h"
 #include "world/station.h"
@@ -79,6 +80,7 @@ struct Station {
         for (const Room& r : world.rooms()) rooms.push_back(r.at);
         scene.place(rooms, world.portables, world.litter());
         scene.analyse(analysers(world, 0));
+        scene.unpack(crate_poses(world, 0));
         Camera camera;
         camera.position = {x * kCellSize, y * kCellSize, -height};
         camera.pitch = pitch;
@@ -125,7 +127,27 @@ RE_TEST_DATA(scientists_research_what_is_on_the_analyser) {
     check(s.lab().studies == "vendor" && w.buffer.empty(), "and looks for the dine-o-mat in it");
     check(s.lab().shines == w.round() + 24, "what has just been put there is shown for a while");
     check(!s.drop(crate("ore_crate")), "one thing at a time");
-    for (int i = 0; i < 200; ++i) w.step();
+
+    // The crate lies on the projector and turns, over a saved game as well.
+    const std::vector<CratePose> lies = crate_poses(w, 0);
+    check(lies.size() == 1 && lies[0].analysed && lies[0].crate.type == "food_supply_crate" && lies[0].crate.x == 3 &&
+              lies[0].crate.y == 4,
+          "the crate lies on the projector");
+    check(crate_poses(w, 0.5f)[0].turn < lies[0].turn, "and turns");
+    Bytes file;
+    Archive written(file);
+    w.archive(written);
+    Station other(game_dir);
+    Reader in(file);
+    Archive read(in);
+    other.world.archive(read);
+    const std::vector<CratePose> again = crate_poses(other.world, 0);
+    check(again.size() == 1 && again[0].crate.type == "food_supply_crate", "a loaded game has it too");
+    s.picture("laboratory-crate", 4, 11);
+    for (int i = 0; i < 40; ++i) w.step();
+    s.picture("laboratory-crate-later", 4, 11);
+
+    for (int i = 0; i < 160; ++i) w.step();
     check(!w.knows("@vendor"), "nobody there, nothing found");
     check(analysers(w, 0).empty(), "and nothing shines");
 
@@ -147,6 +169,7 @@ RE_TEST_DATA(scientists_research_what_is_on_the_analyser) {
     s.picture("laboratory-top", 4, 6, 2200, 480);
     check(s.until([&] { return w.knows("@vendor"); }, 3000), "a Turakken finds it");
     check(w.level("@vendor") == 1 && w.discoveries() == 1 && s.lab().studies.empty(), "discovered, the analyser free");
+    check(crate_poses(w, 0).empty(), "and the crate is gone");
 
     const auto price = [&] {
         for (const Product& p : w.products())

@@ -723,6 +723,8 @@ administrator's segment yet; a forced bulkhead stands an eighth open, without th
 | Every level above the first makes the factory's goods 5 % cheaper | assumed |
 | Only direct discoveries count, not the ones that come along | script `@x` |
 
+**The crate on the analyser** (`crate_poses`, `world/station`). What is researched lies on the projector, 90 above the floor (exe `0x4D6B90`), and turns counter-clockwise until it is found out. The exe counts its angle down by 3 a round (`0x415160`); that 1024 of those are a full turn is measured in a video of mission 5 (about 6 degrees a second), not read from the code. Assumed: it also turns while nobody works there, as in that video, though the angle of the exe only moves while the light burns.
+
 **What shines over the analyser** (`Effects::analyser`, `world/effects`). The analyser of the original is the projector: a crate put on the laboratory lies on it. It shines for four seconds after that and then as long as a Turakken works in the laboratory and something is on it, about four seconds coming and going.
 
 | Part | Source |
@@ -733,7 +735,7 @@ administrator's segment yet; a forced bulkhead stands an eighth open, without th
 
 The model `lab\bin.SSM` with its lid of 42 frames is never drawn by the original: its table of furniture models (`0x5DD250`) has no entry for the analysis bin, and no mission places one.
 
-Assumed: the disguise a spy arrives in. Missing: what was discovered in earlier missions is not carried over, the crate that lies on the analyser.
+Assumed: the disguise a spy arrives in. Missing: what was discovered in earlier missions is not carried over.
 
 ## Events
 
