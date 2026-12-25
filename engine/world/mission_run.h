@@ -89,7 +89,7 @@ public:
     const War& war() const { return lead().war_; }
     // The human's choice in the management window: friend or foe.
     void set_foe(World& world, int other, bool foe);
-    void declare_war(int other);  // of this script's player
+    void declare_war(int other);                                                       // of this script's player
     World& part(int player) { return *seats_.at(static_cast<size_t>(player)).world; }  // once there are opponents
     int players() const { return static_cast<int>(seats_.size()); }
 
@@ -156,10 +156,10 @@ private:
     void seat(World& world);  // tells every script and every world who holds what
     MissionRun& lead() { return seats_.empty() ? *this : *seats_[0].script; }
     const MissionRun& lead() const { return seats_.empty() ? *this : *seats_[0].script; }
-    void wage(World& world);    // a round of the war, of the human's script
-    void resolve(int player);   // a lock order that is worked through
+    void wage(World& world);                         // a round of the war, of the human's script
+    void resolve(int player);                        // a lock order that is worked through
     void warn(const World& world, const char* key);  // one of VAL's short messages
-    War war_;                   // only the human's script has it
+    War war_;                                        // only the human's script has it
     void run(World& world, size_t block);
     bool command(World& world, size_t block, const Words& w);
     void set(World& world, const std::string& name, const Words& value);

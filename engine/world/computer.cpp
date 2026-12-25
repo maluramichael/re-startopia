@@ -278,8 +278,8 @@ void Computer::hostile(World& world, MissionRun& script) {
         const auto has = [&](Lock what) { return std::find(offered.begin(), offered.end(), what) != offered.end(); };
         // Only the human can be gone over to.
         if (!other && has(Lock::kRelock)) attack(world, theirs, n);
-        const auto breacher = std::find_if(world.scuzzers().begin(), world.scuzzers().end(),
-                                           [](const Scuzzer& s) { return s.police; });
+        const auto breacher =
+            std::find_if(world.scuzzers().begin(), world.scuzzers().end(), [](const Scuzzer& s) { return s.police; });
         const Deck deck = breacher == world.scuzzers().end() ? Deck::kSub : breacher->deck;
         if (out) {
             world.order_lock(n, deck, Lock::kCapture);
