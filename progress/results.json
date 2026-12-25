@@ -29,6 +29,7 @@
   "camera_shakes_in_a_quake",
   "camera_stays_inside_the_station",
   "combat_clicks_call_fighters",
+  "combat_lasers_are_weak_far_from_home",
   "combat_muster_point",
   "combat_priority_splits_the_fighters",
   "combat_rooms_take_damage_and_the_column_shoots_intruders",

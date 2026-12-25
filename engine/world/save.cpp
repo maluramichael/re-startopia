@@ -183,7 +183,7 @@ void World::archive(Archive& a) {
     a.list(orders_, [&](Order& o) { a(o.number, o.deck, o.x, o.y, o.to_x, o.to_y); });
     a.list(price_tags_, [&](PriceTag& t) { a(t.amount, t.x, t.y, t.round, t.lift, t.deck); });
     a(revision_, served_, round_, span_.first, span_.count, span_.moving, span_.opened, offered_, holders_);
-    a(sow_.state, fight_.state, muster_numbers_);
+    a(sow_.state, fight_.state, muster_numbers_, held_);
     a.list(musters_, [&](Muster& m) { a(m.number, m.side, m.deck, m.x, m.y, m.marks); });
     a.list(plants_, [&](Plant& p) {
         a(p.number, p.type, p.x, p.y, p.heading, p.size, p.before, p.full, p.state, p.harvest);

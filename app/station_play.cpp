@@ -6,6 +6,7 @@
 #include <re/log.h>
 
 #include "core/bytes.h"
+#include "formats/dds.h"
 #include "formats/tga.h"
 #include "world/projection.h"
 #include "world/save.h"
@@ -49,7 +50,19 @@ StationPlay::StationPlay(const std::string& game_dir, int number, bool outside, 
     white_ = Image(1, 1);
     white_.at(0, 0) = 0xFFFFFFFFu;
     cursor_ = decode_tga(read_file(game_dir + "/data/cursors/mouse.tga"));
-    target_ = decode_tga(read_file(game_dir + "/data/cursors/attack.tga"));
+    reticle_ = decode_dds(read_file(game_dir + "/data/papalmagnet/32attack.tga.ddt"));
+    const Image numbers = decode_dds(read_file(game_dir + "/data/papalmagnet/numbers.tga.ddt"));  // 4 x 4 of 32
+    for (int n = 0; n < 10; ++n) {
+        // Only the columns the glyph covers, so that it can be centred.
+        const int left = n % 4 * 32, top = n / 4 * 32;
+        int first = 32, last = 0;
+        for (int y = 0; y < 32; ++y)
+            for (int x = 0; x < 32; ++x)
+                if (numbers.at(left + x, top + y) >> 24 > 64) first = std::min(first, x), last = std::max(last, x + 1);
+        Image& digit = digits_[static_cast<size_t>(n)] = Image(std::max(1, last - first), 32);
+        for (int y = 0; y < digit.h; ++y)
+            for (int x = 0; x < last - first; ++x) digit.at(x, y) = numbers.at(left + first + x, top + y);
+    }
 }
 
 void StationPlay::archive(Archive& a) {
@@ -285,22 +298,34 @@ bool StationPlay::call_fighters(int by) {
     return false;
 }
 
-// One reticle for each fighter called, in a row over the target. A muster point nobody is called to shows one, faint.
+// A reticle over every target with the number of calls in it, as in the original. A muster point nobody is called to
+// shows an empty one.
 void StationPlay::draw_targets(std::vector<Layer>& out) {
-    const auto reticles = [&](float x, float y, float height, int n) {
+    const auto reticle = [&](float x, float y, float height, int calls) {
         const auto seen = screen_of(shown_, {x * kCellSize, y * kCellSize, -height});
         if (!seen) return;
-        const re::ViewRect at = layout_.place({0, 0, target_.w / 2, target_.h / 2});
-        const int w = at.w, many = std::max(1, n);
-        const int left = static_cast<int>(layout_.x + (*seen)[0] * layout_.scale) - many * w / 2;
-        const int top = static_cast<int>(layout_.y + (*seen)[1] * layout_.scale) - at.h;
-        for (int i = 0; i < many; ++i) out.push_back({&target_, {left + i * w, top, w, at.h}});
+        const float px = layout_.x + (*seen)[0] * layout_.scale, py = layout_.y + (*seen)[1] * layout_.scale;
+        const float unit = static_cast<float>(layout_.place({0, 0, 64, 64}).w) / 64;
+        const auto put = [&](const Image& image, float left, float top, float w, float h) {
+            out.push_back({&image,
+                           {static_cast<int>(px + left * unit), static_cast<int>(py + top * unit),
+                            static_cast<int>(w * unit), static_cast<int>(h * unit)}});
+        };
+        put(reticle_, -32, -64, 64, 64);
+        // The digits are drawn three quarters of their size.
+        const auto digit = [&](int n, float middle) {
+            const Image& image = digits_[static_cast<size_t>(n)];
+            const float w = static_cast<float>(image.w) * 0.75f;
+            put(image, middle - w / 2, -44, w, 24);
+        };
+        if (calls > 9) digit(calls / 10, -6), digit(calls % 10, 6);
+        if (calls > 0 && calls < 10) digit(calls, 0);
     };
     for (const Peep& p : world.peeps())
         if (p.deck == deck && p.marked[0] && !hidden(world, p))
-            reticles(p.x + 0.5f, p.y + 0.5f, static_cast<float>(peep_size(p.race).height) + 60, p.marked[0]);
+            reticle(p.x + 0.5f, p.y + 0.5f, static_cast<float>(peep_size(p.race).height) + 60, p.marked[0]);
     for (const Muster& m : world.musters())
-        if (m.deck == deck && m.side == 0) reticles(m.x + 0.5f, m.y + 0.5f, 40, m.marks);
+        if (m.deck == deck && m.side == 0) reticle(m.x + 0.5f, m.y + 0.5f, 40, m.marks);
 }
 
 void StationPlay::press() {

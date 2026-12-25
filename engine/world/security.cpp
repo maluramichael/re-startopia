@@ -386,8 +386,7 @@ bool World::attack(Peep& p) {
     if (victim->x != p.x || victim->y != p.y)
         p.heading = static_cast<int>(std::lround(std::atan2(p.x - victim->x, victim->y - p.y) * kTurn)) & 2047;
     if (++p.busy % kShotRounds) return true;
-    const double least = data_.real("PEEP_LASER_POWER_UNSKILLED"), most = data_.real("PEEP_LASER_POWER_SKILLED");
-    hurt(*victim, least + (most - least) * p.talent[0] / kRankMost);
+    hurt(*victim, laser_power(p));
     react(*victim, Peep::Job::kAttack, p.number);
     if (p.spy || p.crime > 0) witness(p);
     if (p.spy || p.crime > 0 || p.side != victim->side) rally(p);
@@ -460,9 +459,21 @@ bool World::smash(Peep& p) {
     if (apart(p, x, y) > kRange) return approach(p, beside(room)) >= 0;
     face(p, room);
     if (++p.busy % kShotRounds) return true;
-    const double least = data_.real("PEEP_LASER_POWER_UNSKILLED"), most = data_.real("PEEP_LASER_POWER_SKILLED");
-    hit(room, least + (most - least) * p.talent[0] / kRankMost);
+    hit(room, laser_power(p));
     return true;
+}
+
+// The exe, 0x40F300 and 0x40FA00: a laser has its full strength up to a segment from what its side holds, two on the
+// nearer half, and a tenth farther out; an agent's always has it.
+// ponytail: by where the shooter stands; the original also lets a beam that flies out of reach fade on its way.
+double World::laser_power(const Peep& p) const {
+    const double least = data_.real("PEEP_LASER_POWER_UNSKILLED"), most = data_.real("PEEP_LASER_POWER_SKILLED");
+    const double power = least + (most - least) * p.talent[0] / kRankMost;
+    const auto holds = [&](int n) {
+        return p.side ? (held_[static_cast<size_t>(p.side)] >> (n & 15) & 1) != 0 : span_.has(n);
+    };
+    const int s = segment_of(p.x), over = within_segment(p.x) < kSegmentCellsAlong / 2 ? -2 : 2;
+    return p.spy || holds(s) || holds(s - 1) || holds(s + 1) || holds(s + over) ? power : power / 10;
 }
 
 int World::column_least() const {

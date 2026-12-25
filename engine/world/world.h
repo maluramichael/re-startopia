@@ -637,6 +637,9 @@ public:
     bool sow(int type, int x, int y, int heading = 0);
     bool mark_harvest(size_t plant);
     // Combat (combat.cpp). Calls one fighter of the side more (by 1) or less (-1) to a peep or room.
+    // The segments an intruding side holds, a bit each by our numbers: its lasers are strong only near them. Side 0
+    // holds the station.
+    void hold(int side, int segments) { held_[static_cast<size_t>(side)] = segments; }
     void mark_peep(int number, int side, int by);
     void mark_room(size_t room, int side, int by);
     // The same for a muster point, which goes when the last call is taken back or it has none.
@@ -919,9 +922,11 @@ private:
     void command();
     bool march(Peep& p);  // a round at or to its muster point. false: there is none any more
     void call(int& marked, int side, int by);
+    double laser_power(const Peep& p) const;
     void recall(int side, Peep::Job job, int target, int wanted, Deck deck, int x, int y);
     std::vector<Muster> musters_;
     int muster_numbers_ = 0;
+    std::array<int, kStationSides> held_{};  // see hold()
     void tick_bombs();
     void blast(const PortablePlacement& bomb);
 

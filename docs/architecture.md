@@ -674,10 +674,11 @@ Drawn by eye after recordings: the bars of the fence, the ball over a convict (g
 | A target (intruder, agent) takes up to ten calls a side (`ATTACK_SPRITES_MAX`): left click one more, right click one fewer. So many fighters go for it, the nearest free ones, another deck counting as about four cells. A further click on a full target takes one call from another target | exe `0x4A60E0`, `0x4AA070`, `0x4AA3E0` |
 | An intruder that comes into another segment is marked once by itself | exe `0x4AAA70` |
 | The right button held a second on an empty spot of the floor (`COMBAT_MUSTER_HOLDDOWN`) sets down a muster point, one a cell. It is called like a target; without a call it waits, and it goes when the last call is taken back | exe `0x51F060`, `0x41FB50`; mission script of folder 10 (tutorial texts) |
+| A laser has its full strength up to a segment from what its side holds (two on the nearer half) and a tenth farther out, an agent's everywhere. Side 0 holds the whole station, so this only weakens intruders (`World::hold`) | exe `0x40F300`, `0x40FA00`, `0x40F440` |
 | A fighter comes closer from `PEEP_FIGHTING_TOO_FAR` (2000, seven cells) on, up to `PEEP_FIGHTING_FURTHEST_ACCEPTABLE` (1700) | exe `0x4A7F30` |
 | A room a side has been set on is shot until it is worn out. Intruders shoot back when shot; who of the station sees it may join | exe `0x4A8A80`, `0x433F70` |
 
-Assumed or left out: one shot a second; every shot hits (the original scatters them by `PEEP_LASER_ACCURACY_*`); nothing is in the way of a laser (the original tries the line of sight); all walk at one speed; a fighter is taken from a target with fewer calls at once, the original only now and then; fighters do not strafe. The reticles over a target are the attack cursor, one a call.
+Assumed or left out: one shot a second; every shot hits (the original scatters them by `PEEP_LASER_ACCURACY_*`); nothing is in the way of a laser (the original tries the line of sight); all walk at one speed; a fighter is taken from a target with fewer calls at once, the original only now and then; fighters do not strafe; a beam does not fade on its way out of reach (`LASER_EFFECTIVENESS_LOSS`). Over a target stands `papalmagnet/32attack.tga` with the number of calls from `numbers.tga` (recording of the combat tutorial, youtube `wvDBc3Zrpe4`); how it pulses there is not built.
 
 ## Research
 

@@ -154,7 +154,8 @@ private:
     Choice choice_ = Choice::kNone;
     std::vector<std::string> hovered_;  // the name of what the pointer is on
     double hovered_since_ = 0;
-    Image cursor_, white_, target_;
+    Image cursor_, white_, reticle_;
+    std::array<Image, 10> digits_;  // of the number of calls in a reticle
     // The right button held on a spot of the floor sets down a muster point there.
     std::optional<std::array<int, 2>> mustering_;
     double mustering_since_ = 0;
