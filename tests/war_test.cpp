@@ -237,6 +237,8 @@ RE_TEST_DATA(war_the_switch_and_the_bulkhead_buttons) {
     const auto shot = [&](const char* name) {
         if (!folder) return;
         for (int i = 0; i < 20 && script.shown(); ++i) script.tick(world);
+        // Without its clock running the scene is only built anew for another deck.
+        play.deck = Deck::kMid, play.view(0, false), play.deck = Deck::kSub;
         Image out(1280, 960);
         compose(play.view(world.round() / 6.0, false), out);
         check(write_bmp(std::string(folder) + "/" + name + ".bmp", out), name);
@@ -248,8 +250,6 @@ RE_TEST_DATA(war_the_switch_and_the_bulkhead_buttons) {
         play.camera.position = {world.span().end_cell() * kCellSize - 1700.0f, 16.0f * kCellSize, -650};
         play.camera.yaw = 1536, play.camera.pitch = 120;
         play.settle(0);
-        // Without its clock running the scene is only built anew for another deck.
-        play.deck = Deck::kMid, play.view(0, false), play.deck = Deck::kSub;
         shot(name);
         play.camera = before;
         play.settle(0);

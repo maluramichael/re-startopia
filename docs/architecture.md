@@ -233,9 +233,8 @@ to be told apart inside a `World`, and the picture and the panel show the human'
 - Saved games carry all of them.
 
 The scripts of the opponents run before their rounds, else an energy node would find the store empty in the first one
-and switch off for good (assumption about the original's order). Not there yet: doors between players, war and diplomacy, so `enemy_count` is 0 and nobody drops out (STP-6111), and computer players
-in the sandbox (STP-5970). Walking from one administrator's segment into another's needs a hand-over between the two
-`World`s, which comes with the doors.
+and switch off for good (assumption about the original's order). Not there yet: computer players in the sandbox
+(STP-5970). How the players get at each other is in "War".
 
 **Thinking** (`world/computer.cpp`, after `ComputerPlayer::Update` `0x4C6D00`). Each round it thinks
 `AI_THINKS_PER_TURN` thoughts. It holds tickets, a thought queued three times is three times as likely to be drawn, and
@@ -252,12 +251,12 @@ wish on the spending list: a segment (38000), a room to place (20000), a room's 
   and factory, a Grey for each piece in a sick bay, four Karmaramas to a segment, and so on).
 - **Segments:** only those its script has unlocked (`unlock` in `:go`), and only when it is rich
   (`AI_EXPAND_FOR_HELL_OF_IT`), a bio deck is asked for, or the deck is full (`AI_EXPAND_SUB`, `AI_EXPAND_MID`, less
-  `AI_EXPAND_RELAX` for every time it found no room).
+  `AI_EXPAND_RELAX` for every time it found no room). A segment next to somebody's is also wanted to get at them.
 - **Pace in mission 6:** its script waits for the player to finish the first task. From then on it takes a second
   segment within a minute, as the walkthroughs report for the bio decks. The original sells each deck on its own, so
   there the technical decks come much later; here they come with the bio deck (STP-6218).
 
-Left out: war, weapons and breaching (STP-6111), auctions, research, unblocking rooms, demolishing to make room,
+Left out: building weapons (Security Columns), auctions, research, unblocking rooms, demolishing to make room,
 furniture added to a standing room, and the orders to droids, which here find their work by themselves. Assumptions, not
 read from the exe: the threshold at which somebody's need counts, one room of a kind for every twelve people, how
 `AI_HIRE_SPEND_PER_MINUTE` spaces hirings.
@@ -665,7 +664,7 @@ Drawn by eye after recordings: the bars of the fence, the ball over a convict (g
 
 ## Combat
 
-`world/combat` with dice of its own (`World::fight_`); `combat_*` in `tests/combat_test.cpp` check it. A station has up to four sides. `Peep::side` 0 is the administrator of this World, any other value an intruder; only tests put intruders there so far, breaching (war) will.
+`world/combat` with dice of its own (`World::fight_`); `combat_*` in `tests/combat_test.cpp` check it. A station has up to four sides. `Peep::side` 0 is the administrator of this World, any other value an intruder, who comes through a broken bulkhead (see War).
 
 | Rule | Source |
 | --- | --- |
@@ -679,6 +678,27 @@ Drawn by eye after recordings: the bars of the fence, the ball over a convict (g
 | A room a side has been set on is shot until it is worn out. Intruders shoot back when shot; who of the station sees it may join | exe `0x4A8A80`, `0x433F70` |
 
 Assumed or left out: one shot a second; every shot hits (the original scatters them by `PEEP_LASER_ACCURACY_*`); nothing is in the way of a laser (the original tries the line of sight); all walk at one speed; a fighter is taken from a target with fewer calls at once, the original only now and then; fighters do not strafe; a beam does not fade on its way out of reach (`LASER_EFFECTIVENESS_LOSS`). Over a target stands `papalmagnet/32attack.tga` with the number of calls from `numbers.tga` (recording of the combat tutorial, youtube `wvDBc3Zrpe4`); how it pulses there is not built.
+
+## War
+
+`world/war`; `war_*` in `tests/war_test.cpp` check it on mission 7 (folder 06). `War`, how hostile the players are,
+which bulkheads are broken and who is out, lives in the human's `MissionRun`; every `World` gets a copy. `DISABLE_WAR`
+of the tuning forbids it (folders 05 and 07).
+
+| Rule | Source |
+| --- | --- |
+| Hostility between two players is 0 (friend) to 100 (foe) and the same both ways. It falls by one every 36 rounds, so peace returns after ten minutes. Work at a lock and a broken bulkhead set it to 100 again | exe `0x4DDE10`, `0x4DDDC0` |
+| The player switches friend or foe per opponent in the overview of the management window | the mission's tutorial text; which of the three rows is whose is assumed |
+| A bulkhead to a held segment offers: break it open (at war), then take the segment or lock it again. A security scuzzer of the nearer side does it, in `SCUTTER_FIDDLE_SEG_LOCK_TIME` (120 s); ordering it again cancels | exe `0x4FAC80`, `0x4FB3A0`, `0x43B2D0`, `0x43A910` |
+| Taking a segment gives its rooms, switched off, and everything that stands in it to the taker. The droids in it shut down, its people go neutral | exe `0x4D50D0`, `0x4D5520`, `0x4F8BD0` |
+| Who loses the last energy collector is out: the droids shut down, the doors to its segments need no breaking, and `players` no longer counts it. The human loses the mission (`general_lose01`, assumed) | exe `0x4DD840` |
+| The computer declares war on a neighbour when its `AI_FIGHT_*` of the tuning allows it, sends for a security scuzzer, breaches and takes segments (`AI_TAKEOVER_DELAY`) and sends half its fighters through | exe `0x4C7E20`, `0x4CA270`; how it counts its strength is assumed |
+
+A hand-over moves walkers, rooms and things from one `World` into the other and shifts them, since each counts its cells
+from its own first segment. Simplified: a segment is held on all three decks at once (STP-6218), so it is taken with
+all of them; both locks of a bulkhead are worked from one side; friends cannot open the doors between them; the energy
+in a taken node is not carried over; only the computer's fighters go through a breach, since the player sees no other
+administrator's segment yet; a forced bulkhead stands an eighth open, without the original's sparks (`0x411AE0`).
 
 ## Research
 
