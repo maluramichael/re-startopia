@@ -380,6 +380,7 @@ Rect MissionPanel::brush_button(int widget) const {
 }
 
 std::optional<Rect> MissionPanel::widget(const std::string& name) const {
+    if (name == "osdpeepmanagement") return alien_button();
     for (int i = 0; camera_deck_ == Deck::kBio && i < static_cast<int>(std::size(kBrushWidgets)); ++i)
         if (name == kBrushWidgets[i]) return brush_button(i);
     return std::nullopt;

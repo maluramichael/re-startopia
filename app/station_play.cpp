@@ -242,6 +242,7 @@ void StationPlay::draw_pointer(std::vector<Layer>& out) {
     if (t.what == "roompanelokbutton") button = hand.accept_button(world);
     if (t.what == "addfurniturebutton") button = hand.edit_button(world);
     if (t.what == "segmentdoor") button = hand.door_button();
+    if (t.what == "managementoverview" && roster.is_open()) button = roster.tab(Roster::Tab::kOverview);
     if (!button) button = panel.widget(t.what);
     // A point on the deck in view.
     const auto at_grid = [&](float x, float y, float height) {
@@ -252,11 +253,11 @@ void StationPlay::draw_pointer(std::vector<Layer>& out) {
     if (button) {
         at_rect(*button);
     } else if (t.what == "segmentdoor") {
-        // The bulkhead that may be opened.
+        // The bulkhead that has a button: to be bought, or at war broken open.
         const Span& own = world.span();
-        if (world.can_open(own.end()))
+        if (!world.locks(own.end()).empty())
             at_grid(static_cast<float>(own.end_cell()), kSegmentCellsAcross / 2.0f, 100);
-        else if (world.can_open(own.first - 1))
+        else if (!world.locks(own.first - 1).empty())
             at_grid(static_cast<float>(own.first_cell()), kSegmentCellsAcross / 2.0f, 100);
     } else if (t.what.compare(0, 9, "findroom ") == 0) {
         for (const Room& room : world.rooms()) {
@@ -364,7 +365,7 @@ void StationPlay::press() {
         if (end == MissionPanel::End::kNextLevel) choice_ = Choice::kNextMission;
         if (end == MissionPanel::End::kReplay) choice_ = Choice::kRestart;
         if (end == MissionPanel::End::kQuit) choice_ = Choice::kQuitMission;
-        if (panel.take_alien_button() && !exterior) roster.toggle();
+        if (panel.take_alien_button() && !exterior) roster.toggle(), script.did("osdpeepmanagement");
         if (const std::optional<Deck> wanted = panel.take_deck(); wanted && !exterior) show(*wanted);
         // Assumption: over the middle of the segment, as far from its walls as the camera is.
         if (const std::optional<int> segment = panel.take_segment(); segment && !exterior)
@@ -390,6 +391,7 @@ void StationPlay::press() {
     // The alien panel lies over the list.
     const bool on_alien = hand.peep() >= 0 && alien_window(layout_.ui_width).contains(x, y);
     if (!on_alien && roster.press(world)) {
+        if (roster.open_tab() == Roster::Tab::kOverview) script.did("managementoverview");
         if (const std::optional<int> other = roster.take_foe_switch())
             script.set_foe(world, *other, !world.war().at(0, *other));
         if (const std::optional<int> number = roster.take_chosen()) hand.show_peep(world, *number);

@@ -311,6 +311,10 @@ struct Play {
                 left(*edit);
                 return;
             }
+            if (t.what == "managementoverview") {
+                left(station.roster.tab(Roster::Tab::kOverview));
+                return;
+            }
             if (t.what == "segmentdoor") {
                 if (const std::optional<Rect> button = station.hand.door_button()) {
                     const int stored = world().energy.stored, segments = world().segments();
@@ -374,7 +378,46 @@ struct Play {
         }
         // The bench's blueprint lies and no panel says more: the second click sets it up.
         if (!tutorial() && station.hand.cursor(world()) == 0x56) left(320, 300);
+        if (station.script.players() > 1) fight();
         run(24);
+    }
+
+    // A right click on the bulkhead towards the higher segments and its first button: break it open, or take what lies
+    // behind it.
+    void bulkhead() {
+        if (!station.hand.door_button()) {
+            const std::array<int, 2> to = look_at(world().span().end_cell() - 0.5f, 8.5f);
+            right(to[0], to[1]);
+        }
+        const auto buttons = station.hand.door_buttons(world());
+        if (!buttons.empty()) left(buttons.front().first);
+    }
+
+    // Tutorial 5 where no button is named: agents to shoot, two foes in the management window, then their segments.
+    void fight() {
+        const std::optional<Tutorial> t = tutorial();
+        for (const Peep& p : world().peeps())
+            if (!t && p.spy && p.marked[0] < 3) {
+                look_at(p.x + 0.5f, p.y + 0.5f, 40);
+                const std::array<int, 2> to = at(p.x + 0.5f, p.y + 0.5f, 40);
+                left(to[0], to[1]);
+                if (station.hand.peep() >= 0) right(to[0], to[1]);  // somebody else stood in front
+                return;
+            }
+        // The panels 91 and 95 stay up until the script goes on; after 96 the second segment needs no panel. Between
+        // two panels nothing is done: the next one is on its way.
+        const bool war = t ? t->key == "tutorial_tutorial91" || t->key == "tutorial_tutorial95"
+                           : seen.find("tutorial_tutorial96 ") != std::string::npos;
+        if (!war || world().segments() == 3) return;
+        for (int other = 1; other < station.script.players(); ++other)
+            if (!station.script.war().at(0, other) && world().segments() == 1) {
+                if (!station.roster.is_open()) left(*station.panel.widget("osdpeepmanagement"));
+                left(station.roster.tab(Roster::Tab::kOverview));
+                left(station.roster.foe(other - 1));
+                return;
+            }
+        if (station.roster.is_open()) left(*station.panel.widget("osdpeepmanagement"));
+        if (!world().lock_order() && !world().locks(world().span().end()).empty()) bulkhead();
     }
 
     void play() {
@@ -451,7 +494,20 @@ RE_TEST_DATA(tutorial_4_is_finished) {
     check(!play.station.panel.brush().tool && play.station.panel.brush().size == 3, "locked, the strongest chosen");
 }
 
-// Every tutorial's script is understood as far as its commands go; tutorial 5 waits for combat.
+RE_TEST_DATA(tutorial_5_is_finished) {
+    Play play(game_dir, 34);
+    play.play();
+    check(play.station.script.result() == MissionRun::Result::kWon, "won: " + play.progress());
+    // The squad, the agents, the management window, war, the scuzzers at the bulkhead, the captured segment.
+    for (int key = 81; key <= 96; ++key)
+        check(play.seen.find("tutorial_tutorial" + std::to_string(key) + " ") != std::string::npos,
+              "panel " + std::to_string(key) + ": " + play.seen);
+    check(play.said.find("tutorial_tutorial97 ") != std::string::npos, "won by the second segment: " + play.said);
+    check(play.world().segments() == 3, "both segments are taken");
+    check(play.station.script.variable("spiesgenerated") > 6, "the agents came");
+}
+
+// Every tutorial's script is understood as far as its commands go.
 RE_TEST_DATA(tutorial_scripts_load) {
-    for (int mission = 30; mission <= 33; ++mission) MissionRun(game_dir + "/app", mission);
+    for (int mission = 30; mission <= 34; ++mission) MissionRun(game_dir + "/app", mission);
 }

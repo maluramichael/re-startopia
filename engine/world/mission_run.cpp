@@ -81,26 +81,36 @@ bool free_near(const World& world, Deck deck, int& x, int& y) {
     return false;
 }
 
-// Average of a need or the number of the peeps the words ask for: "race grey allset resident mood mind roger".
+// Average of a need or the number of the peeps the words ask for: "race grey allset resident mood mind roger"
+// (the exe, 0x4E8680). No race named: all of them. "stationwide" is read past, as there.
 int peep_statistic(const World& world, const Words& w) {
     std::vector<std::string> races;
-    bool residents_only = false;
+    std::optional<bool> resident;
+    bool dead = false;
     int need = -1;
     for (size_t i = 1; i + 1 < w.size(); ++i) {
-        if (w[i] == "race") {
+        if (w[i] == "race" || w[i] == "stationwide") {
             continue;
-        } else if (w[i] == "allset" && w[i + 1] == "resident") {
-            residents_only = true, ++i;
+        } else if ((w[i] == "allset" || w[i] == "allunset") && (w[i + 1] == "resident" || w[i + 1] == "dead")) {
+            const bool set = w[i] == "allset";
+            if (w[++i] == "resident")
+                resident = set;
+            else
+                dead = set;
         } else if (w[i] == "mood") {
             need = need_named(w[++i]);
         } else {
             races.push_back(w[i]);
         }
     }
+    // ponytail: who has died is a body in a crate here (beam.cpp) and no peep, so none is counted. That serves "as many
+    // dead spies as there are spies"; mission 10's "= 7" needs the dead counted.
+    if (dead) return 0;
     int count = 0, sum = 0;
     for (const Peep& p : world.peeps()) {
-        if (residents_only && !p.resident) continue;
-        if (std::find(races.begin(), races.end(), p.race) == races.end()) continue;
+        if (resident && p.resident != *resident) continue;
+        const std::string& race = p.spy ? "spy" : p.race;  // an agent is of its own race, whatever it looks like
+        if (!races.empty() && std::find(races.begin(), races.end(), race) == races.end()) continue;
         ++count;
         if (need >= 0) sum += p.needs[static_cast<size_t>(need)];
     }
@@ -236,7 +246,9 @@ void MissionRun::step(World& world) {
     for (const auto& other : opponents_) {
         if (!war_.is_out(other->player_ - 1)) {
             other->step(*other->station_);
-            other->computer_->think(*other->station_, *other);
+            // One that never had an energy collector is not out when its segments are taken, but has nothing to think
+            // of.
+            if (other->station_->segments() > 0) other->computer_->think(*other->station_, *other);
         }
         // With its last segment taken there is nothing left to play.
         if (other->station_->segments() > 0) other->station_->step();

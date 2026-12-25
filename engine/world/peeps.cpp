@@ -188,8 +188,10 @@ int World::walk_in(const Peep& p) const {
 }
 
 int World::peep_count(const std::string& race) const {
-    return static_cast<int>(
-        std::count_if(peeps_.begin(), peeps_.end(), [&](const Peep& p) { return !p.side && p.race == race; }));
+    // An agent is of its own race "spy" (the exe's CSpy), whatever it looks like.
+    return static_cast<int>(std::count_if(peeps_.begin(), peeps_.end(), [&](const Peep& p) {
+        return !p.side && (p.spy ? race == "spy" : p.race == race);
+    }));
 }
 
 int World::resident_count() const {

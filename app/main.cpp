@@ -796,10 +796,8 @@ int run(const Options& o) {
             picture = decode_tga(read_file(dir + "/data/Screens/loading screen.tga"));
             loading = true;
             window.redraw_now();
-            // ponytail: tutorial 5 needs what does not exist yet; as with a damaged saved game the player is back at
-            // the missions.
+            // As with a damaged saved game, the player is back at the missions.
             try {
-                if (mission == 34) throw std::runtime_error("this tutorial cannot be played yet");
                 if (front->from_save())
                     load_saved();
                 else

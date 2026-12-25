@@ -72,7 +72,7 @@ void World::recall(int side, Peep::Job job, int target, int wanted, Deck deck, i
 
 void World::mark_peep(int number, int side, int by) {
     Peep* const p = peep(number);
-    if (!p || p->side == side) return;
+    if (!p || (p->side == side && !p->spy)) return;  // an agent is nobody's own
     int& marked = p->marked[static_cast<size_t>(side)];
     call(marked, side, by);
     if (by < 0) recall(side, Peep::Job::kAttack, number, marked, p->deck, p->x, p->y);
@@ -115,7 +115,7 @@ void World::command() {
     for (int side = 0; side < kStationSides; ++side) {
         const size_t s = static_cast<size_t>(side);
         for (const Peep& p : peeps_)
-            if (p.marked[s] && p.side != side && !hidden(*this, p))
+            if (p.marked[s] && (p.side != side || p.spy) && !hidden(*this, p))
                 aims.push_back({Peep::Job::kAttack, p.number, side, p.marked[s], p.deck, p.x, p.y});
         for (size_t i = 0; i < rooms_.size(); ++i) {
             const Room& r = rooms_[i];
