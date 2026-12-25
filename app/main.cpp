@@ -14,12 +14,12 @@
 // corners; a click on an edge or corner resizes it, one inside moves it, and Accept goes on to bunks and a door, Accept
 // again builds. The right button on a finished room of free size brings up its window with the button that furnishes it
 // anew, on a closed bulkhead the button that opens the segment behind it.
-// -autopilot plays from the menus to the win screen of mission 1, with -station and another mission's folder that one, with the inputs of a
-// player (autopilot.h), at the speed of the game; Esc ends it. With -background it runs as fast as it can, silent and
-// unseen, -shot writes the last picture, and the exit code is 0 if the mission was won. The films before the menu run
-// at every start from the menus, unless -skipintro or skip_intro=1 in startopia.ini says otherwise; runs that draw one
-// picture and the autopilot leave them out. -playintro shows them in any run, each for so many seconds (0: to its end),
-// and makes it an error if their sound is not played.
+// -autopilot plays from the menus to the win screen of mission 1, or with -station another mission's, with the inputs
+// of a player (autopilot.h), at the speed of the game; Esc ends it. With -background it runs as fast as it can, silent
+// and unseen, -shot writes the last picture, and the exit code is 0 if the mission was won. The films before the menu
+// run at every start from the menus, unless -skipintro or skip_intro=1 in startopia.ini says otherwise; runs that draw
+// one picture and the autopilot leave them out. -playintro shows them in any run, each for so many seconds (0: to its
+// end), and makes it an error if their sound is not played.
 // -showcase is the autopilot to watch: a window that does not take the focus (at -showcase-window, outer pixels),
 // silent without -showcase-sound, a caption with the step, + and - for the speed (not with sound), Esc ends it, and ten
 // seconds after the end it closes unless -showcase-hold. -showcase-record films the same run unseen into an MP4 of
