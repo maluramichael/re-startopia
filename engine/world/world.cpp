@@ -839,6 +839,9 @@ void World::step() {
     blasts_.erase(std::remove_if(blasts_.begin(), blasts_.end(),
                                  [&](const Blast& b) { return round_ - b.round >= kBlastRounds; }),
                   blasts_.end());
+    razings_.erase(std::remove_if(razings_.begin(), razings_.end(),
+                                  [&](const Razing& r) { return round_ - r.round >= kRazingRounds; }),
+                   razings_.end());
     burnt_.erase(
         std::remove_if(burnt_.begin(), burnt_.end(), [&](const Burnt& b) { return round_ - b.round >= kBurntRounds; }),
         burnt_.end());

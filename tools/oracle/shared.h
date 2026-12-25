@@ -32,6 +32,9 @@ struct Shared {
     int space_type, space_along, space_across, space_wall;
     long space_count;  // at most kSpaceMax
     int space_x[32], space_y[32], space_deck[32], space_out[32];
+    volatile long demolish_request;  // and for tearing a room down on the game's thread
+    volatile long demolish_done;
+    int demolish_deck, demolish_x, demolish_y, demolish_damaged, demolish_found;
 };
 static const int kRandomMax = 8;
 static const int kSpaceMax = 32;

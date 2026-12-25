@@ -421,6 +421,15 @@ struct Blast {
 };
 constexpr int kBlastRounds = 12;
 
+// What goes off over a worn out room that is torn down, over its middle and over each of its pieces.
+struct Razing {
+    Deck deck = Deck::kSub;
+    float x = 0, y = 0;  // cells
+    float size = 0;      // model units: how far out its streaks start
+    int round = 0;       // when
+};
+constexpr int kRazingRounds = 12;
+
 // A starquake: when, and where if not everywhere.
 struct Quake {
     int round = -1;  // -1: there was none
@@ -679,6 +688,7 @@ public:
     const std::vector<Vermin>& vermin() const { return vermin_; }
     const std::vector<Burst>& bursts() const { return bursts_; }
     const std::vector<Blast>& blasts() const { return blasts_; }
+    const std::vector<Razing>& razings() const { return razings_; }
     // Trees of the bio deck that have just gone. Only for the picture, so it is not saved.
     const std::vector<Burnt>& burnt() const { return burnt_; }
     // The meteors over a deck, so far (0 to 1) into the round.
@@ -1052,6 +1062,7 @@ private:
     int vermin_born_ = 0;  // counts down: their numbers are below 0 and leave those of the peeps alone
     std::vector<Burst> bursts_;
     std::vector<Blast> blasts_;
+    std::vector<Razing> razings_;  // not saved: gone after two seconds
     std::vector<Burnt> burnt_;
     std::vector<Impact> impacts_;
     std::vector<Shower> showers_;

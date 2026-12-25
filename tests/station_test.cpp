@@ -1738,6 +1738,7 @@ RE_TEST_DATA(station_room_window_switches_off_and_demolishes) {
     const int pieces = static_cast<int>(lying("junk", ""));
     check(pieces == 5 && rubbish() == shell / 5 * 5, "the door's worth as rubbish on the floor");
     check(world.energy.stored == stored, "nothing for the store");
+    check(world.razings().empty(), "a sound room is packed away without a show");
     shot("room_demolished_beaming");
     shot("room_demolished", 10);  // the crates have arrived
 
@@ -1759,6 +1760,14 @@ RE_TEST_DATA(station_room_window_switches_off_and_demolishes) {
     check(click(Hand::kAccept) && !room("berth"), "torn down");
     check(lying("hard_plan_crate", "berth") == 0 && lying("furniture_crate", "bunk") == 0, "no crates");
     check(rubbish() == (2 * shell + 2 * bunk) / 5 * 5, "shell, door and bunks as rubbish");
+    // The worn out room goes off, over its middle and over both bunks, for two seconds.
+    check(world.razings().size() == 3 && world.razings()[0].size == 896, "it goes off");
+    for (int i = 0; i < 2; ++i) world.step();
+    scene.guard(security(world, 0));
+    shot("room_razed");
+    for (int i = 2; i < kRazingRounds; ++i) world.step();
+    check(world.razings().empty(), "and is over");
+    scene.guard(security(world, 0));
 
     // The cargo hold's window has the same buttons, and what it stored stays on the floor.
     world.portables.clear();

@@ -100,6 +100,8 @@ pwsh -File tools/oracle/run.ps1 tools/oracle/scenarios/space.txt -Seconds 150
 
 Belegt am 20.12.2026: `space.txt` stellt in Mission 1 35 Fragen, das Ergebnis steht unter „Bauplatz" in [architecture.md](architecture.md). Kisten ließen sich so nicht prüfen: Im stummen Lauf setzt das Skript sie nicht ab.
 
+Dritte Funktion ist der Abriss `0x523750` (`__fastcall`: Spieler von `0x9B4CD4` in ECX, der Raum in EDX, auf dem Stack, ob er abgenutzt ist). Der Schritt `demolish <Deck>:<x>,<y> <0|1>` reißt den Raum ab, der auf der Zelle steht. So zeigt `scenarios/demolish.txt` in Mission 1 die Explosion eines abgenutzten Raums, ohne ihn erst zu verschleißen.
+
 ## Takt der Spiellogik
 
 **Fest, nicht an die Bildrate gekoppelt:** eine Runde alle 166 ms (6 je Sekunde).

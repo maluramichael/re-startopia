@@ -112,6 +112,22 @@ void call_space() {
     InterlockedExchange(&g->space_done, g->space_request);
 }
 
+// 0x523750 tears a room down: the player at 0x9B4CD4 in ecx, the room in edx, then whether it is worn out. The room is
+// found as the game does it: the cell (11 bytes each from 0x8AD0F0) holds its number, the table at 0x80C02C the object.
+void call_demolish() {
+    if (g->demolish_request == g->demolish_done) return;
+    static const BYTE start[] = {0x55, 0x8B, 0xEC, 0x6A, 0xFF, 0x68, 0xB8, 0x21, 0x73, 0x00};
+    if (std::memcmp(reinterpret_cast<void*>(0x523750), start, sizeof(start)) != 0) return;
+    typedef void(__fastcall * Fn)(void* player, void* room, int damaged);
+    const int cell = ((g->demolish_deck * 32 + g->demolish_y) * 256 + g->demolish_x) * 11;
+    const WORD number = *reinterpret_cast<const WORD*>(0x8AD0F0 + cell);
+    void* room = *reinterpret_cast<void**>(0x80C02C + number * 8);
+    g->demolish_found = number && room;
+    if (g->demolish_found)
+        reinterpret_cast<Fn>(0x523750)(*reinterpret_cast<void**>(0x9B4CD4), room, g->demolish_damaged);
+    InterlockedExchange(&g->demolish_done, g->demolish_request);
+}
+
 int answer(UINT type) {
     switch (type & 0xF) {
         case MB_OK:
@@ -426,6 +442,7 @@ LRESULT CALLBACK on_message(int code, WPARAM wp, LPARAM lp) {
     if (code >= 0 && wp == PM_REMOVE && reinterpret_cast<const MSG*>(lp)->message == kShotMessage) {
         call_random();
         call_space();
+        call_demolish();
         if (g_primary_count)
             presented(static_cast<IDirectDrawSurface7*>(g_primaries[g_primary_count - 1]));
         else

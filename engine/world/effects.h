@@ -96,9 +96,11 @@ public:
     // The ball over a convict, green at 0 and red at 1.
     void ball(const Camera& camera, const Vec3& middle, float restless, std::vector<Triangle>& out) const;
     // A laser shot so many rounds ago, and an explosion on the floor.
-    static constexpr float kLaserRounds = 3, kBlastRounds = 12, kImpactRounds = 6;
+    static constexpr float kLaserRounds = 3, kBlastRounds = 12, kImpactRounds = 6, kRazingRounds = 12;
     void laser(const Camera& camera, const Vec3& from, const Vec3& to, float age, std::vector<Triangle>& out) const;
     void blast(const Camera& camera, const Vec3& place, float age, std::vector<Triangle>& out) const;
+    // What goes off over a worn out room that is torn down, so many rounds ago (kRazingRounds).
+    void razing(const Camera& camera, const Vec3& at, float size, float age, std::vector<Triangle>& out) const;
     // A meteor in flight, and what it throws up where it comes down, so many rounds ago (kImpactRounds).
     void meteor(const Camera& camera, const Vec3& at, float round, uint32_t seed, std::vector<Triangle>& out) const;
     void impact(const Camera& camera, const Vec3& at, float age, uint32_t seed, std::vector<Triangle>& out) const;

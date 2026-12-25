@@ -626,6 +626,32 @@ void Effects::impact(const Camera& camera, const Vec3& at, float age, uint32_t s
     }
 }
 
+// The exe, effect 0x11 (0x5C8090, 0x5C8260, 0x5C82F0): three rings of sixteen streaks of light that reach from balls
+// flying out back to the middle. A ball's speed falls to a fifth every round. The original also lights floor and walls
+// around it, ponytail: not rebuilt, the station's light is baked into the scene.
+void Effects::razing(const Camera& camera, const Vec3& at, float size, float age, std::vector<Triangle>& out) const {
+    if (age < 0 || age >= kRazingRounds) return;
+    constexpr int kRings = 3, kBalls = 16;
+    // Comes within a round and a half, goes over the second half.
+    const float a = age <= 6 ? std::min(1.0f, age * 1024 / 6 / 255) : 1 - (age - 6) / 6, b = a * 2 / 3;
+    const std::array<float, 3> colours[4] = {{a, a, a}, {b, a, a}, {a, a, b}, {b, b, a}};
+    const float gone = (1 - std::pow(0.2f, age)) / 0.8f, turned = 16 * age * kPi / 1024;
+    const auto seed = static_cast<uint32_t>(std::lround(at.x * 31 + at.y));
+    Random random{seed}, hue{seed + 1};
+    random.next(1);
+    hue.next(1);
+    for (int ring = 0; ring < kRings; ++ring) {
+        const float up = static_cast<float>(ring) * kPi / 6;
+        float turn = static_cast<float>(random.next(255)) * kPi / 1024;
+        for (int i = 0; i < kBalls; ++i, turn += kPi / 8) {
+            const Vec3 from = Vec3{std::cos(up) * std::cos(turn), std::cos(up) * std::sin(turn), -std::sin(up)} * size;
+            const Vec3 ball = from * (1 + static_cast<float>(127 + random.next(127)) / 256 * gone);
+            draw_cone(camera, {at + ball, ball * -1, size * 20 / 512, size * 25 / 512, 8, 0.49f, turned},
+                      colours[hue.next(3)], flame_, out);
+        }
+    }
+}
+
 void Effects::add(const Camera& camera, double seconds, std::vector<Triangle>& out) const {
     const Vec3 right = camera.right(), down = camera.down(), forward = camera.forward(), eye = camera.position;
     const auto in_view = [&](const Vec3& d) { return Vec3{dot(d, right), dot(d, down), dot(d, forward)}; };

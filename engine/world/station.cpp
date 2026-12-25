@@ -1543,6 +1543,11 @@ SecurityPose security(const World& world, float fraction, Deck deck) {
         if (b.deck == deck)
             out.blasts.push_back({{(b.x + 0.5f) * kCellSize, (b.y + 0.5f) * kCellSize, 0},
                                   static_cast<float>(world.round() - b.round) + fraction});
+    for (const Razing& r : world.razings())
+        if (r.deck == deck)
+            out.razed.push_back({{r.x * kCellSize, r.y * kCellSize, 0},
+                                 r.size,
+                                 static_cast<float>(world.round() - r.round) + fraction});
     return out;
 }
 
@@ -2794,6 +2799,8 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
     for (const RangeRing& r : parts_->rings) parts_->effects->ring(camera, r, out);
     for (const SecurityPose::Shot& s : parts_->security.shots) parts_->effects->laser(camera, s.from, s.to, s.age, out);
     for (const SecurityPose::Blast& b : parts_->security.blasts) parts_->effects->blast(camera, b.at, b.age, out);
+    for (const SecurityPose::Razed& r : parts_->security.razed)
+        parts_->effects->razing(camera, r.at, r.size, r.age, out);
     for (const SkyPose::Thing& b : parts_->sky.burnt)
         parts_->effects->landing(camera, b.at, b.age / World::kRoundsPerSecond, out);
     for (const SkyPose::Thing& r : parts_->sky.rocks) parts_->effects->meteor(camera, r.at, r.age, r.seed, out);

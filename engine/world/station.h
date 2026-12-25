@@ -212,6 +212,12 @@ struct SecurityPose {
         Vec3 at;
         float age;  // rounds
     };
+    struct Razed {
+        Vec3 at;
+        float size;
+        float age;  // rounds
+    };
+    std::vector<Razed> razed;
     std::vector<Cell> cells;
     std::vector<Field> fields;
     std::vector<Shot> shots;

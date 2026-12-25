@@ -142,6 +142,16 @@ bool World::demolish(size_t index) {
         crates.back().deck = at.deck;
     }
 
+    // Only a worn out room goes off (the exe, 0x523750): a sound one is packed away without a show.
+    if (damaged && room.built()) {
+        const int longer = std::max(room.size.along, room.size.across);
+        const int shorter = std::min(room.size.along, room.size.across);
+        razings_.push_back({at.deck, at.x + room.size.along / 2.0f, at.y + room.size.across / 2.0f,
+                            static_cast<float>((longer + (shorter >> 1)) * 128), round_});
+        for (const Fitting& f : at.fittings)
+            if (f.type != "door") razings_.push_back({at.deck, f.x + 0.5f, f.y + 0.5f, 128, round_});
+    }
+
     erase_room(index);
     for (const PortablePlacement& crate : crates) add_portable(crate);
     if (!back) return true;

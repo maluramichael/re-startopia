@@ -1,0 +1,51 @@
+# What the original shows over a room that is torn down (docs/architecture.md, "Demolish"): mission 1, the energy
+# collector (cells 2..9 x 13..18 of the lower deck) torn down as a worn out room, then a picture about every round.
+# Same way into the mission as mission1.txt.
+shot loading
+wait 25
+move 620 460
+wait 1
+click 262 144
+wait 3
+key a
+key b
+wait 1
+click 357 265
+wait 3
+click 367 382
+wait 4
+click 325 143
+wait 6
+click 316 214
+wait 1
+click 367 389
+wait 3
+move 320 240
+wait 12
+shot before
+demolish 0:4,15 1
+shot r00
+wait 0.15
+shot r01
+wait 0.15
+shot r02
+wait 0.15
+shot r03
+wait 0.15
+shot r04
+wait 0.15
+shot r05
+wait 0.15
+shot r06
+wait 0.15
+shot r07
+wait 0.15
+shot r08
+wait 0.15
+shot r09
+wait 0.15
+shot r10
+wait 0.15
+shot r11
+wait 1
+shot after
