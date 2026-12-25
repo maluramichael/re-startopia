@@ -774,6 +774,20 @@ RE_TEST_DATA(world_furniture_is_beamed) {
           "their RecycleValue");
 }
 
+// Saves from before the bench took three cells hold its two: they load as they were, side by side too.
+RE_TEST_DATA(world_benches_of_two_cells_still_load) {
+    const std::string dir = game_dir + "/app";
+    MissionStart start = load_mission(dir, 1);
+    start.portables.clear();
+    World world(dir, 1, start);
+    for (const int x : {5, 7}) world.add_room({"plaza_bench", x, 21, Deck::kSub, 0}, {2, 1});
+    world = reloaded(world, dir, start);
+    const Room* const left = world.room_at(Deck::kSub, 6, 21);
+    const Room* const right = world.room_at(Deck::kSub, 7, 21);
+    check(left && right && left != right && left->size.along == 2 && right->size.along == 2, "both stand");
+    check(world.beam_free(world.rooms().size() - 1) && !world.room_at(Deck::kSub, 8, 21), "and can be beamed up");
+}
+
 // A bench, a lamp or a litter bin stands on free floor anywhere, is beamed up from there while nobody is on its way to
 // it, and comes down on any free cells again (the exe, 0x473140, 0x413900 and 0x414CC0).
 RE_TEST_DATA(world_free_furniture_is_beamed) {
@@ -793,8 +807,9 @@ RE_TEST_DATA(world_free_furniture_is_beamed) {
     const size_t rooms = world.rooms().size();
     world.buffer.assign(1, {"furniture_plan_crate", "plaza_bench", 0, 0, Deck::kSub, 0});
     check(world.unpack(0, x, y, Deck::kSub, 0) && world.rooms().size() == rooms + 1, "a bench of its crate");
-    check(world.room_at(Deck::kSub, x + 1, y) && !world.can_stand({"plaza_lamp", x + 1, y, Deck::kSub, 0}),
-          "it takes two");
+    check(world.room_at(Deck::kSub, x + 2, y) && !world.can_stand({"plaza_lamp", x + 2, y, Deck::kSub, 0}) &&
+              !world.room_at(Deck::kSub, x + 3, y),
+          "it takes three");
 
     // Up it goes: its cells are free, the others are as they were.
     const std::string last = world.rooms()[rooms - 1].at.type;
@@ -816,9 +831,9 @@ RE_TEST_DATA(world_free_furniture_is_beamed) {
     check(world.put_down(0, Deck::kSub, x, y, 1) && world.buffer.empty() && world.rooms().size() == rooms + 1,
           "set down");
     const Room& stands = world.rooms().back();
-    check(stands.at.type == "plaza_bench" && stands.at.quarter_turns == 1 && world.room_at(Deck::kSub, x, y + 1) &&
+    check(stands.at.type == "plaza_bench" && stands.at.quarter_turns == 1 && world.room_at(Deck::kSub, x, y + 2) &&
               !world.room_at(Deck::kSub, x + 1, y),
-          "turned, so it takes two cells down");
+          "turned, so it takes three cells down");
     // Saved while it stands, it can still be beamed up.
     world = reloaded(world, dir, start);
     check(world.rooms().size() == rooms + 1 && world.room_at(Deck::kSub, x, y + 1) &&

@@ -374,7 +374,7 @@ Kisten, Musterspeicher und Räume (`world/world`, `world/hand`).
 | Music Shop | 26 | 3 x 4 | Vergnügung | `data/shops/shops.SSM`, Meshes `shop01` |
 | General Store | 31 | 3 x 4 | Vergnügung | ebenda, `shop06` (aus der Reihenfolge der Typen, vermutet) |
 | Love Nest | 39 | frei, ab 3 x 3 | Vergnügung | `data/Love/love.SSM` |
-| Parkbank, Laterne | | 2 x 1, 1 x 1 | Vergnügung | `data/plaza/bench.ssm`, `streetlamp.ssm` |
+| Parkbank, Laterne | | 3 x 1, 1 x 1 | Vergnügung | `data/plaza/bench.ssm`, `streetlamp.ssm` |
 
 Die Grundrisse stehen in der Raumtabelle der Exe (Einträge zu 0x41 Byte, der Name von Typ 1 bei `0x785F89`), die Grundflächen der Modelle (Mesh `below`) passen dazu. Eine Viertel- oder Dreivierteldrehung tauscht längs und quer. Die Maße in [mechanik.md](mechanik.md) sind größer, weil sie den Rand mitzählen.
 

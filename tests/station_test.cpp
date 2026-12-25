@@ -1912,16 +1912,16 @@ RE_TEST_DATA(station_furniture_stands_free_and_refuses) {
     // Blue over the free floor, red over the berth.
     point(6.75f, 21.5f);
     std::optional<Ghost> held = hand.ghost(camera, world);
-    check(held && held->fits && held->along == 2 && held->across == 1, "blue in the corridor");
+    check(held && held->fits && held->along == 3 && held->across == 1, "blue in the corridor");
     point(3.5f, 7.5f);
     held = hand.ghost(camera, world);
     check(held && !held->fits, "red on a room");
     check(!hand.press(camera, world) && world.buffer.size() == 1, "not there");
     point(6.75f, 21.5f);
     check(hand.press(camera, world) && world.buffer.empty() && world.rooms().size() == rooms + 1 &&
-              world.rooms().back().at.type == "plaza_bench" && world.room_at(Deck::kSub, 6, 21) &&
-              world.room_at(Deck::kSub, 7, 21),
-          "put down in the corridor");
+              world.rooms().back().at.type == "plaza_bench" && world.room_at(Deck::kSub, 5, 21) &&
+              world.room_at(Deck::kSub, 7, 21) && !world.room_at(Deck::kSub, 8, 21),
+          "put down in the corridor, its middle on the pointer's cell");
     check(told().empty(), "nothing is refused");
 
     // A click on it beams it up again.
