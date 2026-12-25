@@ -75,6 +75,17 @@ Schritt 6 (STP-5344) ist ebenso zerlegt, nacheinander gesperrt. Jede Karte verl�
 
 Angelegt sind drei weitere Kinder in STP-5309 (STP-5349: Missionen 3 bis 5, STP-5350: Missionen 6 und 7, STP-5351: Missionen 8 bis 10), nacheinander gesperrt hinter STP-5346, sowie die Epics für M3 (STP-5352) und M4 (STP-5353). Epics lassen sich nicht sperren, die Reihenfolge ergibt sich aus ihren Kindkarten.
 
+STP-5351 (Missionen 8 bis 10) ist in STP-5309 zerlegt, nacheinander gesperrt:
+
+| Karte | Inhalt |
+| --- | --- |
+| STP-6288 | Sterntempel, Zedem-Mönche, Büßer und Aufstiegsritual |
+| STP-6289 | Mission 8 gewinnbar, Gegner mit eigenem Tempel, Autopilot |
+| STP-6290 | Mission 9: Skript lädt, Pacht, drei Gegner, Autopilot |
+| STP-6291 | Mission 10 und die Kampagne von 1 bis 10 mit einem Profil |
+
+Die Modi von M3 sind bereits in STP-5352 in Karten zerlegt.
+
 ## Offen
 
 - Bodenverzierungen des Originals liegen in jedem Lauf anders, Quelle des Zufalls offen (`docs/oracle.md`). Stört Bildvergleiche ab Schritt 4.

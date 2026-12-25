@@ -109,11 +109,15 @@ Weniger als zwei Scuzzer oder abgerissene Grundbauten: einmal Ersatz (berichtet)
 3. 12 Besucher zu Büßern machen und den Tempel halten (Skript).
 4. Aufstiegsritual vor dem Gegner (Skript). Ab 6 Büßern kommen Saboteure (berichtet).
 
+Stand der Engine: das Skript lädt, aber Sterntempel, Mönche und Büßer fehlen, ihre Werte lesen sich als 0 (STP-6288, STP-6289).
+
 ### 9: The Polvakian Aristocracy (Vergnügungsstation, drei Gegner)
 
 - Grundbauten und Technologiepläne liegen bereit (Skript).
 - Regelmäßige Pacht, die mit jeder Sektion steigt. Berichtet: 3000 Energie je 10 Rotationen plus 1000 je Zusatzsegment.
 - Gewinnen, indem die anderen nicht mehr zahlen können. Kampf ist nicht nötig (berichtet).
+- Die Pacht rechnet das Skript selbst (`gemtimer`-Blöcke in `mish08.txt`): verloren, wenn die Energie unter der Pacht liegt (Skript).
+- Stand der Engine: das Skript lädt nicht, `set profitspeech 1 say` ohne `after` (STP-6290).
 
 ### 10: The Siren Agency (Endkampf)
 
