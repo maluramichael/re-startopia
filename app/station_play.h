@@ -42,6 +42,8 @@ struct StationPlay {
     // What view() settles before it draws: the panel and the camera the next click is measured against.
     void settle(double seconds);
     const Camera& seen() const { return shown_; }
+    // The land brush of the bio deck as chosen, nullptr while that deck has not been shown.
+    const BioBrush* brush() const { return brush_.get(); }
     const Layout& layout() const { return layout_; }
 
     // How the window is laid out: set before the mouse and the picture.

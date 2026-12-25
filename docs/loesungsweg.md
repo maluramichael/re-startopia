@@ -103,14 +103,15 @@ W and G share text and count as one source. "Deck" is one deck of one segment (4
 
 1. Basics, then the bio deck at once, all Karmaramas hired (A, F, W).
 2. Soil: fully hot and wet for Bazack (F, G, V1, W), or temperate and dry for Drickling and Mopani (A, W). VAL names the same two climates (V1).
-3. At least two cargo holds (A, G, V1, W), more Scuzzers, best Mk II (A, W).
-4. Arona collects when the 100 rotations are over, not at the 50th crate, and takes exactly 50 (A, V1). Crates left outside rot before that.
+3. At least two cargo holds (A, G, V1, W), more Scuzzers, best Mk II (A, W). A hold stands against a long wall, so keep other rooms two cells further in. One hold takes 36 crates and the pattern buffer 10, too few for 50.
+4. Arona first calls once more than 8 visitors are aboard (script) and sells the second hold.
+5. Arona collects when the 100 rotations are over, not at the 50th crate, and takes exactly 50 (A, V1). Crates left outside rot before that.
 
 **Part 2: four whole segments before the Turakken opponent.**
 
 1. The Star Dock comes as a gift. Do not buy one in part 1 although VAL suggests it (once: G).
 2. Change the soil to luxury and medical plants, sell to Greys and Sirens (A, F).
-3. Put all money into bulkheads, 20000 E each (A, V1).
+3. Put all money into bulkheads, 20000 E each (A, V1). Only the first one is offered before the delivery (script).
 4. A segment counts only with all three decks. V1 held more than four decks on single levels without winning and won with the last missing deck (A, V1).
 
 - **Numbers:** one rotation is about 28 s. That follows from W (10 rotations are 4:40) and fits the rotation messages in V1.

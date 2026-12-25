@@ -85,12 +85,13 @@ int offered(const MissionRun& script, const std::string& type, const std::string
 
 }  // namespace
 
-std::optional<RoomPlacement> room_plan(const World& world, const std::string& type, Deck deck) {
+std::optional<RoomPlacement> room_plan(const World& world, const std::string& type, Deck deck, int from_row) {
     if (type == "brig") return deck == Deck::kSub ? brig_plan(world, 5) : std::nullopt;
     RoomPlacement room{type, 0, 0, deck, 0};
     if (room_scalable(type)) room.along = room.across = 5;
     if (type == "laboratory") room.along = 8;
-    for (room.y = 1; room.y < kSegmentCellsAcross - 1; ++room.y)
+    // One that stands at a long wall may have the near one, at row 0.
+    for (room.y = room_at_wall(type) ? 0 : std::max(1, from_row); room.y < kSegmentCellsAcross - 1; ++room.y)
         for (room.x = world.span().first_cell() + 1; room.x < world.span().end_cell() - 1; ++room.x)
             for (room.quarter_turns = 0; room.quarter_turns < (room_scalable(type) ? 1 : 4); ++room.quarter_turns) {
                 if (!world.can_place(room)) continue;

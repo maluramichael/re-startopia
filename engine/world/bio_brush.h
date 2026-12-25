@@ -19,6 +19,9 @@ public:
 
     // The panel in the interface's pixels: at the left edge, above the bottom.
     static Rect where(int ui_height);
+    // The buttons on it: tool 0 to 3 in Tool's order, size 0 to 4.
+    static Rect tool_button(int tool, int ui_height);
+    static Rect size_button(int size, int ui_height);
     // A click at those pixels; true if it was on the panel.
     bool press(int x, int y, int ui_height);
     // The command byte of Land::command for a click on the land: raise or lower.

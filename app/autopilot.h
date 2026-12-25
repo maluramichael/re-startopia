@@ -1,5 +1,5 @@
 // The autopilot of -autopilot (handbook chapter 30): it plays from the first menu to the win screen of mission 1, or
-// a mission that is running already to its own (1 to 5). It
+// a mission that is running already to its own (1 to 6). It
 // reads the screen (the state of menus, panels and world) and answers only with what a player has: pointer, buttons,
 // typed characters and held camera keys, which the program handles as if they came from the window.
 #pragma once
@@ -59,6 +59,11 @@ private:
     bool equip(const StationPlay& play, const Trade& trade);
     // Mission 5: crates for the analyser, bought and made.
     bool stock_up(const StationPlay& play, const Trade& trade);
+    // Mission 6: scuzzers and the cargo holds it cannot order.
+    bool supply(const StationPlay& play, const Trade& trade);
+    // Mission 6, on the bio deck: brushes the land hot and wet and marks the food plants, a few clicks at a time.
+    // false if nothing is to be done there now.
+    bool tend(const StationPlay& play);
     bool to_make(const StationPlay& play, const Product& p) const;
     // Buys or sells one of a row, or turns to its page.
     void trade_row(const StationPlay& play, size_t row, bool sell);
@@ -85,6 +90,8 @@ private:
     bool finished_ = false;
     std::string failure_, step_;
     bool speaking_ = false;
+    // The clicks left of the visit to the bio deck, and the round from which the next one is due.
+    int bio_clicks_ = 0, next_bio_ = 0;
 };
 
 }  // namespace startopia
