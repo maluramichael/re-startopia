@@ -172,12 +172,13 @@ void MissionRun::add_opponents(const std::string& game_dir, int mission) {
 void MissionRun::seat(World& world) {
     seats_ = {{&world, this}};
     for (const auto& other : opponents_) seats_.push_back({other->station_.get(), other.get()});
-    std::array<int, 16> holders{};
+    std::array<std::array<int, 16>, 3> holders{};
     for (size_t k = 0; k < seats_.size(); ++k) {
         const World& of = *seats_[k].world;
-        for (int segment = 0; segment < 16; ++segment)
-            if (of.span().has(of.segment_numbered(segment)))
-                holders[static_cast<size_t>(segment)] = static_cast<int>(k) + 1;
+        for (const Deck deck : {Deck::kSub, Deck::kMid, Deck::kBio})
+            for (int segment = 0; segment < 16; ++segment)
+                if (of.span(deck).has(of.segment_numbered(segment)))
+                    holders[static_cast<size_t>(deck)][static_cast<size_t>(segment)] = static_cast<int>(k) + 1;
     }
     for (const Seat& s : seats_) s.world->set_holders(holders), s.world->set_war(war_);
     for (const auto& other : opponents_) other->seats_ = seats_;
@@ -476,7 +477,8 @@ int MissionRun::value(const World& world, const Words& w) const {
     if (name == "decksegmentcount") {  // of all players (the exe, 0x4F3FB0)
         if (seats_.empty()) return world.segment_decks();
         int decks = 0;
-        for (const Seat& s : seats_) decks += s.world->segment_decks();
+        for (size_t i = 0; i < seats_.size(); ++i)
+            if (!war().is_out(static_cast<int>(i))) decks += seats_[i].world->segment_decks();
         return decks;
     }
     if (name == "cargoexists") return world.cargo(w[1], w[2]);
@@ -487,9 +489,7 @@ int MissionRun::value(const World& world, const Words& w) const {
         if (w[1] == "ownsubdeck" || w[1] == "ownmiddeck" || w[1] == "ownbiodeck") {
             const Deck deck = w[1] == "ownsubdeck" ? Deck::kSub : w[1] == "ownmiddeck" ? Deck::kMid : Deck::kBio;
             // The number of the player that holds it, 0: nobody (the exe, 0x4F3E60).
-            const auto holds = [&](const World& of) {
-                return of.span().has(of.segment_numbered(i)) && !of.locked(deck);
-            };
+            const auto holds = [&](const World& of) { return of.span(deck).has(of.segment_numbered(i)); };
             if (seats_.empty()) return holds(world) ? player_ : 0;
             for (size_t k = 0; k < seats_.size(); ++k)
                 if (holds(*seats_[k].world)) return static_cast<int>(k) + 1;
@@ -683,7 +683,7 @@ void MissionRun::place_peep(World& world, const Words& w) {
     }
     // A droid without a spot, as the computer players order them: beside the crates of the script (assumption).
     if (!guest.at && (guest.race == "scutter" || guest.race == "police_scutter")) {
-        int x = world.span().first_cell() + 12, y = 18;
+        int x = world.span(Deck::kSub).first_cell() + 12, y = 18;
         if (!free_near(world, Deck::kSub, x, y)) return;
         guest.at = {x, y};
     }

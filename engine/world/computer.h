@@ -84,7 +84,8 @@ private:
     void need_breacher(World& world, MissionRun& script);
     void attack(World& world, World& theirs, int n);
     // A neighbour it may go to war with, or already is at war with, or one that is out.
-    static bool enemy_next_door(const World& world, int n);
+    static bool enemy_next_door(const World& world, Deck deck, int n);
+    static bool enemy_beside(const World& world, Deck deck);  // at either end of that deck
 
     std::vector<Idea> ideas_;  // one entry a time it will be thought: more often is more urgent
     std::vector<Wish> wishes_;

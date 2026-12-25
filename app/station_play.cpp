@@ -165,6 +165,7 @@ Frame StationPlay::view(double seconds, bool opening) {
         hand.draw(world, out.layers);
     }
     if (!exterior && !bio && !panel.end_shown()) draw_targets(out.layers);
+    if (bio && !panel.end_shown()) hand.draw_door(world, out.layers);
     panel.draw(world, script, out.layers);
     if (!exterior && !panel.end_shown()) draw_pointer(out.layers);
     if (exterior) {
@@ -183,12 +184,14 @@ Frame StationPlay::view(double seconds, bool opening) {
             scene.view(shown_, seconds, opening, {}, figures(world, share, Deck::kBio));
         out.triangles.insert(out.triangles.end(), stands.begin(), stands.end());
         std::vector<std::string> name;
-        if (pointed_ && !paused_ && !panel.end_shown() && !panel.hint().empty()) name = {panel.hint()};
+        if (pointed_ && !paused_ && !panel.end_shown())
+            for (const std::string& key : {panel.hint(), hand.hint(world)})
+                if (name.empty() && !key.empty()) name = {key};
         draw_hover(name, seconds, out.layers);
     } else {
         const double into = seconds * World::kRoundsPerSecond - world.round();
         if (stale_ || built_ != deck) build();
-        scene.slide(world.span().opened);
+        scene.slide(world.span(deck).opened);
         const float share = static_cast<float>(std::max(0.0, std::min(1.0, into)));
         scene.work(recyclers(world, share));
         scene.occupy(occupancies(world, share, deck));
@@ -256,10 +259,10 @@ void StationPlay::draw_pointer(std::vector<Layer>& out) {
         at_rect(*button);
     } else if (t.what == "segmentdoor") {
         // The bulkhead that has a button: to be bought, or at war broken open.
-        const Span& own = world.span();
-        if (!world.locks(own.end()).empty())
+        const Span& own = world.span(deck);
+        if (!world.locks(deck, own.end()).empty())
             at_grid(static_cast<float>(own.end_cell()), kSegmentCellsAcross / 2.0f, 100);
-        else if (!world.locks(own.first - 1).empty())
+        else if (!world.locks(deck, own.first - 1).empty())
             at_grid(static_cast<float>(own.first_cell()), kSegmentCellsAcross / 2.0f, 100);
     } else if (t.what.compare(0, 9, "findroom ") == 0) {
         for (const Room& room : world.rooms()) {
@@ -377,7 +380,12 @@ void StationPlay::press() {
         return;
     }
     if (exterior) return;
-    if (on_bio_deck()) {
+    // A bulkhead's button lies over the land: a click on it is the hand's, one beside it closes it.
+    const std::vector<std::pair<Rect, Lock>> buttons = hand.door_buttons(world);
+    const bool on_door =
+        std::any_of(buttons.begin(), buttons.end(), [&](const auto& b) { return b.first.contains(x, y); });
+    if (on_bio_deck() && !buttons.empty() && !on_door) hand.cancel(world);
+    if (on_bio_deck() && !on_door) {
         // A crate under the pointer goes aboard, else a brush that is out raises.
         const int crate = bio_pointed(world.portables.size(), [&](size_t i) -> std::optional<Vec3> {
             const PortablePlacement& p = world.portables[i];
@@ -411,6 +419,7 @@ void StationPlay::cancel() {
     if (paused_ || panel.cancel(script, layout_.ui_x(mouse_x_), layout_.ui_y(mouse_y_))) return;
     if (on_bio_deck()) {
         if (panel.over_hud(layout_.ui_x(mouse_x_), layout_.ui_y(mouse_y_))) return;
+        if (hand.bio_door_press(shown_, world)) return;
         // With a tool out the right button lowers, with both buttons it smooths the land.
         if (panel.brush().tool)
             return paint(left_down_ ? panel.brush().smooth_command() : panel.brush().command(false));
@@ -462,14 +471,14 @@ void StationPlay::redraw() {
     docked_ = merchant_docked();
     hand.docked(docked_);
     stale_ = true;  // put together when a picture is asked for: every click on a panel comes here
-    camera.max_x = world.span().end_cell() * kCellSize - 356;
-    camera.min_x = world.span().first_cell() * kCellSize + 512;
+    camera.max_x = world.span(deck).end_cell() * kCellSize - 356;
+    camera.min_x = world.span(deck).first_cell() * kCellSize + 512;
 }
 
 void StationPlay::build() {
     stale_ = false;
     built_ = deck;
-    scene.place(hand.rooms(world), world.portables, world.litter(), world.span(), docked_, deck);
+    scene.place(hand.rooms(world), world.portables, world.litter(), world.span(deck), docked_, deck);
 }
 
 int StationPlay::bio_pointed(size_t count, const std::function<std::optional<Vec3>(size_t)>& place) const {

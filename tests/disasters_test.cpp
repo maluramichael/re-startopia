@@ -41,10 +41,12 @@ struct Site {
     }
     void add(const RoomPlacement& room) { world.add_room(room, room_footprint(room)); }
     void open_next_segment() {
-        const int next = world.span().end();
+        const int next = world.span(Deck::kSub).end();
         world.offer_segment(next);
-        world.energy.stored += world.segment_price();  // the sandbox charges for it
-        check(world.open_segment(next), "the next segment");
+        for (const Deck deck : {Deck::kSub, Deck::kMid, Deck::kBio}) {
+            world.energy.stored += world.segment_price();  // the sandbox charges for it
+            check(world.open_segment(deck, next), "the next segment");
+        }
         run(400);  // until the bulkhead is open
     }
     void run(int rounds) {
@@ -340,7 +342,8 @@ RE_TEST_DATA(disasters_sandbox_rules) {
         // yet, but it can be hit.
         for (int i = 0; i < 3; ++i) site.open_next_segment();
         for (int y = 1; y < 29; y += 4)
-            for (int x = 1; x < site.world.span().end_cell() - 3; x += 4) site.add({"vendor", x, y, Deck::kBio, 0});
+            for (int x = 1; x < site.world.span(Deck::kSub).end_cell() - 3; x += 4)
+                site.add({"vendor", x, y, Deck::kBio, 0});
         site.script.step(site.world);
         while (site.world.round() < rounds && !site.wear()) site.world.step(), site.script.step(site.world);
         return std::array<int, 2>{site.world.round(), site.wear()};

@@ -49,7 +49,7 @@ World::Ways World::ways(Deck deck, int x, int y) const {
         constexpr int kSides[4][2] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
         for (const auto& side : kSides) {
             const int nx = fx + side[0], ny = fy + side[1];
-            if (!span_.has(segment_of(nx)) || ny < 0 || ny >= kDeep || !passes(fx, nx, ny) ||
+            if (!span(deck).has(segment_of(nx)) || ny < 0 || ny >= kDeep || !passes(deck, fx, nx, ny) ||
                 out.steps[at(nx, ny)] >= 0)
                 continue;
             out.steps[at(nx, ny)] = out.steps[from] + 1;
@@ -69,10 +69,10 @@ bool World::blocked(Deck deck, int x, int y) const {
 
 // From one segment into the next only between the leaves of the bulkhead; they clear the cells from the middle outwards
 // while they open (the exe, 0x4F9110).
-bool World::passes(int x, int to_x, int y) const {
+bool World::passes(Deck deck, int x, int to_x, int y) const {
     const int behind = segment_of(std::max(x, to_x));
     if (behind == segment_of(std::min(x, to_x))) return true;
-    const int clear = (behind == span_.moving ? span_.opened : kBulkheadOpen) / kCellUnits;
+    const int clear = (behind == span(deck).moving ? span(deck).opened : kBulkheadOpen) / kCellUnits;
     return y >= kDeep / 2 - clear && y < kDeep / 2 + clear;
 }
 
@@ -115,7 +115,8 @@ bool World::low(const Scuzzer& s) const {
 std::vector<int> World::beside(const Room& room) const {
     std::vector<int> out;
     const auto add = [&](int x, int y) {
-        if (span_.has(segment_of(x)) && y >= 0 && y < kDeep && !blocked(room.at.deck, x, y)) out.push_back(at(x, y));
+        if (span(room.at.deck).has(segment_of(x)) && y >= 0 && y < kDeep && !blocked(room.at.deck, x, y))
+            out.push_back(at(x, y));
     };
     for (int x = room.at.x; x < room.at.x + room.size.along; ++x)
         add(x, room.at.y - 1), add(x, room.at.y + room.size.across);
@@ -124,9 +125,10 @@ std::vector<int> World::beside(const Room& room) const {
     return out;
 }
 
-std::vector<int> World::lift_cells() const {
+std::vector<int> World::lift_cells(Deck from, Deck to) const {
     std::vector<int> out;
-    for (int base = span_.first_cell(); base < span_.end_cell(); base += kSegmentCellsAlong)
+    const int end = std::min(span(from).end_cell(), span(to).end_cell());
+    for (int base = std::max(span(from).first_cell(), span(to).first_cell()); base < end; base += kSegmentCellsAlong)
         for (const Area& lift : kLifts)
             for (int y = lift.y; y < lift.y + lift.across; ++y)
                 for (int x = base + lift.x; x < base + lift.x + lift.along; ++x) out.push_back(at(x, y));
@@ -135,7 +137,7 @@ std::vector<int> World::lift_cells() const {
 
 // The exe, 0x423AB0: the deck changes at once, and it comes out of the lift facing back.
 int World::ride(Walker& w, Deck to) {
-    const int there = approach(w, lift_cells());
+    const int there = approach(w, lift_cells(w.deck, to));
     if (there > 0) {
         w.lift = {w.deck, w.x, w.y, w.heading, round_};
         w.deck = to, w.from_x = w.x, w.from_y = w.y;
@@ -536,7 +538,7 @@ void World::use(size_t room) {
 }
 
 void World::drop_litter(Deck deck, int x, int y) {
-    if (!span_.has(segment_of(x)) || y < 0 || y >= kDeep || room_at(deck, x, y)) return;
+    if (!span(deck).has(segment_of(x)) || y < 0 || y >= kDeep || room_at(deck, x, y)) return;
     litter_.push_back({++numbers_, deck, x, y});
     ++revision_;
 }

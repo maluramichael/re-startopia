@@ -324,7 +324,7 @@ std::vector<int> World::entrances(const Room& room) const {
     for (const Fitting& piece : room.at.fittings) {
         if (piece.type != "door") continue;
         const int x = piece.x + kOut[piece.quarter_turns & 3][0], y = piece.y + kOut[piece.quarter_turns & 3][1];
-        if (span_.has(segment_of(x)) && y >= 0 && y < kSegmentCellsAcross && !blocked(room.at.deck, x, y))
+        if (span(room.at.deck).has(segment_of(x)) && y >= 0 && y < kSegmentCellsAcross && !blocked(room.at.deck, x, y))
             out.push_back(grid_cell(x, y));
     }
     return out;
@@ -367,8 +367,8 @@ std::vector<int> World::queue(const Room& room, size_t length) const {
         for (const int turn : {0, 1, 3}) {
             const int side = (towards + turn) & 3;
             const int x = grid_x(line.back()) + kOut[side][0], y = grid_y(line.back()) + kOut[side][1];
-            if (!span_.has(segment_of(x)) || y < 0 || y >= kSegmentCellsAcross || blocked(room.at.deck, x, y) ||
-                std::find(line.begin(), line.end(), grid_cell(x, y)) != line.end())
+            if (!span(room.at.deck).has(segment_of(x)) || y < 0 || y >= kSegmentCellsAcross ||
+                blocked(room.at.deck, x, y) || std::find(line.begin(), line.end(), grid_cell(x, y)) != line.end())
                 continue;
             next = grid_cell(x, y), towards = side;
             break;
@@ -538,7 +538,7 @@ int World::wish(const Peep& p) const {
 // -1: no way there. ponytail: the way from the lift to the room is not looked at.
 int World::way_to(const Ways& from, Deck deck, const Room& room) const {
     if (room.at.deck != deck && locked(room.at.deck)) return -1;
-    const std::vector<int> goals = room.at.deck == deck ? entrances(room) : lift_cells();
+    const std::vector<int> goals = room.at.deck == deck ? entrances(room) : lift_cells(deck, room.at.deck);
     int steps = -1;
     for (const int cell : goals)
         if (from.steps[cell] >= 0 && (steps < 0 || from.steps[cell] < steps)) steps = from.steps[cell];
@@ -1044,9 +1044,10 @@ bool World::run(Peep& p) {
             return true;
         }
         // ponytail: nothing to do: it strolls to a spot of its own, another one every minute.
-        const int wide = span_.count * kSegmentCellsAlong, cells = wide * kSegmentCellsAcross;
+        const int wide = span(p.deck).count * kSegmentCellsAlong, cells = wide * kSegmentCellsAcross;
+        if (!cells) return true;
         const int spot = (p.number * 131 + round_ / (60 * kRoundsPerSecond) * 37) % cells;
-        const int x = span_.first_cell() + spot % wide, y = spot / wide;
+        const int x = span(p.deck).first_cell() + spot % wide, y = spot / wide;
         if (!blocked(p.deck, x, y)) approach(p, {grid_cell(x, y)});
         return true;
     }

@@ -182,9 +182,10 @@ void World::archive(Archive& a) {
     a.list(intakes_, [&](Intake& i) { a(i.race, i.every, i.most, i.wait); });
     a.list(orders_, [&](Order& o) { a(o.number, o.deck, o.x, o.y, o.to_x, o.to_y); });
     a.list(price_tags_, [&](PriceTag& t) { a(t.amount, t.x, t.y, t.round, t.lift, t.deck); });
-    a(revision_, served_, round_, span_.first, span_.count, span_.moving, span_.opened, offered_, holders_);
+    a(revision_, served_, round_, offered_, holders_);
+    for (Span& s : spans_) a(s.first, s.count, s.moving, s.opened, s.broken);
     a(sow_.state, fight_.state, muster_numbers_, held_);
-    a(span_.broken, war_.feud, war_.breached, war_.out, war_.possible, collector_lost_);
+    a(war_.feud, war_.breached, war_.out, war_.possible, collector_lost_);
     bool locking = lock_.has_value();
     LockOrder order = lock_.value_or(LockOrder{});
     a(locking, order.segment, order.deck, order.what, order.worked);

@@ -323,7 +323,7 @@ struct Play {
                         check(world().energy.stored <= stored - world().segment_price(), "the segment is paid");
                     return;
                 }
-                const std::array<int, 2> to = look_at(world().span().end_cell() - 0.5f, 8.5f);
+                const std::array<int, 2> to = look_at(world().span(Deck::kSub).end_cell() - 0.5f, 8.5f);
                 right(to[0], to[1]);
                 shot("bulkhead_button");
                 return;
@@ -386,7 +386,7 @@ struct Play {
     // behind it.
     void bulkhead() {
         if (!station.hand.door_button()) {
-            const std::array<int, 2> to = look_at(world().span().end_cell() - 0.5f, 8.5f);
+            const std::array<int, 2> to = look_at(world().span(Deck::kSub).end_cell() - 0.5f, 8.5f);
             right(to[0], to[1]);
         }
         const auto buttons = station.hand.door_buttons(world());
@@ -417,7 +417,7 @@ struct Play {
                 return;
             }
         if (station.roster.is_open()) left(*station.panel.widget("osdpeepmanagement"));
-        if (!world().lock_order() && !world().locks(world().span().end()).empty()) bulkhead();
+        if (!world().lock_order() && !world().locks(Deck::kSub, world().span(Deck::kSub).end()).empty()) bulkhead();
     }
 
     void play() {

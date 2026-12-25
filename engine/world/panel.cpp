@@ -334,9 +334,10 @@ bool MissionPanel::press(World& world, MissionRun& script, int x, int y) {
     if (!map_ || !Rect{0, 0, kMapPanel, kMapPanelHigh}.contains(x, y)) return false;
     const MapPoint at = map_point(static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f);
     const int own = world.segment_numbered(static_cast<int>(at.segment));
-    if (at.deck >= 0 && at.deck < 2.0f / 3 && world.span().has(own)) {
+    const Deck clicked = at.deck < 1.0f / 3 ? Deck::kSub : Deck::kMid;
+    if (at.deck >= 0 && at.deck < 2.0f / 3 && world.span(clicked).has(own)) {
         segment_ = own;
-        deck_ = at.deck < 1.0f / 3 ? Deck::kSub : Deck::kMid;
+        deck_ = clicked;
     }
     return true;
 }
@@ -616,11 +617,13 @@ void MissionPanel::draw_hud(const World& world, std::vector<Layer>& out) {
 void MissionPanel::draw_map(const World& world, std::vector<Layer>& out) {
     const float camera = static_cast<float>(world.first_segment()) + camera_x_ / (kSegmentCellsAlong * kCellSize);
     const bool lit = map_button().contains(x_, y_);
-    const std::string key = std::to_string(world.first_segment()) + " " + std::to_string(world.span().first) + " " +
-                            std::to_string(world.segments()) + " " + std::to_string(std::lround(camera * 16)) + " " +
-                            std::to_string(static_cast<int>(camera_deck_)) + (lit ? " lit" : "");
-    std::string holders;
-    for (int segment = 0; segment < kMapSegments; ++segment) holders += std::to_string(world.holder(segment));
+    const std::string key = std::to_string(world.first_segment()) + " " + std::to_string(std::lround(camera * 16)) +
+                            " " + std::to_string(static_cast<int>(camera_deck_)) + (lit ? " lit" : "");
+    std::string holders;  // of the two decks on the map
+    for (const Deck deck : {Deck::kSub, Deck::kMid})
+        for (int segment = 0; segment < kMapSegments; ++segment)
+            holders +=
+                std::to_string(world.span(deck).has(world.segment_numbered(segment)) ? 1 : world.holder(deck, segment));
     add(out, {0, 0, kMapPanel, kMapPanelHigh},
         element("map", key + " " + holders, kMapPanel, kMapPanelHigh, [&](Image& image) {
             const Image& osd = art("Interface/32osdnew5.tga.ddt");
@@ -659,14 +662,16 @@ void MissionPanel::draw_map(const World& world, std::vector<Layer>& out) {
                         if (at.deck >= 0 && at.deck < 1) {
                             const float segment = std::floor(at.segment);
                             const int ring_segment = static_cast<int>(segment);
-                            const int holder =
-                                world.span().has(world.segment_numbered(ring_segment)) ? 1 : world.holder(ring_segment);
-                            const std::array<int, 4> tint =
-                                holder ? kPlayers[static_cast<size_t>(holder - 1)] : kNobody;
                             // ponytail: the bio deck is not there, its ring stays empty.
-                            for (const int ring : {0, 1})
+                            for (const int ring : {0, 1}) {
+                                const Deck deck = static_cast<Deck>(ring);
+                                const int holder = world.span(deck).has(world.segment_numbered(ring_segment))
+                                                       ? 1
+                                                       : world.holder(deck, ring_segment);
                                 point = lay(point, box, (at.segment - segment - 0.05f) / 0.9f,
-                                            (at.deck - ring / 3.0f - 0.0315f) / 0.3f, tint);
+                                            (at.deck - ring / 3.0f - 0.0315f) / 0.3f,
+                                            holder ? kPlayers[static_cast<size_t>(holder - 1)] : kNobody);
+                            }
                             const float past =
                                 std::fmod(at.segment - camera + 0.5f + kMapSegments, float{kMapSegments});
                             point = lay(point, dot, past, at.deck * 3 - static_cast<float>(camera_deck_), kWhereAmI);

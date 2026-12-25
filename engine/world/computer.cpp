@@ -46,7 +46,8 @@ float used(const World& world, Deck deck) {
     int cells = 0;
     for (const Room& r : world.rooms())
         if (r.at.deck == deck) cells += r.size.along * r.size.across;
-    return static_cast<float>(cells) / static_cast<float>(world.span().count * kSegmentCellsAlong * 24);
+    return static_cast<float>(cells) /
+           static_cast<float>(std::max(1, world.span(deck).count) * kSegmentCellsAlong * 24);
 }
 
 int first_room(const World& world, const std::string& type) {
@@ -80,7 +81,7 @@ bool wants_more(const World& world, const std::string& race) {
     if (race == "gor") return has < 2 * world.count("securitycontrol");
     if (race == "targ") return has < 2 * world.count("satcom");
     // Four to a segment of bio deck.
-    if (race == "karmarama") return !world.locked(Deck::kBio) && has < 4 * world.span().count;
+    if (race == "karmarama") return !world.locked(Deck::kBio) && has < 4 * world.span(Deck::kBio).count;
     if (race == "turakken")
         return world.count("laboratory") &&
                has < 3 + pieces({"lab_bench", "workstation", "microscope", "matter_replicator"});
@@ -108,7 +109,7 @@ std::optional<RoomPlacement> room_plan(const World& world, const std::string& ty
     if (type == "laboratory") room.along = 8;
     // One that stands at a long wall may have the near one, at row 0.
     for (room.y = room_at_wall(type) ? 0 : std::max(1, from_row); room.y < kSegmentCellsAcross - 1; ++room.y)
-        for (room.x = world.span().first_cell() + 1; room.x < world.span().end_cell() - 1; ++room.x)
+        for (room.x = world.span(deck).first_cell() + 1; room.x < world.span(deck).end_cell() - 1; ++room.x)
             for (room.quarter_turns = 0; room.quarter_turns < (room_scalable(type) ? 1 : 4); ++room.quarter_turns) {
                 if (!world.can_place(room)) continue;
                 if (!room_scalable(type)) return room;
@@ -139,7 +140,7 @@ std::optional<RoomPlacement> room_plan(const World& world, const std::string& ty
 }
 
 std::optional<RoomPlacement> Computer::plan(const World& world, const std::string& room) {
-    const int of = static_cast<int>(world.rooms().size()) * 32 + world.span().count;
+    const int of = static_cast<int>(world.rooms().size()) * 32 + world.segment_decks();
     if (of != full_of_ || world.round() >= full_since_ + kRoundsPerMinute)
         full_.clear(), full_of_ = of, full_since_ = world.round();
     if (std::find(full_.begin(), full_.end(), room) != full_.end()) return std::nullopt;
@@ -246,26 +247,37 @@ void Computer::look_around(const World& world) {
         queue(Thought::kBio, "", 0, race_ == "karmarama" ? 2 : 1);
     if (draw(40) == 0) queue(Thought::kKnownRooms);
     // The exe, 0x4CCF10: one time in five.
-    if ((enemy_next_door(world, world.span().first - 1) || enemy_next_door(world, world.span().end())) &&
+    if ((enemy_beside(world, Deck::kSub) || enemy_beside(world, Deck::kMid) || enemy_beside(world, Deck::kBio)) &&
         war_dice_.next() % 5 == 0)
         queue(Thought::kHostile);
 }
 
 // The exe, 0x4D28D0: AI_FIGHT_<n>_HUMANS and AI_FIGHT_<a>_<b>.
-bool Computer::enemy_next_door(const World& world, int n) {
-    const int me = world.player(), other = world.neighbour(n);
-    if (other < 0 || other == me) return false;
+bool Computer::enemy_next_door(const World& world, Deck deck, int n) {
+    const int me = world.player(), other = world.neighbour(deck, n);
+    if (!world.beyond(deck, n) || other < 0 || other == me) return false;
     if (world.war().is_out(other)) return true;
     const std::string pair = other ? std::to_string(std::min(me, other)) + "_" + std::to_string(std::max(me, other))
                                    : std::to_string(me) + "_HUMANS";
     return world.war().possible && world.tuned(("AI_FIGHT_" + pair).c_str(), 1);
 }
 
+bool Computer::enemy_beside(const World& world, Deck deck) {
+    return enemy_next_door(world, deck, world.span(deck).first - 1) ||
+           enemy_next_door(world, deck, world.span(deck).end());
+}
+
 void Computer::hostile(World& world, MissionRun& script) {
     const int me = world.player();
-    for (const int n : {world.span().first - 1, world.span().end()}) {
-        if (!enemy_next_door(world, n)) continue;
-        const int other = world.neighbour(n);
+    // The deck its security scuzzer is on, else one where there is somebody to fight.
+    const auto breacher =
+        std::find_if(world.scuzzers().begin(), world.scuzzers().end(), [](const Scuzzer& s) { return s.police; });
+    Deck deck = breacher == world.scuzzers().end() ? Deck::kSub : breacher->deck;
+    for (const Deck other : {Deck::kSub, Deck::kMid, Deck::kBio})
+        if (!enemy_beside(world, deck) && !world.locked(other) && enemy_beside(world, other)) deck = other;
+    for (const int n : {world.span(deck).first - 1, world.span(deck).end()}) {
+        if (!enemy_next_door(world, deck, n)) continue;
+        const int other = world.neighbour(deck, n);
         const bool out = world.war().is_out(other);
         if (!out && !world.war().at(me, other)) {
             const int might = world.tuned("AI_MIGHT_FIGHT", 800);
@@ -274,18 +286,18 @@ void Computer::hostile(World& world, MissionRun& script) {
         }
         if (!out) need_breacher(world, script);
         World& theirs = script.part(other);
-        const std::vector<Lock> offered = world.locks(n);
+        const std::vector<Lock> offered = world.locks(deck, n);
         const auto has = [&](Lock what) { return std::find(offered.begin(), offered.end(), what) != offered.end(); };
         // Only the human can be gone over to.
         if (!other && has(Lock::kRelock)) attack(world, theirs, n);
-        const auto breacher =
-            std::find_if(world.scuzzers().begin(), world.scuzzers().end(), [](const Scuzzer& s) { return s.police; });
-        const Deck deck = breacher == world.scuzzers().end() ? Deck::kSub : breacher->deck;
         if (out) {
             world.order_lock(n, deck, Lock::kCapture);
             continue;
         }
-        if (breacher == world.scuzzers().end() || world.lock_order()) continue;
+        // Found again: an order or an attack above may have moved the droids.
+        const bool none =
+            std::none_of(world.scuzzers().begin(), world.scuzzers().end(), [](const Scuzzer& s) { return s.police; });
+        if (none || world.lock_order()) continue;
         if (war_dice_.next() % std::max(1, world.tuned("AI_TAKEOVER_DELAY", 5) * 6) != 0) continue;
         if (has(Lock::kBreach)) {
             world.order_lock(n, deck, Lock::kBreach);
@@ -487,7 +499,8 @@ void Computer::bio(World& world) {
         if (goods >= 10 && !world.standing("cargo_bay")) queue(Thought::kBuild, "cargo_bay");
         return;
     }
-    const Span& span = world.span();
+    const Span& span = world.span(Deck::kBio);
+    if (!span.count) return;
     const int x = span.first_cell() + draw(span.end_cell() - span.first_cell()), y = 1 + draw(30);
     if (what < 40) {
         // The fewer it has grown and the poorer it is, the less it picks.
@@ -568,14 +581,14 @@ bool Computer::weigh(const World& world, const MissionRun& script, const Wish& w
         case Purchase::kSegment: {
             const Deck deck = static_cast<Deck>(w.a);
             // What its script has unlocked for it and nobody holds, else one it can fight for.
-            const int below = world.span().first - 1, above = world.span().end();
-            const bool buys = world.can_open(below) || world.can_open(above);
-            if (world.locked(deck) || (!buys && !enemy_next_door(world, below) && !enemy_next_door(world, above)))
-                return false;
+            const int below = world.span(deck).first - 1, above = world.span(deck).end();
+            const bool buys = world.can_open(deck, below) || world.can_open(deck, above);
+            if (world.locked(deck) || (!buys && !enemy_beside(world, deck))) return false;
             worth = {world.tuned("AI_SPEND_SEG", 38000), buys ? world.segment_price() : 0};
             // Unless it is rich, the deck has to be full first; the oftener it found no room, the less so (0x4D2F20).
             if (world.energy.stored > world.segment_price() * world.tuned("AI_EXPAND_FOR_HELL_OF_IT", 5)) return true;
-            if (deck == Deck::kBio) return true;
+            // The bio deck asks for no share, but gets at most one segment ahead of the sub deck.
+            if (deck == Deck::kBio) return world.span(Deck::kBio).count <= world.span(Deck::kSub).count;
             const float full =
                 world.plant_tuning(deck == Deck::kSub ? "AI_EXPAND_SUB" : "AI_EXPAND_MID", 0.6f) -
                 static_cast<float>(crowded_[static_cast<size_t>(w.a)]) * world.plant_tuning("AI_EXPAND_RELAX", 0.03f);
@@ -620,11 +633,12 @@ bool Computer::weigh(const World& world, const MissionRun& script, const Wish& w
 bool Computer::pay(World& world, MissionRun& script, const Wish& w) {
     switch (w.what) {
         case Purchase::kSegment: {
-            const Span span = world.span();
+            const Deck deck = static_cast<Deck>(w.a);
+            const Span span = world.span(deck);
             const int first = draw(2);
             for (int side = 0; side < 2; ++side) {
                 const int n = (side ^ first) ? span.first - 1 : span.end();
-                if (world.open_segment(n)) {
+                if (world.open_segment(deck, n)) {
                     crowded_ = {};
                     return true;
                 }
@@ -632,7 +646,7 @@ bool Computer::pay(World& world, MissionRun& script, const Wish& w) {
             // Nothing to buy: it wants a neighbour's, and that means war (the exe, 0x4D2B80).
             for (int side = 0; side < 2; ++side) {
                 const int n = (side ^ first) ? span.first - 1 : span.end();
-                if (enemy_next_door(world, n)) script.declare_war(world.neighbour(n));
+                if (enemy_next_door(world, deck, n)) script.declare_war(world.neighbour(deck, n));
             }
             return false;
         }

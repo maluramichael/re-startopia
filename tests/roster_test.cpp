@@ -347,7 +347,7 @@ RE_TEST_DATA(station_map_moves_the_camera) {
     check(!station.camera.gliding(), "nothing to go to in a segment of nobody's");
 
     world.offer_segment(1);
-    check(world.open_segment(1), "the second segment");
+    check(world.open_segment(Deck::kSub, 1), "the second segment");
     play.run(24 * 60);
     const float before = station.camera.position.x;
     click(first + 1);
@@ -469,11 +469,11 @@ RE_TEST_DATA(station_bulkhead_price) {
     Player play(game_dir, 31);
     StationPlay& station = play.station;
     World& world = station.world;
-    const int end = world.span().end_cell();
+    const int end = world.span(Deck::kSub).end_cell();
     station.camera.position = {(end - 9.0f) * kCellSize, 16.0f * kCellSize, -900};
     station.camera.yaw = 1536, station.camera.pitch = 60;
     play.run(24);
-    world.offer_segment(world.span().end());
+    world.offer_segment(world.span(Deck::kSub).end());
     const auto click = [&] {
         const auto on = screen_of(station.camera, {(end - 0.5f) * kCellSize, 15.5f * kCellSize, 0});
         check(on.has_value(), "in view");
@@ -528,12 +528,13 @@ RE_TEST_DATA(station_left_bulkhead) {
     check(world.segments() == 1, "not offered yet");
     world.offer_segment(-1);
     click();
-    check(world.segments() == 2 && world.span().first == -1, "opened");
+    check(world.segments() == 2 && world.span(Deck::kSub).first == -1, "opened");
     play.run(24 * 10);
     play.shot("left_bulkhead_ajar");
     play.run(24 * 35);
     const Image open = play.shot("left_bulkhead_open");
-    check(world.span().opened == kBulkheadOpen && differing(shut, open, {100, 100, 440, 300}) > 40000, "a way through");
+    check(world.span(Deck::kSub).opened == kBulkheadOpen && differing(shut, open, {100, 100, 440, 300}) > 40000,
+          "a way through");
     check(station.camera.min_x < 0, "the camera may go there");
     station.camera.position.x = -6.0f * kCellSize;
     play.run(24);

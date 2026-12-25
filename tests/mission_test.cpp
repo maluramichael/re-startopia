@@ -41,7 +41,7 @@ struct Player {
     // The first spot a room fits, near where the mission plays.
     bool spot(RoomPlacement& room) const {
         for (int y = 1; y < kSegmentCellsAcross - 1; ++y)
-            for (int x = world.span().first_cell() + 1; x < world.span().end_cell() - 1; ++x)
+            for (int x = world.span(Deck::kSub).first_cell() + 1; x < world.span(Deck::kSub).end_cell() - 1; ++x)
                 for (int turn = 0; turn < 4; ++turn) {
                     room.x = x, room.y = y, room.quarter_turns = room_scalable(room.type) ? 0 : turn;
                     if (world.can_place(room)) return true;
@@ -200,7 +200,7 @@ struct Player {
             panel.cancel(script, 0, 0);
             return;
         }
-        if (world.open_segment(world.span().end())) return;
+        if (world.open_segment(Deck::kSub, world.span(Deck::kSub).end())) return;
         const bool recycler = world.count("recycler") > 0;
         for (size_t i = 0; i < world.portables.size(); ++i) {
             if (world.portables[i].type == "junk" && !recycler) continue;
@@ -279,7 +279,7 @@ public:
         for (int i = 0; i < 300; ++i) camera_.tick({});
         const char* folder = std::getenv("STARTOPIA_SHOTS");
         if (!folder) return;
-        scene_.place(hand_.rooms(world), world.portables, world.litter(), world.span());
+        scene_.place(hand_.rooms(world), world.portables, world.litter(), world.span(Deck::kSub));
         scene_.guard(security(world, 0));
         Frame frame;
         frame.scale = layout_.scale, frame.x = layout_.x, frame.y = layout_.y;
@@ -315,7 +315,7 @@ private:
               const std::string& name) {
         const char* folder = std::getenv("STARTOPIA_SHOTS");
         if (!folder) return;
-        scene_.place(hand_.rooms(world), world.portables, world.litter(), world.span());
+        scene_.place(hand_.rooms(world), world.portables, world.litter(), world.span(Deck::kSub));
         scene_.guard(security(world, 0));
         Frame frame;
         frame.scale = layout_.scale, frame.x = layout_.x, frame.y = layout_.y;
@@ -1387,8 +1387,11 @@ RE_TEST_DATA(mission_3_is_lost_with_a_rotten_plan) {
 RE_TEST_DATA(mission_3_offers_both_neighbours) {
     Post post(game_dir);
     World& world = post.world;
-    check(post.run(600 * World::kRoundsPerSecond, [&] { return world.can_open(1) && world.can_open(-1); }), "offered");
-    check(world.open_segment(-1) && world.open_segment(1) && world.segments() == 3, "both opened");
+    check(post.run(600 * World::kRoundsPerSecond,
+                   [&] { return world.can_open(Deck::kSub, 1) && world.can_open(Deck::kSub, -1); }),
+          "offered");
+    check(world.open_segment(Deck::kSub, -1) && world.open_segment(Deck::kSub, 1) && world.segments() == 3,
+          "both opened");
     check(world.segment_numbered(7) == -1 && world.segment_numbered(9) == 1, "7 and 9 for the script");
 }
 
@@ -1445,7 +1448,7 @@ RE_TEST_DATA(mission_6_opponent_stands_in_its_segment) {
     check(early > 45000 && early <= 50000, "its script sets its energy: " + std::to_string(early));
     check(late < early && late > 0, "its energy node is paid from its own store: " + std::to_string(late));
     check(world.energy.stored == own, "not from the player's");
-    check(!world.can_open(1) && world.can_open(-1), "5 is taken, 3 is to be had");
+    check(!world.can_open(Deck::kSub, 1) && world.can_open(Deck::kSub, -1), "5 is taken, 3 is to be had");
 }
 
 // Left alone it builds, hires and takes a second segment, with dice of its own: the same every time. Its script sets
@@ -1520,7 +1523,7 @@ struct Farm {
         const bool wall = room_at_wall(type), berth = type == "berth";
         if (berth) room.along = room.across = 5;
         for (int y = 0; y < kSegmentCellsAcross; ++y)
-            for (int x = world.span().first_cell() + 1; x < world.span().end_cell() - 1; ++x)
+            for (int x = world.span(Deck::kSub).first_cell() + 1; x < world.span(Deck::kSub).end_cell() - 1; ++x)
                 for (int turn = 0; turn < 4; ++turn) {
                     room.x = x, room.y = y, room.quarter_turns = wall ? (y ? 2 : 0) : berth ? 0 : turn;
                     if (!world.can_place(room)) continue;
@@ -1535,7 +1538,7 @@ struct Farm {
     }
 
     void brush(int quantity) {
-        for (int x = world.span().first_cell() + 2; x < world.span().end_cell(); x += 4)
+        for (int x = world.span(Deck::kSub).first_cell() + 2; x < world.span(Deck::kSub).end_cell(); x += 4)
             for (int y = 2; y < kLandRows - 1; y += 4)
                 world.land().command(x, y, static_cast<uint8_t>(quantity | 7 << 2 | 0x80));
     }
@@ -1617,7 +1620,12 @@ RE_TEST_DATA(mission_6_is_won) {
     World& world = farm.world;
     for (int round = 0; farm.script.result() == MissionRun::Result::kRunning; ++round) {
         if (round >= 3600 * World::kRoundsPerSecond) return check(false, "segment 1: " + farm.report());
-        for (int n = -1; n >= -3; --n) world.open_segment(n);
+        // Nine bulkheads of 20000 each: that they can be earned is the autopilot's to show, here the energy is there.
+        for (const Deck deck : {Deck::kSub, Deck::kMid, Deck::kBio})
+            for (int n = -1; n >= -3; --n) {
+                world.energy.stored = std::max(world.energy.stored, world.segment_price());
+                world.open_segment(deck, n);
+            }
         farm.step();
     }
     check(farm.script.result() == MissionRun::Result::kWon, farm.script.result_key() + ", " + farm.report());

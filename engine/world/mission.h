@@ -27,7 +27,7 @@ constexpr int within_segment(int x) {
 // Each leaf of a bulkhead slides this far to its side, 16 a round (the exe, 0x4F9110); a cell is 256.
 constexpr int kBulkheadOpen = 3534;
 
-// The player's segments along the ring. 0 is the one the mission starts with, whatever is opened later.
+// A player's segments of one deck along the ring. 0 is the one the mission starts with, whatever is opened later.
 struct Span {
     int first = 0, count = 1;
     int moving = 0;              // the bulkhead opened last: the one between the segments moving - 1 and moving

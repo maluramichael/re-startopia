@@ -594,7 +594,7 @@ public:
     // Whether merchant ships can trade: a working star dock and a Targ at a working comsensor (docs/mechanik.md).
     bool trading_port() const;
     // The lifts of the player's segments: the script's lift_count.
-    int lifts() const { return span_.count * static_cast<int>(std::size(kLifts)); }
+    int lifts() const { return segments() * static_cast<int>(std::size(kLifts)); }
     // The script's placeportable.
     void add_portable(const PortablePlacement& p);
     // The crate portables[portable] is gone, and nobody is to carry it.
@@ -656,7 +656,7 @@ public:
     // Whether the player can put that piece of furniture up: those for the hard cases have to be known, by a plan
     // bought from a trader or from the script ("@dispenser").
     bool can_furnish(const std::string& type) const;
-    int segment_decks() const;  // the decks the player may use, of all segments
+    int segment_decks() const;  // the decks of segments the player holds, usable or not (the exe, 0x4F4010)
     bool locked(Deck deck) const { return std::find(locked_.begin(), locked_.end(), deck) != locked_.end(); }
     // The mission's scutter_count and police_scutter_count. Assumption: the first is without the second, and those in
     // the pattern buffer still belong to the station.
@@ -775,51 +775,63 @@ public:
     bool refit(size_t room, const std::vector<Fitting>& fittings);
 
     const std::vector<Room>& rooms() const { return rooms_; }  // in the order they were added
-    // The player's segments: how many, and which. Cells count from the start of the segment the mission began with, so
-    // they are below 0 in the ones before it.
-    int segments() const { return span_.count; }
-    const Span& span() const { return span_; }
+    // The player's segments, a range on each deck: every bulkhead is bought for its own deck (the exe,
+    // Player::AddSegmentDeck 0x4DD190). Cells count from the start of the segment the mission began with, so they are
+    // below 0 in the ones before it.
+    const Span& span(Deck deck) const { return spans_[static_cast<size_t>(deck)]; }
+    int segments() const;  // those the player holds on at least one deck
     // What the scripts call the first of them: they count around the whole ring, and not every mission starts at 0.
     int first_segment() const { return first_segment_; }
     // The script's number of a segment as ours, the short way round the ring.
     int segment_numbered(int script) const { return ((script - first_segment_ + 8) % 16 + 16) % 16 - 8; }
     // The script's "unlock n", for our segment n: it can be opened from its neighbour.
-    void offer_segment(int n) {
-        if (!span_.has(n)) offered_ |= 1 << (n & 15);
+    void offer_segment(int n) { offered_ |= 1 << (n & 15); }
+    // Whether that deck of it can be opened now: it is offered, lies beside the player's on that deck and nobody else
+    // holds it. A sandbox's tuning offers them all (UNLOCK_ALL_SEGS, the exe, Segment::DoorState 0x4FAC80).
+    bool can_open(Deck deck, int n) const {
+        return beyond(deck, n) && n >= -kGridSegmentsBefore && n < kGridSegments - kGridSegmentsBefore &&
+               (offered_ >> (n & 15) & 1 || tuned("UNLOCK_ALL_SEGS", 0)) && !holder(deck, first_segment_ + n) &&
+               may_advance(deck, n);
     }
-    // Whether it can be opened now: it is offered, lies beside the player's and nobody else holds it. A sandbox's
-    // tuning offers them all (UNLOCK_ALL_SEGS, the exe, Segment::DoorState 0x4FAC80).
-    bool can_open(int n) const {
-        return (n == span_.first - 1 || n == span_.end()) && n >= -kGridSegmentsBefore &&
-               n < kGridSegments - kGridSegmentsBefore && (offered_ >> (n & 15) & 1 || tuned("UNLOCK_ALL_SEGS", 0)) &&
-               !holder(first_segment_ + n);
+    // Segment n is the first behind the player's on that deck, at either end.
+    bool beyond(Deck deck, int n) const {
+        return span(deck).count > 0 && (n == span(deck).first - 1 || n == span(deck).end());
     }
+    // With the tuning's SEGMENT_MUST_OWN_ALL nothing leads on from a segment while one of its other decks that the
+    // player may use is not theirs (the exe, Segment::MayAdvance 0x4FAF20).
+    bool may_advance(Deck deck, int n) const;
     // Who holds each segment of the ring, by the scripts' numbers: 1 the human, 2 and up the computer's, 0 nobody.
     // MissionRun sets it where there are computer administrators; else all are 0.
-    void set_holders(const std::array<int, 16>& holders) { holders_ = holders; }
-    int holder(int script) const { return holders_[static_cast<size_t>(script & 15)]; }
+    void set_holders(const std::array<std::array<int, 16>, 3>& holders) { holders_ = holders; }
+    int holder(Deck deck, int script) const {
+        return holders_[static_cast<size_t>(deck)][static_cast<size_t>(script & 15)];
+    }
     // What opening it costs: the mission's SEGMENT_FROM_SCRATCH_COST (exe 0x4FB3A0).
     int segment_price() const { return data_.number("SEGMENT_FROM_SCRATCH_COST"); }
-    // The player's click on the bulkhead. false if it cannot be opened or the energy is short of the price.
-    bool open_segment(int n);
+    // The player's click on the bulkhead of that deck. false if it cannot be opened or the energy is short of the
+    // price.
+    bool open_segment(Deck deck, int n);
     // War (war.cpp). This world's administrator, 0 the human; MissionRun hands every world what there is between them.
     int player() const { return player_; }
     const War& war() const { return war_; }
     void set_war(const War& war);
     // What can be done at the bulkhead towards segment n, the first behind the player's at either end.
-    std::vector<Lock> locks(int n) const;
+    std::vector<Lock> locks(Deck deck, int n) const;
     // The order for a security scuzzer to do that on the deck, or kCancel. false if locks(n) does not offer it; kBuy is
     // open_segment().
     bool order_lock(int n, Deck deck, Lock what);
     const std::optional<LockOrder>& lock_order() const { return lock_; }
     bool lock_done() const;  // worked for SCUTTER_FIDDLE_SEG_LOCK_TIME; at once against one that is out
     void clear_lock_order() { lock_.reset(); }
-    // The bulkhead towards segment n, as War::breached counts them, and who holds what is behind it, -1: nobody.
-    int bulkhead(int n) const { return (first_segment_ + (n < span_.first ? n : n - 1)) & 15; }
-    int neighbour(int n) const { return holder(first_segment_ + n) - 1; }
+    // The bulkhead of that deck towards segment n, as War::breached counts them, and who holds what is behind it, -1:
+    // nobody.
+    int bulkhead(Deck deck, int n) const {
+        return 16 * static_cast<int>(deck) + ((first_segment_ + (n < span(deck).first ? n : n - 1)) & 15);
+    }
+    int neighbour(Deck deck, int n) const { return holder(deck, first_segment_ + n) - 1; }
     // Segment n at an end of this part, with all that is on it, goes to `to`, whose part it borders: rooms switched
     // off, the droids shut down, the residents neutral.
-    void cede(int n, World& to);
+    void cede(Deck deck, int n, World& to);
     // A resident goes through the broken bulkhead towards n into the part behind it, as an intruder there, and whoever
     // came from `home` goes back.
     bool send_over(int number, World& to, int n);
@@ -876,8 +888,8 @@ private:
     static void tally(std::array<int, 32>& counts, const Peep& p);  // by the transports it belongs to
     // One step of a walk towards the nearest of the cells: 1 there, 0 under way, -1 no way.
     int approach(Walker& w, const std::vector<int>& goals);
-    std::vector<int> lift_cells() const;  // of all segments of the player, the same on every deck
-    int ride(Walker& w, Deck to);         // a step towards the lift; 1: it is on that deck now, -1: no way
+    std::vector<int> lift_cells(Deck from, Deck to) const;  // in the segments the player holds on both
+    int ride(Walker& w, Deck to);  // a step towards the lift; 1: it is on that deck now, -1: no way
     // Turns somebody beside the room towards it.
     static void face(Walker& w, const Room& room);
     // Free cells from which the room is used or worked on.
@@ -1033,7 +1045,7 @@ private:
     // scuzzers.cpp
     void run(Scuzzer& s);
     bool blocked(Deck deck, int x, int y) const;
-    bool passes(int x, int to_x, int y) const;
+    bool passes(Deck deck, int x, int to_x, int y) const;
     bool rubbish(Deck deck, int cell) const;
     Ways ways(Deck deck, int x, int y) const;
     std::vector<int> places(const Scuzzer& s) const;
@@ -1096,9 +1108,9 @@ private:
     std::array<std::vector<int>, 3> cells_;
     int round_ = 0;
     Balance balance_;
-    Span span_;
+    std::array<Span, 3> spans_;
     int offered_ = 0;  // a bit a segment, by our number & 15
-    std::array<int, 16> holders_{};
+    std::array<std::array<int, 16>, 3> holders_{};
     int node_spend_ = 0, node_seconds_ = 0, first_segment_ = 0, collector_holds_ = 0, research_halves_ = 2;
 };
 

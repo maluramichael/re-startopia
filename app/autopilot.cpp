@@ -309,7 +309,7 @@ void Autopilot::act(const StationPlay& play) {
     const World& world = play.world;
     const MissionRun& script = play.script;
     const Hand& hand = play.hand;
-    if (world.segments() > 1) {
+    if (world.span(Deck::kSub).count > 1) {
         const bool rubbish = world.cargo("junk") > 0 || !world.litter().empty();
         littered_ = littered_ || rubbish;
         if (littered_ && !rubbish && !cleared_) {
@@ -321,8 +321,8 @@ void Autopilot::act(const StationPlay& play) {
         finished_ = true;
         if (script.result() != MissionRun::Result::kWon)
             failure_ = "the mission is lost: " + script.result_key();
-        else if (play.mission == 1 &&
-                 (world.segments() < 2 || !recycler_works(world) || !cleared_ || world.resident_count() < 4))
+        else if (play.mission == 1 && (world.span(Deck::kSub).count < 2 || !recycler_works(world) || !cleared_ ||
+                                       world.resident_count() < 4))
             failure_ = "won without the second segment, its recycler, the rubbish cleared or four residents";
         say(failure_.empty() ? "mission " + std::to_string(play.mission) + " won in round " +
                                    std::to_string(world.round()) + ", " + script.result_key()
@@ -418,6 +418,7 @@ void Autopilot::act(const StationPlay& play) {
         if (hand.selected() >= static_cast<int>(world.buffer.size()) ||
             !handle_slot(play, static_cast<size_t>(hand.selected())))
             right_click();
+    } else if (play.mission == kFarm && expand_farm(play)) {
     } else if (bio_clicks_ > 0) {
         --bio_clicks_;
         if (!tend(play)) bio_clicks_ = 0;
@@ -425,8 +426,9 @@ void Autopilot::act(const StationPlay& play) {
         send_({Input::Kind::kChar, 0, 0, '1'});
         wait_ = kAfterClick;
     } else if (!start_something(play)) {
-        if (play.mission == kFarm && !world.locked(Deck::kBio) && script.variable("stage") < 2 &&
-            world.round() >= next_bio_) {
+        // Until the delivery is made, then until the bulkheads are paid for.
+        if (play.mission == kFarm && !world.locked(Deck::kBio) &&
+            (script.variable("stage") < 2 || world.segment_decks() < 3 * 4) && world.round() >= next_bio_) {
             next_bio_ = world.round() + kBioEvery;
             bio_clicks_ = kBioClicks;
         }
@@ -439,6 +441,18 @@ bool Autopilot::supply(const StationPlay& play, const Trade& trade) {
     // The bulkheads come out of the same store: three for droids to leave, two for a hold, without which it is lost.
     constexpr int kDroids = 6, kReserve = 70000, kHoldReserve = 40000;
     const World& world = play.world;
+    // Nine bulkheads are more than the store holds: what lies in the holds goes to whoever wants it, the food only once
+    // the delivery that asks for it is made.
+    for (size_t i = 0; i < trade.goods.size(); ++i) {
+        const Goods& g = trade.goods[i];
+        const int offer = play.script.offer(i);
+        if ((g.type == kFood && play.script.variable("stage") < 2) || !World::goods(g.type) ||
+            world.cargo(g.type) <= 0 || g.wanted <= 0 || offer <= 0 || trade.cash < offer ||
+            world.energy.stored + offer > 100000)
+            continue;
+        trade_row(play, i, true);
+        return true;
+    }
     for (size_t i = 0; i < trade.goods.size(); ++i) {
         const Goods& g = trade.goods[i];
         const bool wants =
@@ -488,7 +502,10 @@ bool Autopilot::at_bulkhead(const StationPlay& play, int side, Lock what) {
         say("round " + std::to_string(world.round()) + ": opens a segment");
         return true;
     }
-    const int end = side < 0 ? world.span().first_cell() : world.span().end_cell() - 1;
+    const Span& own = world.span(play.deck);
+    // On the bio deck the pointer has to be past the own land to be on the wall (Hand::bio_door_press).
+    const int beyond = play.deck == Deck::kBio;
+    const int end = side < 0 ? own.first_cell() - beyond : own.end_cell() - 1 + beyond;
     const Layout& l = play.layout();
     if (const std::optional<Point> door = find(play, 0, [&](const Vec3& at) {
             if (cell_of(at.x) != end || cell_of(at.y) < 2 || cell_of(at.y) >= 14) return false;
@@ -506,33 +523,65 @@ bool Autopilot::at_bulkhead(const StationPlay& play, int side, Lock what) {
     return true;
 }
 
+// Mission 6 takes the three segments below its own, bulkhead by bulkhead on every deck: the first of the sub deck with
+// the first cargo hold and then that of the bio deck, for more land, the rest once the delivery is made.
+bool Autopilot::expand_farm(const StationPlay& play) {
+    const World& world = play.world;
+    const bool hold_waits = std::any_of(world.buffer.begin(), world.buffer.end(), [](const PortablePlacement& p) {
+        return p.type == "hard_plan_crate" && p.content == "cargo_bay";
+    });
+    for (const Deck deck : {Deck::kSub, Deck::kBio, Deck::kMid}) {
+        const Span& own = world.span(deck);
+        const bool early =
+            own.count < 2 && (deck == Deck::kSub ? hold_waits : deck == Deck::kBio && world.span(Deck::kSub).count > 1);
+        if ((!early && play.script.variable("stage") < 2) || !world.can_open(deck, own.first - 1) ||
+            world.energy.stored < world.segment_price())
+            continue;
+        step_ = "Opening a new segment";
+        if (play.deck == deck) return at_bulkhead(play, -1, Lock::kBuy);
+        if (deck == Deck::kBio)
+            click(play, play.panel.deck_button(3));
+        else
+            send_({Input::Kind::kChar, 0, 0, deck == Deck::kSub ? '1' : '2'});
+        wait_ = kAfterClick;
+        return true;
+    }
+    return false;
+}
+
 bool Autopilot::conquer(const StationPlay& play) {
     const World& world = play.world;
+    // The war is fought on the sub deck.
+    if (play.deck != Deck::kSub) {
+        send_({Input::Kind::kChar, 0, 0, '1'});
+        return true;
+    }
+    const Span& own = world.span(Deck::kSub);
     // The nearer of the two opponents, over the segments that nobody holds.
     int side = 0, gap = 16;
     for (const int way : {1, -1}) {
-        const int next = way > 0 ? world.span().end() : world.span().first - 1;
+        const int next = way > 0 ? own.end() : own.first - 1;
         for (int k = 0; k < gap; ++k) {
-            const int other = world.neighbour(next + way * k);
+            const int other = world.neighbour(Deck::kSub, next + way * k);
             if (other < 0) continue;
             if (other != world.player()) side = way, gap = k;
             break;
         }
     }
     if (!side) return false;
-    const int next = side > 0 ? world.span().end() : world.span().first - 1;
-    const int other = world.neighbour(next);
+    const int next = side > 0 ? own.end() : own.first - 1;
+    const int other = world.neighbour(Deck::kSub, next);
     if (play.roster.is_open() && (other < 0 || world.war().at(world.player(), other))) {
         click(play, play.panel.alien_button());  // shut the window again
         return true;
     }
     if (other < 0) {
-        if (!world.can_open(next) || world.energy.stored < world.segment_price()) return false;
+        if (!world.can_open(Deck::kSub, next) || world.energy.stored < world.segment_price()) return false;
         step_ = "Opening a new segment";
         return at_bulkhead(play, side, Lock::kBuy);
     }
     if (world.lock_order() || !world.police_count()) return false;
-    const std::vector<Lock> locks = world.locks(next);
+    const std::vector<Lock> locks = world.locks(Deck::kSub, next);
     const auto offers = [&](Lock what) { return std::find(locks.begin(), locks.end(), what) != locks.end(); };
     if (offers(Lock::kCapture)) {
         step_ = "Taking the segment";
@@ -578,7 +627,7 @@ bool Autopilot::tend(const StationPlay& play) {
     // First the climate, spot by spot. The camera does not look to the hull walls: the wide brush reaches there from
     // the rows it sees.
     for (int y = 6; y < kLandRows - 6; y += 4)
-        for (int x = world.span().first_cell() + 2; x < world.span().end_cell(); x += 4) {
+        for (int x = world.span(Deck::kBio).first_cell() + 2; x < world.span(Deck::kBio).end_cell(); x += 4) {
             const LandCell& cell = world.land().at(x, y);
             if (cell.water > 22 || (cell.temperature >= kHot && cell.humidity >= kWet)) continue;
             const int tool = cell.humidity < kWet ? 2 : 3;
@@ -610,10 +659,8 @@ bool Autopilot::tend(const StationPlay& play) {
         const float ground = ground_height(world.land(), x, y);
         return std::array<Vec3, 2>{Vec3{x, y, -ground}, Vec3{x, y, -tall * p.size / 2 - ground}};
     };
-    const auto food = [](const Plant& p) {
-        const char* yield = p.type < 18 ? plant_yield(p.type)[0] : nullptr;
-        return yield && std::string(yield) == kFood;
-    };
+    // Food for the delivery, the rest to sell.
+    const auto food = [](const Plant& p) { return p.type < 18 && plant_yield(p.type)[0]; };
     const Plant* out_of_view = nullptr;
     for (const Plant& plant : world.plants()) {
         if (plant.harvest || !food(plant)) continue;
@@ -840,15 +887,11 @@ bool Autopilot::start_something(const StationPlay& play) {
     const World& world = play.world;
     const int w = play.layout().ui_width, h = play.layout().ui_height;
     plan_.reset();
-    // Mission 6 takes the three segments below its own: the first with the first cargo hold, for more bio deck, the
-    // rest once the delivery is made.
     const bool farm = play.mission == kFarm;
-    const bool hold_waits = std::any_of(world.buffer.begin(), world.buffer.end(), [](const PortablePlacement& p) {
-        return p.type == "hard_plan_crate" && p.content == "cargo_bay";
-    });
-    const int next = farm ? world.span().first - 1 : world.span().end();
-    if (play.mission != kKingdom && world.can_open(next) && world.energy.stored >= world.segment_price() &&
-        (!farm || (world.segments() < 2 && hold_waits) || play.script.variable("stage") >= 2)) {
+    const Span& own = world.span(Deck::kSub);
+    const int next = own.end();
+    if (play.mission != kKingdom && !farm && world.can_open(Deck::kSub, next) &&
+        world.energy.stored >= world.segment_price()) {
         step_ = "Opening a new segment";
         // The right button on the bulkhead brings up the button that opens it.
         if (const std::optional<Rect> button = play.hand.door_button()) {
@@ -856,7 +899,7 @@ bool Autopilot::start_something(const StationPlay& play) {
             say("round " + std::to_string(world.round()) + ": opens a segment");
             return true;
         }
-        const int end = farm ? world.span().first_cell() : world.span().end_cell() - 1;
+        const int end = own.end_cell() - 1;
         if (const std::optional<Point> door = find(play, 0, [=](const Vec3& at) {
                 return cell_of(at.x) == end && cell_of(at.y) >= 2 && cell_of(at.y) < 14;
             })) {

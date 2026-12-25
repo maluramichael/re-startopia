@@ -58,6 +58,7 @@ Station | Collector plasma ball and lightning, node ring, blinking lights | stat
 Station | Three decks of sixteen segments | -
 Station | Open and close segment doors | world_second_segment_is_used,world_segment_before_the_first_is_used,station_both_segments,station_left_bulkhead,mission_1_is_won
 Station | Opening a segment costs the mission's price | station_bulkhead_price
+Station | Bulkheads are bought deck by deck, on the bio deck too | world_bulkheads_are_bought_deck_by_deck,world_the_tuning_can_ask_for_all_decks_first,autopilot_wins_mission_6
 Station | Game rounds and world state | world_rooms_take_their_cells,world_mission_1_energy
 Station | Energy and power supply | world_energy_runs_out,world_mission_1_energy
 Station | Segment upkeep and energy from content visitors | -

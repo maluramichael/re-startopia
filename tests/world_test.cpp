@@ -951,15 +951,16 @@ RE_TEST(world_second_segment_is_used) {
     World world(made_up_game(), 1, two_rooms(1000));
     add_scuzzer(world, 8, 20);
     const RoomPlacement charger{"charger", 24, 10, Deck::kSub, 0};
-    check(world.span().end_cell() == kSegmentCellsAlong && !world.can_place(charger) &&
+    check(world.span(Deck::kSub).end_cell() == kSegmentCellsAlong && !world.can_place(charger) &&
               !world.free_cell(Deck::kSub, 24, 10),
           "shut");
-    check(!world.open_segment(1), "not offered");
+    check(!world.open_segment(Deck::kSub, 1), "not offered");
     world.offer_segment(1);
     world.energy.stored = 99;
-    check(!world.open_segment(1) && world.segments() == 1 && world.energy.stored == 99, "one short of the price");
+    check(!world.open_segment(Deck::kSub, 1) && world.segments() == 1 && world.energy.stored == 99,
+          "one short of the price");
     world.energy.stored = 1000;
-    check(world.open_segment(1) && world.segments() == 2 && world.span().opened == 0, "opened");
+    check(world.open_segment(Deck::kSub, 1) && world.segments() == 2 && world.span(Deck::kSub).opened == 0, "opened");
     check(world.energy.stored == 900, "and paid");
     check(world.can_place(charger) && world.free_cell(Deck::kSub, 24, 10), "the player's");
     world.buffer.push_back({"hard_plan_crate", "charger", 0, 0, Deck::kSub, 0});
@@ -975,7 +976,9 @@ RE_TEST(world_second_segment_is_used) {
                        }) > 0,
           "built");
     check(crossed >= 3 && crossed < 29, "between the leaves");
-    check(rounds_until(world, [&] { return world.span().opened == kBulkheadOpen; }, 221) >= 0, "open after 221 rounds");
+    check(rounds_until(
+              world, [&] { return world.span(Deck::kSub).opened == kBulkheadOpen; }, 221) >= 0,
+          "open after 221 rounds");
 }
 
 // The segment before the first one: its cells count down from -1, and the scripts' number for it goes the other way
@@ -986,12 +989,15 @@ RE_TEST(world_segment_before_the_first_is_used) {
     check(world.segment_numbered(15) == -1 && world.segment_numbered(1) == 1, "the short way round");
     check(segment_of(-1) == -1 && segment_of(-16) == -1 && segment_of(-17) == -2 && within_segment(-1) == 15, "cells");
     world.offer_segment(-1);
-    check(!world.open_segment(1) && !world.open_segment(-2) && world.open_segment(-1), "only the one offered");
-    check(world.span().first == -1 && world.segments() == 2 && world.first_segment() == 0, "one before the first");
+    check(
+        !world.open_segment(Deck::kSub, 1) && !world.open_segment(Deck::kSub, -2) && world.open_segment(Deck::kSub, -1),
+        "only the one offered");
+    check(world.span(Deck::kSub).first == -1 && world.segments() == 2 && world.first_segment() == 0,
+          "one before the first");
     world.offer_segment(1);
-    check(world.open_segment(1) && world.segments() == 3, "and the one behind it");
+    check(world.open_segment(Deck::kSub, 1) && world.segments() == 3, "and the one behind it");
     world.offer_segment(0);
-    check(!world.can_open(0), "nothing to offer that is the player's");
+    check(!world.can_open(Deck::kSub, 0), "nothing to offer that is the player's");
     world.buffer.push_back({"hard_plan_crate", "charger", 0, 0, Deck::kSub, 0});
     check(world.unpack(0, -8, 10, Deck::kSub, 0) && world.room_at(Deck::kSub, -8, 10), "a site in it");
     check(rounds_until(world, [&] { return world.count("charger") == 1; }) > 0, "a scuzzer goes there and builds");
@@ -1004,9 +1010,56 @@ RE_TEST(world_segment_before_the_first_is_used) {
     Reader reader(file);
     Archive in(reader);
     loaded.archive(in);
-    check(loaded.span().first == -1 && loaded.span().count == 3 && loaded.room_at(Deck::kSub, -8, 10), "saved");
+    check(
+        loaded.span(Deck::kSub).first == -1 && loaded.span(Deck::kSub).count == 3 && loaded.room_at(Deck::kSub, -8, 10),
+        "saved");
     steps(world, 500), steps(loaded, 500);
     check(same(world, loaded), "and goes on the same");
+}
+
+// A bulkhead is bought for its deck alone: the other two decks of the segment stay shut until theirs are.
+RE_TEST(world_bulkheads_are_bought_deck_by_deck) {
+    World world(made_up_game(), 1, two_rooms(1000));
+    world.offer_segment(1);
+    check(world.segment_decks() == 3, "three decks of the first segment");
+    check(world.open_segment(Deck::kSub, 1) && world.energy.stored == 900, "the sub deck");
+    check(world.free_cell(Deck::kSub, 24, 10) && !world.free_cell(Deck::kMid, 24, 10) &&
+              !world.free_cell(Deck::kBio, 24, 10),
+          "the other two stay shut");
+    check(world.span(Deck::kMid).count == 1 && world.span(Deck::kBio).count == 1 && world.segment_decks() == 4 &&
+              world.segments() == 2,
+          "one deck more");
+    check(!world.can_open(Deck::kSub, 1) && world.can_open(Deck::kMid, 1), "the next to be had is another");
+    world.lock(Deck::kBio, true);
+    check(world.segment_decks() == 4, "a deck the script shuts still counts, as in the original");
+
+    Bytes file;
+    Archive out(file);
+    world.archive(out);
+    World loaded(made_up_game(), 1, two_rooms(1000));
+    Reader reader(file);
+    Archive in(reader);
+    loaded.archive(in);
+    check(loaded.span(Deck::kSub).count == 2 && loaded.span(Deck::kMid).count == 1, "saved deck by deck");
+    check(loaded.open_segment(Deck::kMid, 1) && loaded.segment_decks() == 5 && loaded.energy.stored == 800,
+          "and bought deck by deck");
+}
+
+// With SEGMENT_MUST_OWN_ALL nothing leads on from a segment while another of its decks is missing.
+RE_TEST(world_the_tuning_can_ask_for_all_decks_first) {
+    const std::string dir = made_up_game();
+    std::ofstream(dir + "/missions/00/build changers in00.txt", std::ios::binary | std::ios::app)
+        << "SEGMENT_MUST_OWN_ALL                                                  1\r\n";
+    World world(dir, 1, two_rooms(1000));
+    world.offer_segment(1);
+    world.offer_segment(2);
+    check(world.open_segment(Deck::kSub, 1), "from the first, which is all the player's");
+    check(!world.can_open(Deck::kSub, 2), "not on from one with a deck missing");
+    check(world.open_segment(Deck::kMid, 1) && !world.can_open(Deck::kSub, 2), "still the bio deck");
+    world.lock(Deck::kBio, true);
+    check(world.can_open(Deck::kSub, 2), "a deck the player may not use is not asked for");
+    world.lock(Deck::kBio, false);
+    check(world.open_segment(Deck::kBio, 1) && world.open_segment(Deck::kSub, 2), "now all of it is there");
 }
 
 // A crate rots by a fiftieth every ten seconds, the first time up to 31 seconds later: after 50 times it is damaged
@@ -1694,7 +1747,7 @@ RE_TEST(world_computer_administrators_have_their_own_part_and_script) {
     check(script.variable("all") == 6 && script.variable("seats") == 2, "both have three decks");
     check(script.variable("flesh") == 1 && other.variable("flesh") == 0, "who is human");
     check(script.variable("greeted") == 1 && other.variable("greeted") == 2, "multitrigger reaches both");
-    check(world.can_open(-1) && !world.can_open(1), "a held segment is not to be had");
+    check(world.can_open(Deck::kSub, -1) && !world.can_open(Deck::kSub, 1), "a held segment is not to be had");
 
     const auto state = [](World& w, MissionRun& s) {
         Bytes out;
@@ -1711,5 +1764,5 @@ RE_TEST(world_computer_administrators_have_their_own_part_and_script) {
     loaded.archive(a);
     again.archive(a);
     check(in.done() && state(loaded, again) == saved, "a saved game carries both");
-    check(!loaded.can_open(1) && again.opponents()[0]->station().energy.stored == 700, "as they were");
+    check(!loaded.can_open(Deck::kSub, 1) && again.opponents()[0]->station().energy.stored == 700, "as they were");
 }

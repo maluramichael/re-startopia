@@ -478,19 +478,27 @@ void Hand::menu_press(const Camera& camera, const World& world) {
             if (room->built()) actions_.push_back("findroom " + room->at.type);
             return;
         }
-        // A bulkhead at either end of the player's segments, once the script offers the one behind it: the large
-        // button that opens it.
-        const Span& own = world.span();
-        const int x = cell_of(at->x);
-        const std::optional<int> behind = x >= own.end_cell() - 1 ? std::optional<int>(own.end())
-                                          : x <= own.first_cell() ? std::optional<int>(own.first - 1)
-                                                                  : std::nullopt;
-        if (!room && behind && !world.locks(*behind).empty()) {
-            door_ = Door{*behind, ui_x_, ui_y_};
-            return;
-        }
+        if (!room && open_door(world, cell_of(at->x), 1)) return;
     }
     cancel(world);
+}
+
+bool Hand::open_door(const World& world, int x, int edge) {
+    const Span& own = world.span(deck_);
+    const std::optional<int> behind = x >= own.end_cell() - edge    ? std::optional<int>(own.end())
+                                      : x < own.first_cell() + edge ? std::optional<int>(own.first - 1)
+                                                                    : std::nullopt;
+    if (!behind || world.locks(deck_, *behind).empty()) return false;
+    door_ = Door{*behind, ui_x_, ui_y_};
+    return true;
+}
+
+// ponytail: the pointer is on the wall where its ray meets the floor behind it; hit the door's mesh if that is not
+// enough.
+bool Hand::bio_door_press(const Camera& camera, const World& world) {
+    if (door_) return door_.reset(), true;
+    const std::optional<Vec3> at = pick(camera, x_, y_);
+    return at && open_door(world, cell_of(at->x), 0);
 }
 
 std::optional<Rect> Hand::door_button() const {
@@ -502,7 +510,7 @@ std::optional<Rect> Hand::door_button() const {
 std::vector<std::pair<Rect, Lock>> Hand::door_buttons(const World& world) const {
     std::vector<std::pair<Rect, Lock>> out;
     if (!door_) return out;
-    const std::vector<Lock> locks = world.locks(door_->segment);
+    const std::vector<Lock> locks = world.locks(deck_, door_->segment);
     Rect at = *door_button();
     const int wide = at.w * static_cast<int>(locks.size());
     at.x = std::max(0, std::min(ui_.ui_width - wide, door_->ui_x - wide / 2));
@@ -877,7 +885,7 @@ bool Hand::press(const Camera& camera, World& world) {
             if (!at.contains(ui_x_, ui_y_)) continue;
             if (lock != Lock::kBuy) {
                 if (!world.order_lock(segment, deck_, lock)) return false;
-            } else if (!world.open_segment(segment)) {
+            } else if (!world.open_segment(deck_, segment)) {
                 if (world.energy.stored < world.segment_price())
                     shortfall_ = {world.segment_price(), world.energy.stored};
                 return false;
@@ -1438,37 +1446,8 @@ void Hand::draw_crate(const World& world, std::vector<Layer>& out) {
     out.push_back({&image, ui_.place(*at)});
 }
 
-void Hand::draw(const World& world, std::vector<Layer>& out) {
+void Hand::draw_door(const World& world, std::vector<Layer>& out) {
     const auto add = [&](const Rect& r, const Image& image) { out.push_back({&image, ui_.place(r)}); };
-    for (int i = 0; i < kBufferSlots && !world.buffer.empty(); ++i) {
-        const bool filled = i < static_cast<int>(world.buffer.size()), marked = i == selected_;
-        const Image* icon = nullptr;
-        std::string what;
-        if (filled) {
-            what = cargo_icon(world.buffer[static_cast<size_t>(i)].type, world.buffer[static_cast<size_t>(i)].content);
-            icon = &art("Pattern Buffer Icons/" + what);
-        }
-        add(slot(i, ui_.ui_width, ui_.ui_height),
-            picture((marked ? "*slot " : " slot ") + what, slot(i), "", icon, kWhite, marked ? kMarkBack : kSlotBack));
-    }
-    // What the chosen crate holds, or the room of the menu's blueprint.
-    if (const PortablePlacement* const chosen = crate(world)) {
-        const std::string name = crate_name(*chosen);
-        const Rect at{40, ui_.ui_height - 44, 146, 18};
-        add(at, picture("what " + name, at, name, nullptr, kCyan, kListBack));
-    }
-    for (const auto& [which, label] : kCorner) {
-        if (!shown(world, which)) continue;
-        const Rect r = button(which, ui_.ui_width, ui_.ui_height);
-        add(r, picture(std::string("button ") + label, r, label, nullptr, kWhite, kMarkBack));
-    }
-    draw_window(world, out);
-    draw_room(world, out);
-    draw_room_panel(world, out);
-    draw_factory(world, out);
-    draw_hold(world, out);
-    draw_alien(world, out);
-    draw_crate(world, out);
     for (const auto& [at, lock] : door_buttons(world)) {
         if (lock != Lock::kBuy) {
             // Greyed while there is no security scuzzer to do it.
@@ -1500,6 +1479,40 @@ void Hand::draw(const World& world, std::vector<Layer>& out) {
         }
         add(at, image);
     }
+}
+
+void Hand::draw(const World& world, std::vector<Layer>& out) {
+    const auto add = [&](const Rect& r, const Image& image) { out.push_back({&image, ui_.place(r)}); };
+    for (int i = 0; i < kBufferSlots && !world.buffer.empty(); ++i) {
+        const bool filled = i < static_cast<int>(world.buffer.size()), marked = i == selected_;
+        const Image* icon = nullptr;
+        std::string what;
+        if (filled) {
+            what = cargo_icon(world.buffer[static_cast<size_t>(i)].type, world.buffer[static_cast<size_t>(i)].content);
+            icon = &art("Pattern Buffer Icons/" + what);
+        }
+        add(slot(i, ui_.ui_width, ui_.ui_height),
+            picture((marked ? "*slot " : " slot ") + what, slot(i), "", icon, kWhite, marked ? kMarkBack : kSlotBack));
+    }
+    // What the chosen crate holds, or the room of the menu's blueprint.
+    if (const PortablePlacement* const chosen = crate(world)) {
+        const std::string name = crate_name(*chosen);
+        const Rect at{40, ui_.ui_height - 44, 146, 18};
+        add(at, picture("what " + name, at, name, nullptr, kCyan, kListBack));
+    }
+    for (const auto& [which, label] : kCorner) {
+        if (!shown(world, which)) continue;
+        const Rect r = button(which, ui_.ui_width, ui_.ui_height);
+        add(r, picture(std::string("button ") + label, r, label, nullptr, kWhite, kMarkBack));
+    }
+    draw_window(world, out);
+    draw_room(world, out);
+    draw_room_panel(world, out);
+    draw_factory(world, out);
+    draw_hold(world, out);
+    draw_alien(world, out);
+    draw_crate(world, out);
+    draw_door(world, out);
 }
 
 }  // namespace startopia

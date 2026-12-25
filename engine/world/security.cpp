@@ -42,7 +42,8 @@ std::optional<RoomPlacement> brig_plan(const World& world, int cells_a_row) {
     RoomPlacement room{"brig", 0, 0, Deck::kSub, 0};
     room.along = 2 * cells_a_row, room.across = 7;
     for (room.y = 1; room.y < kSegmentCellsAcross - 1; ++room.y)
-        for (room.x = world.span().first_cell() + 1; room.x < world.span().end_cell() - 1; ++room.x) {
+        for (room.x = world.span(Deck::kSub).first_cell() + 1; room.x < world.span(Deck::kSub).end_cell() - 1;
+             ++room.x) {
             if (!world.can_place(room)) continue;
             room.fittings = {{"door", room.x, room.y + 3, 3}, {"door", room.x + room.along - 1, room.y + 3, 1}};
             for (int i = 0; i < cells_a_row; ++i) {
@@ -251,7 +252,7 @@ void World::police(Scuzzer& s) {
     const auto around = [&](int x, int y) {
         std::vector<int> cells;
         for (const auto& [dx, dy] : {std::array<int, 2>{0, -1}, {1, 0}, {0, 1}, {-1, 0}})
-            if (span_.has(segment_of(x + dx)) && y + dy >= 0 && y + dy < kSegmentCellsAcross &&
+            if (span(s.deck).has(segment_of(x + dx)) && y + dy >= 0 && y + dy < kSegmentCellsAcross &&
                 !blocked(s.deck, x + dx, y + dy))
                 cells.push_back(grid_cell(x + dx, y + dy));
         return cells;
@@ -291,7 +292,7 @@ void World::police(Scuzzer& s) {
     // To some cell in the neighbourhood, and on to the next (the exe, 0x43B2D0).
     if (s.job == Job::kIdle) {
         const int x = s.x + watch_.next() % 11 - 5, y = s.y + watch_.next() % 11 - 5;
-        if (!span_.has(segment_of(x)) || y < 0 || y >= kSegmentCellsAcross || blocked(s.deck, x, y)) return;
+        if (!span(s.deck).has(segment_of(x)) || y < 0 || y >= kSegmentCellsAcross || blocked(s.deck, x, y)) return;
         s.job = Job::kPatrol, s.target = grid_cell(x, y);
     }
     if (approach(s, {s.target})) s.job = Job::kIdle;
@@ -445,7 +446,7 @@ void World::panic(Peep& p) {
     int x = p.x + watch_.next() % 5, y = p.y + watch_.next() % 5;
     x -= watch_.next() % 5, y -= watch_.next() % 5;
     if (y < 0 || y >= kSegmentCellsAcross) y = p.y;
-    if (span_.has(segment_of(x)) && !blocked(p.deck, x, y)) p.target = grid_cell(x, y);
+    if (span(p.deck).has(segment_of(x)) && !blocked(p.deck, x, y)) p.target = grid_cell(x, y);
 }
 
 // The exe, 0x4A8A80: from a few cells away at the room, for as long as that goes on shooting at it.
@@ -471,7 +472,7 @@ double World::laser_power(const Peep& p) const {
     const double least = data_.real("PEEP_LASER_POWER_UNSKILLED"), most = data_.real("PEEP_LASER_POWER_SKILLED");
     const double power = least + (most - least) * p.talent[0] / kRankMost;
     const auto holds = [&](int n) {
-        return p.side ? (held_[static_cast<size_t>(p.side)] >> (n & 15) & 1) != 0 : span_.has(n);
+        return p.side ? (held_[static_cast<size_t>(p.side)] >> (n & 15) & 1) != 0 : span(p.deck).has(n);
     };
     const int s = segment_of(p.x), over = within_segment(p.x) < kSegmentCellsAlong / 2 ? -2 : 2;
     return p.spy || holds(s) || holds(s - 1) || holds(s + 1) || holds(s + over) ? power : power / 10;

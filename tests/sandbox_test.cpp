@@ -173,7 +173,7 @@ RE_TEST_DATA(sandbox_goals) {
         Game game(dir, rules(kRowWinTerritory, 0));  // 4 segment decks
         check(!won(game), "three decks of one segment");
         game.world.offer_segment(1);
-        check(game.world.open_segment(1) && won(game), "Win Territory");
+        check(game.world.open_segment(Deck::kSub, 1) && won(game), "Win Territory");
     }
     {
         Game game(dir, rules(kRowWinResearch, 1));  // 2 discoveries
@@ -268,12 +268,18 @@ RE_TEST_DATA(sandbox_computer_players) {
 RE_TEST_DATA(sandbox_war_takes_the_idle_player) {
     const std::string dir = game_dir + "/app";
     Game game(dir, rules(kRowAis, 1));
+    // Its sub deck is taken up to the player's, bulkhead by bulkhead: by itself it only does that as it runs out of
+    // room there.
+    World& theirs = game.script.opponents()[0]->station();
+    theirs.energy.stored += 16 * theirs.segment_price();
     while (game.world.round() < kHour && game.script.result() == MissionRun::Result::kRunning) {
+        theirs.open_segment(Deck::kSub, theirs.span(Deck::kSub).first - 1);
         game.world.step();
         game.script.step(game.world);
     }
     std::printf("the player, doing nothing, has lost in round %d\n", game.world.round());
-    check(game.script.result() == MissionRun::Result::kLost && !game.world.segments(), "its station is taken");
+    check(game.script.result() == MissionRun::Result::kLost && !game.world.span(Deck::kSub).count,
+          "its station is taken");
     // Nothing is left to play, and that must not bring the engine down.
     for (int i = 0; i < 600; ++i) {
         game.world.step();

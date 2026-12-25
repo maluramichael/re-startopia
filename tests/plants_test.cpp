@@ -28,7 +28,7 @@ constexpr int kMission = 5;  // the one that asks for food
 // The first cell a plant may stand on whose spot gives that type a rate the caller likes.
 template <class Wanted>
 std::optional<std::array<int, 2>> spot(const World& world, int type, Wanted wanted) {
-    for (int x = world.span().first_cell(); x < world.span().end_cell(); x += 2)
+    for (int x = world.span(Deck::kSub).first_cell(); x < world.span(Deck::kSub).end_cell(); x += 2)
         for (int y = 2; y <= 30; y += 2)
             if (world.plantable(x, y) && wanted(world.plant_growth(type, x, y))) return std::array<int, 2>{x, y};
     return std::nullopt;

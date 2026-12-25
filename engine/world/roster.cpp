@@ -79,7 +79,8 @@ std::vector<int> opponents(const World& world) {
     for (int other = 0; other < kStationSides; ++other) {
         if (other == world.player() || world.war().is_out(other)) continue;
         for (int segment = 0; segment < 16; ++segment)
-            if (world.holder(segment) == other + 1) {
+            if (world.holder(Deck::kSub, segment) == other + 1 || world.holder(Deck::kMid, segment) == other + 1 ||
+                world.holder(Deck::kBio, segment) == other + 1) {
                 out.push_back(other);
                 break;
             }

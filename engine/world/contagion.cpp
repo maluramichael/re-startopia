@@ -191,7 +191,7 @@ bool World::run(Vermin& v) {
             return (cell * 256 + 128 + step + 256 * 4) / 256 - 4;
         };
         const int x = spot(v.x), y = spot(v.y);
-        if (span_.has(segment_of(x)) && y >= 0 && y < kSegmentCellsAcross && !blocked(v.deck, x, y))
+        if (span(v.deck).has(segment_of(x)) && y >= 0 && y < kSegmentCellsAcross && !blocked(v.deck, x, y))
             v.target = grid_cell(x, y);
         return true;
     }
@@ -201,7 +201,7 @@ bool World::run(Vermin& v) {
     const bool wide = std::abs(dx) >= std::abs(dy);
     for (const int* step : {wide ? along : across, wide ? across : along}) {
         const int x = v.x + step[0], y = v.y + step[1];
-        if ((!step[0] && !step[1]) || blocked(v.deck, x, y) || !passes(v.x, x, y)) continue;
+        if ((!step[0] && !step[1]) || blocked(v.deck, x, y) || !passes(v.deck, v.x, x, y)) continue;
         v.from_x = v.x, v.from_y = v.y, v.x = x, v.y = y;
         v.walked = 0, v.heading = heading_of(step[0], step[1]);
         return true;

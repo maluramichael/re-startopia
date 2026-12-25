@@ -842,10 +842,10 @@ RE_TEST_DATA(station_blueprint_shows_the_room) {
     World longer(dir, 1, start);
     longer.energy.stored = 100000;
     longer.offer_segment(-1);
-    longer.open_segment(-1);
-    check(longer.span().first == -1, "a segment before the first");
+    longer.open_segment(Deck::kSub, -1);
+    check(longer.span(Deck::kSub).first == -1, "a segment before the first");
     for (const char* type : {"port", "cargo_bay"})
-        for (int x = longer.span().first_cell(); x < longer.span().end_cell(); ++x)
+        for (int x = longer.span(Deck::kSub).first_cell(); x < longer.span(Deck::kSub).end_cell(); ++x)
             for (int y = 0; y < kSegmentCellsAcross; ++y) {
                 const RoomPlacement at{type, x, y, Deck::kSub, y && room_at_wall(type) ? 2 : 0};
                 if (!longer.can_place(at)) continue;

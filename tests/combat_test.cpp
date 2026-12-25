@@ -72,9 +72,9 @@ RE_TEST_DATA(combat_two_sides_meet_the_stronger_wins) {
     for (const bool own_stronger : {true, false}) {
         Battle battle(game_dir);
         World& world = battle.world;
-        world.offer_segment(world.span().end());
-        check(world.open_segment(world.span().end()), "a segment to run to");
-        world.hold(1, 1 << (world.span().end() & 15));  // the intruders come from next door
+        world.offer_segment(world.span(Deck::kSub).end());
+        check(world.open_segment(Deck::kSub, world.span(Deck::kSub).end()), "a segment to run to");
+        world.hold(1, 1 << (world.span(Deck::kSub).end() & 15));  // the intruders come from next door
         const int own = own_stronger ? 4 : 1, other = own_stronger ? 1 : 4;
         for (int i = 0; i < own; ++i) battle.put("gor", 2 + i, 12);
         for (int i = 0; i < other; ++i) battle.put("gor", 2 + i, 17, 1);
@@ -150,7 +150,7 @@ RE_TEST_DATA(combat_rooms_take_damage_and_the_column_shoots_intruders) {
     battle.add({"lavotron", 2, 12});
     const size_t lavotron = world.rooms().size() - 1;
     const int intruder = battle.put("gor", 8, 14, 1);
-    world.hold(1, 1 << (world.span().end() & 15));
+    world.hold(1, 1 << (world.span(Deck::kSub).end() & 15));
     world.mark_room(lavotron, 1, 1);
     battle.steps(10 * World::kRoundsPerSecond);
     check(world.rooms()[lavotron].wear > 0, "the room is damaged");
@@ -170,7 +170,7 @@ RE_TEST_DATA(combat_lasers_are_weak_far_from_home) {
     for (const bool next_door : {false, true}) {
         Battle battle(game_dir);
         World& world = battle.world;
-        if (next_door) world.hold(1, 1 << (world.span().end() & 15));
+        if (next_door) world.hold(1, 1 << (world.span(Deck::kSub).end() & 15));
         battle.put("gor", 8, 14, 1);
         const int victim = battle.put("siren", 8, 17);
         world.mark_peep(victim, 1, 1);

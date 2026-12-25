@@ -66,6 +66,7 @@ private:
     // Mission 7: grows towards the nearer opponent and, once there, declares war and takes its segments.
     bool conquer(const StationPlay& play);
     // Right-clicks the bulkhead at that end of the station, or presses the button it brought up.
+    bool expand_farm(const StationPlay& play);
     bool at_bulkhead(const StationPlay& play, int side, Lock what);
     // Mission 6, on the bio deck: brushes the land hot and wet and marks the food plants, a few clicks at a time.
     // false if nothing is to be done there now.

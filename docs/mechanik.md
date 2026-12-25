@@ -11,7 +11,7 @@ Stand 18.12.2026, aus Handbuch und Spielberichten in eigenen Worten. **(doppelt)
 - **Vergnügungsdeck** (Entertainment / Pleasure): Läden, Unterhaltung, Wohnen. (doppelt)
 - **Biodeck:** formbare Landschaft für Landwirtschaft und Erholung. (doppelt)
 - Segmentgröße 16 x 32 Felder. (einfach)
-- Segment öffnen: Rechtsklick aufs Schott, bestätigen, kostet Energie. Leeres Segment gehört sofort dem Öffner, besetztes führt zum Kampf. (doppelt)
+- Segment öffnen: Rechtsklick aufs Schott, bestätigen, kostet Energie. Jedes Deck eines Segments wird einzeln gekauft, je zum vollen Preis; Besitz, Schlösser und Eroberung gelten je Deck. Ein leeres Segmentdeck gehört sofort dem Öffner, ein besetztes führt zum Kampf. (belegt, Exe `0x4FB3A0`, `0x4FAC80`)
 - Schott über einem Gebäude schließen zerstört es (es bleiben Kisten und Müll). Schotten auf dem Biodeck sind halbrund. (einfach)
 
 ### Aliens
@@ -180,7 +180,7 @@ Forschungsketten (einfach):
 - Erobern: das ferne Schloss im angegriffenen Segment deaktivieren; Segment samt Bauten wechselt den Besitzer. Abwehren: eigenes Schloss reaktivieren. (einfach)
 - Waffen beziehen Strom aus dem eigenen Netz, je weiter weg, desto schwächer. (doppelt)
 - Beim Erobern: feindliche Droiden zerstören sich, Personal wird neutral. (doppelt)
-- Man muss alle Decks eines Segments halten, bevor man weiter vorrückt. Wer alle Technikdeck-Segmente mit Sammlern verliert, scheidet aus. (einfach)
+- Nur mit dem Tuningwert `SEGMENT_MUST_OWN_ALL` (Vorgabe 0, keine Mission setzt ihn) muss man alle erlaubten Decks eines Segments halten, bevor man von dort vorrückt (belegt, Exe `0x4FAF20`). Wer alle Technikdeck-Segmente mit Sammlern verliert, scheidet aus. (einfach)
 - Nichts (Waffen, Droiden, Personen) in feindliches Gebiet beamen. (einfach)
 
 Kampfwerte (einfach):

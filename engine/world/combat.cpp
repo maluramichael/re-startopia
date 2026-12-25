@@ -99,7 +99,7 @@ void World::mark_muster(int number, int by) {
 
 // The exe, 0x41FB50: any number of them, one a cell.
 int World::place_muster(int side, Deck deck, int x, int y) {
-    if (!span_.has(segment_of(x)) || y < 0 || y >= kSegmentCellsAcross || blocked(deck, x, y)) return 0;
+    if (!span(deck).has(segment_of(x)) || y < 0 || y >= kSegmentCellsAcross || blocked(deck, x, y)) return 0;
     for (const Muster& m : musters_)
         if (m.side == side && m.deck == deck && m.x == x && m.y == y) return 0;
     musters_.push_back({++muster_numbers_, side, deck, x, y, 0});

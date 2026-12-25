@@ -91,7 +91,7 @@ float World::plant_growth(int type, int x, int y) const {
 // The exe, 0x44C7A0 and 0x44CB80: every second cell in both directions, not along the walls, nothing on it or next to
 // it.
 bool World::plantable(int x, int y) const {
-    if ((x & 1) || (y & 1) || y < 1 || y > 30 || !span_.has(segment_of(x))) return false;
+    if ((x & 1) || (y & 1) || y < 1 || y > 30 || !span(Deck::kBio).has(segment_of(x))) return false;
     if (blocked(Deck::kBio, x, y) || blocked(Deck::kBio, x - 1, y) || blocked(Deck::kBio, x + 1, y) ||
         blocked(Deck::kBio, x, y - 1) || blocked(Deck::kBio, x, y + 1))
         return false;

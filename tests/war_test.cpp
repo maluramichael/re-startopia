@@ -50,13 +50,13 @@ struct Front {
         of.offer_segment(n);
         const int had = of.energy.stored;
         of.energy.stored = had + of.segment_price();
-        check(of.open_segment(n), "segment " + std::to_string(segment));
+        check(of.open_segment(Deck::kSub, n), "segment " + std::to_string(segment));
     }
     // A security scuzzer for that station, beside its lift.
     static void guard(World& of) {
         of.buffer.push_back({"scutter_crate", kPoliceScutter, 0, 0, Deck::kSub, 0});
         const int police = of.police_count();
-        for (int x = of.span().first_cell() + 2; x < of.span().end_cell(); ++x)
+        for (int x = of.span(Deck::kSub).first_cell() + 2; x < of.span(Deck::kSub).end_cell(); ++x)
             if (of.unpack(of.buffer.size() - 1, x, 16, Deck::kSub, 0)) break;
         check(of.police_count() == police + 1, "the crate became a scuzzer");
         check(std::any_of(of.scuzzers().begin(), of.scuzzers().end(), [](const Scuzzer& s) { return s.police; }),
@@ -69,7 +69,7 @@ struct Front {
         for (int i = 0; i < 10 * kMinute && of.lock_order(); ++i) step(1);
         return !of.lock_order();
     }
-    std::vector<Lock> locks(World& of, int segment) { return of.locks(of.segment_numbered(segment)); }
+    std::vector<Lock> locks(World& of, int segment) { return of.locks(Deck::kSub, of.segment_numbered(segment)); }
     Bytes state() {
         Bytes out;
         Archive a(out);
@@ -113,11 +113,12 @@ RE_TEST_DATA(war_the_player_breaches_captures_and_ends_an_administrator) {
     const int began = world.round();
     check(f.work(world, 2, Lock::kBreach), "the scuzzer gets through");
     check(world.round() - began >= 60 * World::kRoundsPerSecond, "not before the lock time");
-    check(f.locks(world, 2) == std::vector<Lock>{Lock::kCapture, Lock::kRelock} && world.span().broken == 2,
+    check(f.locks(world, 2) == std::vector<Lock>{Lock::kCapture, Lock::kRelock} && world.span(Deck::kSub).broken == 2,
           "broken open");
     check(f.work(world, 2, Lock::kCapture), "and takes it");
-    check(world.segments() == 3 && f.foe().segments() == 1, "the segment changes hands");
-    check(world.holder(2) == 1 && world.war().breached == 0, "and its lock is shut");
+    check(world.span(Deck::kSub).count == 3 && f.foe().span(Deck::kSub).count == 1, "the deck segment changes hands");
+    check(world.span(Deck::kMid).count == 1 && f.foe().span(Deck::kMid).count == 1, "the other decks stay");
+    check(world.holder(Deck::kSub, 2) == 1 && world.war().breached == 0, "and its lock is shut");
 
     check(!f.foe().rooms().empty() && f.foe().count("collector") == 1, "the base");
     const size_t rooms = f.foe().rooms().size();
@@ -126,7 +127,7 @@ RE_TEST_DATA(war_the_player_breaches_captures_and_ends_an_administrator) {
     check(world.standing("collector") == 1 && world.rooms().size() >= rooms, "the rooms are the player's");
     check(std::none_of(world.rooms().begin(), world.rooms().end(), [](const Room& r) { return r.switched_on; }),
           "switched off");
-    check(f.foe().segments() == 0 && world.war().is_out(1), "without a collector it is out");
+    check(f.foe().span(Deck::kSub).count == 0 && world.war().is_out(1), "without a collector it is out");
     check(f.foe().scuzzers().empty() && residents(f.foe()) == 0,
           "its droids have stopped: " + std::to_string(f.foe().scuzzers().size()) + " droids, " +
               std::to_string(residents(f.foe())) + " residents");
@@ -143,24 +144,32 @@ RE_TEST_DATA(war_the_computer_attacks_on_its_own_and_takes_a_segment) {
     const int segment = world.segment_numbered(1);
     world.add_room({"lavotron", segment * kSegmentCellsAlong + 4, 4, Deck::kSub, 0},
                    room_footprint({"lavotron", 0, 0, Deck::kSub, 0}));
-    resident(world, "siren", 1, 20);
     Front::guard(f.foe());
     int war = 0, broken = 0;
-    for (int i = 0; i < 90 * kMinute && world.segments() == 2; ++i) {
+    for (int i = 0; i < 90 * kMinute && world.span(Deck::kSub).count == 2; ++i) {
         f.step(1);
         if (!war && world.war().at(1, 0)) war = i;
-        if (!broken && world.war().breached) broken = i;
+        // Some of the player's people are in that segment as the door opens; they stroll, so not all may stay.
+        if (!broken && world.war().breached) {
+            broken = i;
+            for (int y = 8; y <= 24; y += 4) resident(world, "siren", 1, y);
+        }
     }
     check(war > 0, "it declares war");
     check(broken > war, "and breaks a bulkhead open");
-    check(world.segments() == 1 && f.foe().segments() == 3,
-          "and takes the segment: " + std::to_string(world.segments()) + " to " + std::to_string(f.foe().segments()) +
-              ", war " + std::to_string(war) + ", breach " + std::to_string(broken));
+    check(world.span(Deck::kSub).count == 1 && f.foe().span(Deck::kSub).count == 3,
+          "and takes the segment: " + std::to_string(world.span(Deck::kSub).count) + " to " +
+              std::to_string(f.foe().span(Deck::kSub).count) + ", war " + std::to_string(war) + ", breach " +
+              std::to_string(broken));
     const auto lavotron = std::find_if(f.foe().rooms().begin(), f.foe().rooms().end(),
                                        [](const Room& r) { return r.at.type == "lavotron"; });
     // (Its Computer switches it on again.)
     check(lavotron != f.foe().rooms().end(), "the room is its own now");
-    check(residents(world) == 0, "the siren works for nobody");
+    const auto sirens =
+        std::count_if(f.foe().peeps().begin(), f.foe().peeps().end(), [](const Peep& p) { return p.race == "siren"; });
+    check(sirens > 0 && std::none_of(f.foe().peeps().begin(), f.foe().peeps().end(),
+                                     [](const Peep& p) { return p.race == "siren" && p.resident; }),
+          "who was there works for nobody: " + std::to_string(sirens));
 }
 
 // Mission 7 is lost when the opponent takes the segment with the player's only energy collector.
@@ -169,7 +178,7 @@ RE_TEST_DATA(mission_7_is_lost_when_the_opponent_takes_the_base) {
     World& world = f.world;
     Front::grow(f.foe(), 2);
     Front::grow(f.foe(), 1);
-    const RoomPlacement collector{"collector", world.span().first_cell() + 4, 4, Deck::kSub, 0};
+    const RoomPlacement collector{"collector", world.span(Deck::kSub).first_cell() + 4, 4, Deck::kSub, 0};
     world.add_room(collector, room_footprint(collector));
     Front::guard(f.foe());
     for (int i = 0; i < 90 * kMinute && f.script.result() == MissionRun::Result::kRunning; ++i) f.step(1);
@@ -262,7 +271,7 @@ RE_TEST_DATA(war_the_switch_and_the_bulkhead_buttons) {
     const auto door = [&](const char* name) {
         if (!folder) return;
         const Camera before = play.camera;
-        play.camera.position = {world.span().end_cell() * kCellSize - 1700.0f, 16.0f * kCellSize, -650};
+        play.camera.position = {world.span(Deck::kSub).end_cell() * kCellSize - 1700.0f, 16.0f * kCellSize, -650};
         play.camera.yaw = 1536, play.camera.pitch = 120;
         play.settle(0);
         shot(name);
@@ -283,7 +292,7 @@ RE_TEST_DATA(war_the_switch_and_the_bulkhead_buttons) {
     door("war-door-shut");
 
     // Looking at the bulkhead into the opponent's part.
-    const float x = (world.span().end_cell() - 0.5f) * kCellSize, y = 16 * kCellSize;
+    const float x = (world.span(Deck::kSub).end_cell() - 0.5f) * kCellSize, y = 16 * kCellSize;
     play.camera.position = {x, y, -1800};
     play.camera.pitch = 400;
     play.settle(0);

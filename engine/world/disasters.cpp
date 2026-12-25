@@ -71,11 +71,11 @@ bool World::flee(Peep& p) {
 
 // The exe, 0x4A9C30: to a spot of that segment by chance, over the lift if it is on another deck.
 bool World::flee_to(Peep& p, Deck deck, int segment) {
-    if (!span_.has(segment) || locked(deck)) return false;
+    if (!span(deck).has(segment) || locked(deck)) return false;
     Ways from = ways(p.deck, p.x, p.y);
     if (deck != p.deck) {
         int lift = -1;
-        for (const int cell : lift_cells())
+        for (const int cell : lift_cells(p.deck, deck))
             if (from.steps[cell] >= 0 && (lift < 0 || from.steps[cell] < from.steps[lift])) lift = cell;
         if (lift < 0) return false;
         from = ways(deck, grid_x(lift), grid_y(lift));
@@ -109,7 +109,7 @@ std::vector<Rock> World::rocks(Deck deck, float into) const {
 }
 
 void World::meteor_shower(Deck deck, int segment, int quantity) {
-    if (span_.has(segment) && quantity > 0) showers_.push_back({deck, segment, quantity, {}});
+    if (span(deck).has(segment) && quantity > 0) showers_.push_back({deck, segment, quantity, {}});
 }
 
 // The exe, 0x411F10: of every cell with a room so many in 16 get a blow. Each segment deck has dice of its own.
@@ -117,7 +117,7 @@ void World::quake(int strength, std::optional<int> segment, std::optional<Deck> 
     quake_ = {round_, segment, deck};
     for (const Deck d : {Deck::kSub, Deck::kMid, Deck::kBio}) {
         if (deck && d != *deck) continue;
-        for (int s = span_.first; s < span_.end(); ++s) {
+        for (int s = span(d).first; s < span(d).end(); ++s) {
             if (segment && s != *segment) continue;
             LevelRandom dice{static_cast<uint32_t>(((first_segment_ + s) & 15) + static_cast<int>(d) + round_)};
             for (int y = 0; y < kSegmentCellsAcross; ++y)
@@ -184,7 +184,7 @@ void World::strike(Deck deck, int x, int y) {
     };
     for (int cy = std::max(0, top); cy < std::min(kSegmentCellsAcross, top + kReach); ++cy)
         for (int cx = left; cx < left + kReach; ++cx)
-            if (span_.has(segment_of(cx)))
+            if (span(deck).has(segment_of(cx)))
                 if (Room* const room = room_on(deck, cx, cy)) hit(*room, power);
     for (Peep& p : peeps_)
         if (within(p.deck, p.x, p.y)) hurt(p, power);

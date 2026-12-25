@@ -16,7 +16,8 @@ struct War {
     // it (0x4DDC10, Player update 0x4D9EA0).
     static constexpr int kFeud = 100, kPeaceRounds = 36;
     std::array<int, kStationSides * kStationSides> feud{};  // [a * kStationSides + b], the same both ways
-    int breached = 0;      // bit n: the bulkhead between the scripts' segments n and n + 1 stands broken open
+    // Bit 16 * deck + n: that deck's bulkhead between the scripts' segments n and n + 1 stands broken open.
+    long long breached = 0;
     int out = 0;           // bit per player: eliminated
     bool possible = true;  // not DISABLE_WAR
 

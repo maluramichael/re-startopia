@@ -263,13 +263,13 @@ bool World::can_place(const RoomPlacement& at) const {
     }
     // Inside one segment, a cell from its walls and from the ends of the deck.
     const int within = within_segment(at.x);
-    if (!span_.has(segment_of(at.x)) || within < 1 || within + f.along > kSegmentCellsAlong - 1) return false;
+    if (!span(at.deck).has(segment_of(at.x)) || within < 1 || within + f.along > kSegmentCellsAlong - 1) return false;
     if (room_at_wall(at.type) ? at.quarter_turns != (at.y ? 2 : 0) || (at.y && at.y + f.across != kSegmentCellsAcross)
                               : at.y < 1 || at.y + f.across > kSegmentCellsAcross - 1)
         return false;
 
     std::vector<Area> taken;
-    for (int base = span_.first_cell(); base < span_.end_cell(); base += kSegmentCellsAlong)
+    for (int base = span(at.deck).first_cell(); base < span(at.deck).end_cell(); base += kSegmentCellsAlong)
         for (const Area& lift : kLifts) taken.push_back({base + lift.x, lift.y, lift.along, lift.across});
     for (const Room& room : rooms_)
         if (room.at.deck == at.deck) taken.push_back({room.at.x, room.at.y, room.size.along, room.size.across});
@@ -315,7 +315,7 @@ std::vector<std::array<int, 2>> World::blocked_cells(const RoomPlacement& at) co
 }
 
 bool World::free_cell(Deck deck, int x, int y) const {
-    if (!span_.has(segment_of(x)) || y < 0 || y >= kSegmentCellsAcross || room_at(deck, x, y)) return false;
+    if (!span(deck).has(segment_of(x)) || y < 0 || y >= kSegmentCellsAcross || room_at(deck, x, y)) return false;
     for (const Area& lift : kLifts) {
         const int lx = within_segment(x);
         if (lx >= lift.x && lx < lift.x + lift.along && y >= lift.y && y < lift.y + lift.across) return false;
@@ -718,10 +718,24 @@ void World::lock(Deck deck, bool locked) {
 }
 
 int World::segment_decks() const {
-    int open = 0;
-    for (const Deck deck : {Deck::kSub, Deck::kMid, Deck::kBio})
-        open += std::find(locked_.begin(), locked_.end(), deck) == locked_.end();
-    return open * span_.count;
+    int owned = 0;
+    for (const Span& s : spans_) owned += s.count;
+    return owned;
+}
+
+int World::segments() const {
+    int out = 0;
+    for (int n = -kGridSegmentsBefore; n < kGridSegments - kGridSegmentsBefore; ++n)
+        out += std::any_of(spans_.begin(), spans_.end(), [n](const Span& s) { return s.has(n); });
+    return out;
+}
+
+bool World::may_advance(Deck deck, int n) const {
+    if (!tuned("SEGMENT_MUST_OWN_ALL", 0)) return true;
+    const int from = n < span(deck).first ? span(deck).first : span(deck).end() - 1;
+    for (const Deck other : {Deck::kSub, Deck::kMid, Deck::kBio})
+        if (!locked(other) && !span(other).has(from)) return false;
+    return true;
 }
 
 void World::add_portable(const PortablePlacement& p) {
@@ -762,14 +776,14 @@ bool World::order(const RoomPlacement& at) {
     return true;
 }
 
-bool World::open_segment(int n) {
-    if (!can_open(n) || energy.stored < segment_price()) return false;
+bool World::open_segment(Deck deck, int n) {
+    if (!can_open(deck, n) || energy.stored < segment_price()) return false;
     energy.take(segment_price());
-    offered_ &= ~(1 << (n & 15));
-    span_.moving = n < span_.first ? span_.first : n;
-    span_.first = std::min(span_.first, n);
-    ++span_.count;
-    span_.opened = 0;
+    Span& own = spans_[static_cast<size_t>(deck)];
+    own.moving = n < own.first ? own.first : n;
+    own.first = std::min(own.first, n);
+    ++own.count;
+    own.opened = 0;
     ++revision_;
     return true;
 }
@@ -785,7 +799,7 @@ const Room* World::room_at(Deck deck, int x, int y) const {
 void World::step() {
     ++round_;
     // With its last segment taken there is nothing left to play, only the clock of the scripts.
-    if (!span_.count) return;
+    if (!segment_decks()) return;
     land_.step();
     grow();
     if (round_ % (60 * kRoundsPerSecond) == 0) {
@@ -803,9 +817,10 @@ void World::step() {
     price_tags_.erase(std::remove_if(price_tags_.begin(), price_tags_.end(),
                                      [&](const PriceTag& tag) { return round_ - tag.round >= kPriceTagRounds; }),
                       price_tags_.end());
-    if (span_.opened < kBulkheadOpen) {
-        span_.opened = std::min(kBulkheadOpen, span_.opened + 16);
-        revision_ += span_.opened == kBulkheadOpen;
+    for (Span& s : spans_) {
+        if (s.opened >= kBulkheadOpen) continue;
+        s.opened = std::min(kBulkheadOpen, s.opened + 16);
+        revision_ += s.opened == kBulkheadOpen;
     }
     spoil();
     const auto collectors = std::count_if(rooms_.begin(), rooms_.end(),
