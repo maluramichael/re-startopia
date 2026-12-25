@@ -32,6 +32,7 @@ struct Span {
     int first = 0, count = 1;
     int moving = 0;              // the bulkhead opened last: the one between the segments moving - 1 and moving
     int opened = kBulkheadOpen;  // how far that has opened; all others stand open
+    int broken = 0;  // bulkheads to a neighbour that stand broken open: 1 the one below first, 2 the one at end()
     int end() const { return first + count; }  // the segment behind the last one
     int first_cell() const { return first * kSegmentCellsAlong; }
     int end_cell() const { return end() * kSegmentCellsAlong; }

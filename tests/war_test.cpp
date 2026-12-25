@@ -1,0 +1,233 @@
+// War between the players: bulkheads broken open and segments taken in both directions, peace, elimination, the
+// computer's attacks and saved games. Mission 7 (folder 06) has the player in segment 0 and an opponent in segment 3.
+#include <algorithm>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <re/test.h>
+
+#include "core/archive.h"
+#include "platform.h"
+#include "world/mission_run.h"
+#include "world/world.h"
+
+namespace {
+
+using namespace startopia;
+using re::test::check;
+
+constexpr int kMinute = 60 * World::kRoundsPerSecond;
+
+// The player and its first opponent, each grown by a segment towards the other: the player holds the scripts' segments
+// 0 and 1, the opponent 2 and 3 with its base in 3.
+struct Front {
+    // meet false: they stay two empty segments apart, so that neither can do anything to the other.
+    explicit Front(const std::string& game_dir, bool meet = true)
+        : dir(game_dir + "/app"), world(dir, 6, start()), script(dir, 6) {
+        step(1);
+        if (!meet) return;
+        grow(world, 1);
+        grow(foe(), 2);
+        step(1);
+    }
+    MissionStart start() const {
+        MissionStart s = load_mission(dir, 6);
+        s.portables.clear();
+        return s;
+    }
+    World& foe() { return script.opponents()[0]->station(); }
+    void step(int rounds) {
+        for (int i = 0; i < rounds; ++i) {
+            world.step();
+            script.step(world);
+        }
+    }
+    static void grow(World& of, int segment) {
+        const int n = of.segment_numbered(segment);
+        of.offer_segment(n);
+        const int had = of.energy.stored;
+        of.energy.stored = had + of.segment_price();
+        check(of.open_segment(n), "segment " + std::to_string(segment));
+    }
+    // A security scuzzer for that station, beside its lift.
+    static void guard(World& of) {
+        of.buffer.push_back({"scutter_crate", kPoliceScutter, 0, 0, Deck::kSub, 0});
+        const int police = of.police_count();
+        for (int x = of.span().first_cell() + 2; x < of.span().end_cell(); ++x)
+            if (of.unpack(of.buffer.size() - 1, x, 16, Deck::kSub, 0)) break;
+        check(of.police_count() == police + 1, "the crate became a scuzzer");
+        check(std::any_of(of.scuzzers().begin(), of.scuzzers().end(), [](const Scuzzer& s) { return s.police; }),
+              "a security scuzzer");
+    }
+    // The order at the bulkhead of `of` towards the scripts' segment, worked through.
+    bool work(World& of, int segment, Lock what) {
+        const int n = of.segment_numbered(segment);
+        if (!of.order_lock(n, Deck::kSub, what)) return false;
+        for (int i = 0; i < 10 * kMinute && of.lock_order(); ++i) step(1);
+        return !of.lock_order();
+    }
+    std::vector<Lock> locks(World& of, int segment) { return of.locks(of.segment_numbered(segment)); }
+    Bytes state() {
+        Bytes out;
+        Archive a(out);
+        world.archive(a);
+        script.archive(a);
+        return out;
+    }
+
+    const std::string dir;
+    World world;
+    MissionRun script;
+};
+
+int residents(const World& of) {
+    return static_cast<int>(
+        std::count_if(of.peeps().begin(), of.peeps().end(), [](const Peep& p) { return p.resident && !p.side; }));
+}
+
+int resident(World& of, const char* race, int segment, int y) {
+    Guest guest;
+    guest.race = race, guest.resident = true;
+    guest.talent = {3, 3, 3};
+    guest.at = {of.segment_numbered(segment) * kSegmentCellsAlong + 6, y};
+    of.add_peep(guest);
+    return of.peeps().back().number;
+}
+
+}  // namespace
+
+// The player sets the opponent to foe, its security scuzzer breaks the bulkhead open and takes the segment behind it,
+// with nothing to fight for in it, then the next one with the base: the opponent has lost its collector and is out.
+RE_TEST_DATA(war_the_player_breaches_captures_and_ends_an_administrator) {
+    Front f(game_dir);
+    World& world = f.world;
+    check(f.locks(world, 2).empty(), "a friend's doors stay shut");
+    check(f.script.read(world, "enemy_count") == 0 && f.script.read(world, "players") == 3, "at peace");
+    f.script.set_foe(world, 1, true);
+    check(f.locks(world, 2) == std::vector<Lock>{Lock::kBreach}, "a foe's can be broken open");
+    check(f.script.read(world, "enemy_count") == 1, "one enemy");
+    Front::guard(world);
+    const int began = world.round();
+    check(f.work(world, 2, Lock::kBreach), "the scuzzer gets through");
+    check(world.round() - began >= 60 * World::kRoundsPerSecond, "not before the lock time");
+    check(f.locks(world, 2) == std::vector<Lock>{Lock::kCapture, Lock::kRelock} && world.span().broken == 2,
+          "broken open");
+    check(f.work(world, 2, Lock::kCapture), "and takes it");
+    check(world.segments() == 3 && f.foe().segments() == 1, "the segment changes hands");
+    check(world.holder(2) == 1 && world.war().breached == 0, "and its lock is shut");
+
+    check(!f.foe().rooms().empty() && f.foe().count("collector") == 1, "the base");
+    const size_t rooms = f.foe().rooms().size();
+    f.script.set_foe(world, 1, true);
+    check(f.work(world, 3, Lock::kBreach) && f.work(world, 3, Lock::kCapture), "the next one");
+    check(world.standing("collector") == 1 && world.rooms().size() >= rooms, "the rooms are the player's");
+    check(std::none_of(world.rooms().begin(), world.rooms().end(), [](const Room& r) { return r.switched_on; }),
+          "switched off");
+    check(f.foe().segments() == 0 && world.war().is_out(1), "without a collector it is out");
+    check(f.foe().scuzzers().empty() && residents(f.foe()) == 0,
+          "its droids have stopped: " + std::to_string(f.foe().scuzzers().size()) + " droids, " +
+              std::to_string(residents(f.foe())) + " residents");
+    check(f.script.read(world, "players") == 2 && f.script.read(world, "enemy_count") == 0, "and no enemy any more");
+    f.step(10 * kMinute);
+    check(f.script.result() == MissionRun::Result::kRunning, "the mission goes on");
+}
+
+// Left to itself the computer goes to war with the neighbour it wants to grow into, breaks the door open and takes the
+// player's segment: its rooms are switched off and its people belong to nobody.
+RE_TEST_DATA(war_the_computer_attacks_on_its_own_and_takes_a_segment) {
+    Front f(game_dir);
+    World& world = f.world;
+    const int segment = world.segment_numbered(1);
+    world.add_room({"lavotron", segment * kSegmentCellsAlong + 4, 4, Deck::kSub, 0},
+                   room_footprint({"lavotron", 0, 0, Deck::kSub, 0}));
+    resident(world, "siren", 1, 20);
+    Front::guard(f.foe());
+    int war = 0, broken = 0;
+    for (int i = 0; i < 90 * kMinute && world.segments() == 2; ++i) {
+        f.step(1);
+        if (!war && world.war().at(1, 0)) war = i;
+        if (!broken && world.war().breached) broken = i;
+    }
+    check(war > 0, "it declares war");
+    check(broken > war, "and breaks a bulkhead open");
+    check(world.segments() == 1 && f.foe().segments() == 3,
+          "and takes the segment: " + std::to_string(world.segments()) + " to " + std::to_string(f.foe().segments()) +
+              ", war " + std::to_string(war) + ", breach " + std::to_string(broken));
+    const auto lavotron = std::find_if(f.foe().rooms().begin(), f.foe().rooms().end(),
+                                       [](const Room& r) { return r.at.type == "lavotron"; });
+    // (Its Computer switches it on again.)
+    check(lavotron != f.foe().rooms().end(), "the room is its own now");
+    check(residents(world) == 0, "the siren works for nobody");
+}
+
+// Through a broken door the computer's fighters come over as intruders, and go home once it is shut again.
+RE_TEST_DATA(war_intruders_come_through_a_broken_door_and_go_home) {
+    Front f(game_dir);
+    World& world = f.world;
+    f.script.set_foe(world, 1, true);
+    Front::guard(world);
+    check(f.work(world, 2, Lock::kBreach), "broken open");
+    const int before = static_cast<int>(f.foe().peeps().size());
+    const int gor = resident(f.foe(), "gor", 2, 16), grey = resident(f.foe(), "siren", 2, 20);
+    f.step(1);
+    check(f.foe().send_over(gor, world, f.foe().segment_numbered(1)), "the gor goes over");
+    check(!f.foe().send_over(grey, world, f.foe().segment_numbered(1)), "who does not fight stays");
+    const auto intruders = [&] {
+        return std::count_if(world.peeps().begin(), world.peeps().end(), [](const Peep& p) { return p.side == 1; });
+    };
+    check(intruders() == 1 && static_cast<int>(f.foe().peeps().size()) == before + 1, "one over there");
+    f.step(World::kRoundsPerSecond);
+    check(f.work(world, 2, Lock::kRelock), "shut again");
+    f.step(1);
+    check(intruders() == 0 && std::any_of(f.foe().peeps().begin(), f.foe().peeps().end(),
+                                          [](const Peep& p) { return p.resident && !p.side && p.race == "gor"; }),
+          "and it is home: " + std::to_string(intruders()) + " over there, foes " +
+              std::to_string(f.foe().peeps().size()) + " of " + std::to_string(before));
+}
+
+// Peace comes back by itself after ten minutes without a fight, and the player can give it at once.
+RE_TEST_DATA(war_falls_back_to_peace) {
+    Front f(game_dir, false);
+    World& world = f.world;
+    f.script.set_foe(world, 1, true);
+    f.step(5 * kMinute);
+    check(world.war().at(0, 1) > 0 && world.war().at(1, 0) == world.war().at(0, 1), "both ways");
+    f.step(6 * kMinute);
+    check(world.war().at(0, 1) == 0, "peace again");
+    f.script.set_foe(world, 1, true);
+    check(world.war().at(0, 1) == War::kFeud, "foe again");
+    f.script.set_foe(world, 1, false);
+    check(world.war().at(0, 1) == 0, "the player's own word");
+}
+
+// A saved game keeps who is at war and a lock that is being worked, and goes on alike.
+RE_TEST_DATA(war_saved_game_keeps_a_running_breach) {
+    Front f(game_dir);
+    World& world = f.world;
+    f.script.set_foe(world, 1, true);
+    Front::guard(world);
+    check(world.order_lock(world.segment_numbered(2), Deck::kSub, Lock::kBreach), "ordered");
+    f.step(30 * World::kRoundsPerSecond);
+    check(world.lock_order() && world.lock_order()->worked > 0, "under way");
+    const Bytes saved = f.state();
+
+    World loaded(f.dir, 6, f.start());
+    MissionRun again(f.dir, 6);
+    Reader in(saved);
+    Archive a(in);
+    loaded.archive(a);
+    again.archive(a);
+    check(in.done(), "read to the end");
+    Bytes state;
+    Archive out(state);
+    loaded.archive(out);
+    again.archive(out);
+    check(state == saved, "loaded it is the same");
+    for (int i = 0; i < 2 * kMinute; ++i) {
+        f.step(1);
+        loaded.step();
+        again.step(loaded);
+    }
+    check(world.war().breached && loaded.war().breached == world.war().breached, "both get through");
+}

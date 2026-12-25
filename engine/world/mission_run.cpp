@@ -164,7 +164,7 @@ void MissionRun::seat(World& world) {
             if (of.span().has(of.segment_numbered(segment)))
                 holders[static_cast<size_t>(segment)] = static_cast<int>(k) + 1;
     }
-    for (const Seat& s : seats_) s.world->set_holders(holders);
+    for (const Seat& s : seats_) s.world->set_holders(holders), s.world->set_war(war_);
     for (const auto& other : opponents_) other->seats_ = seats_;
 }
 
@@ -178,20 +178,22 @@ void MissionRun::trigger(World& world, const std::string& label) {
         }
 }
 
+void MissionRun::warn(const World& world, const char* key) {
+    Message m;
+    m.keys = {key};
+    m.expires = world.round() + kShortMessageRounds;
+    post(std::move(m));
+}
+
 void MissionRun::step(World& world) {
-    if (!opponents_.empty()) seat(world);
+    // The human's script: the war goes over the others' stations too.
+    if (!opponents_.empty()) seat(world), wage(world);
     // What VAL says when a bomb appears and when one goes off.
-    const auto warn = [&](const char* key) {
-        Message m;
-        m.keys = {key};
-        m.expires = world.round() + kShortMessageRounds;
-        post(std::move(m));
-    };
     for (const PortablePlacement& p : world.portables)
-        if (p.fuse && p.landed == world.round()) warn("general_bomb01");
+        if (p.fuse && p.landed == world.round()) warn(world, "general_bomb01");
     for (const Blast& b : world.blasts())
-        if (b.round == world.round() && !b.meteor) warn("general_explode01");
-    for (int unsold = world.take_unsold(); unsold > 0; --unsold) warn("auction_receivednobids");
+        if (b.round == world.round() && !b.meteor) warn(world, "general_explode01");
+    for (int unsold = world.take_unsold(); unsold > 0; --unsold) warn(world, "auction_receivednobids");
     for (size_t i = 0; i < messages_.size();) {
         const Message& m = messages_[i];
         if (m.sticky || m.expires < 0 || world.round() < m.expires) {
@@ -232,9 +234,12 @@ void MissionRun::step(World& world) {
     // Their scripts run before their rounds: an energy node that finds its store empty switches off for good.
     // Assumption: the original's order is the same, its opponents pay their nodes.
     for (const auto& other : opponents_) {
-        other->step(*other->station_);
-        other->computer_->think(*other->station_, *other);
-        other->station_->step();
+        if (!war_.is_out(other->player_ - 1)) {
+            other->step(*other->station_);
+            other->computer_->think(*other->station_, *other);
+        }
+        // With its last segment taken there is nothing left to play.
+        if (other->station_->segments() > 0) other->station_->step();
     }
 }
 
@@ -432,10 +437,20 @@ int MissionRun::value(const World& world, const Words& w) const {
     const std::string& name = w[0];
     if (name == "turn") return world.round() * kTurnsPerRound;
     if (name.rfind("opt_", 0) == 0) return option(name);
-    // The exe, 0x4F4070: those who hold anything. Nobody drops out before there is war (STP-6111).
-    if (name == "players") return std::max(1, static_cast<int>(seats_.size()));
+    // The exe, 0x4F4070: those who hold anything and are not out.
+    if (name == "players") {
+        int count = 0;
+        for (size_t i = 0; i < seats_.size(); ++i)
+            count += !war().is_out(static_cast<int>(i)) && seats_[i].world->segments() > 0;
+        return std::max(1, count);
+    }
     if (name == "human") return player_ == 1;
-    if (name == "enemy_count") return 0;  // nobody is at war yet (STP-6111)
+    if (name == "enemy_count") {  // the exe, 0x4F5170
+        int count = 0;
+        for (int i = 0; i < static_cast<int>(seats_.size()); ++i)
+            count += i != player_ - 1 && war().at(player_ - 1, i) > 0;
+        return count;
+    }
     if (name == "sandbox_score") return score(world);
     if (name == "discovery_count") return world.discoveries();
     if (name == "decksegmentcount") {  // of all players (the exe, 0x4F3FB0)

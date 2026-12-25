@@ -16,6 +16,7 @@
 #include "world/floor.h"
 #include "world/land.h"
 #include "world/mission.h"
+#include "world/war.h"
 
 namespace startopia {
 
@@ -223,7 +224,8 @@ struct Scuzzer : Walker {
         kArrest,
         kEscort,
         kDefuse,
-        kEmpty  // a litter bin
+        kEmpty,  // a litter bin
+        kLock    // at a bulkhead, on its owner's LockOrder (war.cpp)
     };
     int number = -1;  // stays the same as long as it is on the station
     Job job = Job::kIdle;
@@ -321,8 +323,6 @@ const char* disease_name(int disease);
 std::string disease_class(int disease);
 // The one whose patients burst.
 constexpr int kExplodyHead = 1;
-// The sides of a station: 0 its administrator, 1 to 3 the others.
-constexpr int kStationSides = 4;
 // The most fighters one target or muster point calls (the exe's ATTACK_SPRITES_MAX).
 constexpr int kMarkMost = 10;
 // Where a side gathers its fighters.
@@ -757,6 +757,32 @@ public:
     int segment_price() const { return data_.number("SEGMENT_FROM_SCRATCH_COST"); }
     // The player's click on the bulkhead. false if it cannot be opened or the energy is short of the price.
     bool open_segment(int n);
+    // War (war.cpp). This world's administrator, 0 the human; MissionRun hands every world what there is between them.
+    int player() const { return player_; }
+    const War& war() const { return war_; }
+    void set_war(const War& war);
+    // What can be done at the bulkhead towards segment n, the first behind the player's at either end.
+    std::vector<Lock> locks(int n) const;
+    // The order for a security scuzzer to do that on the deck, or kCancel. false if locks(n) does not offer it; kBuy is
+    // open_segment().
+    bool order_lock(int n, Deck deck, Lock what);
+    const std::optional<LockOrder>& lock_order() const { return lock_; }
+    bool lock_done() const;  // worked for SCUTTER_FIDDLE_SEG_LOCK_TIME; at once against one that is out
+    void clear_lock_order() { lock_.reset(); }
+    // The bulkhead towards segment n, as War::breached counts them, and who holds what is behind it, -1: nobody.
+    int bulkhead(int n) const { return (first_segment_ + (n < span_.first ? n : n - 1)) & 15; }
+    int neighbour(int n) const { return holder(first_segment_ + n) - 1; }
+    // Segment n at an end of this part, with all that is on it, goes to `to`, whose part it borders: rooms switched
+    // off, the droids shut down, the residents neutral.
+    void cede(int n, World& to);
+    // A resident goes through the broken bulkhead towards n into the part behind it, as an intruder there, and whoever
+    // came from `home` goes back.
+    bool send_over(int number, World& to, int n);
+    void send_back(World& home);
+    // The last energy collector has been taken or shot to pieces.
+    bool collector_lost() const { return collector_lost_; }
+    void shut_down();  // eliminated: the droids stop and the residents are nobody's
+
     // x counts along the whole ring, y across the tube; nullptr if the cell is free.
     const Room* room_at(Deck deck, int x, int y) const;
     int round() const { return round_; }
@@ -890,6 +916,15 @@ private:
 
     // security.cpp
     void police(Scuzzer& s);  // a round of a security scuzzer
+    // war.cpp
+    bool work_lock(Scuzzer& s);  // false: there is no order for it
+    // Takes peeps_[peep] out and puts it on the cell of `to`, with a number of that station.
+    void hand_over(size_t peep, World& to, int x, int y);
+    void lose_collector();  // if none that is intact is left
+    int player_ = 0;
+    War war_;
+    std::optional<LockOrder> lock_;
+    bool collector_lost_ = false;
     void seize(Scuzzer& s, Peep& victim);
     void search(Scuzzer& s);
     // The nearest security scuzzer without a job goes after the peep, if one is within so many cells of it.

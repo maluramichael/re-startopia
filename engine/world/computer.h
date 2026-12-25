@@ -16,7 +16,7 @@ class MissionRun;
 class Computer {
 public:
     // race: what it is itself; a karmarama minds its bio deck more (the exe, ComputerPlayer +0x1B8AA).
-    Computer(uint32_t seed, std::string race) : dice_{seed}, race_(std::move(race)) {}
+    Computer(uint32_t seed, std::string race) : dice_{seed}, war_dice_{seed + 50}, race_(std::move(race)) {}
 
     // One round: AI_THINKS_PER_TURN thoughts, and with each a look at one of the things it wants to pay for.
     void think(World& world, MissionRun& script);
@@ -35,7 +35,8 @@ private:
         kHygiene,     // CThoughtNeedHygiene
         kBio,         // CThoughtConsiderBioDeck
         kKnownRooms,  // CThoughtPeruseDiscoveredRooms
-        kTrader       // CThoughtConsiderTrader
+        kTrader,      // CThoughtConsiderTrader
+        kHostile      // CThoughtBeHostile
     };
     struct Idea {
         Thought what = Thought::kLookAround;
@@ -78,11 +79,18 @@ private:
     void use_crate(World& world, const std::string& content, const std::string& type);
     void bio(World& world);
     void trade(World& world, MissionRun& script);
+    // War (the exe's CThoughtBeHostile 0x4C7E20 and the war states of CActionExpandSegment 0x4D2B80).
+    void hostile(World& world, MissionRun& script);
+    void need_breacher(World& world, MissionRun& script);
+    void attack(World& world, World& theirs, int n);
+    // A neighbour it may go to war with, or already is at war with, or one that is out.
+    static bool enemy_next_door(const World& world, int n);
 
     std::vector<Idea> ideas_;  // one entry a time it will be thought: more often is more urgent
     std::vector<Wish> wishes_;
     std::array<int, 3> crowded_{};  // per deck: how often it has found no room there since the last segment
     LevelRandom dice_;
+    LevelRandom war_dice_;  // for war, which leaves the draws of a peaceful mission alone
     std::string race_;
     std::vector<std::string> wanted_;                    // rooms it would build and has no plans of: it buys them
     std::vector<std::string> full_;                      // rooms it found no spot for

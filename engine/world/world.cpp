@@ -201,6 +201,7 @@ World::World(const std::string& game_dir, int mission, const MissionStart& start
     node_spend_ = data_.number("COLLECTOR_NODE_SPEND");
     node_seconds_ = data_.number("COLLECTOR_NODE_STORE");
     first_segment_ = data_.number("PLAYER_" + std::to_string(player) + "_SEGMENT");
+    player_ = player - 1;
     energy.stored = start.energy;
     collector_holds_ = start.collector_holds;
     research_halves_ = start.research_halves;

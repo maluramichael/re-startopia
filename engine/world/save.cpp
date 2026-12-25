@@ -184,6 +184,11 @@ void World::archive(Archive& a) {
     a.list(price_tags_, [&](PriceTag& t) { a(t.amount, t.x, t.y, t.round, t.lift, t.deck); });
     a(revision_, served_, round_, span_.first, span_.count, span_.moving, span_.opened, offered_, holders_);
     a(sow_.state, fight_.state, muster_numbers_, held_);
+    a(span_.broken, war_.feud, war_.breached, war_.out, war_.possible, collector_lost_);
+    bool locking = lock_.has_value();
+    LockOrder order = lock_.value_or(LockOrder{});
+    a(locking, order.segment, order.deck, order.what, order.worked);
+    lock_ = locking ? std::optional<LockOrder>(order) : std::nullopt;
     a.list(musters_, [&](Muster& m) { a(m.number, m.side, m.deck, m.x, m.y, m.marks); });
     a.list(plants_, [&](Plant& p) {
         a(p.number, p.type, p.x, p.y, p.heading, p.size, p.before, p.full, p.state, p.harvest);
@@ -212,7 +217,7 @@ void MissionRun::archive(Archive& a) {
     if (blocks != static_cast<int>(blocks_.size())) a.fail("of another mission script");
     for (Block& block : blocks_) a(block.disabled);
     a(variables_, arrivals_, messages_, trade_, camera_, result_, result_key_, numbers_, counters_, dice_.state,
-      market_.state, tutorial_, cursor_, final_score_);
+      market_.state, tutorial_, cursor_, final_score_, war_.feud, war_.breached, war_.out, war_.possible);
     int others = static_cast<int>(opponents_.size());
     a(others);
     if (others != static_cast<int>(opponents_.size())) a.fail("with other opponents");

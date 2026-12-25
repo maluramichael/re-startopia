@@ -245,6 +245,7 @@ void World::police(Scuzzer& s) {
         if (there < 0) s.job = Job::kIdle;
         return;
     }
+    if (work_lock(s)) return;
     if (s.job == Job::kIdle || s.job == Job::kPatrol) search(s);
 
     const auto around = [&](int x, int y) {

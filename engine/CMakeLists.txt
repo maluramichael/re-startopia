@@ -48,6 +48,7 @@ add_library(startopia_engine STATIC
   world/plants.cpp
   world/security.cpp
   world/combat.cpp
+  world/war.cpp
   world/soundscape.cpp
   world/research.cpp
   world/sickbay.cpp

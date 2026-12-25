@@ -1,7 +1,8 @@
 // The computer administrator's thinking (the exe's ComputerPlayer, 0x4C6D00): tickets, of which one is thought at
 // random, and purchases that wait until there is energy for them.
-// ponytail: left out are war, auctions, research, unblocking rooms, demolishing to make room, adding furniture to a
-// standing room and the orders to its droids, which here find their work by themselves.
+// ponytail: left out are auctions, research, unblocking rooms, demolishing to make room, adding furniture to a
+// standing room and the orders to its droids, which here find their work by themselves. Of war the Security Columns it
+// puts up near intruders (CThoughtNeedWeapons) are missing: nobody can go over to it.
 #include "world/computer.h"
 
 #include <algorithm>
@@ -24,6 +25,21 @@ constexpr const char* kRooms[] = {"port",           "collector",        "berth",
                                   "rough_bar",      "cocktail_bar",     "beer_bar",        "casino",     "brig",
                                   "love_nest"};
 constexpr const char* kCrates[] = {"hard_plan_crate", "furniture_plan_crate", "scutter_crate", "technology_crate"};
+constexpr int kScutterCrates = 2;  // its place in kCrates
+// A wish for the factory that is no room: the crate of a security scuzzer.
+constexpr const char* kBreacher = "security scuzzer";
+
+// Fighters of its own that are at home.
+int fighters(const World& world) {
+    return static_cast<int>(std::count_if(world.peeps().begin(), world.peeps().end(),
+                                          [](const Peep& p) { return p.resident && !p.side && fights(p); }));
+}
+
+bool makes(const Product& p, const std::string& wish) {
+    if (wish == "scutter_crate") return p.type == wish && p.content != kPoliceScutter;
+    if (wish == kBreacher) return p.type == "scutter_crate" && p.content == kPoliceScutter;
+    return p.type == "hard_plan_crate" && p.content == wish;
+}
 
 // Cells of the rooms of a deck, of all it has to build on (24 across, the walls left out).
 float used(const World& world, Deck deck) {
@@ -183,6 +199,8 @@ void Computer::think(World& world, MissionRun& script) {
 
 void Computer::act(World& world, const Idea& idea, MissionRun& script) {
     switch (idea.what) {
+        case Thought::kHostile:
+            return hostile(world, script);
         case Thought::kLookAround:
             return look_around(world);
         case Thought::kEnergy:
@@ -227,6 +245,93 @@ void Computer::look_around(const World& world) {
     if (!world.locked(Deck::kBio) && draw(std::max(1, world.tuned("AI_BIO_THINKNESS", 8))) == 0)
         queue(Thought::kBio, "", 0, race_ == "karmarama" ? 2 : 1);
     if (draw(40) == 0) queue(Thought::kKnownRooms);
+    // The exe, 0x4CCF10: one time in five.
+    if ((enemy_next_door(world, world.span().first - 1) || enemy_next_door(world, world.span().end())) &&
+        war_dice_.next() % 5 == 0)
+        queue(Thought::kHostile);
+}
+
+// The exe, 0x4D28D0: AI_FIGHT_<n>_HUMANS and AI_FIGHT_<a>_<b>.
+bool Computer::enemy_next_door(const World& world, int n) {
+    const int me = world.player(), other = world.neighbour(n);
+    if (other < 0 || other == me) return false;
+    if (world.war().is_out(other)) return true;
+    const std::string pair = other ? std::to_string(std::min(me, other)) + "_" + std::to_string(std::max(me, other))
+                                   : std::to_string(me) + "_HUMANS";
+    return world.war().possible && world.tuned(("AI_FIGHT_" + pair).c_str(), 1);
+}
+
+void Computer::hostile(World& world, MissionRun& script) {
+    const int me = world.player();
+    for (const int n : {world.span().first - 1, world.span().end()}) {
+        if (!enemy_next_door(world, n)) continue;
+        const int other = world.neighbour(n);
+        const bool out = world.war().is_out(other);
+        if (!out && !world.war().at(me, other)) {
+            const int might = world.tuned("AI_MIGHT_FIGHT", 800);
+            if (might > 0 && war_dice_.next() % might == 0) script.declare_war(other);
+            continue;
+        }
+        if (!out) need_breacher(world, script);
+        World& theirs = script.part(other);
+        const std::vector<Lock> offered = world.locks(n);
+        const auto has = [&](Lock what) { return std::find(offered.begin(), offered.end(), what) != offered.end(); };
+        // Only the human can be gone over to.
+        if (!other && has(Lock::kRelock)) attack(world, theirs, n);
+        const auto breacher = std::find_if(world.scuzzers().begin(), world.scuzzers().end(),
+                                           [](const Scuzzer& s) { return s.police; });
+        const Deck deck = breacher == world.scuzzers().end() ? Deck::kSub : breacher->deck;
+        if (out) {
+            world.order_lock(n, deck, Lock::kCapture);
+            continue;
+        }
+        if (breacher == world.scuzzers().end() || world.lock_order()) continue;
+        if (war_dice_.next() % std::max(1, world.tuned("AI_TAKEOVER_DELAY", 5) * 6) != 0) continue;
+        if (has(Lock::kBreach)) {
+            world.order_lock(n, deck, Lock::kBreach);
+        } else if (has(Lock::kCapture)) {
+            // It takes what is behind the door if the other is not stronger, else it shuts the door again (the exe,
+            // 0x4D11F0; assumption: its five counters are the fighters).
+            const int against = fighters(theirs);
+            world.order_lock(n, deck, against <= fighters(world) || against < 4 ? Lock::kCapture : Lock::kRelock);
+        }
+    }
+}
+
+// The exe, 0x4CA270: a crate of its own, else one from its factory or a trader.
+void Computer::need_breacher(World& world, MissionRun& script) {
+    if (world.police_count() > world.cargo(kBeamedScuzzer, kPoliceScutter)) return;
+    if (crate_on_floor(world, "scutter_crate", kPoliceScutter) >= 0)
+        queue(Thought::kUseCrate, kPoliceScutter, kScutterCrates);
+    else if (world.count("workshop"))
+        wish(Purchase::kMake, kBreacher);
+    else if (offered(script, "scutter_crate", kPoliceScutter) >= 0)
+        wish(Purchase::kBuy, kPoliceScutter, kScutterCrates);
+}
+
+// Half of its fighters go through the broken door and are set on what keeps the other going (the exe scores
+// AI_ATTACK_COLLECTOR 4, AI_ATTACK_FACTORY 4, AI_ATTACK_NODE 1).
+void Computer::attack(World& world, World& theirs, int n) {
+    const int me = world.player();
+    std::vector<int> ready;
+    for (const Peep& p : world.peeps())
+        if (p.resident && !p.side && fights(p) && !p.patient && !p.crime) ready.push_back(p.number);
+    const auto over = [&] {
+        return static_cast<int>(std::count_if(theirs.peeps().begin(), theirs.peeps().end(),
+                                              [&](const Peep& p) { return p.side == me && fights(p); }));
+    };
+    int there = over();
+    const int most = (there + static_cast<int>(ready.size())) / 2;
+    for (size_t i = 0; i < ready.size() && there < most; ++i) there += world.send_over(ready[i], theirs, n);
+    for (const char* type : {"collector", "workshop", "collector_node"}) {
+        for (size_t i = 0; i < theirs.rooms().size(); ++i) {
+            const Room& r = theirs.rooms()[i];
+            if (r.at.type != type || r.wear >= kWearMost) continue;
+            for (int calls = r.marked[static_cast<size_t>(me)]; calls < std::min(there, kMarkMost); ++calls)
+                theirs.mark_room(i, me, 1);
+            return;
+        }
+    }
 }
 
 // 0x4CBF10. Too poor: nothing more is hired or built until there is energy again.
@@ -462,12 +567,14 @@ bool Computer::weigh(const World& world, const MissionRun& script, const Wish& w
     switch (w.what) {
         case Purchase::kSegment: {
             const Deck deck = static_cast<Deck>(w.a);
-            // Only what its script has unlocked for it, and nobody holds.
-            if (world.locked(deck) || (!world.can_open(world.span().first - 1) && !world.can_open(world.span().end())))
+            // What its script has unlocked for it and nobody holds, else one it can fight for.
+            const int below = world.span().first - 1, above = world.span().end();
+            const bool buys = world.can_open(below) || world.can_open(above);
+            if (world.locked(deck) || (!buys && !enemy_next_door(world, below) && !enemy_next_door(world, above)))
                 return false;
-            worth = {world.tuned("AI_SPEND_SEG", 38000), world.segment_price()};
+            worth = {world.tuned("AI_SPEND_SEG", 38000), buys ? world.segment_price() : 0};
             // Unless it is rich, the deck has to be full first; the oftener it found no room, the less so (0x4D2F20).
-            if (world.energy.stored > worth.price * world.tuned("AI_EXPAND_FOR_HELL_OF_IT", 5)) return true;
+            if (world.energy.stored > world.segment_price() * world.tuned("AI_EXPAND_FOR_HELL_OF_IT", 5)) return true;
             if (deck == Deck::kBio) return true;
             const float full =
                 world.plant_tuning(deck == Deck::kSub ? "AI_EXPAND_SUB" : "AI_EXPAND_MID", 0.6f) -
@@ -493,8 +600,7 @@ bool Computer::weigh(const World& world, const MissionRun& script, const Wish& w
             const int workshop = first_room(world, "workshop");
             if (workshop < 0 || world.rooms()[static_cast<size_t>(workshop)].queue.size() > 2) return false;
             for (const Product& p : world.products())
-                if (w.name == "scutter_crate" ? p.type == w.name && p.content != kPoliceScutter
-                                              : p.type == "hard_plan_crate" && p.content == w.name) {
+                if (makes(p, w.name)) {
                     worth = {world.tuned("AI_SPEND_MANUFACTURE", 11000), p.price};
                     return true;
                 }
@@ -523,6 +629,11 @@ bool Computer::pay(World& world, MissionRun& script, const Wish& w) {
                     return true;
                 }
             }
+            // Nothing to buy: it wants a neighbour's, and that means war (the exe, 0x4D2B80).
+            for (int side = 0; side < 2; ++side) {
+                const int n = (side ^ first) ? span.first - 1 : span.end();
+                if (enemy_next_door(world, n)) script.declare_war(world.neighbour(n));
+            }
             return false;
         }
         case Purchase::kHire: {
@@ -550,9 +661,7 @@ bool Computer::pay(World& world, MissionRun& script, const Wish& w) {
             const int workshop = first_room(world, "workshop");
             if (workshop < 0) return false;
             for (const Product& p : world.products())
-                if (w.name == "scutter_crate" ? p.type == w.name && p.content != kPoliceScutter
-                                              : p.type == "hard_plan_crate" && p.content == w.name)
-                    return world.produce(static_cast<size_t>(workshop), p.type, p.content);
+                if (makes(p, w.name)) return world.produce(static_cast<size_t>(workshop), p.type, p.content);
             return false;
         }
         case Purchase::kBuy: {
@@ -567,8 +676,8 @@ void Computer::archive(Archive& a) {
     for (std::vector<std::string>* rooms : {&wanted_, &full_}) a.list(*rooms, [&](std::string& room) { a(room); });
     a.list(ideas_, [&](Idea& i) { a(i.what, i.name, i.a); });
     a.list(wishes_, [&](Wish& w) { a(w.what, w.name, w.a); });
-    a(crowded_[0], crowded_[1], crowded_[2], dice_.state, looking_, best_, seen_, rest_, best_worth_, hire_from_,
-      visited_, full_since_, full_of_);
+    a(crowded_[0], crowded_[1], crowded_[2], dice_.state, war_dice_.state, looking_, best_, seen_, rest_, best_worth_,
+      hire_from_, visited_, full_since_, full_of_);
 }
 
 }  // namespace startopia
