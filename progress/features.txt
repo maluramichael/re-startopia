@@ -116,7 +116,7 @@ Missions | Mission 2: The Grey Council | mission_2_is_won,mission_2_is_lost_by_n
 Missions | Mission 3: The Targ Collective | mission_3_is_won,mission_3_loan_is_taken_and_repaid,mission_3_goes_on_from_saved_games
 Missions | Mission 4: The Galactic Rehabilitation Authority | mission_4_is_won,mission_4_is_lost_by_escapes,mission_4_goes_on_from_saved_games
 Missions | Mission 5: The Turakken Committee | autopilot_wins_mission_5
-Missions | Mission 6: The Karmarama Commune | -
+Missions | Mission 6: The Karmarama Commune | mission_6_is_won,mission_6_is_lost_by_a_missed_delivery,autopilot_wins_mission_6
 Missions | Mission 7: The Kasvagorian Kingdom | -
 Missions | Mission 8: The Zedem Conclave | -
 Missions | Mission 9: The Polvakian Aristocracy | -
@@ -141,6 +141,7 @@ Extras | Autopilot through mission 3 | autopilot_wins_mission_3
 Extras | Launcher | launcher_has_a_control_for_every_switch_and_setting,launcher_command_line_is_read_by_the_engine,launcher_keeps_the_ini,launcher_passes_only_what_can_work,launcher_refuses_what_the_engine_would_not_take,launcher_lists_the_languages_of_the_copy,launcher_box_shows_every_page,launcher_saves_what_its_controls_say,launcher_finds_a_shop_copy,launcher_starts_the_game
 Extras | Autopilot through mission 4 | autopilot_wins_mission_4
 Extras | Autopilot through mission 5 | autopilot_wins_mission_5
+Extras | Autopilot through mission 6 | autopilot_wins_mission_6
 Extras | Autopilot to watch in a window | app_showcase_runs_to_the_end
 Extras | Video of an autopilot run | app_records_the_autopilot
 Extras | Installer | setup_installs_and_removes,setup_installation_reaches_the_first_mission

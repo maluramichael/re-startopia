@@ -806,7 +806,7 @@ RE_TEST_DATA(saved_games_and_progress_of_a_profile) {
         check(front.missions().size() == 7 && front.missions().back().folder == 2, "winning opens mission 2");
         check(next_mission(1) == 2 && next_mission(2) == 3, "Next Level goes there and on to mission 3");
         check(next_mission(3) == 11 && next_mission(11) == 12, "then to mission 4 and on to mission 5");
-        check(next_mission(12) == 0, "which is the last one that can be played");
+        check(next_mission(12) == 5 && next_mission(5) == 0, "and on to mission 6, the last one that can be played");
         front.won(1);
         front.won(30);
         check(front.missions().size() == 7, "nothing else opens more");
@@ -843,7 +843,10 @@ RE_TEST_DATA(saved_games_and_progress_of_a_profile) {
         check(front.missions().size() == 10 && front.missions().back().folder == 12, "winning opens mission 5");
         front.won(12);
         front.return_to_missions();
-        check(front.missions().size() == 10, "mission 6 is not offered yet");
+        check(front.missions().size() == 11 && front.missions().back().folder == 5, "winning opens mission 6");
+        front.won(5);
+        front.return_to_missions();
+        check(front.missions().size() == 11, "mission 7 is not offered yet");
         check(press(front, Id::kBack) && press(front, Id::kBack) && press(front, Id::kDelete) && press(front, Id::kYes),
               "the profile is deleted");
         check(!path_exists(file), "and its saved game with it");

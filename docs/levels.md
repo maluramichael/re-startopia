@@ -13,7 +13,7 @@ Die Menünummer ist nicht die Ordnernummer. Skripte liegen in `missions/<Ordner>
 | 3 | `03` | The Targ Collective | mindestens 100000 Energie und Kredit getilgt | Kredit offen und unter 25000 Energie |
 | 4 | `11` | The Galactic Rehabilitation Authority | mindestens 100 Gefangene resozialisiert | mehr als 9 Ausbrüche oder mehr als 9 tote Gefangene |
 | 5 | `12` | The Turakken Committee | 20 Entdeckungen | keine eigene Bedingung |
-| 6 | `05` | The Karmarama Commune | genug eigene Sektionen auf allen drei Decks | Frachtauftrag verfehlt, Gegner schneller |
+| 6 | `05` | The Karmarama Commune | vier ganze Segmente (das eigene und drei daneben) | Frachtauftrag verfehlt, Gegner schneller |
 | 7 | `06` | The Kasvagorian Kingdom | letzter Verwalter und mehr als 5 Sektionen | allgemeine Niederlage |
 | 8 | `07` | The Zedem Conclave | eigenes Aufstiegsritual zuerst | Gegner zuerst |
 | 9 | `08` | The Polvakian Aristocracy | letzter Verwalter (oder alle 48 Sektionen) | Pacht nicht bezahlbar |
@@ -89,8 +89,9 @@ Weniger als zwei Scuzzer oder abgerissene Grundbauten: einmal Ersatz (berichtet)
 
 ### 6: The Karmarama Commune (Landwirtschaft, erster Gegner)
 
-- Teil 1: Biodeck umformen, Karmarama einstellen, 50 Nahrungskisten in 100 Rotationen an Arona liefern (berichtet).
-- Teil 2: Vor dem Gegenverwalter (Turakken, Skript) genug Sektionen auf allen drei Decks besetzen, berichtet sind vier ganze Segmente mit je allen drei Decks, 20000 Energie je Schott. Vorher wird ein Star Dock freigegeben (berichtet).
+- Teil 1: Biodeck umformen, Karmarama einstellen, nach 100 Rotationen 50 Nahrungskisten an Arona liefern (Skript). Arona kommt erst, wenn mehr als 8 Fremde auf der Station sind (Skript, `peep_count`; dass damit alle Fremden gezählt werden, ist **vermutet**). Fehlen Kisten, ist die Mission verloren.
+- Teil 2: Vor dem Gegenverwalter (Turakken, Skript) auf allen drei Decks die Sektion mit der Skriptnummer 1 besetzen, also drei Segmente neben dem eigenen öffnen (Skript). Beim Start ist davon nur das erste freigegeben, die anderen erst nach der Lieferung. 20000 Energie je Schott (Stellwert). Das Original verkauft jedes Deck einzeln (exe), die Engine alle drei zusammen. Vorher wird ein Star Dock freigegeben (berichtet).
+- In der Engine spielbar: der Autopilot gewinnt mit zwei Frachtlagern an der vorderen Längswand, acht Karmarama und bemaltem Biodeck nach 9400 bis 12200 Runden.
 
 ### 7: The Kasvagorian Kingdom (Kampf)
 

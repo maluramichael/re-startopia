@@ -95,6 +95,7 @@ private:
 
 // The first spot a room fits on that deck, from the near wall on; a room of free size drawn five by five and furnished,
 // the door in the near wall and the pieces along the far one. The autopilot builds with it too.
-std::optional<RoomPlacement> room_plan(const World& world, const std::string& type, Deck deck = Deck::kSub);
+std::optional<RoomPlacement> room_plan(const World& world, const std::string& type, Deck deck = Deck::kSub,
+                                       int from_row = 0);
 
 }  // namespace startopia

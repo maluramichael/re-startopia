@@ -480,7 +480,9 @@ int MissionRun::value(const World& world, const Words& w) const {
     if (name == "police_scutter_count") return world.police_count();
     if (name == "rnd") return dice_.next();
     if (name == "segmentdecks") return world.segment_decks();
-    if (name == "normal_peep_count") return static_cast<int>(world.peeps().size());
+    // "peep_count" is a counter of its own in the exe ("Peep_Count", 0x4F4370), not a race; mission 6 waits for more
+    // than eight before Arona comes. assumption: it counts what normal_peep_count counts.
+    if (name == "peep_count" || name == "normal_peep_count") return static_cast<int>(world.peeps().size());
     if (name == "resident_count") return world.resident_count();
     if (name == "scutter_count") return world.scutter_count();
     // Both kinds of rubbish (the exe, 0x4F3F40).

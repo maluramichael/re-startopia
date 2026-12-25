@@ -48,7 +48,7 @@ size_t differences(const Image& a, const Image& b, uint32_t mask) {
 // Runs the program with these arguments and says whether it exited with 0. The limit is generous on purpose:
 // check.ps1 runs at BelowNormal priority, and on a loaded machine starting an exe has taken over 80 s. Under
 // AddressSanitizer a mission takes several times as long; that limit stays under the 30 min of the test frame.
-bool run_app(const std::string& arguments) {
+bool run_app(const std::string& arguments, [[maybe_unused]] int at_most = 5) {  // minutes, Windows only
     std::string command = std::string("\"") + STARTOPIA_APP + "\" " + arguments;
 #ifdef _WIN32
     STARTUPINFOA startup = {sizeof(startup)};
@@ -57,9 +57,9 @@ bool run_app(const std::string& arguments) {
     if (!CreateProcessA(nullptr, &command[0], nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &process))
         return false;
 #ifdef __SANITIZE_ADDRESS__
-    constexpr DWORD minutes = 25;
+    const DWORD minutes = std::min(5 * at_most, 29);
 #else
-    constexpr DWORD minutes = 5;
+    const DWORD minutes = at_most;
 #endif
     const bool finished = WaitForSingleObject(process.hProcess, minutes * 60 * 1000) == WAIT_OBJECT_0;
     if (!finished) {
@@ -200,6 +200,11 @@ RE_TEST_DATA(autopilot_wins_mission_4) {
 // Its folder is 12.
 RE_TEST_DATA(autopilot_wins_mission_5) {
     check(run_app("-game \"" + game_dir + "/app\" -station 12 -autopilot -background"), "mission 5 is won");
+}
+
+// Its folder is 05. The delivery is due after a fixed time, so the run takes longer than the others.
+RE_TEST_DATA(autopilot_wins_mission_6) {
+    check(run_app("-game \"" + game_dir + "/app\" -station 5 -autopilot -background", 15), "mission 6 is won");
 }
 
 // -showcase is the same run in a tile; here hidden, which skips no step of it. -shot keeps its last picture.

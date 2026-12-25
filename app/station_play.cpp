@@ -143,10 +143,8 @@ Frame StationPlay::view(double seconds, bool opening) {
     Frame out;
     out.scale = layout_.scale, out.x = layout_.x, out.y = layout_.y;
     const bool bio = on_bio_deck();
-    if (bio && !bio_view_) {
-        bio_view_ = std::make_unique<Exterior>(game_dir_, start);
-        brush_ = std::make_unique<BioBrush>(game_dir_);
-    }
+    if (bio && !bio_view_) bio_view_ = std::make_unique<Exterior>(game_dir_, start);
+    if (bio && !brush_) brush_ = std::make_unique<BioBrush>(game_dir_);
     if (!exterior && !bio && !panel.end_shown()) {
         roster.draw(world, out.layers);
         hand.draw(world, out.layers);
@@ -408,6 +406,8 @@ void StationPlay::show(Deck wanted) {
     if (wanted == deck || world.locked(wanted)) return;
     deck = wanted;
     camera.use_bio_limits(deck == Deck::kBio);
+    // Its panel takes clicks from now on, whether a picture was drawn or not (the autopilot in the background).
+    if (deck == Deck::kBio && !brush_) brush_ = std::make_unique<BioBrush>(game_dir_);
     hand.show(deck);
     redraw();
 }

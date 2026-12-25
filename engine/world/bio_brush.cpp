@@ -24,17 +24,25 @@ Rect BioBrush::where(int ui_height) {
     return {0, ui_height - kFrame.h - 24, kFrame.w, kFrame.h};
 }
 
-bool BioBrush::press(int x, int y, int ui_height) {
+Rect BioBrush::tool_button(int tool, int ui_height) {
     const Rect panel = where(ui_height);
-    if (!panel.contains(x, y)) return false;
-    const int px = x - panel.x, py = y - panel.y;
+    return {panel.x + kToolAt.x + kToolStep * tool, panel.y + kToolAt.y, kToolAt.w, kToolAt.h};
+}
+
+Rect BioBrush::size_button(int size, int ui_height) {
+    const Rect panel = where(ui_height);
+    return {panel.x + kSizeAt.x + kSizeStep * size, panel.y + kSizeAt.y, kSizeAt.w, kSizeAt.h};
+}
+
+bool BioBrush::press(int x, int y, int ui_height) {
+    if (!where(ui_height).contains(x, y)) return false;
     for (int i = 0; i < 4; ++i)
-        if (Rect{kToolAt.x + kToolStep * i, kToolAt.y, kToolAt.w, kToolAt.h}.contains(px, py)) {
+        if (tool_button(i, ui_height).contains(x, y)) {
             tool_ = static_cast<Tool>(i);
             drawn_ = false;
         }
     for (int i = 0; i < 5; ++i)
-        if (Rect{kSizeAt.x + kSizeStep * i, kSizeAt.y, kSizeAt.w, kSizeAt.h}.contains(px, py)) {
+        if (size_button(i, ui_height).contains(x, y)) {
             size_ = i;
             drawn_ = false;
         }

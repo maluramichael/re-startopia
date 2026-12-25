@@ -7,6 +7,7 @@
 #include <re/log.h>
 
 #include "gfx/raster.h"
+#include "world/bio_brush.h"
 #include "world/computer.h"
 #include "world/projection.h"
 
@@ -20,8 +21,13 @@ constexpr size_t kOrdersAhead = 4;  // crates in the factory's queue
 constexpr int kPitch = 256;
 // Rounds in which something was waiting for a click and no click achieved it: it gives up.
 constexpr int kStuck = 600 * World::kRoundsPerSecond;
-constexpr int kPrison = 11;  // the folder of mission 4
-constexpr int kLab = 12;     // the folder of mission 5
+constexpr int kPrison = 11;    // the folder of mission 4
+constexpr int kLab = 12;       // the folder of mission 5
+constexpr int kFarm = 5;       // the folder of mission 6
+constexpr int kHoldDepth = 5;  // cells a cargo hold takes from its wall
+constexpr const char* kFood = "food_supply_crate";
+// The climate its food grows in, hot and wet, and how often and how long it looks after the bio deck.
+constexpr int kHot = 200, kWet = 200, kBioClicks = 12, kBioEvery = 20 * World::kRoundsPerSecond;
 constexpr int kTooLong = 2 * 3600 * World::kRoundsPerSecond;
 
 int cell_of(float v) {
@@ -41,6 +47,11 @@ int residents(const World& world, const char* race) {
 // How many of a kind of room it wants, and how many of a race in its pay.
 int wanted(const StationPlay& play, const std::string& type) {
     if (play.mission == 3) return 0;  // every energy goes into the goods
+    if (play.mission == kFarm) {
+        if (type == "cargo_bay") return 2;
+        return type == "collector" || type == "port" || type == "collector_node" || type == "charger" ||
+               type == "berth" || type == "vendor" || type == "lavotron";
+    }
     if (play.mission == kPrison) return type == "securitycontrol" || type == "sick_bay" ? 1 : 2;
     if (play.mission == kLab) {
         if (type == "vendor" || type == "lavotron" || type == "berth") return 2;
@@ -53,6 +64,7 @@ int wanted(const StationPlay& play, const std::string& type) {
 
 int hands(const StationPlay& play, const std::string& race) {
     if (play.mission == 2) return race == "grey" ? 8 : 0;
+    if (play.mission == kFarm) return race == "karmarama" ? 8 : 0;
     if (play.mission == 3) return race == "targ" ? 1 : race == "salt_hog" && play.world.count("workshop") ? 4 : 0;
     if (play.mission == kPrison) return race == "gor" ? 6 : race == "grey" ? 2 : 0;
     if (play.mission == kLab) return race == "salt_hog" && play.world.count("workshop") ? 4 : 0;
@@ -237,6 +249,8 @@ std::optional<Autopilot::Point> Autopilot::find(const StationPlay& play, float h
     std::vector<Point> hits;
     for (const Seen& s : rays_) {
         if (window && l.ui_x(s.pixel[0]) >= corner.x && l.ui_y(s.pixel[1]) >= corner.y - 4) continue;
+        if (play.deck == Deck::kBio && BioBrush::where(l.ui_height).contains(l.ui_x(s.pixel[0]), l.ui_y(s.pixel[1])))
+            continue;
         if (wanted(s.floor)) hits.push_back(s.pixel);
     }
     if (hits.empty()) return std::nullopt;
@@ -308,6 +322,7 @@ void Autopilot::act(const StationPlay& play) {
         if (play.mission == 3 && deal(play, *trade)) return;
         if (play.mission == kPrison && equip(play, *trade)) return;
         if (play.mission == kLab && stock_up(play, *trade)) return;
+        if (play.mission == kFarm && supply(play, *trade)) return;
         // In mission 2 the energy goes to the sick bays.
         for (size_t i = 0; play.mission == 1 && i < std::min(goods.size(), MissionPanel::kTradeRows); ++i)
             if (goods[i].stock && world.energy.stored >= goods[i].price) return click(play, play.panel.trade_item(i));
@@ -384,10 +399,123 @@ void Autopilot::act(const StationPlay& play) {
         if (hand.selected() >= static_cast<int>(world.buffer.size()) ||
             !handle_slot(play, static_cast<size_t>(hand.selected())))
             right_click();
+    } else if (bio_clicks_ > 0) {
+        --bio_clicks_;
+        if (!tend(play)) bio_clicks_ = 0;
+    } else if (play.deck == Deck::kBio) {
+        send_({Input::Kind::kChar, 0, 0, '1'});
+        wait_ = kAfterClick;
     } else if (!start_something(play)) {
+        if (play.mission == kFarm && !world.locked(Deck::kBio) && script.variable("stage") < 2 &&
+            world.round() >= next_bio_) {
+            next_bio_ = world.round() + kBioEvery;
+            bio_clicks_ = kBioClicks;
+        }
         step_ = "Waiting for the station";
         last_click_round_ = world.round();  // nothing to do but wait
     }
+}
+
+bool Autopilot::supply(const StationPlay& play, const Trade& trade) {
+    // The bulkheads come out of the same store: three for droids to leave, two for a hold, without which it is lost.
+    constexpr int kDroids = 6, kReserve = 70000, kHoldReserve = 40000;
+    const World& world = play.world;
+    for (size_t i = 0; i < trade.goods.size(); ++i) {
+        const Goods& g = trade.goods[i];
+        const bool wants =
+            g.type == "scutter_crate"
+                ? g.content != kPoliceScutter && world.scutter_count() + world.cargo(g.type) < kDroids
+                : g.type == "hard_plan_crate" && g.content == "cargo_bay" &&
+                      world.standing(g.content) + world.cargo(g.type, g.content) < wanted(play, g.content);
+        const int keep = g.type == "scutter_crate" ? kReserve : kHoldReserve;
+        if (!g.stock || !wants || world.energy.stored - g.price < keep) continue;
+        trade_row(play, i, false);
+        return true;
+    }
+    return false;
+}
+
+bool Autopilot::tend(const StationPlay& play) {
+    const World& world = play.world;
+    const int w = play.layout().ui_width, h = play.layout().ui_height;
+    if (play.deck != Deck::kBio) {
+        click(play, play.panel.deck_button(3));
+        return true;
+    }
+    step_ = "Looking after the bio deck";
+    // Where a click on the screen reaches the land, clear of the brush's panel.
+    const re::ViewRect area = play.layout().place({140, 40, w - 190, h - 130});
+    const auto on_screen = [&](const Vec3& at) -> std::optional<Point> {
+        const std::optional<std::array<int, 2>> seen = screen_of(play.seen(), at);
+        if (!seen) return std::nullopt;
+        const Layout& l = play.layout();
+        const Point p{static_cast<int>(l.x + (*seen)[0] * l.scale), static_cast<int>(l.y + (*seen)[1] * l.scale)};
+        if (p[0] < area.x || p[0] >= area.x + area.w || p[1] < area.y || p[1] >= area.y + area.h) return std::nullopt;
+        return p;
+    };
+    // First the climate, spot by spot. The camera does not look to the hull walls: the wide brush reaches there from
+    // the rows it sees.
+    for (int y = 6; y < kLandRows - 6; y += 4)
+        for (int x = world.span().first_cell() + 2; x < world.span().end_cell(); x += 4) {
+            const LandCell& cell = world.land().at(x, y);
+            if (cell.water > 22 || (cell.temperature >= kHot && cell.humidity >= kWet)) continue;
+            const int tool = cell.humidity < kWet ? 2 : 3;
+            if (play.brush()->size_index() != 4) return click(play, BioBrush::size_button(4, h)), true;
+            if (static_cast<int>(play.brush()->tool()) != tool)
+                return click(play, BioBrush::tool_button(tool, h)), true;
+            const float height = kLandRise * cell.height;
+            // Not on a crate: that would beam it up.
+            const auto spot = [&](const Vec3& at) {
+                return std::abs(cell_of(at.x) - x) < 2 && std::abs(cell_of(at.y) - y) < 2 &&
+                       std::none_of(
+                           world.portables.begin(), world.portables.end(),
+                           [&](const PortablePlacement& p) {
+                               return p.deck == Deck::kBio && std::abs(p.x - cell_of(at.x)) < 3 &&
+                                      std::abs(p.y - cell_of(at.y)) < 3;
+                           });
+            };
+            click_floor(play, height, x + 0.5f, y + 0.5f, spot);
+            return true;
+        }
+    // Then the harvest: the right button on a food plant marks it. It takes the plant nearest to the pointer, so the
+    // click only goes where that is one without a mark.
+    const auto points = [&](const Plant& p) {
+        const float tall = (p.type & 1) ? 150.0f : 800.0f, x = (p.x + 0.5f) * kCellSize, y = (p.y + 0.5f) * kCellSize;
+        const float ground = ground_height(world.land(), x, y);
+        return std::array<Vec3, 2>{Vec3{x, y, -ground}, Vec3{x, y, -tall * p.size / 2 - ground}};
+    };
+    const auto food = [](const Plant& p) {
+        const char* yield = p.type < 18 ? plant_yield(p.type)[0] : nullptr;
+        return yield && std::string(yield) == kFood;
+    };
+    const Plant* out_of_view = nullptr;
+    for (const Plant& plant : world.plants()) {
+        if (plant.harvest || !food(plant)) continue;
+        const std::optional<Point> at = on_screen(points(plant)[0]);
+        if (!at) {
+            out_of_view = &plant;
+            continue;
+        }
+        const Plant* nearest = nullptr;
+        double least = 0;
+        for (const Plant& other : world.plants())
+            for (const Vec3& point : points(other))
+                if (const std::optional<std::array<int, 2>> seen = screen_of(play.seen(), point)) {
+                    const double off = std::hypot((*seen)[0] - play.layout().scene_x((*at)[0]),
+                                                  (*seen)[1] - play.layout().scene_y((*at)[1]));
+                    if (!nearest || off < least) nearest = &other, least = off;
+                }
+        if (!nearest || nearest->harvest) continue;
+        send_({Input::Kind::kMove, (*at)[0], (*at)[1]});
+        right_click();
+        wait_ = kAfterClick;
+        return true;
+    }
+    if (out_of_view) {  // the camera goes there
+        click_floor(play, 0, out_of_view->x + 0.5f, out_of_view->y + 0.5f, [](const Vec3&) { return false; });
+        return true;
+    }
+    return false;
 }
 
 void Autopilot::trade_row(const StationPlay& play, size_t row, bool sell) {
@@ -534,7 +662,8 @@ bool Autopilot::place_blueprint(const StationPlay& play) {
         return world.can_place(*plan_);
     }
     if (!world.can_place(*plan_)) return false;
-    if (hand.turns() != plan_->quarter_turns) {
+    // A room that has to stand at a long wall turns its back to it by itself.
+    if (!room_at_wall(plan_->type) && hand.turns() != plan_->quarter_turns) {
         send_({Input::Kind::kChar, 0, 0, 'r'});
         return true;
     }
@@ -585,7 +714,15 @@ bool Autopilot::start_something(const StationPlay& play) {
     const World& world = play.world;
     const int w = play.layout().ui_width, h = play.layout().ui_height;
     plan_.reset();
-    if (world.can_open(world.span().end()) && world.energy.stored >= world.segment_price()) {
+    // Mission 6 takes the three segments below its own: the first with the first cargo hold, for more bio deck, the
+    // rest once the delivery is made.
+    const bool farm = play.mission == kFarm;
+    const bool hold_waits = std::any_of(world.buffer.begin(), world.buffer.end(), [](const PortablePlacement& p) {
+        return p.type == "hard_plan_crate" && p.content == "cargo_bay";
+    });
+    const int next = farm ? world.span().first - 1 : world.span().end();
+    if (world.can_open(next) && world.energy.stored >= world.segment_price() &&
+        (!farm || (world.segments() < 2 && hold_waits) || play.script.variable("stage") >= 2)) {
         step_ = "Opening a new segment";
         // The right button on the bulkhead brings up the button that opens it.
         if (const std::optional<Rect> button = play.hand.door_button()) {
@@ -593,14 +730,14 @@ bool Autopilot::start_something(const StationPlay& play) {
             say("round " + std::to_string(world.round()) + ": opens a segment");
             return true;
         }
-        const int end = world.span().end_cell() - 1;
+        const int end = farm ? world.span().first_cell() : world.span().end_cell() - 1;
         if (const std::optional<Point> door = find(play, 0, [=](const Vec3& at) {
                 return cell_of(at.x) == end && cell_of(at.y) >= 2 && cell_of(at.y) < 14;
             })) {
             send_({Input::Kind::kMove, (*door)[0], (*door)[1]});
             right_click();
         } else {
-            click_floor(play, 0, end + 0.5f, 8.5f, [](const Vec3&) { return false; });
+            click_floor(play, 0, end + 0.5f, 8.5f, [](const Vec3&) { return false; });  // only the camera moves
         }
         return true;
     }
@@ -611,7 +748,9 @@ bool Autopilot::start_something(const StationPlay& play) {
             p.type == kDeadBody)
             continue;
         // The goods stay on the floor, and bombs are for the security.
-        if (((play.mission == 3 || play.mission == kPrison) && World::goods(p.type)) || p.type == "bomb") continue;
+        if (((play.mission == 3 || play.mission == kPrison || play.mission == kFarm) && World::goods(p.type)) ||
+            p.type == "bomb")
+            continue;
         // What teaches nothing new would only fill the buffer.
         if (play.mission == kLab && World::goods(p.type) && !fresh(world, p.type, p.content)) continue;
         step_ = "Collecting crates";
@@ -624,9 +763,19 @@ bool Autopilot::start_something(const StationPlay& play) {
         if (play.mission == kLab && material(play, crate)) {
             if (!free_analyser(world)) continue;
         } else if (crate.type == "hard_plan_crate") {
-            if (play.mission == kLab && !to_build(play, crate.content)) continue;
-            plan_ = room_plan(world, crate.content);
-            if (!plan_) continue;
+            if ((play.mission == kLab || play.mission == kFarm) && !to_build(play, crate.content)) continue;
+            // A crate bought while a hold stands goes into it, where the pilot would not get it out again: the first
+            // hold of mission 6 goes up once the plans for both are in hand.
+            if (farm && crate.content == "cargo_bay" && !world.standing(crate.content) &&
+                world.cargo(crate.type, crate.content) < wanted(play, crate.content))
+                continue;
+            // In mission 6 the near wall stays free for the two cargo holds, which have to stand there.
+            plan_ = room_plan(world, crate.content, Deck::kSub, farm ? kHoldDepth + 2 : 0);
+            // The camera looks at the near wall: a hold waits until there is a spot there.
+            if (!plan_ || (room_at_wall(plan_->type) && plan_->y)) {
+                plan_.reset();
+                continue;
+            }
         } else if (crate.type == "medical_supply_crate") {
             if (std::none_of(world.rooms().begin(), world.rooms().end(),
                              [](const Room& r) { return r.at.type == "sick_bay" && r.working() && !r.units; }))
@@ -663,7 +812,7 @@ bool Autopilot::start_something(const StationPlay& play) {
     // More of what the technology offers, one at a time.
     for (const std::string& type : play.hand.orders(world)) {
         if (world.standing(type) >= wanted(play, type) || under_way(world, type)) continue;
-        plan_ = room_plan(world, type);
+        plan_ = room_plan(world, type, Deck::kSub, farm ? kHoldDepth + 2 : 0);
         if (!plan_ || world.energy.stored < world.list_price("hard_plan_crate", type)) continue;
         // With nothing chosen, and beside every crate, it opens the build menu.
         const std::optional<Point> beside = find(play, 0, [&](const Vec3& at) {
