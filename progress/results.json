@@ -195,6 +195,7 @@
   "station_mission_1",
   "station_mission_1_crates_become_rooms",
   "station_reads_the_start_of_a_script",
+  "station_room_window_sets_the_price",
   "station_room_window_switches_off_and_demolishes",
   "station_sick_bay_with_all_its_furniture",
   "station_the_medidroid_treats",
