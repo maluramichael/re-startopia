@@ -325,6 +325,17 @@ int Hand::peep_under(const Camera& camera, const World& world) const {
     return -1;
 }
 
+std::optional<std::array<int, 2>> Hand::floor_under(const Camera& camera) const {
+    const std::optional<Vec3> at = pick(camera, x_, y_);
+    if (!at) return std::nullopt;
+    return std::array<int, 2>{cell_of(at->x), cell_of(at->y)};
+}
+
+bool Hand::idle() const {
+    return !(opened_ || peep_ >= 0 || selected_ >= 0 || unpacking_ || draft_ || menu_ || factory_ >= 0 || hold_ >= 0 ||
+             room_ >= 0 || door_);
+}
+
 int Hand::scuzzer_under(const Camera& camera, const World& world) const {
     for (const float height : {60.0f, 0.0f}) {
         const std::optional<Vec3> at = pick(camera, x_, y_, height);
@@ -387,9 +398,7 @@ std::optional<Rect> Hand::crate_icon(const World& world) const {
 }
 
 void Hand::menu_press(const Camera& camera, const World& world) {
-    const bool busy = opened_ || peep_ >= 0 || selected_ >= 0 || unpacking_ || draft_ || menu_ || factory_ >= 0 ||
-                      hold_ >= 0 || room_ >= 0 || door_;
-    if (busy) {
+    if (!idle()) {
         cancel(world);
         return;
     }

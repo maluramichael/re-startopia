@@ -142,6 +142,8 @@ bool Window::held(HeldKey key) const {
             return down(VK_DELETE);
         case HeldKey::kLook:
             return down(VK_RCONTROL) || down(VK_MBUTTON);
+        case HeldKey::kCancel:
+            return down(VK_RBUTTON);  // the physical one that is pressed as the right one, swapped buttons included
     }
     return false;
 }

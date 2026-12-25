@@ -31,8 +31,8 @@ struct WindowSize {
     int w = 0, h = 0;
 };
 
-// What the camera asks for while it is held down. kLook: right Ctrl or the middle button.
-enum class HeldKey { kUp, kDown, kLeft, kRight, kInsert, kDelete, kLook };
+// What is asked for while it is held down. kLook: right Ctrl or the middle button. kCancel: the right button.
+enum class HeldKey { kUp, kDown, kLeft, kRight, kInsert, kDelete, kLook, kCancel };
 
 struct Pointer {
     int x = 0, y = 0;

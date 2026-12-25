@@ -36,11 +36,6 @@ bool brig(const Room& room) {
     return room.at.type == "brig";
 }
 
-// The four races whose handler of a hit shoots back (the exe, 0x419D20 and 0x4A9960).
-bool fighter(const Peep& p) {
-    return p.race == "salt_hog" || p.race == "grey" || p.race == "gor" || p.race == "targ";
-}
-
 }  // namespace
 
 std::optional<RoomPlacement> brig_plan(const World& world, int cells_a_row) {
@@ -372,11 +367,21 @@ void World::plot(Peep& p) {
 
 bool World::attack(Peep& p) {
     Peep* const victim = peep(p.target);
-    if (!victim || victim->deck != p.deck || hidden(*this, *victim)) return false;
+    if (!victim || hidden(*this, *victim)) return false;
+    // To another deck it follows only whom it has been set on.
+    if (victim->deck != p.deck) return victim->marked[static_cast<size_t>(p.side)] && ride(p, victim->deck) >= 0;
     // Whoever shoots back stops once the other is no danger any more: led away, or it never was a criminal.
     const bool led = victim->job == Peep::Job::kGo && brig(rooms_[static_cast<size_t>(victim->target)]);
-    if (!p.spy && (led || (!victim->spy && victim->crime <= 0))) return false;
-    if (apart(p, victim->x, victim->y) > kRange) return approach(p, {grid_cell(victim->x, victim->y)}) >= 0;
+    if (!p.spy && p.side == victim->side && (led || (!victim->spy && victim->crime <= 0))) return false;
+    // An agent's laser is short; a fight is held at the exe's distance: from PEEP_FIGHTING_TOO_FAR on it comes closer,
+    // up to PEEP_FIGHTING_FURTHEST_ACCEPTABLE.
+    const int far = tuned("PEEP_FIGHTING_TOO_FAR", 2000) / static_cast<int>(kCellUnits);
+    const int close = tuned("PEEP_FIGHTING_FURTHEST_ACCEPTABLE", 1700) / static_cast<int>(kCellUnits);
+    const int reach = p.spy ? kRange : p.busy ? far : close;
+    if (apart(p, victim->x, victim->y) > reach) {
+        p.busy = 0;
+        return approach(p, {grid_cell(victim->x, victim->y)}) >= 0;
+    }
     const double kTurn = 1024 / 3.14159265358979;
     if (victim->x != p.x || victim->y != p.y)
         p.heading = static_cast<int>(std::lround(std::atan2(p.x - victim->x, victim->y - p.y) * kTurn)) & 2047;
@@ -384,7 +389,8 @@ bool World::attack(Peep& p) {
     const double least = data_.real("PEEP_LASER_POWER_UNSKILLED"), most = data_.real("PEEP_LASER_POWER_SKILLED");
     hurt(*victim, least + (most - least) * p.talent[0] / kRankMost);
     react(*victim, Peep::Job::kAttack, p.number);
-    if (p.spy || p.crime > 0) witness(p), rally(p);
+    if (p.spy || p.crime > 0) witness(p);
+    if (p.spy || p.crime > 0 || p.side != victim->side) rally(p);
     return true;
 }
 
@@ -394,8 +400,9 @@ void World::rally(const Peep& shooter) {
     const int within = tuned("PEEP_FIGHT_PICKUP", 2000) / static_cast<int>(kCellUnits);
     const int loyal = tuned("PEEP_FIGHT_LOYAL", 2), unloyal = tuned("PEEP_FIGHT_UNLOYAL", 5);
     for (Peep& p : peeps_) {
-        if (p.number == shooter.number || !p.resident || !fighter(p) || p.spy || p.crime || p.deck != shooter.deck ||
-            (p.job != Peep::Job::kIdle && p.job != Peep::Job::kGo) || apart(p, shooter.x, shooter.y) > within)
+        if (p.number == shooter.number || p.side == shooter.side || (!p.side && !p.resident) || !fights(p) || p.spy ||
+            p.crime || p.deck != shooter.deck || (p.job != Peep::Job::kIdle && p.job != Peep::Job::kGo) ||
+            apart(p, shooter.x, shooter.y) > within)
             continue;
         const int one_in = unloyal + (loyal - unloyal) * std::max(0, p.talent[2]) / kRankMost;
         if (watch_.next() % std::max(1, one_in)) continue;
@@ -418,7 +425,7 @@ void World::react(Peep& p, Peep::Job how, int target) {
     }
     p.place = -1, p.since = -1, p.partner = 0;
     p.thieving = p.patient = false;
-    if (p.crime > 0 || p.spy || (!p.crime && fighter(p))) {
+    if (p.crime > 0 || p.spy || (!p.crime && fights(p))) {
         p.job = how, p.target = target, p.busy = 0;
         return;
     }
@@ -444,7 +451,11 @@ void World::panic(Peep& p) {
 // The exe, 0x4A8A80: from a few cells away at the room, for as long as that goes on shooting at it.
 bool World::smash(Peep& p) {
     Room& room = rooms_[static_cast<size_t>(p.target)];
-    if (room.at.type != "gunner" || room.at.deck != p.deck || !room.working() || room.watches != p.number) return false;
+    // What shoots at it, a Security Column, or what it has been set on.
+    const bool column = room.at.type == "gunner" && room.working() && room.watches == p.number;
+    const bool target = room.marked[static_cast<size_t>(p.side)] && room.built() && room.wear < kWearMost;
+    if (!column && !target) return false;
+    if (room.at.deck != p.deck) return target && ride(p, room.at.deck) >= 0;
     const int x = room.at.x + room.size.along / 2, y = room.at.y + room.size.across / 2;
     if (apart(p, x, y) > kRange) return approach(p, beside(room)) >= 0;
     face(p, room);
@@ -487,13 +498,13 @@ void World::watch(size_t index) {
     if (old && (!room.working() || !in_sight(*old, hold))) old = nullptr;
     int watches = old ? old->number : 0;
     if (room.working() && round_ % kRoundsPerSecond == 0) {
-        double best = old && old->spy ? away(*old) : 1e9;
+        double best = old && (old->spy || old->side || old->marked[0]) ? away(*old) : 1e9;
         const Peep* nearest = nullptr;
         double near = 1e9;
         for (const Peep& p : peeps_) {
             if (!in_sight(p, range)) continue;
             if (p.crime > 0 && watch_.next() % 1000 < 50 && send_police(p, kWholeDeck)) continue;
-            if (p.spy && away(p) < best) best = away(p), watches = p.number;
+            if ((p.spy || p.side || p.marked[0]) && away(p) < best) best = away(p), watches = p.number;
             if (away(p) < near) near = away(p), nearest = &p;
         }
         if (!watches && nearest) watches = nearest->number;
@@ -501,7 +512,9 @@ void World::watch(size_t index) {
     if (!watches != !room.watches) room.roused = round_;
     room.watches = watches;
     Peep* const victim = watches ? peep(watches) : nullptr;
-    if (!victim || !victim->spy || round_ - room.roused < kColumnRise || round_ - room.fired < kColumnShot) return;
+    if (!victim || !(victim->spy || victim->side || victim->marked[0]) || round_ - room.roused < kColumnRise ||
+        round_ - room.fired < kColumnShot)
+        return;
     room.fired = round_;
     hurt(*victim, tuned("BLAST_AMT_GUNNER", 10));
     react(*victim, Peep::Job::kSmash, static_cast<int>(index));

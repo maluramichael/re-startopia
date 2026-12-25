@@ -661,7 +661,23 @@ Missing: the lid of the litter bin does not move (`LITTER_BIN_OPEN_RATE`).
 | Residents of those four races that see a resident or an agent shot at may join in from `PEEP_FIGHT_PICKUP` (2000) away, the loyal ones likelier | exe `0x433F70`; one chance a shot is assumed |
 | Every laser hit frightens the deck (`PEEP_FIGHT_SCARY_HITBY`) | exe `0x4A9140` |
 
-Drawn by eye after recordings: the bars of the fence, the ball over a convict (green, then red the nearer it is to leaving). Assumed: the laser and the explosion, that a convict cannot be hired, that `scutter_count` leaves the security scuzzers out. Missing: its shots at computer players and their fighters.
+Drawn by eye after recordings: the bars of the fence, the ball over a convict (green, then red the nearer it is to leaving). Assumed: the laser and the explosion, that a convict cannot be hired, that `scutter_count` leaves the security scuzzers out. It also shoots intruders and whomever the player has set the fighters on (see Combat).
+
+## Combat
+
+`world/combat` with dice of its own (`World::fight_`); `combat_*` in `tests/combat_test.cpp` check it. A station has up to four sides. `Peep::side` 0 is the administrator of this World, any other value an intruder; only tests put intruders there so far, breaching (war) will.
+
+| Rule | Source |
+| --- | --- |
+| Salt Hogs, Greys, Kasvagorians and Targs fight, everybody else runs or panics | exe `0x4A9960`, `0x4A96E0` |
+| There are no hit points of their own: a laser hit takes `MOOD_HIT_BY_LASER` of the race from the body (Kasvagorian 500, Targ 550, Salt Hog 600, Grey 700, others 1000 and more), times `PEEP_LASER_POWER_UNSKILLED` (0.5) to `_SKILLED` (1.2) by skill. Below `CUTOFF_DIE` it falls and its body stays | exe `0x4A9140`, `0x4A7A60`; class data |
+| A target (intruder, agent) takes up to ten calls a side (`ATTACK_SPRITES_MAX`): left click one more, right click one fewer. So many fighters go for it, the nearest free ones, another deck counting as about four cells. A further click on a full target takes one call from another target | exe `0x4A60E0`, `0x4AA070`, `0x4AA3E0` |
+| An intruder that comes into another segment is marked once by itself | exe `0x4AAA70` |
+| The right button held a second on an empty spot of the floor (`COMBAT_MUSTER_HOLDDOWN`) sets down a muster point, one a cell. It is called like a target; without a call it waits, and it goes when the last call is taken back | exe `0x51F060`, `0x41FB50`; mission script of folder 10 (tutorial texts) |
+| A fighter comes closer from `PEEP_FIGHTING_TOO_FAR` (2000, seven cells) on, up to `PEEP_FIGHTING_FURTHEST_ACCEPTABLE` (1700) | exe `0x4A7F30` |
+| A room a side has been set on is shot until it is worn out. Intruders shoot back when shot; who of the station sees it may join | exe `0x4A8A80`, `0x433F70` |
+
+Assumed or left out: one shot a second; every shot hits (the original scatters them by `PEEP_LASER_ACCURACY_*`); nothing is in the way of a laser (the original tries the line of sight); all walk at one speed; a fighter is taken from a target with fewer calls at once, the original only now and then; fighters do not strafe. The reticles over a target are the attack cursor, one a call.
 
 ## Research
 

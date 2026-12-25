@@ -151,6 +151,12 @@ public:
     // A row of so many in the build menu or window; the list stands on the panel with the buttons.
     static Rect row(int index, int rows, int ui_width = kScreenWidth, int ui_height = kScreenHeight);
 
+    int peep_under(const Camera& camera, const World& world) const;  // its number, -1: none
+    // The cell of the floor at the pointer, none above the horizon.
+    std::optional<std::array<int, 2>> floor_under(const Camera& camera) const;
+    // Nothing is in hand and none of its windows is up: a click means what lies under the pointer.
+    bool idle() const;
+
 private:
     bool shown(const World& world, Button which) const;
     bool plan_selected(const World& world) const;
@@ -167,7 +173,6 @@ private:
     int piece_price(const World& world, const std::string& type) const;  // in the room that is planned
     bool furnish(const Camera& camera, World& world);
     int crate_under(const Camera& camera, const World& world) const;    // index into the world's portables, -1: none
-    int peep_under(const Camera& camera, const World& world) const;     // its number, -1: none
     int scuzzer_under(const Camera& camera, const World& world) const;  // index into the world's scuzzers, -1: none
     // The bench, lamp or litter bin from the pattern buffer as it would stand free at the pointer, centred on its cell.
     std::optional<RoomPlacement> free_piece(const Camera& camera, const World& world) const;

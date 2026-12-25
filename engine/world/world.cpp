@@ -788,6 +788,7 @@ void World::step() {
     tick_bombs();
     for (size_t i = 0; i < rooms_.size(); ++i)
         if (rooms_[i].at.type == "gunner") watch(i);
+    if (round_ % kRoundsPerSecond == 0) command();
     clear_bodies();
     tick_disasters();
     for (Scuzzer& s : scuzzers_) run(s);

@@ -481,7 +481,7 @@ bool Computer::weigh(const World& world, const MissionRun& script, const Wish& w
             worth = {world.tuned("AI_SPEND_HIRE", 10000), -1};
             if (budget < 1 || world.round() < hire_from_) return true;
             for (const Peep& p : world.peeps())
-                if (!p.resident && p.race == w.name && p.crime >= 0 && world.hire_price(p) <= budget)
+                if (!p.resident && !p.side && p.race == w.name && p.crime >= 0 && world.hire_price(p) <= budget)
                     worth.price = std::max(worth.price, world.hire_price(p));
             return worth.price >= 0;
         }
@@ -530,7 +530,7 @@ bool Computer::pay(World& world, MissionRun& script, const Wish& w) {
                 std::min({afford(world), world.energy.stored / 5, world.tuned("PEEP_COST_HIRE_SCALER", 25) * 225 + 50});
             std::vector<int> fit;
             for (const Peep& p : world.peeps())
-                if (!p.resident && p.race == w.name && p.crime >= 0 && world.hire_price(p) <= budget)
+                if (!p.resident && !p.side && p.race == w.name && p.crime >= 0 && world.hire_price(p) <= budget)
                     fit.push_back(p.number);
             if (fit.empty()) return false;
             const int number = fit[static_cast<size_t>(draw(static_cast<int>(fit.size())))];

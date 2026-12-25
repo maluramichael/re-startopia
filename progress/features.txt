@@ -107,7 +107,7 @@ Economy | Auctions | -
 Conflict | Several administrators in one station | world_computer_administrators_have_their_own_part_and_script,mission_6_opponent_stands_in_its_segment,station_map_shows_who_holds_what,missions_with_computer_administrators_load
 Conflict | Computer administrators | mission_6_opponent_builds_hires_and_expands
 Conflict | Diplomacy and alliances | -
-Conflict | Combat and rally points | -
+Conflict | Combat and rally points | combat_two_sides_meet_the_stronger_wins,combat_priority_splits_the_fighters,combat_muster_point,combat_rooms_take_damage_and_the_column_shoots_intruders,combat_saved_game_keeps_the_fight,combat_clicks_call_fighters
 Conflict | Capture and defend segments | -
 
 Missions | Mission scripts, goals, victory and defeat | mission_1_is_won

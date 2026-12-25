@@ -177,7 +177,7 @@ unsigned Roster::kinds(const World& world) const {
         for (const Scuzzer& s : world.scuzzers()) out |= bit_of(s);
     if (tab_ == Tab::kResidents || tab_ == Tab::kVisitors)
         for (const Peep& p : world.peeps())
-            if (p.resident == (tab_ == Tab::kResidents)) out |= bit_of(p.race);
+            if (!p.side && p.resident == (tab_ == Tab::kResidents)) out |= bit_of(p.race);
     return out;
 }
 
@@ -205,7 +205,8 @@ std::vector<int> Roster::listed(const World& world) {
     }
     std::vector<const Peep*> peeps;
     for (const Peep& p : world.peeps())
-        if (p.resident == (tab_ == Tab::kResidents) && (filter_of_tab() & bit_of(p.race))) peeps.push_back(&p);
+        if (!p.side && p.resident == (tab_ == Tab::kResidents) && (filter_of_tab() & bit_of(p.race)))
+            peeps.push_back(&p);
     const auto value = [&](const Peep& p) {
         switch (sorted_) {
             case Column::kSkill:

@@ -114,6 +114,10 @@ private:
     void visit(const Walker& p);
     bool merchant_docked() const;  // a ship lies at the star dock
     void draw_pointer(std::vector<Layer>& out);
+    // Combat: the peep or muster point under the pointer is called to by one fighter more or less; false: there is
+    // none.
+    bool call_fighters(int by);
+    void draw_targets(std::vector<Layer>& out);  // the reticles over what fighters are set on
     // The brush over the land under the pointer: raises it, or lowers it.
     void paint(bool raise);
     // The nearest to the pointer of so many things of the bio deck; place(i): where one is, z above the land, nothing
@@ -150,7 +154,10 @@ private:
     Choice choice_ = Choice::kNone;
     std::vector<std::string> hovered_;  // the name of what the pointer is on
     double hovered_since_ = 0;
-    Image cursor_, white_;
+    Image cursor_, white_, target_;
+    // The right button held on a spot of the floor sets down a muster point there.
+    std::optional<std::array<int, 2>> mustering_;
+    double mustering_since_ = 0;
 };
 
 }  // namespace startopia

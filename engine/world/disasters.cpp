@@ -57,7 +57,8 @@ void World::evacuate(Deck deck, int segment, int seconds) {
 bool World::flee(Peep& p) {
     const int here = segment_of(p.x);
     // Who is at a deed or a fight stays.
-    const bool stays = p.job == Peep::Job::kAttack || p.job == Peep::Job::kPlant;
+    const bool stays = p.job == Peep::Job::kAttack || p.job == Peep::Job::kPlant || p.job == Peep::Job::kSmash ||
+                       p.job == Peep::Job::kMuster;
     if (p.crime < 0 || stays || p.job == Peep::Job::kFlee || p.job == Peep::Job::kLeave || !scared(p.deck, here))
         return false;
     int to = 0;

@@ -188,7 +188,8 @@ int World::walk_in(const Peep& p) const {
 }
 
 int World::peep_count(const std::string& race) const {
-    return static_cast<int>(std::count_if(peeps_.begin(), peeps_.end(), [&](const Peep& p) { return p.race == race; }));
+    return static_cast<int>(
+        std::count_if(peeps_.begin(), peeps_.end(), [&](const Peep& p) { return !p.side && p.race == race; }));
 }
 
 int World::resident_count() const {
@@ -226,7 +227,7 @@ std::array<float, 8> World::moods() const {
     std::array<float, 8> sums{};
     int count = 0;
     for (const Peep& p : peeps_) {
-        if (p.needs[kBody] < 1) continue;  // it is dying
+        if (p.needs[kBody] < 1 || p.side) continue;  // it is dying, or not one of the station's
         ++count;
         for (size_t i = 0; i < std::size(kPictures); ++i) sums[i] += static_cast<float>(p.needs[kPictures[i]]);
         sums[7] += static_cast<float>(std::min({p.needs[kMind], p.needs[kBody], p.needs[kSoul]}));
@@ -253,7 +254,7 @@ int World::promote_price(const Peep& p) const {
 bool World::hire(int number) {
     Peep* p = peep(number);
     // assumption: nobody who has a sentence to serve can be hired.
-    if (!p || p->resident || p->crime < 0 || !afford(hire_price(*p))) return false;
+    if (!p || p->resident || p->side || p->crime < 0 || !afford(hire_price(*p))) return false;
     p->resident = true;
     change(*p, data_.mood("MOOD_HIRED", p->race));
     if (p->job == Peep::Job::kLeave) p->job = Peep::Job::kIdle;
@@ -472,6 +473,8 @@ void World::add_peep(const Guest& guest) {
     if (guest.criminal) p.crime = crime_level(dice_);
     if (guest.convict) p.crime = -kSentence;
     p.spy = guest.spy;
+    p.side = guest.side;
+    if (p.side) p.resident = false;  // nobody here pays or orders it about
     if (p.spy) p.acts = round_ + tuned("SPY_NAUGHTINESS_DELAY", 60) * kRoundsPerSecond;
     if (guest.at && free_cell(p.deck, guest.at->at(0), guest.at->at(1))) p.x = guest.at->at(0), p.y = guest.at->at(1);
     appear(p, {guest.needs.begin(), guest.needs.end()});
@@ -1009,12 +1012,21 @@ bool World::run(Peep& p) {
         return true;
     }
     if (p.job == Peep::Job::kSmash) p.job = Peep::Job::kIdle;
+    // The exe, 0x4AAA70: whoever comes into another segment as an enemy is a target at once.
+    if (p.side && !p.marked[0] && p.noticed != segment_of(p.x)) p.marked[0] = 1, p.noticed = segment_of(p.x);
     flee(p);
     if (p.job == Peep::Job::kFlee) {
         p.bin = -1;
         if (approach(p, {p.target}) != 0) p.job = Peep::Job::kIdle;
         return true;
     }
+    if (p.job == Peep::Job::kMuster) {
+        p.bin = -1;
+        if (!march(p)) p.job = Peep::Job::kIdle;
+        return true;
+    }
+    // An intruder has no errands here: it stands until it is shot at or given a target.
+    if (p.side && p.job == Peep::Job::kIdle) return true;
     if (p.partner && chats(p)) return true;
     if (p.bin >= 0) {
         bin(p);

@@ -49,6 +49,7 @@ StationPlay::StationPlay(const std::string& game_dir, int number, bool outside, 
     white_ = Image(1, 1);
     white_.at(0, 0) = 0xFFFFFFFFu;
     cursor_ = decode_tga(read_file(game_dir + "/data/cursors/mouse.tga"));
+    target_ = decode_tga(read_file(game_dir + "/data/cursors/attack.tga"));
 }
 
 void StationPlay::archive(Archive& a) {
@@ -149,6 +150,7 @@ Frame StationPlay::view(double seconds, bool opening) {
         roster.draw(world, out.layers);
         hand.draw(world, out.layers);
     }
+    if (!exterior && !bio && !panel.end_shown()) draw_targets(out.layers);
     panel.draw(world, script, out.layers);
     if (!exterior && !bio && !panel.end_shown()) draw_pointer(out.layers);
     if (exterior) {
@@ -265,6 +267,42 @@ void StationPlay::draw_pointer(std::vector<Layer>& out) {
     out.push_back({&white_, {x1, y, w, y1 - y}});
 }
 
+bool StationPlay::call_fighters(int by) {
+    if (on_bio_deck() || !hand.idle()) return false;
+    if (const int number = hand.peep_under(shown_, world); number >= 0) {
+        const Peep& p = *world.peep(number);
+        if (targetable(p) && (by > 0 || p.marked[0])) {
+            world.mark_peep(number, 0, by);
+            return true;
+        }
+    }
+    const std::optional<std::array<int, 2>> cell = hand.floor_under(shown_);
+    for (const Muster& m : world.musters())
+        if (cell && m.side == 0 && m.deck == deck && m.x == (*cell)[0] && m.y == (*cell)[1]) {
+            world.mark_muster(m.number, by);
+            return true;
+        }
+    return false;
+}
+
+// One reticle for each fighter called, in a row over the target. A muster point nobody is called to shows one, faint.
+void StationPlay::draw_targets(std::vector<Layer>& out) {
+    const auto reticles = [&](float x, float y, float height, int n) {
+        const auto seen = screen_of(shown_, {x * kCellSize, y * kCellSize, -height});
+        if (!seen) return;
+        const re::ViewRect at = layout_.place({0, 0, target_.w / 2, target_.h / 2});
+        const int w = at.w, many = std::max(1, n);
+        const int left = static_cast<int>(layout_.x + (*seen)[0] * layout_.scale) - many * w / 2;
+        const int top = static_cast<int>(layout_.y + (*seen)[1] * layout_.scale) - at.h;
+        for (int i = 0; i < many; ++i) out.push_back({&target_, {left + i * w, top, w, at.h}});
+    };
+    for (const Peep& p : world.peeps())
+        if (p.deck == deck && p.marked[0] && !hidden(world, p))
+            reticles(p.x + 0.5f, p.y + 0.5f, static_cast<float>(peep_size(p.race).height) + 60, p.marked[0]);
+    for (const Muster& m : world.musters())
+        if (m.deck == deck && m.side == 0) reticles(m.x + 0.5f, m.y + 0.5f, 40, m.marks);
+}
+
 void StationPlay::press() {
     if (paused_) return;
     const int x = layout_.ui_x(mouse_x_), y = layout_.ui_y(mouse_y_);
@@ -304,6 +342,7 @@ void StationPlay::press() {
         if (const std::optional<Walker> who = roster.take_visit()) visit(*who);
         return;
     }
+    if (call_fighters(1)) return;
     if (hand.press(shown_, world)) redraw();
     for (const std::string& key : hand.take_notices()) panel.say(key);
     if (const auto numbers = hand.take_shortfall()) panel.note("interface_OpeningFreshSegXYouOnlyHaveY", *numbers);
@@ -332,7 +371,11 @@ void StationPlay::cancel() {
         roster.close();
         return;
     }
+    if (call_fighters(-1)) return;
     const bool planned = hand.draft().has_value();
+    // Held on the floor this press sets down a muster point (run()).
+    mustering_ = hand.idle() ? hand.floor_under(shown_) : std::nullopt;
+    mustering_since_ = seconds();
     hand.menu_press(shown_, world);
     tell_script();
     if (planned) redraw();
@@ -491,6 +534,15 @@ void StationPlay::run(Window& window) {
     const std::optional<std::array<int, 5>> look = script.take_camera();
     if (look && !exterior) show(Deck::kSub), camera.glide_to(*look);  // a point of the sub deck
     world.hold_open(hand.open_crate(world));
+    // The exe, 0x51F060: the right button held for COMBAT_MUSTER_HOLDDOWN, a second, on the same cell.
+    if (mustering_ && (!window.held(HeldKey::kCancel) || hand.floor_under(shown_) != mustering_)) mustering_.reset();
+    if (mustering_ && now - mustering_since_ >= 1) {
+        if (world.place_muster(0, deck, (*mustering_)[0], (*mustering_)[1])) {
+            if (!hand.idle()) hand.menu_press(shown_, world);  // what the press has opened goes again
+            redraw();
+        }
+        mustering_.reset();
+    }
     // What the scuzzers did.
     if (world.revision() != drawn_ || docked_ != merchant_docked()) redraw();
     const long long due = static_cast<long long>(now * Camera::kTicksPerSecond);

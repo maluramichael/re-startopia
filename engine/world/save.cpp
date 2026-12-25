@@ -104,7 +104,7 @@ static void archive(Archive& a, Room& r) {
     a(r.at, r.size.along, r.size.across, r.running_cost, r.switched_on, r.power, r.priority, r.next_second, r.countdown,
       r.work, r.work_needed, r.wear, r.uses, r.units, r.value, r.arm, r.medidroids, r.queue, r.labour, r.studies,
       r.found, r.droid, r.watches, r.roused, r.fired, r.door, r.door_moved, r.door_held, r.door_wait, r.closing,
-      r.sample, r.packed);
+      r.sample, r.packed, r.marked);
 }
 
 static void archive(Archive& a, Walker& w) {
@@ -139,7 +139,7 @@ static void archive(Archive& a, Peep& p) {
     archive(a, static_cast<Talker&>(p));
     a(p.race, p.resident, p.needs, p.money, p.job, p.target, p.busy, p.since, p.place, p.talent, p.disease, p.transport,
       p.patient, p.cured, p.crime, p.thieving, p.rank, p.learns, p.skin, p.strength, p.wrapper, p.drops_after, p.bin,
-      p.came, p.stride, p.spy, p.acts, p.halted, p.own);
+      p.came, p.stride, p.spy, p.acts, p.halted, p.own, p.side, p.marked, p.noticed);
 }
 
 static void archive(Archive& a, Litter& l) {
@@ -183,7 +183,8 @@ void World::archive(Archive& a) {
     a.list(orders_, [&](Order& o) { a(o.number, o.deck, o.x, o.y, o.to_x, o.to_y); });
     a.list(price_tags_, [&](PriceTag& t) { a(t.amount, t.x, t.y, t.round, t.lift, t.deck); });
     a(revision_, served_, round_, span_.first, span_.count, span_.moving, span_.opened, offered_, holders_);
-    a(sow_.state);
+    a(sow_.state, fight_.state, muster_numbers_);
+    a.list(musters_, [&](Muster& m) { a(m.number, m.side, m.deck, m.x, m.y, m.marks); });
     a.list(plants_, [&](Plant& p) {
         a(p.number, p.type, p.x, p.y, p.heading, p.size, p.before, p.full, p.state, p.harvest);
         if (p.type < 0 || p.type >= kPlantTypes) a.fail("an unknown plant");

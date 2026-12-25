@@ -183,6 +183,8 @@ struct Room {
     // Security Column: the number of the peep it has its eye on, 0: none, the round it came out or went back, the round
     // of its last shot.
     int watches = 0, roused = -1000, fired = -1000;
+    // How many fighters of each side are to shoot at it (combat.cpp).
+    std::array<int, 4> marked{};
 
     bool built() const { return work >= work_needed; }
     bool working() const { return built() && power > 127; }
@@ -264,7 +266,7 @@ constexpr int kClimbRounds = 6, kDiveRounds = 5;
 
 // A visitor or, once hired, a resident.
 struct Peep : Talker {
-    enum class Job { kIdle, kGo, kUse, kLeave, kAttack, kPlant, kFlee, kPanic, kSmash, kGarden };
+    enum class Job { kIdle, kGo, kUse, kLeave, kAttack, kPlant, kFlee, kPanic, kSmash, kGarden, kMuster };
     enum Spy { kNoSpy, kAssassin, kSaboteur };
     std::string race;  // as in the scripts: "salt_hog", "grey", "male_siren"
     bool resident = false;
@@ -272,7 +274,7 @@ struct Peep : Talker {
     int money = 0;  // what a visitor can still pay with
     Job job = Job::kIdle;
     int target = -1;  // the room it walks to or is in; kAttack: the number of its victim; kFlee, kPanic, kGarden: a
-                      // cell; kSmash: a room
+                      // cell; kSmash: a room; kMuster: the number of the muster point
     // Rounds in the room, below 0: until it is out of the recycler. kPanic: the runs it has still in it.
     int busy = 0;
     int since = -1;  // the round it took its place in the room's queue, -1: not there yet
@@ -301,6 +303,10 @@ struct Peep : Talker {
     // walks out.
     int came = -1, stride = 0;
     std::string own;  // a scientist with nothing on the analyser: what it improves
+    // 0: it belongs to the station's administrator; else to another one and it is an intruder here (combat.cpp).
+    int side = 0;
+    std::array<int, 4> marked{};  // how many fighters of each side are to shoot at it, up to kMarkMost
+    int noticed = -1;             // the segment in which an intruder has been marked by itself
 };
 // What a convict has to serve, in steps of so many rounds in its cell each.
 constexpr int kSentence = 50, kSentenceRounds = 8;
@@ -315,6 +321,21 @@ const char* disease_name(int disease);
 std::string disease_class(int disease);
 // The one whose patients burst.
 constexpr int kExplodyHead = 1;
+// The sides of a station: 0 its administrator, 1 to 3 the others.
+constexpr int kStationSides = 4;
+// The most fighters one target or muster point calls (the exe's ATTACK_SPRITES_MAX).
+constexpr int kMarkMost = 10;
+// Where a side gathers its fighters.
+struct Muster {
+    int number = 0, side = 0;
+    Deck deck = Deck::kSub;
+    int x = 0, y = 0;
+    int marks = 0;  // how many fighters it calls, 0: none yet
+};
+// Salt Hogs, Greys, Kasvagorians and Targs fight; everybody else runs from it.
+bool fights(const Peep& p);
+// Whether the station's administrator may set its fighters on it: an intruder or an agent.
+bool targetable(const Peep& p);
 // The rank a peep holds itself worth: the mean of its talents, never less than what it has.
 int expected_rank(const Peep& p);
 // Its needs move by so much, within their limits.
@@ -346,6 +367,7 @@ struct Guest {
     std::array<int, 3> talent{-1, -1, -1};                              // as Peep::talent
     std::array<int, kNeeds> needs{-1, -1, -1, -1, -1, -1, -1, -1, -1};  // -1: as everybody of the race
     int disease = 0, transport = 1;                                     // as in Peep
+    int side = 0;                                                       // likewise
     bool criminal = false, convict = false;
     int spy = Peep::kNoSpy;
     std::optional<std::array<int, 2>> at;  // the cell it appears on; none: at the port
@@ -614,6 +636,14 @@ public:
     bool plantable(int x, int y) const;
     bool sow(int type, int x, int y, int heading = 0);
     bool mark_harvest(size_t plant);
+    // Combat (combat.cpp). Calls one fighter of the side more (by 1) or less (-1) to a peep or room.
+    void mark_peep(int number, int side, int by);
+    void mark_room(size_t room, int side, int by);
+    // The same for a muster point, which goes when the last call is taken back or it has none.
+    void mark_muster(int number, int by);
+    // A new muster point on a free cell, its number; 0: there is none to be had there.
+    int place_muster(int side, Deck deck, int x, int y);
+    const std::vector<Muster>& musters() const { return musters_; }
     int plant_count(const std::string& name) const;
     // The mission's vermin_count is their number.
     const std::vector<Vermin>& vermin() const { return vermin_; }
@@ -885,6 +915,13 @@ private:
     void study(Peep& p, Room& lab, const std::string& piece);
     int guard_place(const Peep& p, int room) const;
     void hurt(Peep& p, double power);  // by a laser or a blast
+    // combat.cpp: a second of sending every side's fighters to its targets and muster points.
+    void command();
+    bool march(Peep& p);  // a round at or to its muster point. false: there is none any more
+    void call(int& marked, int side, int by);
+    void recall(int side, Peep::Job job, int target, int wanted, Deck deck, int x, int y);
+    std::vector<Muster> musters_;
+    int muster_numbers_ = 0;
     void tick_bombs();
     void blast(const PortablePlacement& bomb);
 
@@ -962,6 +999,7 @@ private:
     LevelRandom study_{kOracleLevelSeed + 5};   // for the laboratories, likewise
     LevelRandom shelve_{kOracleLevelSeed + 6};  // for the shelf a crate gets, likewise
     LevelRandom sow_{kOracleLevelSeed + 7};     // for the plants, likewise
+    LevelRandom fight_{kOracleLevelSeed + 8};   // for combat, likewise
     std::vector<Plant> plants_;
     int revision_ = 0;
     std::vector<int> served_;  // indices into rooms_, in the order they get energy

@@ -185,6 +185,8 @@ bool Window::held(HeldKey key) const {
         case HeldKey::kLook:
             return down[SDL_SCANCODE_RCTRL] || down[SDL_SCANCODE_RALT] ||
                    (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_MMASK) != 0;
+        case HeldKey::kCancel:
+            return (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_RMASK) != 0;
     }
     return false;
 }
