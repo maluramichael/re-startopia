@@ -363,6 +363,8 @@ void StationPlay::press() {
     // The alien panel lies over the list.
     const bool on_alien = hand.peep() >= 0 && alien_window(layout_.ui_width).contains(x, y);
     if (!on_alien && roster.press(world)) {
+        if (const std::optional<int> other = roster.take_foe_switch())
+            script.set_foe(world, *other, !world.war().at(0, *other));
         if (const std::optional<int> number = roster.take_chosen()) hand.show_peep(world, *number);
         if (const std::optional<Walker> who = roster.take_visit()) visit(*who);
         return;

@@ -73,6 +73,20 @@ uint32_t bar_colour(float share) {
     return 0xFF000000u | (0xFFFFu << shift & 0xFFFF00u);
 }
 
+// The other administrators that are still in the game: those the war knows of.
+std::vector<int> opponents(const World& world) {
+    std::vector<int> out;
+    for (int other = 0; other < kStationSides; ++other) {
+        if (other == world.player() || world.war().is_out(other)) continue;
+        for (int segment = 0; segment < 16; ++segment)
+            if (world.holder(segment) == other + 1) {
+                out.push_back(other);
+                break;
+            }
+    }
+    return out;
+}
+
 void fill(Image& image, const Rect& r, uint32_t colour) {
     for (int y = r.y; y < r.y + r.h; ++y)
         for (int x = r.x; x < r.x + r.w; ++x) image.at(x, y) = colour;
@@ -160,6 +174,11 @@ Rect Roster::mood(int bar) const {
     const Rect w = window();
     if (bar == 7) return {w.x + 0x105, w.y + 0x65, 0x40, 0xD};
     return {w.x + 0xA7 + 0x18 * bar, w.y + 0xB4 - 0x33, 0xD, 0x33};
+}
+
+Rect Roster::foe(int row) const {
+    const Rect w = window();
+    return {w.x + 315, w.y + 223 + 33 * row, 15, 14};
 }
 
 Rect Roster::graph() const {
@@ -267,7 +286,15 @@ bool Roster::press(World& world) {
             bleep("general/confirm.TFA");
             return true;
         }
-    if (tab_ == Tab::kOverview) return true;
+    if (tab_ == Tab::kOverview) {
+        const std::vector<int> others = opponents(world);
+        for (size_t i = 0; i < others.size(); ++i)
+            if (foe(static_cast<int>(i)).contains(x_, y_)) {
+                foe_switch_ = others[i];
+                bleep("general/confirm.TFA");
+            }
+        return true;
+    }
     for (size_t i = 0; i < (tab_ == Tab::kDroids ? 1 : std::size(kHeadings)); ++i) {
         const Column column = static_cast<Column>(i);
         if (!heading(column).contains(x_, y_)) continue;
@@ -316,6 +343,8 @@ std::string Roster::hint(const World& world) {
     if (tab(Tab::kDroids).contains(x_, y_)) return "ManagementDroids";
     if (tab(Tab::kOverview).contains(x_, y_)) return "ManagementOverview";
     if (tab_ == Tab::kOverview) {
+        for (size_t i = 0; i < opponents(world).size(); ++i)
+            if (foe(static_cast<int>(i)).contains(x_, y_)) return "ManagementDiplomacy";
         if (popularity().contains(x_, y_)) return "ManagementPopularity";
         if (graph().contains(x_, y_)) return "ManagementGraph";
         for (int i = 0; i < 8; ++i)
@@ -382,6 +411,19 @@ void Roster::draw_overview(const World& world, Image& image) {
         const std::string text = texts_.interface_text(key);
         font_.draw(image, text, x + (wide - font_.width(text)) / 2, y, kText);
     };
+    // The other administrators: the colour they have on the station map, how hostile they are, and the switch.
+    constexpr uint32_t kColours[] = {0xFF00A000u, 0xFFA00000u, 0xFF0000A0u, 0xFFA0A000u};
+    int row = 0;
+    for (const int other : opponents(world)) {
+        const int hostility = world.war().at(world.player(), other);
+        fill(image, {213, 214 + 33 * row, 30, 29}, kColours[other]);
+        std::string text = texts_.interface_text(hostility ? "Foe" : "Friend");
+        if (const size_t at = text.find("%d%%"); at != std::string::npos)
+            text.replace(at, 4, std::to_string(hostility) + "%");
+        font_.draw(image, text, 280 - font_.width(text) / 2, 223 + 33 * row, kText);
+        fill(image, inside(foe(row)), hostility ? 0xFFC00000u : 0xFF00A000u);
+        ++row;
+    }
     title("HeadingPieChart", 0x85, 0x43, 0x5D);
     title("HeadingGraph", 0x14, 0x5B, 0xE8);
 }

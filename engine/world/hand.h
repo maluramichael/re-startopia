@@ -145,6 +145,8 @@ public:
     // A merchant's ship lies in the star dock: it cannot be torn down then (the exe, 0x54C5A0).
     void docked(bool ship) { docked_ = ship; }
     std::optional<Rect> door_button() const;
+    // The buttons over the bulkhead, side by side, the first where door_button() is if it is the only one.
+    std::vector<std::pair<Rect, Lock>> door_buttons(const World& world) const;
     // Where they are in a window this many interface pixels large.
     static Rect slot(int index, int ui_width = kScreenWidth, int ui_height = kScreenHeight);
     static Rect button(Button which, int ui_width = kScreenWidth, int ui_height = kScreenHeight);

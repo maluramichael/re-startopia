@@ -279,6 +279,13 @@ std::string Hand::hint(const World& world) const {
         for (int i = 0; category_ < 0 && i < kCategoryCount; ++i)
             if (category_row(i, ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) return kCategories[i].hint;
     }
+    for (const auto& [at, lock] : door_buttons(world)) {
+        if (!at.contains(ui_x_, ui_y_)) continue;
+        if (lock == Lock::kBreach) return "ForceUnlockSegment";
+        if (lock == Lock::kCapture) return "TakeoverSegment";
+        if (lock == Lock::kRelock) return "LockSegment";
+        if (lock == Lock::kCancel) return "CancelForceSegment";
+    }
     return "";
 }
 
@@ -431,7 +438,7 @@ void Hand::menu_press(const Camera& camera, const World& world) {
         const std::optional<int> behind = x >= own.end_cell() - 1 ? std::optional<int>(own.end())
                                           : x <= own.first_cell() ? std::optional<int>(own.first - 1)
                                                                   : std::nullopt;
-        if (!room && behind && world.can_open(*behind)) {
+        if (!room && behind && !world.locks(*behind).empty()) {
             door_ = Door{*behind, ui_x_, ui_y_};
             return;
         }
@@ -443,6 +450,17 @@ std::optional<Rect> Hand::door_button() const {
     if (!door_) return std::nullopt;
     return Rect{std::max(0, std::min(ui_.ui_width - 128, door_->ui_x - 64)),
                 std::max(0, std::min(ui_.ui_height - 128, door_->ui_y - 64)), 128, 128};
+}
+
+std::vector<std::pair<Rect, Lock>> Hand::door_buttons(const World& world) const {
+    std::vector<std::pair<Rect, Lock>> out;
+    if (!door_) return out;
+    const std::vector<Lock> locks = world.locks(door_->segment);
+    Rect at = *door_button();
+    const int wide = at.w * static_cast<int>(locks.size());
+    at.x = std::max(0, std::min(ui_.ui_width - wide, door_->ui_x - wide / 2));
+    for (const Lock lock : locks) out.push_back({at, lock}), at.x += at.w;
+    return out;
 }
 
 bool Hand::build_rigid(World& world) {
@@ -804,11 +822,15 @@ bool Hand::press(const Camera& camera, World& world) {
         }
         if (panel_at(ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) return false;
     }
-    if (const std::optional<Rect> button = door_button(); button && door_) {
+    if (door_) {
         const int segment = door_->segment;
+        const std::vector<std::pair<Rect, Lock>> buttons = door_buttons(world);
         door_.reset();
-        if (button->contains(ui_x_, ui_y_)) {
-            if (!world.open_segment(segment)) {
+        for (const auto& [at, lock] : buttons) {
+            if (!at.contains(ui_x_, ui_y_)) continue;
+            if (lock != Lock::kBuy) {
+                if (!world.order_lock(segment, deck_, lock)) return false;
+            } else if (!world.open_segment(segment)) {
                 if (world.energy.stored < world.segment_price())
                     shortfall_ = {world.segment_price(), world.energy.stored};
                 return false;
@@ -1355,17 +1377,36 @@ void Hand::draw(const World& world, std::vector<Layer>& out) {
     draw_hold(world, out);
     draw_alien(world, out);
     draw_crate(world, out);
-    if (const std::optional<Rect> at = door_button()) {
+    for (const auto& [at, lock] : door_buttons(world)) {
+        if (lock != Lock::kBuy) {
+            // Greyed while there is no security scuzzer to do it.
+            const bool none = world.police_count() == world.cargo(kBeamedScuzzer, kPoliceScutter);
+            const bool taking = world.lock_order() && world.lock_order()->what == Lock::kCapture;
+            const std::string name = lock == Lock::kBreach    ? "force unlock"
+                                     : lock == Lock::kCapture ? "attack01"
+                                     : lock == Lock::kRelock  ? "lock"
+                                     : taking                 ? "dontattack"
+                                                              : "cancel force lock";
+            const bool grey = none && lock != Lock::kCancel && name != "dontattack";
+            const std::string key = "door icons/32" + name + (grey ? " g" : "");
+            Image& image = pictures_["bulkhead " + key];
+            if (image.px.empty()) {
+                image = Image(at.w, at.h);
+                draw_sprite(image, art(key), {0, 0, at.w, at.h}, 0, 0);
+            }
+            add(at, image);
+            continue;
+        }
         // The price stands in the bar at the foot of the picture, red while the energy is short (exe 0x569E10).
         const std::string price = std::to_string(world.segment_price());
         const bool short_of = world.energy.stored < world.segment_price();
         Image& image = pictures_["bulkhead button " + price + (short_of ? "*" : "")];
         if (image.px.empty()) {
-            image = Image(at->w, at->h);
-            draw_sprite(image, art("door icons/32unlock price"), {0, 0, at->w, at->h}, 0, 0);
-            font_.draw(image, price, (at->w - font_.width(price)) / 2, kPriceTop, short_of ? kRed : kWhite);
+            image = Image(at.w, at.h);
+            draw_sprite(image, art("door icons/32unlock price"), {0, 0, at.w, at.h}, 0, 0);
+            font_.draw(image, price, (at.w - font_.width(price)) / 2, kPriceTop, short_of ? kRed : kWhite);
         }
-        add(*at, image);
+        add(at, image);
     }
 }
 

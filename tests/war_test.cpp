@@ -8,7 +8,9 @@
 #include <re/test.h>
 
 #include "core/archive.h"
+#include "gfx/bmp.h"
 #include "platform.h"
+#include "station_play.h"
 #include "world/mission_run.h"
 #include "world/world.h"
 
@@ -199,6 +201,99 @@ RE_TEST_DATA(war_falls_back_to_peace) {
     check(world.war().at(0, 1) == War::kFeud, "foe again");
     f.script.set_foe(world, 1, false);
     check(world.war().at(0, 1) == 0, "the player's own word");
+}
+
+// The player's means: the switch in the management window's overview, then the buttons at the bulkhead.
+RE_TEST_DATA(war_the_switch_and_the_bulkhead_buttons) {
+    StationPlay play(game_dir + "/app", 6, false, "English", 7);
+    World& world = play.world;
+    MissionRun& script = play.script;
+    const auto step = [&](int rounds) {
+        for (int i = 0; i < rounds; ++i) world.step(), script.step(world);
+    };
+    step(1);
+    Front::grow(world, 1);
+    Front::grow(script.opponents()[0]->station(), 2);
+    Front::guard(world);
+    step(1);
+    const Layout layout = make_layout(1280, 960, 0, true, false);
+    play.set_layout(layout);
+    const auto click = [&](const Rect& r, bool right) {
+        const re::ViewRect at = layout.place(r);
+        play.point(at.x + at.w / 2, at.y + at.h / 2);
+        right ? play.cancel() : play.press();
+    };
+    // Where the pointer finds that hint over the management window.
+    const auto find = [&](const std::string& hint) {
+        for (int y = 0; y < layout.ui_height; y += 4)
+            for (int x = 0; x < layout.ui_width; x += 4) {
+                const re::ViewRect at = layout.place({x, y, 1, 1});
+                play.point(at.x, at.y);
+                if (play.roster.hint(world) == hint) return true;
+            }
+        return false;
+    };
+    const char* const folder = std::getenv("STARTOPIA_SHOTS");
+    const auto shot = [&](const char* name) {
+        if (!folder) return;
+        for (int i = 0; i < 20 && script.shown(); ++i) script.tick(world);
+        Image out(1280, 960);
+        compose(play.view(world.round() / 6.0, false), out);
+        check(write_bmp(std::string(folder) + "/" + name + ".bmp", out), name);
+    };
+    // Along the segment at the bulkhead into the opponent's part.
+    const auto door = [&](const char* name) {
+        if (!folder) return;
+        const Camera before = play.camera;
+        play.camera.position = {world.span().end_cell() * kCellSize - 1700.0f, 16.0f * kCellSize, -650};
+        play.camera.yaw = 1536, play.camera.pitch = 120;
+        play.settle(0);
+        // Without its clock running the scene is only built anew for another deck.
+        play.deck = Deck::kMid, play.view(0, false), play.deck = Deck::kSub;
+        shot(name);
+        play.camera = before;
+        play.settle(0);
+    };
+
+    for (int i = 0; i < 20 && script.shown(); ++i) script.tick(world);  // the briefing lies over the window
+    play.roster.toggle();
+    play.settle(0);
+    check(find("ManagementOverview"), "the overview tab");
+    play.press();
+    check(find("ManagementDiplomacy"), "the switch of the opponent");
+    play.press();
+    check(world.war().at(0, 1) == War::kFeud, "foe");
+    shot("war-overview");
+    play.roster.close();
+    door("war-door-shut");
+
+    // Looking at the bulkhead into the opponent's part.
+    const float x = (world.span().end_cell() - 0.5f) * kCellSize, y = 16 * kCellSize;
+    play.camera.position = {x, y, -1800};
+    play.camera.pitch = 400;
+    play.settle(0);
+    const auto seen = screen_of(play.seen(), {x, y, 0});
+    check(seen.has_value(), "in view");
+    const auto at_bulkhead = [&] {
+        play.point(static_cast<int>(layout.x + (*seen)[0] * layout.scale),
+                   static_cast<int>(layout.y + (*seen)[1] * layout.scale));
+        play.cancel();
+    };
+    at_bulkhead();
+    auto buttons = play.hand.door_buttons(world);
+    check(buttons.size() == 1 && buttons[0].second == Lock::kBreach, "one button, to breach");
+    if (buttons.empty()) return;
+    shot("war-breach-button");
+    click(buttons[0].first, false);
+    check(world.lock_order() && world.lock_order()->what == Lock::kBreach, "ordered");
+    for (int i = 0; i < 10 * kMinute && world.lock_order(); ++i) step(1);
+    check(world.war().breached, "broken open");
+    door("war-door-broken");
+    at_bulkhead();
+    buttons = play.hand.door_buttons(world);
+    check(buttons.size() == 2 && buttons[0].second == Lock::kCapture && buttons[1].second == Lock::kRelock,
+          "take it or shut it");
+    shot("war-capture-buttons");
 }
 
 // A saved game keeps who is at war and a lock that is being worked, and goes on alike.

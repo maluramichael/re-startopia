@@ -7,6 +7,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "gfx/canvas.h"
@@ -43,6 +44,8 @@ public:
 
     // The left button at the pointer. false if that is not on the window.
     bool press(World& world);
+    // The player whose friend-or-foe switch in the overview was pressed, once.
+    std::optional<int> take_foe_switch() { return std::exchange(foe_switch_, std::nullopt); }
     bool over() const { return open_ && window().contains(x_, y_); }
     void scroll(const World& world, int rows);
     // The key in interface.txt of what a click at the pointer does, empty if nothing.
@@ -91,6 +94,8 @@ private:
     int top_ = 0;
     int chosen_ = -1;
     std::optional<int> choice_;
+    std::optional<int> foe_switch_;
+    Rect foe(int row) const;  // that switch
     std::optional<Walker> visit_;
     std::vector<std::string> sounds_;
     std::map<int, std::string> names_;

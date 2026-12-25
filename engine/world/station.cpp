@@ -1737,7 +1737,20 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
             // Towards a neighbour of the player's the bulkhead stands open, else the doors are shut and locked. The
             // blinking windows are one model half each, so they come once.
             const bool open = segments.has(at.turn == 0 ? segment + 1 : segment - 1);
+            // Broken open towards another's segment: forced an eighth of the way apart.
+            // ponytail: the original slides it open onto the neighbour's segment, which is not drawn here, and
+            // throws sparks (0x411AE0).
+            const bool broken = !open && (at.turn == 0 ? segments.broken & 2 && segment == segments.end() - 1
+                                                       : segments.broken & 1 && segment == segments.first);
             scene.model(hull, hull_file, at, {"hull", "ceiling", "segment"}, {}, 0, at.turn == 0);
+            if (broken) {
+                for (const bool left : {true, false}) {
+                    Transform leaf = at;
+                    leaf.offset.y += static_cast<float>(left == (at.turn == 0) ? -kBulkheadOpen : kBulkheadOpen) / 8;
+                    scene.model(hull, hull_file, leaf, {left ? "door left" : "door right"});
+                }
+                continue;
+            }
             if (!open) {
                 const size_t first = parts->triangles.size(), moving = parts->moving.size();
                 scene.model(hull, hull_file, at, {"door left", "door right", "lock", "red"}, {}, 0, at.turn == 0);
