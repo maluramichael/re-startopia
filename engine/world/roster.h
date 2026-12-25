@@ -70,6 +70,8 @@ public:
     Rect popularity() const;   // the pie chart
     Rect mood(int bar) const;  // of the overview, as World::moods
     Rect graph() const;
+    Rect foe(int row) const;  // the friend-or-foe switch of the opponent in that row of the overview
+    Tab open_tab() const { return tab_; }
 
 private:
     const Image& art(const std::string& file);
@@ -95,7 +97,6 @@ private:
     int chosen_ = -1;
     std::optional<int> choice_;
     std::optional<int> foe_switch_;
-    Rect foe(int row) const;  // that switch
     std::optional<Walker> visit_;
     std::vector<std::string> sounds_;
     std::map<int, std::string> names_;

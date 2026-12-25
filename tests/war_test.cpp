@@ -163,6 +163,21 @@ RE_TEST_DATA(war_the_computer_attacks_on_its_own_and_takes_a_segment) {
     check(residents(world) == 0, "the siren works for nobody");
 }
 
+// Mission 7 is lost when the opponent takes the segment with the player's only energy collector.
+RE_TEST_DATA(mission_7_is_lost_when_the_opponent_takes_the_base) {
+    Front f(game_dir, false);
+    World& world = f.world;
+    Front::grow(f.foe(), 2);
+    Front::grow(f.foe(), 1);
+    const RoomPlacement collector{"collector", world.span().first_cell() + 4, 4, Deck::kSub, 0};
+    world.add_room(collector, room_footprint(collector));
+    Front::guard(f.foe());
+    for (int i = 0; i < 90 * kMinute && f.script.result() == MissionRun::Result::kRunning; ++i) f.step(1);
+    check(f.script.result() == MissionRun::Result::kLost && f.script.result_key() == "general_lose01",
+          "lost: " + f.script.result_key() + ", " + std::to_string(world.segments()) + " segments left");
+    check(world.war().is_out(0), "the player is out");
+}
+
 // Through a broken door the computer's fighters come over as intruders, and go home once it is shut again.
 RE_TEST_DATA(war_intruders_come_through_a_broken_door_and_go_home) {
     Front f(game_dir);

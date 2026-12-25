@@ -1,14 +1,14 @@
 # Durchspielen: der Autopilot
 
 Stand 2026-12-22. `startopia.exe -autopilot` spielt vom ersten Menü bis zum Siegbild der Mission 1 (Handbuch für
-Nachbauten, Abschnitt 30), mit `-station 2` oder `-station 3` die Mission 2 oder 3 von ihrem Start an. Weiter spielt er nicht. **Hilfen: keine.**
+Nachbauten, Abschnitt 30), mit `-station <Ordner>` die Mission 2 bis 7 von ihrem Start an (Ordner `2`, `3`, `11`, `12`, `5`, `6`). Weiter spielt er nicht. **Hilfen: keine.**
 
 | Aufruf | Wirkung |
 | --- | --- |
 | `-autopilot` | sichtbar, im Tempo des Spiels, mit Ton; Esc beendet. Eingaben des Spielers zählen währenddessen nicht |
 | `-autopilot -background` | verdeckt und stumm, so schnell es geht (rund 30 s), Ende mit Code 0 bei Sieg, sonst 1 |
 | `-shot <datei.bmp>` dazu | schreibt das letzte Bild |
-| `-station 2` oder `-station 3` dazu | spielt Mission 2 oder 3 statt der Mission 1, ohne Menüs |
+| `-station <Ordner>` dazu | spielt die Mission dieses Ordners statt der Mission 1, ohne Menüs |
 | `-showcase` | derselbe Lauf zum Zusehen: Fenster ohne Fokus, stumm, oben rechts der Schritt, die Zahl der Hilfen und das Tempo |
 | `-showcase-window x,y,b,h` | Außenmaß des Fensters in echten Pixeln |
 | `-showcase-speed 1..128` oder `max` | Zeitraffer; im Fenster verdoppeln und halbieren `+` und `-` |
@@ -22,7 +22,7 @@ gewinnt trotzdem. `-showcase-speed` über 1 lässt im Video Bilder aus, die Spra
 läuft dabei ohne Tongerät und mit halber Lautstärke. In den Missionen spielt die Engine noch keine Musik, das Video hat
 dort nur Sprache und Effekte.
 
-Die Testfälle `autopilot_wins_mission_1` bis `autopilot_wins_mission_3` starten die Exe mit `-background`.
+Die Testfälle `autopilot_wins_mission_1` bis `autopilot_wins_mission_7` starten die Exe mit `-background`.
 
 ## Was er darf
 

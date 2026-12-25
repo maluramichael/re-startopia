@@ -6,7 +6,7 @@
 
 An own engine for StarTopia (Mucky Foot, 2001), written in C++ for Windows XP and later. It reads the data files of your own copy of the game. It contains no code from the original executables and no game data.
 
-**Where it stands:** work in progress. Missions 1 to 6, "The Groulien Workers Party", "The Grey Council", "The Targ Collective", "The Galactic Rehabilitation Authority", "The Turakken Committee" and "The Karmarama Commune", tutorials 1 to 3 and the sandbox can be played from the main menu. The campaign stops after mission 6.
+**Where it stands:** work in progress. Missions 1 to 7, "The Groulien Workers Party", "The Grey Council", "The Targ Collective", "The Galactic Rehabilitation Authority", "The Turakken Committee", "The Karmarama Commune" and "The Kasvagorian Kingdom", tutorials 1 to 3 and the sandbox can be played from the main menu. The campaign stops after mission 7.
 
 ## Status
 
@@ -24,11 +24,12 @@ An own engine for StarTopia (Mucky Foot, 2001), written in C++ for Windows XP an
 - **Mission 4, the prison.** A brig with its cells, security scuzzers and guards, a hundred convicts to rehabilitate, bombs and disguised assassins.
 - **Mission 5, the research station.** A laboratory with its analyser, Turakken scientists, a technology tree and twenty discoveries to make.
 - **Mission 6, the commune.** A bio deck to shape and farm, hired Karmaramas, a delivery of fifty food crates, then a race for the station against a computer administrator.
+- **Mission 7, the war.** Two computer administrators: set them to foe, break their bulkheads open with a security scuzzer and take segments until both have lost their energy collector.
 - **Building.** Beam crates into the pattern buffer, place blueprints, draw a berth in any size, resize or move the plan and furnish it. Scuzzers build, carry, repair and clean.
 - **Save and load.** The Save and Load screens of the original: named saved games, overwrite and delete with a question, "Play Saved Game" in the main menu. Every profile has its own saved games and its own progress: a won mission opens the next.
 - **Aliens.** Visitors arrive through the port, queue for the Dine-o-Mat, the Lavotron and their bunks, and can be hired and fired. Skill, dedication and loyalty set the price.
 - **Entertainment deck.** Keys 1 and 2 or the deck buttons switch decks. Scuzzers and aliens take the lift up to a motel, a general shop, a music shop, a Love Nest run by a Siren, and plaza benches and lamps.
-- **Watch it play itself.** `-autopilot` goes from the first menu to the win screen of mission 1 (with `-station 2`, `3` or `11` through mission 2, 3 or 4, `-station 12` or `5` through mission 5 or 6) with pointer, buttons and keys only, without helps. `-showcase` shows that run in a window that leaves your focus alone, `-showcase-record` films it in Full HD with sound.
+- **Watch it play itself.** `-autopilot` goes from the first menu to the win screen of mission 1 (with `-station 2`, `3` or `11` through mission 2, 3 or 4, `-station 12`, `5` or `6` through mission 5, 6 or 7) with pointer, buttons and keys only, without helps. `-showcase` shows that run in a window that leaves your focus alone, `-showcase-record` films it in Full HD with sound.
 - **Modern screens.** Any window size up to 4K and beyond, window, borderless or full screen, a wider 3D view on wide screens and a scaled interface. Direct3D 9 with a software fallback.
 - **A launcher** with every setting and start switch of the engine. It finds a GOG or Steam copy, and with a game folder its box shows the game's own loading screen.
 

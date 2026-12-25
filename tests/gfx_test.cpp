@@ -207,6 +207,11 @@ RE_TEST_DATA(autopilot_wins_mission_6) {
     check(run_app("-game \"" + game_dir + "/app\" -station 5 -autopilot -background", 15), "mission 6 is won");
 }
 
+// Its folder is 06.
+RE_TEST_DATA(autopilot_wins_mission_7) {
+    check(run_app("-game \"" + game_dir + "/app\" -station 6 -autopilot -background", 15), "mission 7 is won");
+}
+
 // -showcase is the same run in a tile; here hidden, which skips no step of it. -shot keeps its last picture.
 RE_TEST_DATA(app_showcase_runs_to_the_end) {
     const std::string shot = temp_folder() + "showcase.bmp";

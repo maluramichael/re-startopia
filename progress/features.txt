@@ -117,7 +117,7 @@ Missions | Mission 3: The Targ Collective | mission_3_is_won,mission_3_loan_is_t
 Missions | Mission 4: The Galactic Rehabilitation Authority | mission_4_is_won,mission_4_is_lost_by_escapes,mission_4_goes_on_from_saved_games
 Missions | Mission 5: The Turakken Committee | autopilot_wins_mission_5
 Missions | Mission 6: The Karmarama Commune | mission_6_is_won,mission_6_is_lost_by_a_missed_delivery,autopilot_wins_mission_6
-Missions | Mission 7: The Kasvagorian Kingdom | -
+Missions | Mission 7: The Kasvagorian Kingdom | mission_7_is_lost_when_the_opponent_takes_the_base,autopilot_wins_mission_7
 Missions | Mission 8: The Zedem Conclave | -
 Missions | Mission 9: The Polvakian Aristocracy | -
 Missions | Mission 10: The Siren Agency | -
@@ -142,6 +142,7 @@ Extras | Launcher | launcher_has_a_control_for_every_switch_and_setting,launcher
 Extras | Autopilot through mission 4 | autopilot_wins_mission_4
 Extras | Autopilot through mission 5 | autopilot_wins_mission_5
 Extras | Autopilot through mission 6 | autopilot_wins_mission_6
+Extras | Autopilot through mission 7 | autopilot_wins_mission_7
 Extras | Autopilot to watch in a window | app_showcase_runs_to_the_end
 Extras | Video of an autopilot run | app_records_the_autopilot
 Extras | Installer | setup_installs_and_removes,setup_installation_reaches_the_first_mission

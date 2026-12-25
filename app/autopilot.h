@@ -1,5 +1,5 @@
 // The autopilot of -autopilot (handbook chapter 30): it plays from the first menu to the win screen of mission 1, or
-// a mission that is running already to its own (1 to 6). It
+// a mission that is running already to its own (1 to 7). It
 // reads the screen (the state of menus, panels and world) and answers only with what a player has: pointer, buttons,
 // typed characters and held camera keys, which the program handles as if they came from the window.
 #pragma once
@@ -61,6 +61,12 @@ private:
     bool stock_up(const StationPlay& play, const Trade& trade);
     // Mission 6: scuzzers and the cargo holds it cannot order.
     bool supply(const StationPlay& play, const Trade& trade);
+    // Mission 7: security scuzzers for the locks.
+    bool arm(const StationPlay& play, const Trade& trade);
+    // Mission 7: grows towards the nearer opponent and, once there, declares war and takes its segments.
+    bool conquer(const StationPlay& play);
+    // Right-clicks the bulkhead at that end of the station, or presses the button it brought up.
+    bool at_bulkhead(const StationPlay& play, int side, Lock what);
     // Mission 6, on the bio deck: brushes the land hot and wet and marks the food plants, a few clicks at a time.
     // false if nothing is to be done there now.
     bool tend(const StationPlay& play);

@@ -24,7 +24,11 @@ constexpr int kStuck = 600 * World::kRoundsPerSecond;
 constexpr int kPrison = 11;    // the folder of mission 4
 constexpr int kLab = 12;       // the folder of mission 5
 constexpr int kFarm = 5;       // the folder of mission 6
+constexpr int kKingdom = 6;    // the folder of mission 7
 constexpr int kHoldDepth = 5;  // cells a cargo hold takes from its wall
+// Interface pixels: a bulkhead is clicked this far from the edges, as its buttons come up around the pointer and the
+// panels lie over what of them reaches there.
+constexpr int kDoorMargin = 160;
 constexpr const char* kFood = "food_supply_crate";
 // The climate its food grows in, hot and wet, and how often and how long it looks after the bio deck.
 constexpr int kHot = 200, kWet = 200, kBioClicks = 12, kBioEvery = 20 * World::kRoundsPerSecond;
@@ -52,6 +56,9 @@ int wanted(const StationPlay& play, const std::string& type) {
         return type == "collector" || type == "port" || type == "collector_node" || type == "charger" ||
                type == "berth" || type == "vendor" || type == "lavotron";
     }
+    if (play.mission == kKingdom)
+        return type == "collector" || type == "port" || type == "charger" || type == "berth" || type == "vendor" ||
+               type == "lavotron";
     if (play.mission == kPrison) return type == "securitycontrol" || type == "sick_bay" ? 1 : 2;
     if (play.mission == kLab) {
         if (type == "vendor" || type == "lavotron" || type == "berth") return 2;
@@ -66,6 +73,8 @@ int hands(const StationPlay& play, const std::string& race) {
     if (play.mission == 2) return race == "grey" ? 8 : 0;
     if (play.mission == kFarm) return race == "karmarama" ? 8 : 0;
     if (play.mission == 3) return race == "targ" ? 1 : race == "salt_hog" && play.world.count("workshop") ? 4 : 0;
+    // Who fights off the intruders that come through a broken bulkhead.
+    if (play.mission == kKingdom) return race == "gor" || race == "kasvagorian" || race == "targ" ? 3 : 0;
     if (play.mission == kPrison) return race == "gor" ? 6 : race == "grey" ? 2 : 0;
     if (play.mission == kLab) return race == "salt_hog" && play.world.count("workshop") ? 4 : 0;
     if (race == "grey") return play.world.count("sick_bay") ? 1 : 0;
@@ -323,6 +332,7 @@ void Autopilot::act(const StationPlay& play) {
         if (play.mission == kPrison && equip(play, *trade)) return;
         if (play.mission == kLab && stock_up(play, *trade)) return;
         if (play.mission == kFarm && supply(play, *trade)) return;
+        if (play.mission == kKingdom && arm(play, *trade)) return;
         // In mission 2 the energy goes to the sick bays.
         for (size_t i = 0; play.mission == 1 && i < std::min(goods.size(), MissionPanel::kTradeRows); ++i)
             if (goods[i].stock && world.energy.stored >= goods[i].price) return click(play, play.panel.trade_item(i));
@@ -395,6 +405,9 @@ void Autopilot::act(const StationPlay& play) {
             right_click();
         }
         hire_ = -1;
+    } else if (play.roster.is_open()) {
+        // Open for the friend-or-foe switch only: nothing is clicked under it.
+        if (!conquer(play)) click(play, play.panel.alien_button());
     } else if (hand.selected() >= 0) {
         if (hand.selected() >= static_cast<int>(world.buffer.size()) ||
             !handle_slot(play, static_cast<size_t>(hand.selected())))
@@ -433,6 +446,109 @@ bool Autopilot::supply(const StationPlay& play, const Trade& trade) {
         return true;
     }
     return false;
+}
+
+bool Autopilot::arm(const StationPlay& play, const Trade& trade) {
+    // The reserve pays for two segments on each side.
+    constexpr int kPolice = 2, kDroids = 4, kReserve = 62000;
+    const World& world = play.world;
+    for (size_t i = 0; i < trade.goods.size(); ++i) {
+        const Goods& g = trade.goods[i];
+        if (g.type != "scutter_crate") continue;
+        const bool guard = g.content == kPoliceScutter;
+        const bool wants = guard ? world.police_count() + world.cargo(g.type, g.content) < kPolice
+                                 : world.scutter_count() + world.cargo(g.type, g.content) < kDroids;
+        if (!g.stock || !wants || world.energy.stored - g.price < (guard ? 0 : kReserve)) continue;
+        trade_row(play, i, false);
+        return true;
+    }
+    return false;
+}
+
+bool Autopilot::at_bulkhead(const StationPlay& play, int side, Lock what) {
+    const World& world = play.world;
+    for (const auto& [rect, lock] : play.hand.door_buttons(world))
+        if (lock == what) {
+            click(play, rect);
+            last_click_round_ = world.round();
+            say("round " + std::to_string(world.round()) +
+                (what == Lock::kBreach    ? ": breaks a bulkhead open"
+                 : what == Lock::kCapture ? ": takes a segment"
+                                          : ": opens a segment"));
+            return true;
+        }
+    if (const std::optional<Rect> button = play.hand.door_button(); button && what == Lock::kBuy) {
+        click(play, *button);
+        say("round " + std::to_string(world.round()) + ": opens a segment");
+        return true;
+    }
+    const int end = side < 0 ? world.span().first_cell() : world.span().end_cell() - 1;
+    const Layout& l = play.layout();
+    if (const std::optional<Point> door = find(play, 0, [&](const Vec3& at) {
+            if (cell_of(at.x) != end || cell_of(at.y) < 2 || cell_of(at.y) >= 14) return false;
+            const std::optional<std::array<int, 2>> seen = screen_of(play.seen(), at);
+            if (!seen) return false;
+            const int x = l.ui_x(static_cast<int>(l.x + (*seen)[0] * l.scale)),
+                      y = l.ui_y(static_cast<int>(l.y + (*seen)[1] * l.scale));
+            return x > kDoorMargin && x < l.ui_width - kDoorMargin && y > kDoorMargin && y < l.ui_height - kDoorMargin;
+        })) {
+        send_({Input::Kind::kMove, (*door)[0], (*door)[1]});
+        right_click();
+    } else {
+        click_floor(play, 0, end + 0.5f, 8.5f, [](const Vec3&) { return false; });  // only the camera moves
+    }
+    return true;
+}
+
+bool Autopilot::conquer(const StationPlay& play) {
+    const World& world = play.world;
+    // The nearer of the two opponents, over the segments that nobody holds.
+    int side = 0, gap = 16;
+    for (const int way : {1, -1}) {
+        const int next = way > 0 ? world.span().end() : world.span().first - 1;
+        for (int k = 0; k < gap; ++k) {
+            const int other = world.neighbour(next + way * k);
+            if (other < 0) continue;
+            if (other != world.player()) side = way, gap = k;
+            break;
+        }
+    }
+    if (!side) return false;
+    const int next = side > 0 ? world.span().end() : world.span().first - 1;
+    const int other = world.neighbour(next);
+    if (play.roster.is_open() && (other < 0 || world.war().at(world.player(), other))) {
+        click(play, play.panel.alien_button());  // shut the window again
+        return true;
+    }
+    if (other < 0) {
+        if (!world.can_open(next) || world.energy.stored < world.segment_price()) return false;
+        step_ = "Opening a new segment";
+        return at_bulkhead(play, side, Lock::kBuy);
+    }
+    if (world.lock_order() || !world.police_count()) return false;
+    const std::vector<Lock> locks = world.locks(next);
+    const auto offers = [&](Lock what) { return std::find(locks.begin(), locks.end(), what) != locks.end(); };
+    if (offers(Lock::kCapture)) {
+        step_ = "Taking the segment";
+        return at_bulkhead(play, side, Lock::kCapture);
+    }
+    if (offers(Lock::kBreach)) {
+        step_ = "Breaking the bulkhead open";
+        return at_bulkhead(play, side, Lock::kBreach);
+    }
+    // Still friends: the switch in the overview of the management window.
+    step_ = "Declaring war";
+    if (!play.roster.is_open())
+        click(play, play.panel.alien_button());
+    else if (play.roster.open_tab() != Roster::Tab::kOverview)
+        click(play, play.roster.tab(Roster::Tab::kOverview));
+    else {
+        int row = 0;
+        for (int k = 1; k < other; ++k) row += !world.war().is_out(k);
+        click(play, play.roster.foe(row));
+        say("round " + std::to_string(world.round()) + ": declares war");
+    }
+    return true;
 }
 
 bool Autopilot::tend(const StationPlay& play) {
@@ -721,7 +837,7 @@ bool Autopilot::start_something(const StationPlay& play) {
         return p.type == "hard_plan_crate" && p.content == "cargo_bay";
     });
     const int next = farm ? world.span().first - 1 : world.span().end();
-    if (world.can_open(next) && world.energy.stored >= world.segment_price() &&
+    if (play.mission != kKingdom && world.can_open(next) && world.energy.stored >= world.segment_price() &&
         (!farm || (world.segments() < 2 && hold_waits) || play.script.variable("stage") >= 2)) {
         step_ = "Opening a new segment";
         // The right button on the bulkhead brings up the button that opens it.
@@ -837,6 +953,8 @@ bool Autopilot::start_something(const StationPlay& play) {
         click_cell(play, 40, p.x, p.y);
         return true;
     }
+    // The war once the base stands.
+    if (play.mission == kKingdom && world.standing("port") && world.count("collector")) return conquer(play);
     return false;
 }
 

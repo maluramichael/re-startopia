@@ -99,7 +99,8 @@ Weniger als zwei Scuzzer oder abgerissene Grundbauten: einmal Ersatz (berichtet)
 - Start zwischen zwei Besetzern, leere Segmente dazwischen, 15000 Energie je Schott (berichtet).
 - Nachbarsegment sichern, Security Control, Scuzzer und Fabrik (berichtet).
 - Fällt der letzte Energiesammler eines Besetzers, scheidet er aus (berichtet).
-- **Offen:** Auslöser und Zeitplan der Angriffe (Skript `mish06*.txt` auswerten).
+- Kein Skript startet einen Angriff: der Computer-Verwalter entscheidet selbst (`architecture.md`, Abschnitt War).
+- In der Engine spielbar: der Autopilot kauft bei Arona zwei Security Scuzzer, öffnet je zwei leere Segmente, erklärt den Krieg, bricht die Schotte auf und übernimmt die beiden Segmente mit den Energiesammlern, nach rund 3000 Runden. Kämpfen muss er dafür nicht: ins Nachbarsegment sieht man noch nicht, und der Computer baut dort keine Security Columns.
 
 ### 8: The Zedem Conclave (Heiligtum, Wettlauf)
 
