@@ -271,10 +271,10 @@ Die Skripte `30` bis `34` führen mit `tutorial "tutorial_tutorialNN" set <Varia
 | `special <Wert>` | der Skriptwert ist nicht 0 |
 | `special placeroom [n]` | der Zeiger hat den Zustand (`0x9BF8A0`): ohne `n` oder 0 = Plan liegt und wartet auf Accept (`0x56`), 1 = Plan am Zeiger (`0x55`), 2 = erste Ecke gesetzt (`0x57`), 3 = Seite oder Ecke aufgenommen (`0x58`). Die Bedeutung der Zustände ist aus den Tutorialtexten erschlossen. |
 | `message N` | die Meldung mit der Nummer N ist weg |
-| `"Knopfname"` | der Knopf wird gedrückt (`opencratebutton`, `roompanelokbutton`, `addfurniturebutton`, `segmentdoor`) |
+| `"Knopfname"` | der Knopf wird gedrückt (`opencratebutton`, `roompanelokbutton`, `addfurniturebutton`, `segmentdoor`, die Knöpfe des Biodecks `OSDbiodeck…`) |
 | `findportable`, `findpeep`, `findroom` | das Fenster dazu geht auf (Exe `0x56CB20`, `0x56DDC0`, `0x56DB90`); gibt es nichts Passendes, gilt die rechte Taste |
 
-Das Panel steht wie im Original mittig, 0,175 der Bildhöhe von oben, mit weißer Linie zum Ziel (Kiste, Knopf). Aussehen nach Aufnahmen des Originals von Hand gezeichnet. `pbuffer <Variable>` schreibt die Zahl der Kisten im Puffer in die Variable (vermutet aus der Verwendung), `evaporate <Typ> <n>` entfernt Kisten.
+Das Panel steht wie im Original mittig, 0,175 der Bildhöhe von oben, mit weißer Linie zum Ziel (Kiste, Knopf). Liegt der Knopf neben dem Panel (Schublade des Biodecks), läuft die Linie quer, hoch, quer und um den Knopf pulsiert ein grüner Rahmen (Video des Tutorials 4; Takt geschätzt). Nimmt das Skript das gezeigte Deck weg (`disallow decks`, Tutorial 4), geht die Ansicht auf das erste freie. Aussehen nach Aufnahmen des Originals von Hand gezeichnet. `pbuffer <Variable>` schreibt die Zahl der Kisten im Puffer in die Variable (vermutet aus der Verwendung), `evaporate <Typ> <n>` entfernt Kisten.
 
 ### Sandbox
 
@@ -852,7 +852,9 @@ The ring's radius is 65536 / 2 pi = 10430.
 
 `assumption:` Höhe und Wasser sind Rasterhöhen, eine Einheit hebt um eine Einheit (`kLandRise`). Die Zelle zeigt den stärksten Boden, die Übergänge des Originals fehlen. Beleuchtung, Wasserfarbe und die Grenze von kalt zu nicht kalt unter Wasser (Temperatur 0x60) sind geschätzt.
 
-**Pinselleiste.** Bild `Interface/32bio.tga`: fünf Größenknöpfe und vier Werkzeugknöpfe, der Abstand von 31 Pixeln und das Maß 23 x 18 sind die Werte `OSD_BIO_BUTTON_STEP`, `_WIDTH`, `_DEPTH` aus dem Speicher des Originals. `assumption:` was jeder der vier Knöpfe tut (hier: Land, Wasser, Feuchte, Temperatur), die Größen 1, 2, 4, 6, 8 und der Platz der Leiste. Linke Maustaste hebt, rechte senkt. Offen: die Sperre der Größe und das Glätten per Taste.
+**Schublade (belegt).** Auf dem Biodeck kommt unter der Energieanzeige oben links eine Schublade heraus (Panel `0x52FAB0`, Bild `Interface/32osdnew5.tga`): vier Werkzeuge (Land, Wasser, Feuchte, Temperatur), das Schloss und vier Größen. Die Knöpfe heißen wie in `interface.txt` (`OSDbiodeckland` bis `OSDbiodecksize4`), ihr Klick ist `0x532EA0`: Werkzeug und Größe 0 bis 3 gehen so in das Befehlsbyte (`0x521C10`, `0x4B5050`). Am Anfang ist kein Werkzeug gewählt und die zweite Größe; das Schloss wählt das Werkzeug ab. Mit Werkzeug hebt die linke Maustaste, die rechte senkt, beide zusammen glätten. Ohne Werkzeug markiert die rechte eine Pflanze zur Ernte (`0x5229B0`). `Interface/32bio.tga` lädt das Original und zeichnet es nie.
+
+Lage der offenen Schublade und die hellen Bilder sind an einem Video des Tutorials 4 gemessen. `assumption:` sie springt heraus, statt zu gleiten; Glätten nur, wenn die linke Taste schon unten ist, wenn die rechte kommt.
 
 ## Pflanzen und Ernte
 

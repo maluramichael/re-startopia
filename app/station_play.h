@@ -12,7 +12,6 @@
 #include "gfx/frame.h"
 #include "gfx/layout.h"
 #include "platform/window.h"
-#include "world/bio_brush.h"
 #include "world/exterior.h"
 #include "world/hand.h"
 #include "world/mission_run.h"
@@ -42,8 +41,6 @@ struct StationPlay {
     // What view() settles before it draws: the panel and the camera the next click is measured against.
     void settle(double seconds);
     const Camera& seen() const { return shown_; }
-    // The land brush of the bio deck as chosen, nullptr while that deck has not been shown.
-    const BioBrush* brush() const { return brush_.get(); }
     const Layout& layout() const { return layout_; }
 
     // How the window is laid out: set before the mouse and the picture.
@@ -61,7 +58,7 @@ struct StationPlay {
         hand.point(layout_.scene_x(x), layout_.scene_y(y), layout_.ui_x(x), layout_.ui_y(y));
     }
     void press();
-    void release() { panel.release(); }
+    void release() { left_down_ = false, panel.release(); }
     void cancel();
     void key(char c);
     // Sound files below the game folder that are due: speech, chimes.
@@ -114,12 +111,14 @@ private:
     void visit(const Walker& p);
     bool merchant_docked() const;  // a ship lies at the star dock
     void draw_pointer(std::vector<Layer>& out);
+    // The name of what the pointer rests on, shown after a while.
+    void draw_hover(const std::vector<std::string>& name, double seconds, std::vector<Layer>& out);
     // Combat: the peep or muster point under the pointer is called to by one fighter more or less; false: there is
     // none.
     bool call_fighters(int by);
     void draw_targets(std::vector<Layer>& out);  // the reticles over what fighters are set on
-    // The brush over the land under the pointer: raises it, or lowers it.
-    void paint(bool raise);
+    // The brush over the land under the pointer, with a command byte of it.
+    void paint(uint8_t command);
     // The nearest to the pointer of so many things of the bio deck; place(i): where one is, z above the land, nothing
     // if it is not there. -1: none is near.
     int bio_pointed(size_t count, const std::function<std::optional<Vec3>(size_t)>& place) const;
@@ -132,11 +131,10 @@ private:
 
     std::string game_dir_;
     std::unique_ptr<Exterior> bio_view_;  // made when the bio deck is first shown
-    std::unique_ptr<BioBrush> brush_;
-    int drawn_ = 0;            // the world's revision the scene shows
-    bool docked_ = false;      // and whether with a merchant's ship in the dock
-    Deck built_ = Deck::kSub;  // the deck the scene was built for
-    bool stale_ = false;       // redraw() was called since the scene was built
+    int drawn_ = 0;                       // the world's revision the scene shows
+    bool docked_ = false;                 // and whether with a merchant's ship in the dock
+    Deck built_ = Deck::kSub;             // the deck the scene was built for
+    bool stale_ = false;                  // redraw() was called since the scene was built
 
     long long since_ = clock_now();
     long long paused_ = 0;  // the clock when the pause began, 0: not paused
@@ -146,6 +144,7 @@ private:
     CameraShake shake_;
     std::vector<std::string> sounds_;
     bool looking_ = false;
+    bool left_down_ = false;  // the left button, for the brush: both buttons smooth the land
     Pointer anchor_ = {};
 
     Layout layout_;
@@ -154,7 +153,7 @@ private:
     Choice choice_ = Choice::kNone;
     std::vector<std::string> hovered_;  // the name of what the pointer is on
     double hovered_since_ = 0;
-    Image cursor_, white_, reticle_;
+    Image cursor_, white_, green_, reticle_;
     std::array<Image, 10> digits_;  // of the number of calls in a reticle
     // The right button held on a spot of the floor sets down a muster point there.
     std::optional<std::array<int, 2>> mustering_;

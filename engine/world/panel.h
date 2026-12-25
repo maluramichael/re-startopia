@@ -1,6 +1,6 @@
-// The parts of the game's interface that belong to the mission: the energy display, the V button with the message
-// window of VAL and the others, the trader's window and the win and lose screens, drawn from the original's art
-// (data/Interface). Crates, the build window and the alien panel are the Hand's (world/hand.h).
+// The parts of the game's interface that belong to the mission: the energy display with the bio deck's drawer, the V
+// button with the message window of VAL and the others, the trader's window and the win and lose screens, drawn from
+// the original's art (data/Interface). Crates, the build window and the alien panel are the Hand's (world/hand.h).
 #pragma once
 #include <array>
 #include <map>
@@ -11,6 +11,7 @@
 #include "gfx/canvas.h"
 #include "gfx/frame.h"
 #include "gfx/layout.h"
+#include "world/bio_brush.h"
 #include "world/mission_run.h"
 
 namespace startopia {
@@ -89,6 +90,17 @@ public:
     Rect camera_button() const;        // shows and hides the ball and the slider
     Rect alien_button() const;
     Rect map_button() const;  // shows and hides the map of the station
+    // The buttons of the drawer under the display, out on the bio deck only: the four tools of the land brush, the lock
+    // that puts it away, the four sizes. brush_button(i) goes with kBrushWidgets[i].
+    static constexpr const char* kBrushWidgets[9] = {"osdbiodeckland",        "osdbiodeckwater",  "osdbiodeckmoisture",
+                                                     "osdbiodecktemperature", "osdbiodecktoggle", "osdbiodecksize1",
+                                                     "osdbiodecksize2",       "osdbiodecksize3",  "osdbiodecksize4"};
+    Rect brush_button(int widget) const;
+    // The button of that name, nothing if the drawer has none or is in.
+    std::optional<Rect> widget(const std::string& name) const;
+    const BioBrush& brush() const { return brush_; }
+    // Whether the point is on the display, its buttons or the drawer.
+    bool over_hud(int x, int y) const;
     // The left button on the map: a segment of the player's, counted from the first one, since the last call.
     std::optional<int> take_segment();
     // Where the middle of a segment of the sub deck is on the open map, counted as in the scripts.
@@ -162,6 +174,7 @@ private:
     std::optional<int> segment_;
     std::optional<Deck> deck_;
     bool aliens_ = false;
+    BioBrush brush_;
 
     int listed_ = 0;    // the highest message number heard of
     int spoken_ = 0;    // the message whose words are on screen

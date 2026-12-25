@@ -300,6 +300,19 @@ bool MissionPanel::press(World& world, MissionRun& script, int x, int y) {
         script.open_trade();
         return true;
     }
+    for (int i = 0; camera_deck_ == Deck::kBio && i < static_cast<int>(std::size(kBrushWidgets)); ++i) {
+        if (!brush_button(i).contains(x, y)) continue;
+        // The tools, the lock, the sizes (the exe, commands 6 to 14 of 0x532EA0).
+        if (i < 4)
+            brush_.tool = static_cast<BioBrush::Tool>(i);
+        else if (i == 4)
+            brush_.tool.reset();
+        else
+            brush_.size = i - 5;
+        if (i != 4) sounds_.push_back("data/sfx/hi/sfx/panel/osd/" + std::string(kBrushWidgets[i] + 3) + ".TFA");
+        script.did(kBrushWidgets[i]);
+        return true;
+    }
     if (camera_button().contains(x, y)) controls_ = !controls_;
     if (alien_button().contains(x, y)) {
         aliens_ = true;
@@ -317,7 +330,7 @@ bool MissionPanel::press(World& world, MissionRun& script, int x, int y) {
         }
     if (controls_ && camera_ball().contains(x, y)) held_ = Hold::kBall;
     if (controls_ && camera_slider().contains(x, y)) held_ = Hold::kSlider;
-    if (Rect{hud_x(), 0, 86, 109 + hud_shift()}.contains(x, y)) return true;
+    if (over_hud(x, y)) return true;
     if (!map_ || !Rect{0, 0, kMapPanel, kMapPanelHigh}.contains(x, y)) return false;
     const MapPoint at = map_point(static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f);
     const int own = world.segment_numbered(static_cast<int>(at.segment));
@@ -358,6 +371,25 @@ Rect MissionPanel::map_button() const {
     return {2, 83, 9, 9};
 }
 
+// The exe's widgets (0x52FAB0), eight pixels up while the drawer is in; the tools come out below them.
+Rect MissionPanel::brush_button(int widget) const {
+    const int x = hud_x(), y = hud_shift();
+    if (widget < 4) return {x + 8 + 19 * widget, y + 101, 17, 13};
+    if (widget == 4) return {x + 40, y + 81, 9, 11};
+    return {x + 12 + 19 * (widget - 5), y + 94, 9, 5};
+}
+
+std::optional<Rect> MissionPanel::widget(const std::string& name) const {
+    for (int i = 0; camera_deck_ == Deck::kBio && i < static_cast<int>(std::size(kBrushWidgets)); ++i)
+        if (name == kBrushWidgets[i]) return brush_button(i);
+    return std::nullopt;
+}
+
+bool MissionPanel::over_hud(int x, int y) const {
+    const int high = camera_deck_ == Deck::kBio ? 114 : 109;
+    return Rect{hud_x(), 0, 86, high + hud_shift()}.contains(x, y);
+}
+
 std::array<int, 2> MissionPanel::on_map(int segment) const {
     const float angle = static_cast<float>(segment) * kSector, middle = 1 - (1 - kMapInner) / 6;
     return {static_cast<int>(std::lround(kMapX + kMapWide * middle * std::sin(angle))),
@@ -386,6 +418,8 @@ std::string MissionPanel::hint() const {
     if (end_shown_) return "";
     if (map_button().contains(x_, y_)) return "OSDtoggleradar";
     if (alien_button().contains(x_, y_)) return "OSDpeepmanagement";
+    for (int i = 0; camera_deck_ == Deck::kBio && i < static_cast<int>(std::size(kBrushWidgets)); ++i)
+        if (brush_button(i).contains(x_, y_)) return kBrushWidgets[i];
     return "";
 }
 
@@ -495,11 +529,14 @@ void MissionPanel::draw_hud(const World& world, std::vector<Layer>& out) {
     constexpr int kOff = 64;  // what cannot be used yet is drawn at a quarter
     // Below the deck and view buttons; they move down with them while the camera's controls are out.
     constexpr Piece kBelow[] = {
-        {{78, 234, 9, 5}, 69, 94, kOff},   {{59, 234, 9, 5}, 50, 94, kOff},   {{40, 239, 9, 5}, 31, 94, kOff},
-        {{21, 234, 9, 5}, 12, 94, kOff},   {{141, 200, 9, 11}, 40, 81, kOff},  // the lock
-        {{119, 243, 17, 1}, 65, 101, 255}, {{99, 243, 17, 1}, 46, 101, 255},  {{119, 225, 17, 1}, 27, 101, 255},
+        {{119, 243, 17, 1}, 65, 101, 255},
+        {{99, 243, 17, 1}, 46, 101, 255},
+        {{119, 225, 17, 1}, 27, 101, 255},
         {{99, 225, 17, 1}, 8, 101, 255},
     };
+    // On the bio deck the drawer with the land brush is out (seen in recordings of the original).
+    const bool drawer = camera_deck_ == Deck::kBio;
+    const int tool = brush_.tool ? static_cast<int>(*brush_.tool) : -1;
     const Image& osd = art("Interface/32osdnew5.tga.ddt");
     const Image& glow = art("border.tga.ddt");
     char digits[16];
@@ -522,14 +559,24 @@ void MissionPanel::draw_hud(const World& world, std::vector<Layer>& out) {
                             (map_      ? "m"
                              : map_lit ? "l"
                                        : "") +
-                            " " + lit + std::to_string(shift) + " " + std::to_string(knob);
-    add(out, {hud_x(), 0, 89, 109 + shift}, element("hud", key, 89, 109 + shift, [&](Image& image) {
+                            " " + lit + std::to_string(shift) + " " + std::to_string(knob) + " " +
+                            std::to_string(drawer) + std::to_string(tool) + std::to_string(brush_.size);
+    add(out, {hud_x(), 0, 89, 114 + shift}, element("hud", key, 89, 114 + shift, [&](Image& image) {
             if (!map_) draw_sprite(image, osd, {6, 3, 12, 103}, 0, 0);  // the edge of the map behind
             draw_sprite(image, osd, {122, 2, 85, 77}, 0, 0);            // the energy display
             // The deck and view buttons. The controls above them bring two rows more, which lie over the display.
             const int top = shift ? 2 : 0;
             draw_sprite(image, osd, {10, 152 - shift - top, 86, 75 + shift + top}, 0, 34 - top);
-            for (const Piece& p : kBelow) draw_sprite(image, osd, p.src, p.x, p.y + shift, p.opacity);
+            for (const Piece& p : kBelow)
+                if (!drawer) draw_sprite(image, osd, p.src, p.x, p.y + shift, p.opacity);
+            // The four dots of the sizes, the chosen one lit, and the lock, lit while no tool is out.
+            for (int i = 0; i < BioBrush::kSizes; ++i)
+                draw_sprite(image, osd, {21 + 19 * i, i == brush_.size ? 239 : 234, 9, 5}, 12 + 19 * i, 94 + shift,
+                            drawer ? 255 : kOff);
+            draw_sprite(image, osd, {141, drawer && tool >= 0 ? 188 : 200, 9, 11}, 40, 81 + shift, drawer ? 255 : kOff);
+            for (int i = 0; drawer && i < 4; ++i)
+                draw_sprite(image, osd, {99 + 20 * (i % 2) + (i == tool ? 40 : 0), i < 2 ? 213 : 231, 17, 13},
+                            8 + 19 * i, 101 + shift);
             for (int deck = 1; deck <= 3; ++deck)
                 if (lit[static_cast<size_t>(deck - 1)] == '1')
                     draw_sprite(image, osd, {100, 213 - 22 * deck, 17, 18}, 17 + 19 * (deck - 1), 36 + shift);

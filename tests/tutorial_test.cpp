@@ -217,6 +217,11 @@ struct Play {
                 right(v.x + v.w / 2, v.y + v.h / 2);
                 return;
             }
+            // Tutorial 4: the buttons of the bio deck's drawer.
+            if (const std::optional<Rect> button = station.panel.widget(t.what)) {
+                left(*button);
+                return;
+            }
             if (t.what == "pbuffer_size" && !world().portables.empty()) {
                 const PortablePlacement p = world().portables.front();
                 const std::array<int, 2> to = at(p.x + 0.5f, p.y + 0.5f, 30);
@@ -431,6 +436,19 @@ RE_TEST_DATA(tutorial_3_is_finished) {
     check(play.said.find("tutorial_tutorial59 ") != std::string::npos, "the closing call: " + play.said);
     check(play.world().count("cargo_bay") == 1, "the hold stands");
     check(!play.world().portables.empty(), "a crate lies on the deck again");
+}
+
+RE_TEST_DATA(tutorial_4_is_finished) {
+    Play play(game_dir, 33);
+    play.play();
+    check(play.station.script.result() == MissionRun::Result::kWon, "won: " + play.progress());
+    check(play.station.deck == Deck::kBio, "the script leaves only the bio deck");
+    // Every panel: land, water, the two further tools, the sizes, the lock.
+    for (int key = 70; key <= 79; ++key)
+        check(play.seen.find("tutorial_tutorial" + std::to_string(key) + " ") != std::string::npos,
+              "panel " + std::to_string(key) + ": " + play.seen);
+    check(play.said.find("tutorial_tutorial80 ") != std::string::npos, "the closing message: " + play.said);
+    check(!play.station.panel.brush().tool && play.station.panel.brush().size == 3, "locked, the strongest chosen");
 }
 
 // Every tutorial's script is understood as far as its commands go; tutorial 5 waits for combat.

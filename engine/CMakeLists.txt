@@ -32,7 +32,6 @@ add_library(startopia_engine STATIC
   world/exterior.cpp
   world/floor.cpp
   world/land.cpp
-  world/bio_brush.cpp
   world/hand.cpp
   world/projection.cpp
   world/mission.cpp

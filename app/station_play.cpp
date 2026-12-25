@@ -49,6 +49,8 @@ StationPlay::StationPlay(const std::string& game_dir, int number, bool outside, 
     before_ = shown_ = camera;
     white_ = Image(1, 1);
     white_.at(0, 0) = 0xFFFFFFFFu;
+    green_ = Image(1, 1);
+    green_.at(0, 0) = 0xFF00D000u;
     cursor_ = decode_tga(read_file(game_dir + "/data/cursors/mouse.tga"));
     reticle_ = decode_dds(read_file(game_dir + "/data/papalmagnet/32attack.tga.ddt"));
     const Image numbers = decode_dds(read_file(game_dir + "/data/papalmagnet/numbers.tga.ddt"));  // 4 x 4 of 32
@@ -120,7 +122,7 @@ void StationPlay::escape() {
         paused_ = clock_now();
         wheel = 0;
         looking_ = false;
-        panel.release();
+        release();
     }
 }
 
@@ -158,14 +160,13 @@ Frame StationPlay::view(double seconds, bool opening) {
     out.scale = layout_.scale, out.x = layout_.x, out.y = layout_.y;
     const bool bio = on_bio_deck();
     if (bio && !bio_view_) bio_view_ = std::make_unique<Exterior>(game_dir_, start);
-    if (bio && !brush_) brush_ = std::make_unique<BioBrush>(game_dir_);
     if (!exterior && !bio && !panel.end_shown()) {
         roster.draw(world, out.layers);
         hand.draw(world, out.layers);
     }
     if (!exterior && !bio && !panel.end_shown()) draw_targets(out.layers);
     panel.draw(world, script, out.layers);
-    if (!exterior && !bio && !panel.end_shown()) draw_pointer(out.layers);
+    if (!exterior && !panel.end_shown()) draw_pointer(out.layers);
     if (exterior) {
         out.triangles = exterior->view(shown_, seconds);
     } else if (bio) {
@@ -180,7 +181,9 @@ Frame StationPlay::view(double seconds, bool opening) {
         const std::vector<Triangle> stands =
             scene.view(shown_, seconds, opening, {}, figures(world, share, Deck::kBio));
         out.triangles.insert(out.triangles.end(), stands.begin(), stands.end());
-        out.layers.push_back({&brush_->picture(), layout_.place(BioBrush::where(layout_.ui_height))});
+        std::vector<std::string> name;
+        if (pointed_ && !paused_ && !panel.end_shown() && !panel.hint().empty()) name = {panel.hint()};
+        draw_hover(name, seconds, out.layers);
     } else {
         const double into = seconds * World::kRoundsPerSecond - world.round();
         if (stale_ || built_ != deck) build();
@@ -209,15 +212,19 @@ Frame StationPlay::view(double seconds, bool opening) {
         if (pointed_ && !paused_ && !panel.end_shown())
             for (const std::string& key : {panel.hint(), hand.hint(world), roster.hint(world)})
                 if (name.empty() && !key.empty()) name = {key};
-        if (name != hovered_) hovered_ = name, hovered_since_ = seconds;
-        if (!name.empty() && seconds - hovered_since_ >= kTooltipSeconds)
-            panel.draw_label(name, layout_.ui_x(mouse_x_), layout_.ui_y(mouse_y_), out.layers);
+        draw_hover(name, seconds, out.layers);
     }
     if (pointed_) {
         const re::ViewRect at = layout_.place({0, 0, cursor_.w, cursor_.h});
         out.layers.push_back({&cursor_, {mouse_x_, mouse_y_, at.w, at.h}});
     }
     return out;
+}
+
+void StationPlay::draw_hover(const std::vector<std::string>& name, double seconds, std::vector<Layer>& out) {
+    if (name != hovered_) hovered_ = name, hovered_since_ = seconds;
+    if (!name.empty() && seconds - hovered_since_ >= kTooltipSeconds)
+        panel.draw_label(name, layout_.ui_x(mouse_x_), layout_.ui_y(mouse_y_), out);
 }
 
 // The original's white line from the tutorial panel to what it speaks of: down, across, down.
@@ -235,6 +242,7 @@ void StationPlay::draw_pointer(std::vector<Layer>& out) {
     if (t.what == "roompanelokbutton") button = hand.accept_button(world);
     if (t.what == "addfurniturebutton") button = hand.edit_button(world);
     if (t.what == "segmentdoor") button = hand.door_button();
+    if (!button) button = panel.widget(t.what);
     // A point on the deck in view.
     const auto at_grid = [&](float x, float y, float height) {
         if (const auto seen = screen_of(shown_, {x * kCellSize, y * kCellSize, -height}))
@@ -273,11 +281,30 @@ void StationPlay::draw_pointer(std::vector<Layer>& out) {
     if (!to) return;
     const re::ViewRect from = layout_.place(panel.tutorial_window());
     const int x0 = from.x + from.w / 2, y0 = from.y + from.h, x1 = (*to)[0], y1 = (*to)[1];
-    if (y1 <= y0) return;  // behind the panel
-    const int y = (y0 + y1) / 2, w = std::max(2, static_cast<int>(layout_.ui * 3));
-    out.push_back({&white_, {x0, y0, w, y - y0}});
-    out.push_back({&white_, {std::min(x0, x1), y, std::abs(x1 - x0) + w, w}});
-    out.push_back({&white_, {x1, y, w, y1 - y}});
+    const int w = std::max(2, static_cast<int>(layout_.ui * 3));
+    if (y1 > y0) {
+        const int y = (y0 + y1) / 2;
+        out.push_back({&white_, {x0, y0, w, y - y0}});
+        out.push_back({&white_, {std::min(x0, x1), y, std::abs(x1 - x0) + w, w}});
+        out.push_back({&white_, {x1, y, w, y1 - y}});
+    } else if (x1 < from.x) {
+        // Beside the panel, as to the drawer: across, up, across.
+        const int side = from.y + from.h / 2, x = (from.x + x1) / 2;
+        out.push_back({&white_, {x, side, from.x - x, w}});
+        out.push_back({&white_, {x, std::min(side, y1), w, std::abs(side - y1) + w}});
+        out.push_back({&white_, {x1, y1, x - x1, w}});
+    } else {
+        return;  // behind the panel
+    }
+    if (!button) return;
+    // A green frame around the button, thick and thin again every two seconds.
+    const re::ViewRect on = layout_.place({button->x - 4, button->y - 4, button->w + 8, button->h + 8});
+    const double swing = std::abs(std::fmod(this->seconds(), 2.0) - 1);
+    const int thick = w + static_cast<int>(swing * std::max(0, std::min(on.w, on.h) / 2 - w));
+    out.push_back({&green_, {on.x, on.y, on.w, thick}});
+    out.push_back({&green_, {on.x, on.y + on.h - thick, on.w, thick}});
+    out.push_back({&green_, {on.x, on.y + thick, thick, on.h - 2 * thick}});
+    out.push_back({&green_, {on.x + on.w - thick, on.y + thick, thick, on.h - 2 * thick}});
 }
 
 bool StationPlay::call_fighters(int by) {
@@ -330,6 +357,7 @@ void StationPlay::draw_targets(std::vector<Layer>& out) {
 
 void StationPlay::press() {
     if (paused_) return;
+    left_down_ = true;
     const int x = layout_.ui_x(mouse_x_), y = layout_.ui_y(mouse_y_);
     if (panel.press(world, script, x, y)) {
         const MissionPanel::End end = panel.take_end();
@@ -347,16 +375,15 @@ void StationPlay::press() {
     }
     if (exterior) return;
     if (on_bio_deck()) {
-        if (brush_ && brush_->press(x, y, layout_.ui_height)) return;
-        // A crate under the pointer goes aboard, else the brush raises.
+        // A crate under the pointer goes aboard, else a brush that is out raises.
         const int crate = bio_pointed(world.portables.size(), [&](size_t i) -> std::optional<Vec3> {
             const PortablePlacement& p = world.portables[i];
             if (p.deck != Deck::kBio) return std::nullopt;
             return Vec3{(p.x + 0.5f) * kCellSize, (p.y + 0.5f) * kCellSize, -40};
         });
-        if (crate < 0)
-            paint(true);
-        else if (!world.beam_in(static_cast<size_t>(crate)))
+        if (crate < 0) {
+            if (panel.brush().tool) paint(panel.brush().command(true));
+        } else if (!world.beam_in(static_cast<size_t>(crate)))
             panel.say(world.buffer.size() >= kBufferSlots ? "general_Patternbufferfull" : "general_Cannotbeamup");
         return;
     }
@@ -379,19 +406,18 @@ void StationPlay::press() {
 void StationPlay::cancel() {
     if (paused_ || panel.cancel(script, layout_.ui_x(mouse_x_), layout_.ui_y(mouse_y_))) return;
     if (on_bio_deck()) {
-        if (brush_ && BioBrush::where(layout_.ui_height).contains(layout_.ui_x(mouse_x_), layout_.ui_y(mouse_y_)))
-            return;
-        // A plant under the pointer is marked for harvest, or no longer (the original's right button).
+        if (panel.over_hud(layout_.ui_x(mouse_x_), layout_.ui_y(mouse_y_))) return;
+        // With a tool out the right button lowers, with both buttons it smooths the land.
+        if (panel.brush().tool)
+            return paint(left_down_ ? panel.brush().smooth_command() : panel.brush().command(false));
+        // Else a plant under the pointer is marked for harvest, or no longer (the exe, 0x5229B0).
         // ponytail: the pointer finds a plant by its foot or the middle of its height, not by its leaves.
         const int plant = bio_pointed(world.plants().size() * 2, [&](size_t i) -> std::optional<Vec3> {
             const Plant& p = world.plants()[i / 2];
             const float tall = (p.type & 1) || p.type >= 18 ? 150.0f : 800.0f;
             return Vec3{(p.x + 0.5f) * kCellSize, (p.y + 0.5f) * kCellSize, i % 2 ? -tall * p.size / 2 : 0};
         });
-        if (plant >= 0)
-            world.mark_harvest(static_cast<size_t>(plant / 2));
-        else
-            paint(false);
+        if (plant >= 0) world.mark_harvest(static_cast<size_t>(plant / 2));
         return;
     }
     if (hand.peep() < 0 && roster.over()) {
@@ -458,8 +484,7 @@ int StationPlay::bio_pointed(size_t count, const std::function<std::optional<Vec
 }
 
 // The spot of the land under the pointer: the ray meets the floor, then the land's height there, a few times over.
-void StationPlay::paint(bool raise) {
-    if (!brush_) return;
+void StationPlay::paint(uint8_t command) {
     const int x = layout_.scene_x(mouse_x_), y = layout_.scene_y(mouse_y_);
     float height = 0;
     for (int tries = 0; tries < 4; ++tries) {
@@ -468,7 +493,7 @@ void StationPlay::paint(bool raise) {
         const int column = static_cast<int>(std::floor(at->x / 256)), row = static_cast<int>(std::floor(at->y / 256));
         if (row < 0 || row >= kLandRows - 1) return;
         height = kLandRise * world.land().at(column, row).height;
-        if (tries == 3) world.land().command(column & (kLandColumns - 1), row, brush_->command(raise));
+        if (tries == 3) world.land().command(column & (kLandColumns - 1), row, command);
     }
 }
 
@@ -476,8 +501,8 @@ void StationPlay::show(Deck wanted) {
     if (wanted == deck || world.locked(wanted)) return;
     deck = wanted;
     camera.use_bio_limits(deck == Deck::kBio);
-    // Its panel takes clicks from now on, whether a picture was drawn or not (the autopilot in the background).
-    if (deck == Deck::kBio && !brush_) brush_ = std::make_unique<BioBrush>(game_dir_);
+    // Its drawer takes clicks from now on, whether a picture was drawn or not (the autopilot in the background).
+    panel.set_camera(shown_.position.x, deck);
     hand.show(deck);
     redraw();
 }
@@ -504,7 +529,7 @@ CameraInput StationPlay::read(Window& window) {
     wheel = 0;
     if (!window.in_front()) {
         looking_ = false;
-        panel.release();
+        release();
         return in;
     }
     in.forward = window.held(HeldKey::kUp);
@@ -558,6 +583,9 @@ void StationPlay::run(Window& window) {
     // As the original: it catches up with the clock, at most ten rounds per picture.
     const long long rounds = static_cast<long long>(now * World::kRoundsPerSecond);
     for (int n = 0; n < 10 && world.round() < rounds; ++n) world.step(), script.step(world), feel_quake();
+    // The script may take the deck in view away (the bio deck's tutorial): then the first one that is left.
+    for (const Deck open : {Deck::kBio, Deck::kMid, Deck::kSub})
+        if (world.locked(deck)) show(open);
     const std::optional<std::array<int, 5>> look = script.take_camera();
     if (look && !exterior) show(Deck::kSub), camera.glide_to(*look);  // a point of the sub deck
     world.hold_open(hand.open_crate(world));

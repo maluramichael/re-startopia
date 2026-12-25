@@ -342,48 +342,81 @@ RE_TEST_DATA(land_bio_deck_picture) {
     }
 }
 
-// The panel's buttons choose what the brush changes and how wide it is; its byte is what Land::command takes.
-RE_TEST_DATA(land_brush_panel) {
-    BioBrush brush(game_dir + "/app");
-    const int high = 480;
-    const Rect panel = BioBrush::where(high);
-    check(!brush.press(panel.x + panel.w + 5, panel.y, high), "a click beside the panel is not for it");
-    check(brush.tool() == BioBrush::Tool::kLand && brush.size_index() == 1, "land, the second size to begin with");
-    // The third tool: its place on the panel, 31 pixels apart.
-    check(brush.press(panel.x + 4 + 2 * 31 + 5, panel.y + 24 + 5, high), "a click on the panel");
-    check(brush.tool() == BioBrush::Tool::kHumidity, "the third button");
-    check(brush.press(panel.x + 16 + 4 * 19 + 5, panel.y + 7 + 3, high), "a size");
-    check(brush.size_index() == 4, "the fifth size");
-    check(brush.command(true) == (0x80 | 7 << 2 | 2) && brush.command(false) == (7 << 2 | 2), "the bytes of the brush");
+// What the drawer is set to is the byte Land::command takes: tool, size, and raise or smooth.
+RE_TEST(land_brush_command) {
+    BioBrush brush;
+    check(!brush.tool && brush.size == 1, "no tool and the second size to begin with");
+    brush.tool = BioBrush::Tool::kHumidity, brush.size = 3;
+    check(brush.command(true) == (0x80 | 3 << 2 | 2) && brush.command(false) == (3 << 2 | 2), "raise and lower");
+    check(brush.smooth_command() == (0x40 | 3 << 2 | 2), "smooth");
     Land land;
     const int before = land.at(30, 16).humidity;
     land.command(30, 16, brush.command(true));
     run(land, kSettle);
     check(land.at(30, 16).humidity > before, "the brush moistens the land");
-    check(!brush.picture().px.empty() && brush.picture().w == panel.w && brush.picture().h == panel.h, "its picture");
 }
 
-// The game on the bio deck: the picture has the land and the brush panel, a click raises the land under the pointer
-// and a click with the other button lowers it.
+// The game on the bio deck: the drawer under the display has the brush, a click with a tool raises the land under the
+// pointer, the other button lowers it, and with the lock shut neither does anything.
 RE_TEST_DATA(land_the_brush_in_the_game) {
     StationPlay station(game_dir + "/app", 1);
     station.set_layout(make_layout(640, 480, 0, true, false));
+    const Layout& l = station.layout();
+    const auto click = [&](const Rect& r) {
+        const re::ViewRect on = l.place(r);
+        station.point(on.x + on.w / 2, on.y + on.h / 2);
+        station.press();
+        station.release();
+    };
+    check(!station.panel.widget("osdbiodeckland"), "no drawer on the sub deck");
+    // Mission 1 keeps the bio deck shut: the test goes there by itself.
     station.deck = Deck::kBio;
     station.camera.use_bio_limits(true);
     station.camera.position = {2056, 7900, -3000};
     station.camera.pitch = 250;
     const Frame frame = station.view(0, false);
     check(frame.triangles.size() > 5000, "the land and the hull are drawn");
-    check(!frame.layers.empty(), "the brush panel lies over it");
-    // A click in the middle of the picture, away from the panel.
-    const Layout& l = station.layout();
-    const Land before = station.world.land(), &land = station.world.land();
-    int most = 0;
-    station.point(static_cast<int>(l.x + 400 * l.scale), static_cast<int>(l.y + 300 * l.scale));
-    for (int round = 0; round < 3; ++round) station.press();
-    for (int i = 0; i < 60; ++i) station.world.step();
-    for (int y = 0; y < kLandRows; ++y)
-        for (int x = 0; x < kLandColumns; ++x)
-            most = std::max<int>(most, land.at(x, y).height - before.at(x, y).height);
-    check(most > 0, "a click raises the land");
+    check(station.panel.widget("osdbiodeckland").has_value(), "the drawer is out");
+
+    const Land& land = station.world.land();
+    Land before = land;
+    // The greatest rise and the greatest fall of a spot since `before`.
+    const auto moved = [&] {
+        for (int i = 0; i < 60; ++i) station.world.step();
+        std::array<int, 2> most{};
+        for (int y = 0; y < kLandRows; ++y)
+            for (int x = 0; x < kLandColumns; ++x) {
+                const int by = land.at(x, y).height - before.at(x, y).height;
+                most = {std::max(most[0], by), std::min(most[1], by)};
+            }
+        before = land;
+        return most;
+    };
+    // A spot in the middle of the picture, away from the drawer.
+    const auto over_land = [&] {
+        station.point(static_cast<int>(l.x + 400 * l.scale), static_cast<int>(l.y + 300 * l.scale));
+    };
+    moved();  // whatever the water still does
+    over_land();
+    station.press();
+    station.release();
+    check(moved()[0] == 0, "without a tool a click leaves the land");
+
+    click(station.panel.brush_button(0));
+    click(station.panel.brush_button(8));
+    check(station.panel.brush().tool == BioBrush::Tool::kLand && station.panel.brush().size == 3, "land, the widest");
+    over_land();
+    for (int i = 0; i < 3; ++i) station.press(), station.release();
+    check(moved()[0] > 0, "a click raises the land");
+    over_land();
+    for (int i = 0; i < 3; ++i) station.cancel();
+    check(moved()[1] < 0, "the other button lowers it");
+
+    click(station.panel.brush_button(4));
+    check(!station.panel.brush().tool, "the lock puts the brush away");
+    over_land();
+    station.press();
+    station.release();
+    station.cancel();
+    check(moved()[0] == 0, "and the land stays");
 }

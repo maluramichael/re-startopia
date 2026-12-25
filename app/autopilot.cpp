@@ -7,7 +7,6 @@
 #include <re/log.h>
 
 #include "gfx/raster.h"
-#include "world/bio_brush.h"
 #include "world/computer.h"
 #include "world/projection.h"
 
@@ -31,7 +30,7 @@ constexpr int kHoldDepth = 5;  // cells a cargo hold takes from its wall
 constexpr int kDoorMargin = 160;
 constexpr const char* kFood = "food_supply_crate";
 // The climate its food grows in, hot and wet, and how often and how long it looks after the bio deck.
-constexpr int kHot = 200, kWet = 200, kBioClicks = 12, kBioEvery = 20 * World::kRoundsPerSecond;
+constexpr int kHot = 200, kWet = 200, kBioClicks = 36, kBioEvery = 20 * World::kRoundsPerSecond;
 constexpr int kTooLong = 2 * 3600 * World::kRoundsPerSecond;
 
 int cell_of(float v) {
@@ -258,8 +257,7 @@ std::optional<Autopilot::Point> Autopilot::find(const StationPlay& play, float h
     std::vector<Point> hits;
     for (const Seen& s : rays_) {
         if (window && l.ui_x(s.pixel[0]) >= corner.x && l.ui_y(s.pixel[1]) >= corner.y - 4) continue;
-        if (play.deck == Deck::kBio && BioBrush::where(l.ui_height).contains(l.ui_x(s.pixel[0]), l.ui_y(s.pixel[1])))
-            continue;
+        if (play.deck == Deck::kBio && play.panel.over_hud(l.ui_x(s.pixel[0]), l.ui_y(s.pixel[1]))) continue;
         if (wanted(s.floor)) hits.push_back(s.pixel);
     }
     if (hits.empty()) return std::nullopt;
@@ -559,7 +557,7 @@ bool Autopilot::tend(const StationPlay& play) {
         return true;
     }
     step_ = "Looking after the bio deck";
-    // Where a click on the screen reaches the land, clear of the brush's panel.
+    // Where a click on the screen reaches the land, clear of the brush's drawer.
     const re::ViewRect area = play.layout().place({140, 40, w - 190, h - 130});
     const auto on_screen = [&](const Vec3& at) -> std::optional<Point> {
         const std::optional<std::array<int, 2>> seen = screen_of(play.seen(), at);
@@ -576,9 +574,11 @@ bool Autopilot::tend(const StationPlay& play) {
             const LandCell& cell = world.land().at(x, y);
             if (cell.water > 22 || (cell.temperature >= kHot && cell.humidity >= kWet)) continue;
             const int tool = cell.humidity < kWet ? 2 : 3;
-            if (play.brush()->size_index() != 4) return click(play, BioBrush::size_button(4, h)), true;
-            if (static_cast<int>(play.brush()->tool()) != tool)
-                return click(play, BioBrush::tool_button(tool, h)), true;
+            // The widest brush, and the tool: buttons 5 to 8 and 0 to 3 of the drawer.
+            const BioBrush& brush = play.panel.brush();
+            if (brush.size != BioBrush::kSizes - 1) return click(play, play.panel.brush_button(8)), true;
+            if (brush.tool != static_cast<BioBrush::Tool>(tool))
+                return click(play, play.panel.brush_button(tool)), true;
             const float height = kLandRise * cell.height;
             // Not on a crate: that would beam it up.
             const auto spot = [&](const Vec3& at) {
@@ -593,7 +593,9 @@ bool Autopilot::tend(const StationPlay& play) {
             click_floor(play, height, x + 0.5f, y + 0.5f, spot);
             return true;
         }
-    // Then the harvest: the right button on a food plant marks it. It takes the plant nearest to the pointer, so the
+    // Then the harvest, with the lock shut so that the right button does not lower the land.
+    if (play.panel.brush().tool) return click(play, play.panel.brush_button(4)), true;
+    // The right button on a food plant marks it. It takes the plant nearest to the pointer, so the
     // click only goes where that is one without a mark.
     const auto points = [&](const Plant& p) {
         const float tall = (p.type & 1) ? 150.0f : 800.0f, x = (p.x + 0.5f) * kCellSize, y = (p.y + 0.5f) * kCellSize;

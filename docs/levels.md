@@ -135,4 +135,4 @@ Stand der Engine: das Skript lädt, aber Sterntempel, Mönche und Büßer fehlen
 | `33` | Biodeck: Höhe, Wasser, Feuchte, Temperatur |
 | `34` | Kampf und Eroberung |
 
-Playable are `30`, `31` and `32`. `33` and `34` wait for what the engine does not have yet (biodeck tools, combat); the menu leads back to the missions for them (`-station 33` loads them all the same). In `30` wird die Blaupause des Collectors hingelegt, wieder aufgenommen, hingelegt und mit Accept bestätigt (Panels 18, 19, 20, 22). Panel 21 sieht nur, wer schon vorher bestätigt.
+Playable are `30` to `33`. `34` wartet auf das, was die Engine für Kampf und Eroberung im Tutorial noch nicht hat; das Menü führt dafür zurück zu den Missionen. `33` läuft ganz auf dem Biodeck (`disallow decks` für die beiden anderen), seine Panels 71, 73, 76, 77 und 79 warten auf die Knöpfe der Schublade ([architecture.md](architecture.md#land-des-biodecks)). In `30` wird die Blaupause des Collectors hingelegt, wieder aufgenommen, hingelegt und mit Accept bestätigt (Panels 18, 19, 20, 22). Panel 21 sieht nur, wer schon vorher bestätigt.
