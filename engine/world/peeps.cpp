@@ -10,22 +10,21 @@
 namespace startopia {
 namespace {
 
-// What serves which need. number: of the room in the exe's table, the price of a use goes by it.
+// What serves which need.
 struct Service {
     const char* room;
     Need need;
     const char* wanted;  // the cutoff below which a peep goes there
     const char* mood;    // what it does to the peep
-    int number;
 };
 constexpr Service kServices[] = {
-    {"lavotron", kToilet, "CUTOFF_BURSTING", "MOOD_INC_LAVOTRONING", 24},
-    {"vendor", kNourishment, "CUTOFF_UNDERNOURISHED", "MOOD_INC_USE_VENDING_MACHINE", 13},
-    {"berth", kSleep, "CUTOFF_TIRED", "MOOD_INC_RESTING", 5},
-    {"hotel_one", kSleep, "CUTOFF_TIRED", "MOOD_INC_HOTEL_ONE", 21},
-    {"shop_general", kFun, "CUTOFF_BORED", "MOOD_INC_SHOPPING_GENERAL", 31},
-    {"shop_music", kFun, "CUTOFF_BORED", "MOOD_INC_SHOPPING_MUSIC", 26},
-    {"love_nest", kLove, "CUTOFF_HORNY", "MOOD_INC_LOVING", 39},
+    {"lavotron", kToilet, "CUTOFF_BURSTING", "MOOD_INC_LAVOTRONING"},
+    {"vendor", kNourishment, "CUTOFF_UNDERNOURISHED", "MOOD_INC_USE_VENDING_MACHINE"},
+    {"berth", kSleep, "CUTOFF_TIRED", "MOOD_INC_RESTING"},
+    {"hotel_one", kSleep, "CUTOFF_TIRED", "MOOD_INC_HOTEL_ONE"},
+    {"shop_general", kFun, "CUTOFF_BORED", "MOOD_INC_SHOPPING_GENERAL"},
+    {"shop_music", kFun, "CUTOFF_BORED", "MOOD_INC_SHOPPING_MUSIC"},
+    {"love_nest", kLove, "CUTOFF_HORNY", "MOOD_INC_LOVING"},
 };
 // The diseases in the order of the exe's numbers (0x5C44D0), from 1 on, as the moods files name them.
 constexpr const char* kDiseaseNames[kDiseases] = {"EXPLODYHEAD", "BLOTCHYGREEN",      "SPACEPLAGUE", "ALIENSPAWN",
@@ -505,10 +504,10 @@ void World::feel(Peep& p) {
         if (p.needs[bad.need] < data_.mood(bad.cutoff, p.race)[0]) change(p, data_.mood(bad.mood, p.race));
 }
 
-std::array<int, 2> World::wish(const Peep& p) const {
+int World::wish(const Peep& p) const {
     const Ways from = ways(p.deck, p.x, p.y);
     int lowest = kNeedMost + 1, best = -1;
-    int number = -1, shortest = 0, nearest = 0;
+    int shortest = 0, nearest = 0;
     for (const Service& s : kServices) {
         const int need = p.needs[s.need];
         if (need > lowest) continue;
@@ -529,10 +528,10 @@ std::array<int, 2> World::wish(const Peep& p) const {
                                                })) /
                 std::max(1, places_of(r));
             if (need < lowest || queue < shortest || (queue == shortest && steps < nearest))
-                lowest = need, best = i, number = s.number, shortest = queue, nearest = steps;
+                lowest = need, best = i, shortest = queue, nearest = steps;
         }
     }
-    return {best, number};
+    return best;
 }
 
 // The steps to the room's door; to one on another deck those to the lift and what the original adds for the change,
@@ -622,7 +621,7 @@ void World::manufacture(Peep& p) {
         use(static_cast<size_t>(p.target));
         if (room.labour >= needed) deliver(room);
     }
-    if (!p.resident || p.disease || !makes(room) || wish(p)[0] >= 0) p.busy = -std::max(1, way);
+    if (!p.resident || p.disease || !makes(room) || wish(p) >= 0) p.busy = -std::max(1, way);
 }
 
 // The middle of the side its place is on, else another free cell of that side, else any.
@@ -669,8 +668,7 @@ void World::recycle(Peep& p) {
         use(static_cast<size_t>(p.target));
         p.thieving = tempted(p);  // every take is work of its own
     }
-    if (worked % kRecycleRounds == 0 &&
-        ((!p.resident && !p.thieving) || p.disease || !recycles(room) || wish(p)[0] >= 0))
+    if (worked % kRecycleRounds == 0 && ((!p.resident && !p.thieving) || p.disease || !recycles(room) || wish(p) >= 0))
         p.busy = -std::max(1, way);
 }
 
@@ -688,7 +686,7 @@ void World::choose(Peep& p) {
         p.job = Peep::Job::kLeave;
         return;
     }
-    const auto [best, number] = wish(p);
+    const int best = wish(p);
     if (best < 0) {
         if (p.resident && siren(p)) {
             // A hired Siren takes the chair of a love nest without one.
@@ -760,9 +758,7 @@ void World::choose(Peep& p) {
         }
         return;
     }
-    char price[32];
-    std::snprintf(price, sizeof(price), "ROOM_ENERGY_USE_COST_%04d", number);
-    if (!p.resident && p.money < data_.number(price)) {
+    if (!p.resident && p.money < visit_price(rooms_[static_cast<size_t>(best)])) {
         p.job = Peep::Job::kLeave;  // out of money
         return;
     }
@@ -879,7 +875,7 @@ void World::attend(Peep& p) {
     const std::string& type = pieces[static_cast<size_t>(p.place)].type;
     if (!p.patient) {
         if (at_piece(p.target, p.place, true)) return;
-        if (!p.resident || ((round_ + p.number) % kRoundsPerSecond == 0 && (ill(p) || wish(p)[0] >= 0)))
+        if (!p.resident || ((round_ + p.number) % kRoundsPerSecond == 0 && (ill(p) || wish(p) >= 0)))
             go_to(p, -1);
         else if (type != "health_charts")
             go_to(p, bay_place(p));
@@ -953,7 +949,7 @@ bool World::run(Peep& p) {
         ++p.busy;
         // It stays until something else needs it.
         if (!rooms_[static_cast<size_t>(p.target)].working() || !p.resident ||
-            ((round_ + p.number) % kRoundsPerSecond == 0 && (ill(p) || wish(p)[0] >= 0)))
+            ((round_ + p.number) % kRoundsPerSecond == 0 && (ill(p) || wish(p) >= 0)))
             p.job = Peep::Job::kIdle;
         return true;
     }
@@ -973,11 +969,8 @@ bool World::run(Peep& p) {
                 // crime.
                 if (p.crime > 0 && static_cast<int>(dice_.next() % 255) < p.crime)
                     shoplifted(p);
-                else if (!p.resident) {
-                    char price[32];
-                    std::snprintf(price, sizeof(price), "ROOM_ENERGY_USE_COST_%04d", used.number);
-                    pay(p, room, data_.number(price));
-                }
+                else if (!p.resident)
+                    pay(p, room, visit_price(room));
             }
         } else if (p.needs[used.need] < kNeedMost && offers(p.target)) {
             return true;
@@ -1157,11 +1150,8 @@ bool World::run(Peep& p) {
     if (p.since < 0) p.since = round_;
     if (!room_scalable(room.at.type)) face(p, room);
     if (spot > 0 || users >= places_of(room)) return true;
-    if (!p.resident && !shop(room.at.type)) {  // a shop's customer pays when it leaves
-        char price[32];
-        std::snprintf(price, sizeof(price), "ROOM_ENERGY_USE_COST_%04d", service(room.at.type)->number);
-        pay(p, room, data_.number(price));
-    }
+    // A shop's customer pays when it leaves.
+    if (!p.resident && !shop(room.at.type)) pay(p, room, visit_price(room));
     if (shop(room.at.type)) {
         if (!room.units) {  // the shelves are filled again (the exe, 0x476080)
             const bool music = room.at.type == "shop_music";

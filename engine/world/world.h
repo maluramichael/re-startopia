@@ -157,6 +157,7 @@ struct Room {
     int work = 0, work_needed = 0;       // what the scuzzers have built of it, and what that takes
     int wear = 0;                        // 0 to 65535, comes with use
     int uses = 0;                        // how often a peep or scuzzer has used it
+    int price = -1;                      // what a visitor pays, set in its window; -1: the usual one of its type
     // Recycler and litter bin: the rubbish that waits in it, and the energy it is worth. Sick bay: treatments its
     // supplies last for.
     int units = 0, value = 0;
@@ -513,6 +514,13 @@ public:
     // A bench, lamp or litter bin standing free (room_is_furniture): the same, into the buffer as a piece of furniture
     // that comes down on any free cells again (can_stand). false while somebody is on the way to it.
     bool beam_free(size_t room);
+    // What a visitor pays in that room.
+    int visit_price(const Room& room) const;
+    // An arrow of the room's window, -1 or 1: steps of 1, 2, 5 or 10 by the size of the price (the exe, 0x557BA0),
+    // from 0 to ROOM_ENERGY_MAXIMUM_MULTIPLIER times the usual one (0x556E80). false: it is at that end already.
+    bool step_price(size_t room, int direction);
+    // How much a full shop or sick bay holds of what Room::units counts.
+    int stock_max(const Room& room) const;
     // The power switch of a room's window; a collector has none.
     bool switch_room(size_t room);
     // Tears a room down (beam.cpp). One that shows no damage comes back as a crate with its plan, once it is built
@@ -605,6 +613,7 @@ public:
     // A tuning value of the mission; otherwise: the exe's own, where no file names it.
     float plant_tuning(const char* name, float otherwise) const;
     int tuned(const char* name, int otherwise) const;
+    int usual_price(const Room& room) const;
     // The script's place_peep: it comes out of the port.
     void add_peep(const Guest& guest);
     // How long a doctor of that skill treats at one of the pieces for the hard cases (dispenser, medi_bed,
@@ -872,8 +881,8 @@ private:
     void learn(Peep& p);
     int next_lesson();
     void choose(Peep& p);
-    // The room for its lowest need that has one, and the number of its service; -1: no need or no room.
-    std::array<int, 2> wish(const Peep& p) const;
+    // The room for its lowest need that has one; -1: no need or no room.
+    int wish(const Peep& p) const;
     // Recycler and factory: whether there is something to do, where a worker goes in to a place, and a round of
     // its work.
     bool recycles(const Room& room) const;

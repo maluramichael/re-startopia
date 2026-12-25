@@ -1780,6 +1780,87 @@ RE_TEST_DATA(station_room_window_switches_off_and_demolishes) {
     check(world.put_down(0, Deck::kSub, 12, 12) && lying("furniture_crate", "bunk") == 1, "onto the floor");
 }
 
+// The price in a room's window, with the pointer and its buttons alone, and a visitor who pays what was set.
+RE_TEST_DATA(station_room_window_sets_the_price) {
+    const std::string dir = game_dir + "/app";
+    MissionStart start = load_mission(dir, 1);
+    start.portables.clear();
+    World world(dir, 1, start);
+    StationScene scene(dir, start);
+    Hand hand(dir);
+    const auto add = [&](const RoomPlacement& at) {
+        world.add_room(at, room_footprint(at));
+        return world.rooms().size() - 1;
+    };
+    const size_t lavotron = add({"lavotron", 3, 6, Deck::kSub, 0}),
+                 berth = add({"berth", 8, 5, Deck::kSub, 0, 5, 5, {{"door", 9, 9, 2}, {"bunk", 8, 5, 0}}}),
+                 bay = add({"sick_bay", 2, 22, Deck::kSub, 0, 5, 5, {{"door", 4, 26, 2}, {"health_charts", 4, 23, 0}}}),
+                 vendor = add({"vendor", 9, 22, Deck::kSub, 0});
+
+    Camera camera;
+    camera.position = {6.5f * kCellSize, 17 * kCellSize, -2600};
+    camera.pitch = 380;
+    const auto open = [&](size_t room) {
+        const Room& r = world.rooms()[room];
+        const auto at = screen_of(
+            camera, {(r.at.x + r.size.along / 2.0f) * kCellSize, (r.at.y + r.size.across / 2.0f) * kCellSize, 0});
+        check(at.has_value(), "in the picture");
+        hand.show(Deck::kSub);  // shuts whatever is up
+        hand.point((*at)[0], (*at)[1]);
+        hand.menu_press(camera, world);
+        check(hand.price_buttons(world).has_value(), "a window with a price: " + r.at.type);
+    };
+    const auto arrow = [&](int which) {
+        const Rect r = (*hand.price_buttons(world))[static_cast<size_t>(which)];
+        hand.point(r.x + r.w / 2, r.y + r.h / 2);
+        return hand.press(camera, world);
+    };
+    const auto price = [&](size_t room) { return world.visit_price(world.rooms()[room]); };
+    const auto shot = [&](const char* name) {
+        scene.place(hand.rooms(world), world.portables, world.litter());
+        Frame frame;
+        frame.triangles = scene.view(camera, 1, true, hand.ghosts(camera, world), figures(world, 0));
+        hand.draw(world, frame.layers);
+        if (const char* folder = std::getenv("STARTOPIA_SHOTS")) {
+            Image picture(kSceneWidth, kSceneHeight);
+            compose(frame, picture);
+            check(write_bmp(std::string(folder) + "/" + name + ".bmp", picture), std::string("write ") + name);
+        }
+    };
+
+    for (const auto& [room, name] :
+         {std::pair(berth, "price_berth"), {bay, "price_sick_bay"}, {vendor, "price_vendor"}}) {
+        open(room);
+        shot(name);
+        const int usual = price(room);
+        check(usual > 0 && arrow(1) && price(room) > usual, std::string("dearer: ") + name);
+        check(arrow(0) && arrow(0) && price(room) < usual, std::string("cheaper: ") + name);
+    }
+
+    open(lavotron);
+    const int usual = price(lavotron);
+    check(usual > 0, "the class data name a price");
+    while (price(lavotron) < 2 * usual) check(arrow(1), "up to twice the usual price");
+    check(!arrow(1) && price(lavotron) == 2 * usual, "and no further");
+    check(hand.hint(world) == "IncreasePrice", "told in the line at the bottom");
+    shot("price_lavotron");
+
+    Guest who;
+    who.race = "salt_hog", who.resident = false;
+    who.needs.fill(kNeedMost);
+    who.needs[kMind] = 3000;  // no tip
+    who.needs[kToilet] = 1000;
+    who.at = {{4, 11}};
+    world.add_peep(who);
+    const int number = world.peeps().back().number, money = world.peep(number)->money;
+    check(money >= 2 * usual, "can pay it");
+    for (int i = 0; i < 1080 && world.peep(number)->money == money; ++i) world.step();
+    check(world.peep(number)->money == money - 2 * usual, "the visitor pays what was set");
+
+    while (arrow(0)) continue;
+    check(price(lavotron) == 0, "down to nothing");
+}
+
 // A bench stands in the corridor, is beamed up from there with a click and put down again; what cannot be beamed up is
 // told so in the line at the bottom, and said (the exe, 0x4D65E0).
 RE_TEST_DATA(station_furniture_stands_free_and_refuses) {

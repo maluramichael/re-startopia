@@ -129,7 +129,8 @@ void World::cede(int n, World& to) {
         to.add_room(at, old.size);
         Room& room = to.rooms_.back();
         room.at.stage = old.at.stage, room.work = old.work, room.work_needed = old.work_needed;
-        room.wear = old.wear, room.uses = old.uses, room.units = old.units, room.value = old.value;
+        room.wear = old.wear, room.uses = old.uses, room.price = old.price, room.units = old.units,
+        room.value = old.value;
         room.studies = old.studies, room.found = old.found, room.sample = old.sample, room.packed = old.packed;
         room.switched_on = false, room.power = 0;
         collector |= old.at.type == "collector";

@@ -135,6 +135,8 @@ public:
         if (!shown(world, kAccept)) return std::nullopt;
         return button(kAccept, ui_.ui_width, ui_.ui_height);
     }
+    // The two arrows at the price in a room's window, cheaper and dearer, while its panel has one.
+    std::optional<std::array<Rect, 2>> price_buttons(const World& world) const;
     // Price and stored energy of a bulkhead click the energy was short for, read once.
     std::optional<std::array<int, 2>> take_shortfall() { return std::exchange(shortfall_, std::nullopt); }
     // Where the edit button of a room's window and the button over a bulkhead are, while they are shown.
@@ -205,6 +207,7 @@ private:
     // The room whose window is up, also that of the open factory or cargo hold; an index into rooms(), -1: none.
     int panel_room() const { return room_ >= 0 ? room_ : factory_ >= 0 ? factory_ : hold_; }
     void draw_room(const World& world, std::vector<Layer>& out);
+    void draw_room_panel(const World& world, std::vector<Layer>& out);  // the one over that window
     void draw_alien(const World& world, std::vector<Layer>& out);
     void draw_crate(const World& world, std::vector<Layer>& out);
 

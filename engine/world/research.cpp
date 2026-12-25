@@ -271,7 +271,7 @@ void World::research(Peep& p) {
     Room& lab = rooms_[static_cast<size_t>(p.target)];
     const bool there = p.place >= 0 && p.place < static_cast<int>(lab.at.fittings.size());
     if (!lab.working() || !p.resident || !there ||
-        ((round_ + p.number) % kRoundsPerSecond == 0 && (ill(p) || wish(p)[0] >= 0))) {
+        ((round_ + p.number) % kRoundsPerSecond == 0 && (ill(p) || wish(p) >= 0))) {
         p.job = Peep::Job::kIdle, p.place = -1, p.busy = 0;
         return;
     }

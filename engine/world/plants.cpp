@@ -178,7 +178,7 @@ void World::grow() {
 void World::garden(Peep& p) {
     const auto stop = [&p] { p.job = Peep::Job::kIdle; };
     // A need comes first.
-    if ((round_ + p.number) % kRoundsPerSecond == 0 && (ill(p) || wish(p)[0] >= 0)) return stop();
+    if ((round_ + p.number) % kRoundsPerSecond == 0 && (ill(p) || wish(p) >= 0)) return stop();
     if (p.deck != Deck::kBio) {
         if (locked(Deck::kBio) || ride(p, Deck::kBio) < 0) stop();
         return;

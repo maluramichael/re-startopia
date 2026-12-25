@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <tuple>
 
@@ -32,6 +33,40 @@ constexpr int kPriceTop = 107;  // the text in the dark bar of "32unlock price"
 
 Rect panel_at(int ui_width, int ui_height) {
     return {ui_width * 68 / 100, ui_height * 57 / 100 + 66, kWindowWide, kPanelHigh};
+}
+
+// The panel a room has of its own over its window (the exe, RoomPanel::Show, 0x54C220): which part of its sheet,
+// how far right of the window it starts and how far it reaches down over it, where the price field and the left
+// edges of its arrows are and how high these stand.
+struct Upper {
+    const char* sheet;
+    int sheet_x, sheet_y, wide, high, x, overlap, field_x, field_y, left, right, arrow_y;
+};
+constexpr Upper kPricePanel{"32berth", 0, 164, 147, 49, 6, 11, 0x33, 0x13, 0x25, 0x64, 0x18};
+constexpr Upper kBerthPanel{"32berth", 1, 7, 146, 144, 7, 12, 0x32, 0x73, 0x24, 0x63, 0x77};
+constexpr Upper kVendorPanel{"32dino", 1, 1, 146, 128, 7, 12, 0x32, 0x62, 0x24, 0x63, 0x66};
+constexpr Upper kShopPanel{"32manage-7", 63, 126, 146, 70, 7, 12, 0x32, 0x29, 0x24, 0x63, 0x2d};
+constexpr int kFieldWide = 0x2e, kArrowWide = 11, kArrowHigh = 10, kStockWide = 61;
+constexpr uint32_t kPriceColour = 0xADF6A9;
+
+// Only the rooms of the engine; the collector, the laboratory and so on have none or one that is not built.
+const Upper* upper_of(const std::string& type) {
+    if (type == "port" || type == "lavotron" || type == "love_nest") return &kPricePanel;
+    if (type == "berth" || type == "hotel_one") return &kBerthPanel;
+    if (type == "vendor") return &kVendorPanel;
+    if (type == "sick_bay" || type == "shop_general" || type == "shop_music") return &kShopPanel;
+    return nullptr;
+}
+
+// A finished room's (SHOW_ROOM_PANELS_ON_BLUEPRINTS is 0).
+const Upper* upper(const World& world, int room) {
+    if (room < 0 || !world.rooms()[static_cast<size_t>(room)].built()) return nullptr;
+    return upper_of(world.rooms()[static_cast<size_t>(room)].at.type);
+}
+
+Rect upper_at(const Upper& u, int ui_width, int ui_height) {
+    const Rect foot = panel_at(ui_width, ui_height);
+    return {foot.x + u.x, foot.y - u.high + u.overlap, u.wide, u.high};
 }
 
 // Kinds of cargo on a page of the hold's window.
@@ -269,7 +304,19 @@ void Hand::show_peep(const World& world, int number) {
     peep_ = number;
 }
 
+std::optional<std::array<Rect, 2>> Hand::price_buttons(const World& world) const {
+    const Upper* u = upper(world, room_);
+    if (!u) return std::nullopt;
+    const Rect at = upper_at(*u, ui_.ui_width, ui_.ui_height);
+    return std::array<Rect, 2>{Rect{at.x + u->left, at.y + u->arrow_y, kArrowWide, kArrowHigh},
+                               Rect{at.x + u->right, at.y + u->arrow_y, kArrowWide, kArrowHigh}};
+}
+
 std::string Hand::hint(const World& world) const {
+    if (const auto arrows = price_buttons(world)) {
+        if ((*arrows)[0].contains(ui_x_, ui_y_)) return "DecreasePrice";
+        if ((*arrows)[1].contains(ui_x_, ui_y_)) return "IncreasePrice";
+    }
     for (const auto& [which, key] : {std::pair(kHire, "PeepHire"), {kFire, "PeepFire"}, {kPromote, "PeepPromote"}})
         if (shown(world, which) && button(which, ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) return key;
     for (const auto& [which, key] : {std::pair(kPower, "RoomPower"), {kEdit, "RoomEdit"}, {kDemolish, "RoomDemolish"}})
@@ -840,7 +887,19 @@ bool Hand::press(const Camera& camera, World& world) {
         }
     }
     if (room_ >= 0) {
+        if (const auto arrows = price_buttons(world)) {
+            for (int i = 0; i < 2; ++i) {
+                if (!(*arrows)[static_cast<size_t>(i)].contains(ui_x_, ui_y_)) continue;
+                const bool changed = world.step_price(static_cast<size_t>(room_), i ? 1 : -1);
+                sounds_.push_back(std::string("data/sfx/hi/sfx/panel/general/") + (!changed ? "error.TFA"
+                                                                                   : i      ? "increaseprice.TFA"
+                                                                                            : "decreaseprice.TFA"));
+                return changed;
+            }
+        }
         if (panel_at(ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) return false;
+        if (const Upper* u = upper(world, room_))
+            if (upper_at(*u, ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) return false;
         room_ = -1;
         demolishing_ = false;
     }
@@ -1198,6 +1257,38 @@ void Hand::draw_room(const World& world, std::vector<Layer>& out) {
     face(kDemolish, demolishing_ ? 116 : 78, 131);
 }
 
+// Its sheet, the price with its arrows and, over a shop or a sick bay, what is left in stock. The rest the exe has
+// in these panels (who sleeps in which pod, what feeds the dine-o-mat) is not built.
+void Hand::draw_room_panel(const World& world, std::vector<Layer>& out) {
+    const Upper* u = upper(world, room_);
+    if (!u) return;
+    const Room& room = world.rooms()[static_cast<size_t>(room_)];
+    const bool stocked = u == &kShopPanel;
+    const int stock =
+        stocked ? kStockWide * std::clamp(room.units, 0, world.stock_max(room)) / std::max(1, world.stock_max(room))
+                : 0;
+    char price[16];
+    std::snprintf(price, sizeof(price), "%05d", world.visit_price(room));
+    Image& image =
+        pictures_[std::string("upper ") + u->sheet + " " + room.at.type + " " + price + " " + std::to_string(stock)];
+    if (image.px.empty()) {
+        image = Image(u->wide, u->high);
+        draw_sprite(image, art(u->sheet), {u->sheet_x, u->sheet_y, u->wide, u->high}, 0, 0);
+        draw_sprite(image, art("32dino"), {142, 129, kArrowWide, kArrowHigh}, u->left, u->arrow_y);
+        draw_sprite(image, art("32dino"), {152, 129, kArrowWide, kArrowHigh}, u->right, u->arrow_y);
+        font_.draw(image, price, u->field_x + (kFieldWide - font_.width(price)) / 2, u->field_y, kPriceColour);
+        if (u == &kPricePanel)
+            for (const int x : {0xf, 0x64}) draw_sprite(image, art("32berth"), {89, 215, 34, 11}, x, 0xb);
+        if (stocked) {
+            const Image& icon = art(std::string("Pattern Buffer Icons/32cargo_") +
+                                    (room.at.type == "sick_bay" ? "medical_supply" : "industrial"));
+            draw_sprite(image, icon, {0, 0, icon.w, icon.h}, 0xe, 10);
+            draw_sprite(image, art(u->sheet), {63, 198, stock, 5}, 0x3a, 0x16);
+        }
+    }
+    out.push_back({&image, ui_.place(upper_at(*u, ui_.ui_width, ui_.ui_height))});
+}
+
 void Hand::draw_window(const World& world, std::vector<Layer>& out) {
     if ((!draft_ || grab_ || single_piece(world)) && !menu_) return;
     const auto add = [&](const Rect& r, const Image& image) { out.push_back({&image, ui_.place(r)}); };
@@ -1373,6 +1464,7 @@ void Hand::draw(const World& world, std::vector<Layer>& out) {
     }
     draw_window(world, out);
     draw_room(world, out);
+    draw_room_panel(world, out);
     draw_factory(world, out);
     draw_hold(world, out);
     draw_alien(world, out);

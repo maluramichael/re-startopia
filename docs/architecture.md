@@ -394,6 +394,22 @@ Offen: ob das Original eine Kiste als Hindernis zählt, ließ sich nicht prüfen
 
 **Room window** (exe `0x54B950`, show `0x54C220`, update `0x54C5A0`; recording of tutorial 2): a right click on any room, a building site too, brings up its window; free furniture has none. Three slots on `32newmain`: power (left, not on the energy collector), edit contents (middle, only a finished room of free size; the cargo hold has its auction field there) and demolish (right, not on a star dock with a ship in it). The manual also lists repack and info, the window has no button for either. Demolish lights the two bars above the slots and the text line asks what will happen; the right bar leaves the room standing. The cargo hold and the factory share this window below their lists.
 
+**Panels over the room window** (`RoomPanel::Show`, exe `0x54C220`, picks one by the number of the room type; only finished rooms, `SHOW_ROOM_PANELS_ON_BLUEPRINTS` is 0). Each lies 7 pixels right of the window (the price panel 6) and reaches 10 to 12 pixels down over it, as the recording of tutorial 2 shows.
+
+| Rooms (type numbers) | Exe | Picture | What it shows | Engine |
+| --- | --- | --- | --- | --- |
+| Port 1, lavotron 24, love nest 39, numbers 18, 19, 25 and 32 to 36 | `0x557000` | `32berth` from y 164, 147 x 49 | price with arrows, two empty counters | built for port, lavotron, love nest |
+| Berth 5 | `0x55A630` | `32berth`, 146 x 144 | sleeper of a pod with arrows to the next, text field, eject, price | price only |
+| Hotels 21 to 23 | `0x55BE20`, derived from the berth's | as the berth | the same for guests | price only |
+| Dine-o-mat 13 | `0x558560` | `32dino`, 146 x 128 | three food sources (energy, cargo, ore), two gauges, price | price only |
+| Sick bay 6, shops 26 to 31 | `0x5594D0` | `32manage-7` from 63/126, 146 x 70 | icon and gauge of the stock, price | built |
+| Laboratory 7 | `0x560EC0` | `32room`, 146 x 253 | one button: the tech tree | not built |
+| Cargo bay 10 | `0x561600` | `32room`, 146 x 253 | the five kinds of cargo | built as a list |
+| Factory 11 | `0x55D080` | `32room`, 146 x 253 | six rows of the queue and what it makes | built as a list |
+| Types 14 and 16 and any not named | none or `0x5581B0` (16) | | | the engine has none of type 16 |
+
+**Price of a room** (`World::visit_price`, saved with the room): at first `ROOM_ENERGY_USE_COST_*` of its type (the sick bay's 200 is named by no file). An arrow moves it by 1, by 2 above 50, by 5 above 100 and by 10 above 200 (exe `0x557BA0`), between 0 and `ROOM_ENERGY_MAXIMUM_MULTIPLIER` (2) times that first price (exe `0x556E80`); the field shows five digits (exe `0x641940`). A visitor pays what is set when it goes in, in a shop when it leaves, and who cannot pay goes home. Nobody pays at a port: its panel has the field, but no routine of the port calls the payment (`0x426810`). Not built: that a dear price makes a place less wanted (exe `0x433300`), and an arrow that is held down.
+
 **Demolish** (`World::demolish`, exe `0x523750`):
 
 | Room | What comes back |
