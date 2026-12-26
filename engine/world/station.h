@@ -99,6 +99,8 @@ struct Figure {
     float strength = 0;  // how much, 0 to 1
     float burst = -1;    // rounds since it burst, below zero: it is whole
     float marked = 0;    // how high over the floor a convict's ball hangs, 0: none
+    float badge = 0;     // how high over the floor the logo of its side hangs, 0: none
+    int side = 0;        // whose logo
     float restless = 0;  // the ball's colour, 0 green to 1 red
     // In the lift (the exe, 0x5CC200): how far, 0 to 1023, below zero: it is not. ride: which way it is pulled.
     enum Ride { kLeavesUp, kLeavesDown, kArrivesUp, kArrivesDown };
@@ -206,7 +208,8 @@ struct SecurityPose {
     };
     struct Shot {
         Vec3 from, to;
-        float age;  // rounds
+        float age;         // rounds
+        float length = 1;  // of its streak: a weak beam is a short one
     };
     struct Blast {
         Vec3 at;

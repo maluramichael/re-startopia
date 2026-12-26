@@ -216,6 +216,19 @@ Effects::Effects(const std::string& data, std::map<std::string, Image>& textures
         p = ((p >> 16 & 255) * a / 255 << 16) | ((p >> 8 & 255) * a / 255 << 8) | ((p & 255) * a / 255);
     }
     words_ = &(textures["font:add"] = std::move(letters));
+    // The player wears the wings, the others the next corporations' logos (assumed for the second and third).
+    constexpr std::array<const char*, 4> kLogos = {"32yegdalogo", "32midaslogo", "32vaalorlogo", "32Rlogo"};
+    for (size_t i = 0; i < kLogos.size(); ++i) {
+        const std::string name = std::string(kLogos[i]) + ".tga";
+        Image logo = load_texture(textures, data, data + "papalmagnet/corplogos/", name);
+        logo.smaller.clear();
+        // Laid over the picture by its alpha, the colour has to be weighted with it.
+        for (uint32_t& p : logo.px) {
+            const uint32_t a = p >> 24;
+            p = a << 24 | ((p >> 16 & 255) * a / 255 << 16) | ((p >> 8 & 255) * a / 255 << 8) | ((p & 255) * a / 255);
+        }
+        logos_[i] = &(textures["logo:" + name] = std::move(logo));
+    }
     Image& white = textures["white:add"] = Image(1, 1);
     white.at(0, 0) = 0x00FFFFFFu;
     white_ = &white;
@@ -528,14 +541,19 @@ void Effects::ball(const Camera& camera, const Vec3& middle, float restless, std
     sprite({at.x, at.y - 6, at.z}, 7, {0.7f, 0.6f, 0.6f}, glow_, out);
 }
 
+// RESIDENT_LOGO_SIZE (50) is half its side.
+void Effects::badge(const Camera& camera, const Vec3& middle, int side, std::vector<Triangle>& out) const {
+    sprite(seen_from(camera, middle), 50, {1, 1, 1}, logos_[static_cast<size_t>(side)], out);
+}
+
 // assumption: a red streak that crosses the way in one round; the original's is not read.
-void Effects::laser(const Camera& camera, const Vec3& from, const Vec3& to, float age,
+void Effects::laser(const Camera& camera, const Vec3& from, const Vec3& to, float age, float length,
                     std::vector<Triangle>& out) const {
     if (age < 0 || age >= kLaserRounds) return;
     constexpr int kDots = 80;
     for (int i = 0; i <= kDots; ++i) {
         const float part = static_cast<float>(i) / kDots, old = age - part;
-        const float left = 1 - old / (kLaserRounds - 1);
+        const float left = 1 - old / ((kLaserRounds - 1) * length);
         if (old < 0 || left <= 0) continue;
         sprite(seen_from(camera, from + (to - from) * part), 16, {left, 0.15f * left, 0.1f * left}, glow_, out);
     }

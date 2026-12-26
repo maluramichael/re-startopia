@@ -59,7 +59,16 @@ StationPlay::StationPlay(const std::string& game_dir, int number, bool outside, 
     green_ = Image(1, 1);
     green_.at(0, 0) = 0xFF00D000u;
     cursor_ = decode_tga(read_file(game_dir + "/data/cursors/mouse.tga"));
-    reticle_ = decode_dds(read_file(game_dir + "/data/papalmagnet/32attack.tga.ddt"));
+    const Image reticle = decode_dds(read_file(game_dir + "/data/papalmagnet/32attack.tga.ddt"));
+    // The exe, 0x753B34: with one call the reticle is half as bright, with two three quarters. Layers take their colours
+    // premultiplied by alpha.
+    for (size_t i = 0; i < reticles_.size(); ++i) {
+        reticles_[i] = reticle;
+        for (uint32_t& p : reticles_[i].px) {
+            const uint32_t a = (p >> 24) * (2 + static_cast<uint32_t>(i)) / 4;
+            p = a << 24 | ((p >> 16 & 255) * a / 255 << 16) | ((p >> 8 & 255) * a / 255 << 8) | ((p & 255) * a / 255);
+        }
+    }
     const Image numbers = decode_dds(read_file(game_dir + "/data/papalmagnet/numbers.tga.ddt"));  // 4 x 4 of 32
     for (int n = 0; n < 10; ++n) {
         // Only the columns the glyph covers, so that it can be centred.
@@ -338,34 +347,46 @@ bool StationPlay::call_fighters(int by) {
     return false;
 }
 
-// A reticle over every target with the number of calls in it, as in the original. A muster point nobody is called to
-// shows an empty one.
+// The exe, 0x6A4520: a reticle over every target, the larger and brighter the more fighters are called to it, with the
+// number of those that have gone for it. It hangs 2 x ATTACKSPRITE_SIZE (100) over the higher of the target and
+// ATTACKSPRITE_HEIGHT (256).
 void StationPlay::draw_targets(std::vector<Layer>& out) {
-    const auto reticle = [&](float x, float y, float height, int calls) {
-        const auto seen = screen_of(shown_, {x * kCellSize, y * kCellSize, -height});
-        if (!seen) return;
+    const auto reticle = [&](float x, float y, float height, int calls, Peep::Job job, int target) {
+        const Vec3 middle{x * kCellSize, y * kCellSize, -(std::max(height, 256.0f) + 200)};
+        const int at_most = std::min(calls, 9);
+        const float half = 70 + 100.0f / 30 * static_cast<float>(at_most);
+        const auto seen = screen_of(shown_, middle), edge = screen_of(shown_, middle + shown_.right() * half);
+        if (!seen || !edge) return;
         const float px = layout_.x + (*seen)[0] * layout_.scale, py = layout_.y + (*seen)[1] * layout_.scale;
-        const float unit = static_cast<float>(layout_.place({0, 0, 64, 64}).w) / 64;
+        const float r = std::hypot(static_cast<float>((*edge)[0] - (*seen)[0]),
+                                   static_cast<float>((*edge)[1] - (*seen)[1])) *
+                        layout_.scale;
+        const float unit = r / 32;  // of the picture's 64
         const auto put = [&](const Image& image, float left, float top, float w, float h) {
             out.push_back({&image,
                            {static_cast<int>(px + left * unit), static_cast<int>(py + top * unit),
                             static_cast<int>(w * unit), static_cast<int>(h * unit)}});
         };
-        put(reticle_, -32, -64, 64, 64);
+        put(reticles_[static_cast<size_t>(std::clamp(at_most, 1, 3) - 1)], -32, -32, 64, 64);
+        const int there = static_cast<int>(
+            std::count_if(world.peeps().begin(), world.peeps().end(),
+                          [&](const Peep& p) { return !p.side && p.job == job && p.target == target; }));
         // The digits are drawn three quarters of their size.
-        const auto digit = [&](int n, float middle) {
+        const auto digit = [&](int n, float middle_x) {
             const Image& image = digits_[static_cast<size_t>(n)];
             const float w = static_cast<float>(image.w) * 0.75f;
-            put(image, middle - w / 2, -44, w, 24);
+            put(image, middle_x - w / 2, -12, w, 24);
         };
-        if (calls > 9) digit(calls / 10, -6), digit(calls % 10, 6);
-        if (calls > 0 && calls < 10) digit(calls, 0);
+        if (there > 9) digit(there / 10 % 10, -6), digit(there % 10, 6);
+        if (there > 0 && there < 10) digit(there, 0);
     };
     for (const Peep& p : world.peeps())
         if (p.deck == deck && p.marked[0] && !hidden(world, p))
-            reticle(p.x + 0.5f, p.y + 0.5f, static_cast<float>(peep_size(p.race).height) + 60, p.marked[0]);
+            reticle(p.x + 0.5f, p.y + 0.5f, static_cast<float>(peep_size(p.race).height), p.marked[0],
+                    Peep::Job::kAttack, p.number);
     for (const Muster& m : world.musters())
-        if (m.deck == deck && m.side == 0) reticle(m.x + 0.5f, m.y + 0.5f, 40, m.marks);
+        if (m.deck == deck && m.side == 0)  // one nobody is called to shows the smallest and faintest
+            reticle(m.x + 0.5f, m.y + 0.5f, 0, m.marks, Peep::Job::kMuster, m.number);
 }
 
 void StationPlay::press() {

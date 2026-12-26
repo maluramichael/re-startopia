@@ -649,6 +649,10 @@ public:
     int guards() const;
     // How far a Security Column looks, in cells: the more skill at the security controls, the farther.
     int column_range() const;
+    // Whether a shot from one cell of a deck reaches the other: no room and no shut bulkhead in between (combat.cpp).
+    bool line_of_fire(Deck deck, int x0, int y0, int x1, int y1) const;
+    // The strength with which that peep's laser hits at a cell of its deck (security.cpp).
+    double laser_power(const Peep& p, int x, int y) const;
     // And one without anybody there: what a column that is not built yet shows.
     int column_least() const;
     // The script's "disallow decks" and "allow decks".
@@ -1014,7 +1018,6 @@ private:
     void command();
     bool march(Peep& p);  // a round at or to its muster point. false: there is none any more
     void call(int& marked, int side, int by);
-    double laser_power(const Peep& p) const;
     void recall(int side, Peep::Job job, int target, int wanted, Deck deck, int x, int y);
     std::vector<Muster> musters_;
     int muster_numbers_ = 0;

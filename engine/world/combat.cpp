@@ -172,6 +172,25 @@ void World::command() {
     }
 }
 
+// The exe, 0x4A7BC0 and 0x40E960: no shot goes through a wall. Here every room but a bench, a lamp or a bin is a wall
+// all round; the rooms the two ends stand in are not.
+// ponytail: peeps in the way do not block, the original also stops at the first one that is not of the shooter's side.
+bool World::line_of_fire(Deck deck, int x0, int y0, int x1, int y1) const {
+    const Room* const from = room_at(deck, x0, y0);
+    const Room* const to = room_at(deck, x1, y1);
+    const int steps = 2 * std::max(std::abs(x1 - x0), std::abs(y1 - y0));  // half a cell each
+    for (int i = 1, x = x0; i <= steps; ++i) {
+        const double part = static_cast<double>(i) / steps;
+        const int nx = static_cast<int>(std::floor(x0 + (x1 - x0) * part + 0.5));
+        const int ny = static_cast<int>(std::floor(y0 + (y1 - y0) * part + 0.5));
+        if (nx != x && !passes(deck, x, nx, ny)) return false;
+        x = nx;
+        const Room* const room = room_at(deck, nx, ny);
+        if (room && room != from && room != to && !room_is_furniture(room->at.type)) return false;
+    }
+    return true;
+}
+
 bool World::march(Peep& p) {
     const auto m =
         std::find_if(musters_.begin(), musters_.end(), [&](const Muster& o) { return o.number == p.target; });

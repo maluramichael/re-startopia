@@ -185,6 +185,45 @@ RE_TEST_DATA(combat_lasers_are_weak_far_from_home) {
           "a tenth: " + std::to_string(taken[0]) + " against " + std::to_string(taken[1]));
 }
 
+// With a room in the way nobody is hit: the fighter walks on until its line is free.
+RE_TEST_DATA(combat_no_shot_through_a_wall) {
+    Battle battle(game_dir);
+    World& world = battle.world;
+    check(world.line_of_fire(Deck::kSub, 8, 12, 8, 20), "free before the room stands");
+    battle.add({"lavotron", 7, 15});
+    check(!world.line_of_fire(Deck::kSub, 8, 12, 8, 20) && !world.line_of_fire(Deck::kSub, 8, 20, 8, 12),
+          "the room is in the way, both ways round");
+    check(world.line_of_fire(Deck::kSub, 2, 12, 2, 20), "and beside it the line is free");
+    const int gor = battle.put("gor", 8, 12);
+    const int victim = battle.put("siren", 8, 20, 1);
+    int hits = 0;
+    for (int i = 0; i < 600 && hits < 3 && world.peep(victim); ++i) {
+        const int before = world.peep(victim)->needs[kBody];
+        world.step();
+        const Peep* const a = world.peep(gor);
+        const Peep* const v = world.peep(victim);
+        if (!v || v->needs[kBody] >= before - 100) continue;  // a hit takes far more than a round of living does
+        ++hits;
+        check(world.line_of_fire(Deck::kSub, a->x, a->y, v->x, v->y), "hit through the wall");
+    }
+    check(hits > 0, "and it gets its shot from elsewhere");
+}
+
+// A beam that flies out of reach of what its side holds loses strength on its way; an agent's keeps it.
+RE_TEST_DATA(combat_beams_fade_on_their_way) {
+    Battle battle(game_dir);
+    World& world = battle.world;
+    world.hold(1, 1 << 2);  // two segments on: reaches the nearer half of the first one, x from 8
+    const int intruder = battle.put("gor", 9, 14, 1);
+    Peep p = *world.peep(intruder);
+    const double home = world.laser_power(p, 15, 14), away = world.laser_power(p, 3, 14);
+    check(home > 0.5 && away < 0.5 * home, "faded: " + std::to_string(home) + " against " + std::to_string(away));
+    p.x = 2;
+    check(world.laser_power(p, 3, 14) == 0.1, "fired from out of reach it has a tenth");
+    p.spy = Peep::kAssassin;
+    check(world.laser_power(p, 3, 14) > 0.5, "an agent's keeps its strength");
+}
+
 // A running fight goes through a saved game and goes on alike.
 RE_TEST_DATA(combat_saved_game_keeps_the_fight) {
     Battle battle(game_dir), other(game_dir);

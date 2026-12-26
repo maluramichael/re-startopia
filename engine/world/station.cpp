@@ -1323,6 +1323,10 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
             figure.marked = static_cast<float>(peep_size(p.race).height) + 100;
             figure.restless = world.restless(p);
             if (walking && walks_as_convict(p.race)) figure.take = "convictwalk";
+        } else if ((p.resident || p.side) && !p.spy) {
+            // The exe, 0x5FF270: whoever is employed carries the logo of its corporation.
+            figure.badge = static_cast<float>(peep_size(p.race).height) + 50;
+            figure.side = p.side;
         }
         if (p.job == Peep::Job::kGarden && p.busy > 0 && !walking) figure.take = "dig";
         const bool shooting = p.job == Peep::Job::kAttack || p.job == Peep::Job::kSmash;
@@ -1575,15 +1579,21 @@ SecurityPose security(const World& world, float fraction, Deck deck) {
         if ((p.job != Peep::Job::kAttack && p.job != Peep::Job::kSmash) || p.deck != deck || p.busy < kShotRounds)
             continue;
         const float age = static_cast<float>(p.busy % kShotRounds) + fraction;
+        // The exe, 0x5CFF10: the streak is 0.2 + 0.8 x the beam's strength long.
+        const auto length = [&](int x, int y) {
+            return 0.2f + 0.8f * static_cast<float>(world.laser_power(p, x, y));
+        };
         if (p.job == Peep::Job::kSmash) {
-            Vec3 at = room_position(world.rooms()[static_cast<size_t>(p.target)].at);
+            const RoomPlacement& room = world.rooms()[static_cast<size_t>(p.target)].at;
+            Vec3 at = room_position(room);
             at.z = -kColumnGun;
-            out.shots.push_back({chest(p), at, age});
+            out.shots.push_back({chest(p), at, age, length(room.x, room.y)});
             continue;
         }
         const auto victim = std::find_if(world.peeps().begin(), world.peeps().end(),
                                          [&](const Peep& o) { return o.number == p.target; });
-        if (victim != world.peeps().end()) out.shots.push_back({chest(p), chest(*victim), age});
+        if (victim != world.peeps().end())
+            out.shots.push_back({chest(p), chest(*victim), age, length(victim->x, victim->y)});
     }
     for (const Room& room : world.rooms()) {
         const int age = world.round() - room.fired;
@@ -2858,12 +2868,16 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
             }
         }
     }
-    for (const Figure& figure : figures)
+    for (const Figure& figure : figures) {
         if (figure.marked > 0)
             parts_->effects->ball(camera, {figure.position.x, figure.position.y, -figure.marked}, figure.restless, out);
+        if (figure.badge > 0)
+            parts_->effects->badge(camera, {figure.position.x, figure.position.y, -figure.badge}, figure.side, out);
+    }
     for (const AnalyserPose& a : parts_->analysers) parts_->effects->analyser(camera, a, out);
     for (const RangeRing& r : parts_->rings) parts_->effects->ring(camera, r, out);
-    for (const SecurityPose::Shot& s : parts_->security.shots) parts_->effects->laser(camera, s.from, s.to, s.age, out);
+    for (const SecurityPose::Shot& s : parts_->security.shots) 
+        parts_->effects->laser(camera, s.from, s.to, s.age, s.length, out);
     for (const SecurityPose::Blast& b : parts_->security.blasts) parts_->effects->blast(camera, b.at, b.age, out);
     for (const SecurityPose::Razed& r : parts_->security.razed)
         parts_->effects->razing(camera, r.at, r.size, r.age, out);

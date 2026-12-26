@@ -380,7 +380,9 @@ bool World::attack(Peep& p) {
     const int far = tuned("PEEP_FIGHTING_TOO_FAR", 2000) / static_cast<int>(kCellUnits);
     const int close = tuned("PEEP_FIGHTING_FURTHEST_ACCEPTABLE", 1700) / static_cast<int>(kCellUnits);
     const int reach = p.spy ? kRange : p.busy ? far : close;
-    if (apart(p, victim->x, victim->y) > reach) {
+    // Without a line of fire the original drops the goal, and the peep strolls until it has one (0x4A7F30, 0x4AAB80).
+    // assumption: ours walks on towards the victim instead, or a fighter called to it would stand for ever.
+    if (apart(p, victim->x, victim->y) > reach || !line_of_fire(p.deck, p.x, p.y, victim->x, victim->y)) {
         p.busy = 0;
         return approach(p, {grid_cell(victim->x, victim->y)}) >= 0;
     }
@@ -388,7 +390,7 @@ bool World::attack(Peep& p) {
     if (victim->x != p.x || victim->y != p.y)
         p.heading = static_cast<int>(std::lround(std::atan2(p.x - victim->x, victim->y - p.y) * kTurn)) & 2047;
     if (++p.busy % kShotRounds) return true;
-    hurt(*victim, laser_power(p));
+    hurt(*victim, laser_power(p, victim->x, victim->y));
     react(*victim, Peep::Job::kAttack, p.number);
     if (p.spy || p.crime > 0) witness(p);
     if (p.spy || p.crime > 0 || p.side != victim->side) rally(p);
@@ -458,24 +460,35 @@ bool World::smash(Peep& p) {
     if (!column && !target) return false;
     if (room.at.deck != p.deck) return target && ride(p, room.at.deck) >= 0;
     const int x = room.at.x + room.size.along / 2, y = room.at.y + room.size.across / 2;
-    if (apart(p, x, y) > kRange) return approach(p, beside(room)) >= 0;
+    if (apart(p, x, y) > kRange || !line_of_fire(p.deck, p.x, p.y, x, y)) return approach(p, beside(room)) >= 0;
     face(p, room);
     if (++p.busy % kShotRounds) return true;
-    hit(room, laser_power(p));
+    hit(room, laser_power(p, x, y));
     return true;
 }
 
-// The exe, 0x40F300 and 0x40FA00: a laser has its full strength up to a segment from what its side holds, two on the
-// nearer half, and a tenth farther out; an agent's always has it.
-// ponytail: by where the shooter stands; the original also lets a beam that flies out of reach fade on its way.
-double World::laser_power(const Peep& p) const {
+// The exe, 0x40F300, 0x40FA00 and 0x40F440: a laser has its full strength up to a segment from what its side holds,
+// two on the nearer half. Fired from farther out it has 0.1, and a beam that flies out of that reach loses
+// LASER_EFFECTIVENESS_LOSS (0.8) four times over each round of its flight, down to 0.05. An agent's keeps it all.
+double World::laser_power(const Peep& p, int x, int y) const {
     const double least = data_.real("PEEP_LASER_POWER_UNSKILLED"), most = data_.real("PEEP_LASER_POWER_SKILLED");
-    const double power = least + (most - least) * p.talent[0] / kRankMost;
+    double power = least + (most - least) * p.talent[0] / kRankMost;
+    if (p.spy) return power;
     const auto holds = [&](int n) {
         return p.side ? (held_[static_cast<size_t>(p.side)] >> (n & 15) & 1) != 0 : span(p.deck).has(n);
     };
-    const int s = segment_of(p.x), over = within_segment(p.x) < kSegmentCellsAlong / 2 ? -2 : 2;
-    return p.spy || holds(s) || holds(s - 1) || holds(s + 1) || holds(s + over) ? power : power / 10;
+    const auto supplied = [&](int at) {
+        const int s = segment_of(at), over = within_segment(at) < kSegmentCellsAlong / 2 ? -2 : 2;
+        return holds(s) || holds(s - 1) || holds(s + 1) || holds(s + over);
+    };
+    if (!supplied(p.x)) power = 0.1;
+    // A beam flies LASER_SPEED (170) x 4 of the model's units a round and hits a round before it would be there.
+    const int longer = std::max(std::abs(x - p.x), std::abs(y - p.y)),
+              shorter = std::min(std::abs(x - p.x), std::abs(y - p.y));
+    const int rounds = static_cast<int>((longer + shorter / 4.0) * kCellUnits / 680) + 1;
+    for (int k = 1; k < rounds - 1; ++k)
+        if (!supplied(p.x + (x - p.x) * k / rounds)) power = std::max(0.05, power * 0.4096);
+    return power;
 }
 
 int World::column_least() const {
