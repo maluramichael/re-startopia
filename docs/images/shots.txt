@@ -1,0 +1,7 @@
+# name | caption | test case and the picture it leaves (tools/shots.py)
+station | A running station | mission_1_is_won gallery_station
+sick-bay | A patient in the sick bay | mission_2_is_won gallery_sick_bay
+hire | Hire the aliens who arrive | station_mission_1_crates_become_rooms alien_panel
+berth | Draw a berth, then furnish it | station_mission_1_crates_become_rooms berth_adjusting
+temple | The Zedem temple of mission 8 | temple_from_the_first_stone_to_the_ascension temple
+outside | The station from outside | station_exterior exterior

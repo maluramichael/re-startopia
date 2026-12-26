@@ -291,7 +291,7 @@ public:
         check(write_bmp(std::string(folder) + "/" + name + ".bmp", picture), "write " + name);
     }
 
-    // The README's wide view of the running station (tools/shots.ps1), without a message window.
+    // The README's wide view of the running station (tools/shots.py), without a message window.
     void gallery(const World& world, MissionRun& script, MissionPanel& panel) {
         float y = 0;
         for (const Room& r : world.rooms()) y += r.at.y + 2;

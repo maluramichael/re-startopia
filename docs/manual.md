@@ -1,0 +1,50 @@
+# Manual
+
+## Install
+
+You need your own installed copy of StarTopia and Windows XP or newer. No compiler needed.
+
+1. Download `re-startopia-setup.exe` from the [latest release](https://github.com/maluramichael/re-startopia/releases/latest) and run it. Windows may warn about the unsigned file: "More info", then "Run anyway".
+2. The setup looks for a GOG or Steam installation of the game. Otherwise choose the folder that holds `data`, `missions` and `text` with "Browse...".
+3. Click "Install". It installs for your user only, without admin rights, and only reads your copy of the game.
+4. Start "RE Startopia" from the Start menu and press **Play**.
+
+Uninstall through "Installed apps" of Windows. Settings, profiles and saved games stay. Instead of the setup you can unpack the portable zip from the same page into a folder you can write to, not into the StarTopia folder, and start `re-startopia-launcher.exe`. Details of the setup (German): [installer.md](installer.md).
+
+## Launcher
+
+![The launcher with the title picture and Play](images/launcher.png)
+
+`re-startopia-launcher.exe` has a control for every setting and start switch of the engine, on the pages Game, Picture, Controls, Autopilot and Workshop (the switches for one start). It finds a GOG or Steam copy of the game, otherwise choose the game folder. **Play** writes `startopia.ini` next to the programs and starts the game. Without the launcher: `startopia.exe -game "C:\path\to\StarTopia"`.
+
+## Controls
+
+| Input | Effect |
+| --- | --- |
+| Cursor keys, or the mouse at a screen edge | move the camera |
+| Insert, Delete, mouse wheel | camera height |
+| Middle button or right Ctrl, held | look around |
+| Left click | beam, place and unpack crates, pick an alien, press buttons |
+| `r` | turn the blueprint |
+| Right button | drop the blueprint or close what is open; on the empty floor the build menu |
+| Esc | pause menu: save, load, options, quit |
+| Alt+Enter | window or full screen |
+
+## Command line
+
+| Switch | Effect |
+| --- | --- |
+| `-autopilot` | plays mission 1 by itself, with `-station` another mission up to 8; with `-background` hidden and silent in about half a minute, exit code 0 on a win |
+| `-showcase` | the autopilot to watch: a caption with its step, `+` and `-` change the speed, Esc ends it, ten seconds after the win the window closes |
+| `-showcase-window 0,0,960,570`, `-showcase-speed max`, `-showcase-sound`, `-showcase-hold` | its place on the screen, its speed (1 to 128 or `max`), sound (at 1x), keep the window open |
+| `-showcase-record run.mp4` | film the run unseen: 1920x1080 with sound, needs `ffmpeg` in PATH and Direct3D 9 |
+| `-mode window\|borderless\|fullscreen`, `-res 2560x1440` | window |
+| `-uiscale 2`, `-integer 0`, `-borders black` | interface scale, fractional scale, borders of the loading screen |
+| `-language German` | another language of your installation, as under Options |
+| `-renderer gdi` | software renderer |
+| `-station 1`, `-outside`, `-pause` | start in the station of a mission (folder number: 1, 2, 3, 11, 12, 5, 6, 7), see it from outside, start paused |
+| `-credits 0` | start with the credits, from this second on |
+| `-shot picture.bmp` | draw one frame without showing a window (with `-autopilot` the last one) |
+
+A texture path as argument shows that texture instead of the menus. How the autopilot works: [durchspielen.md](durchspielen.md) (German).
+
