@@ -16,6 +16,7 @@
 #include "world/mission.h"
 #include "world/mission_run.h"
 #include "world/projection.h"
+#include "world/station.h"
 #include "world/world.h"
 
 using namespace startopia;
@@ -106,9 +107,26 @@ RE_TEST_DATA(plants_karmarama_to_crate) {
     check(script.read(world, goods + "_count") > before, "the script counts it");
 }
 
+// Every kind has meshes in trees.SSM or weeds.SSM under the name the scene asks for.
+RE_TEST_DATA(plants_every_kind_is_drawn) {
+    const std::string dir = game_dir + "/app";
+    StationScene scene(dir, load_mission(dir, 1));
+    const Camera camera;
+    const size_t empty = scene.view(camera).size();
+    for (int type = 0; type < kPlantTypes; ++type) {
+        PlantPose pose;
+        pose.at = {2048, 4096, 0};
+        pose.type = type, pose.size = 1;
+        scene.plant({pose});
+        check(scene.view(camera).size() > empty, plant_name(type));
+    }
+}
+
 // The bio deck with plants in the game: they are drawn, and the right button on one marks it for harvest.
 RE_TEST_DATA(plants_in_the_picture) {
-    StationPlay play(game_dir + "/app", 1);  // the script of mission 6 does not load yet (STP-6107)
+    // A fixed level: the clock's seed gives another land each run, and with it other plants and triangle counts.
+    // The script of mission 6 does not load yet (STP-6107).
+    StationPlay play(game_dir + "/app", 1, false, "English", 28u);
     play.set_layout(make_layout(640, 480, 0, true, false));
     play.world.lock(Deck::kBio, false);
     play.deck = Deck::kBio;

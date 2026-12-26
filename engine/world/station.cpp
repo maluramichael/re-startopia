@@ -2463,7 +2463,10 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
     for (const PlantPose& p : parts_->plants) {
         const std::string name = plant_name(p.type);
         const bool water = p.type >= 18;
-        const std::string mesh_name = water ? name.substr(6) : name.substr(5) + (name[0] == 'b' ? "_b" : "_");
+        // The file calls the mesh of water_rushes "rush".
+        const std::string mesh_name = p.type == 18 ? "rush"
+                                      : water      ? name.substr(6)
+                                                   : name.substr(5) + (name[0] == 'b' ? "_b" : "_");
         const Model& model = water ? parts_->weeds : parts_->trees;
         Transform at;
         at.turn = static_cast<float>(p.heading);
