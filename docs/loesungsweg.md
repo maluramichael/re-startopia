@@ -164,7 +164,7 @@ W and G share text and count as one source. "Deck" is one deck of one segment (4
 
 ## 9: The Polvakian Aristocracy
 
-- **Goal:** last administrator, or all 48 decks (script). Losing: the rent cannot be paid (script). No violence between administrators (V2, V3, W).
+- **Goal:** last administrator (script; a condition for all 48 decks is commented out there). Losing: the rent cannot be paid (script). No violence between administrators (V2, V3, W).
 - **Start:** the client provides collector, port, booster, Star Motel, Space Inn, Love Nest, Dine-O-Mat, Lavatron, recharger, Comsensor (W; most of them also A, V2). No berth (V2, V3).
 - **Rent:** 1000 E per occupied deck every 10 rotations, so 3000 E at the start (A, V1, W).
 - **Way:**
