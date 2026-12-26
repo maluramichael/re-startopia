@@ -649,12 +649,12 @@ public:
     int guards() const;
     // How far a Security Column looks, in cells: the more skill at the security controls, the farther.
     int column_range() const;
+    // And one without anybody there: what a column that is not built yet shows.
+    int column_least() const;
     // Whether a shot from one cell of a deck reaches the other: no room and no shut bulkhead in between (combat.cpp).
     bool line_of_fire(Deck deck, int x0, int y0, int x1, int y1) const;
     // The strength with which that peep's laser hits at a cell of its deck (security.cpp).
     double laser_power(const Peep& p, int x, int y) const;
-    // And one without anybody there: what a column that is not built yet shows.
-    int column_least() const;
     // The script's "disallow decks" and "allow decks".
     void lock(Deck deck, bool locked);
     // Whether the player can put that piece of furniture up: those for the hard cases have to be known, by a plan
