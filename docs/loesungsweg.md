@@ -160,6 +160,7 @@ W and G share text and count as one source. "Deck" is one deck of one segment (4
   - Saboteurs from the 6th penitent on (once: W); agents reported late by A, V1 and V2 too.
   - Criminal monks curse instead of bless, so keep Security Scuzzers and a small brig (A, R).
 - **Contradiction:** starting energy 100000 (V1) or 400000 (V2), both from captions. Read the script.
+- **Script:** the assassins come every `20000 - 300 × penitents` turns and the saboteurs every `30000 - 300 × penitents`. From 67 penitents on the first interval is negative and an assassin arrives at every script step, thousands of them within minutes. Only somebody who keeps converting and does not hire 12 monks gets there. What the original does with that many was not checked.
 
 ## 9: The Polvakian Aristocracy
 

@@ -124,7 +124,7 @@ static void archive(Archive& a, Talker& t) {
 
 static void archive(Archive& a, Vermin& v) {
     archive(a, static_cast<Talker&>(v));
-    a(v.mind, v.age, v.diving, v.target);
+    a(v.mind, v.age, v.diving, v.target, v.memau, v.eaten, v.eating);
 }
 
 static void archive(Archive& a, Burst& b) {

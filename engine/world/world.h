@@ -259,10 +259,13 @@ struct Talker : Walker {
 
 // What comes out of rubbish that is left lying.
 struct Vermin : Talker {
-    int mind = 10000;  // it goes when that is used up
-    int age = 0;       // in rounds
-    int diving = 0;    // rounds of its way back under the floor
-    int target = -1;   // the cell it runs to, -1: it rests
+    // A memau is one too (mission 8): it eats litter lying around and neither tires nor chats.
+    bool memau = false;
+    int eaten = 0, eating = 0;  // memau: how much, and the rounds left of this meal
+    int mind = 10000;           // it goes when that is used up
+    int age = 0;                // in rounds
+    int diving = 0;             // rounds of its way back under the floor
+    int target = -1;            // the cell it runs to, -1: it rests
 };
 // Rounds it takes to climb out of the floor and to dive under again: the lengths of its takes.
 constexpr int kClimbRounds = 6, kDiveRounds = 5;
@@ -333,6 +336,9 @@ struct Peep : Talker {
     int charge = 0;  // a monk: the number of the visitor it blesses
     std::array<int, 4> spot{};
 };
+// The content of a scuzzer crate that holds a memau: the script asks for "cargoexists scutter_crate 20".
+constexpr const char* kMemauCrate = "20";
+
 // The converted, in their penance suits.
 constexpr const char* kPenitent = "penance_suit";
 constexpr int kTempleStones = 12, kTempleVisitors = 4;
@@ -591,6 +597,7 @@ public:
     int count(const std::string& type) const;
     int standing(const std::string& type) const;  // those still being built as well
     int sites() const;                            // rooms the scuzzers have still to build: blueprint_count
+    int room_count() const;                       // built rooms, furniture left out: the scripts' room_count
     // Portables of the type on the floor, in the pattern buffer, in the cargo holds and on a scuzzer. An empty content:
     // any. This is the script's cargoexists.
     int cargo(const std::string& type, const std::string& content = "") const;
@@ -755,6 +762,7 @@ public:
     bool scared(Deck deck, int segment) const;
     // The mission's <race>_count, with residents and visitors, and its resident_count.
     int peep_count(const std::string& race) const;
+    void add_memau(Deck deck, int x, int y);
     int resident_count() const;
     // The script's <race>_every and <race>_max: visitors come through the port, one every so many seconds while there
     // are fewer of the race. 0: none.
@@ -1048,7 +1056,8 @@ private:
     // peeps.cpp: the litter bin it sees from where it is, -1: none; and a round of taking the wrapper there.
     int bin_in_sight(const Peep& p) const;
     void bin(Peep& p);
-    bool run(Vermin& v);  // false: it has gone
+    bool run(Vermin& v);    // false: it has gone
+    bool graze(Vermin& v);  // a memau eating; false: nothing to eat now
 
     // security.cpp
     void police(Scuzzer& s);  // a round of a security scuzzer

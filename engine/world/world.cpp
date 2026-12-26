@@ -430,6 +430,8 @@ bool World::unpack(const PortablePlacement& crate, int x, int y, Deck deck, int 
         add_room(at, room_footprint(at));
     } else if (crate.type == "furniture_plan_crate") {
         discover("@" + crate.content);
+    } else if (crate.type == "scutter_crate" && crate.content == kMemauCrate) {
+        add_memau(deck, x, y);  // assumption: one to a crate, the script's place_peep fills up to four
     } else if (crate.type == "scutter_crate") {
         add_scuzzer(deck, x, y, crate.content == kPoliceScutter);
     } else {
@@ -622,6 +624,12 @@ int World::count(const std::string& type) const {
 int World::standing(const std::string& type) const {
     return static_cast<int>(
         std::count_if(rooms_.begin(), rooms_.end(), [&](const Room& r) { return r.at.type == type; }));
+}
+
+int World::room_count() const {
+    // assumption: what the original counts as a room of the player ("Room_Count"); benches and lamps are furniture.
+    return static_cast<int>(std::count_if(rooms_.begin(), rooms_.end(),
+                                          [](const Room& r) { return r.built() && !room_is_furniture(r.at.type); }));
 }
 
 int World::sites() const {

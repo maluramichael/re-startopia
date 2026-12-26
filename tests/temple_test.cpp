@@ -102,3 +102,34 @@ RE_TEST_DATA(temple_from_the_first_stone_to_the_ascension) {
               script("penance_suit_count") == of_race(world, kPenitent),
           "and the mission script reads it all");
 }
+
+// Mission 8 is lost to whoever is faster. The opponent gets two visitors for each penitent of the player (its script),
+// so this player wins penitents and never hires the monks its own ritual needs. It is kept in energy: without any and
+// without a collector a station is lost long before.
+RE_TEST_DATA(the_opponent_of_mission_8_performs_the_ritual_first) {
+    StationPlay play(game_dir + "/app", 7, false, "English", 3u);
+    World& world = play.world;
+    for (int i = 0, penitents = 0; i < 80000 && play.script.result() == MissionRun::Result::kRunning; ++i) {
+        if (i % 1000 == 999 && penitents < 40) guest(world, kPenitent, false), ++penitents;
+        world.energy.stored = std::max(world.energy.stored, 1000);
+        world.step(), play.script.step(world);
+    }
+    std::printf("  lost in round %d\n", world.round());
+    check(play.script.result() == MissionRun::Result::kLost, "the mission is lost");
+    check(play.script.result_key() == "lev07_lose01", "to the opponent's ritual: " + play.script.result_key());
+}
+
+// The memau of mission 8 eats what lies about. The scripts count it by its name, not as vermin.
+RE_TEST_DATA(a_memau_eats_litter) {
+    StationPlay play(game_dir + "/app", 7, false, "English", 3u);
+    World& world = play.world;
+    Guest who;
+    who.race = "memau";
+    world.add_peep(who);
+    check(world.vermin().size() == 1 && world.vermin()[0].memau, "it is there");
+    const Vermin first = world.vermin()[0];
+    world.drop_litter(first.deck, first.x, first.y);
+    check(until(world, 600, [&] { return world.litter().empty(); }), "the litter is gone");
+    check(world.vermin().size() == 1 && world.vermin()[0].eaten == 1, "into the memau");
+    check(play.script.read(world, "memau_count") == 1 && play.script.read(world, "vermin_count") == 0, "counted");
+}

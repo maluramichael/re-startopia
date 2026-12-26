@@ -1,5 +1,6 @@
 {
  "cases": [
+  "a_memau_eats_litter",
   "ambient_sounds_follow_deck_and_height",
   "analysing_leads_along_the_technology_tree",
   "app_pause_menu",
@@ -15,6 +16,7 @@
   "autopilot_wins_mission_5",
   "autopilot_wins_mission_6",
   "autopilot_wins_mission_7",
+  "autopilot_wins_mission_8",
   "beaming_that_is_refused_is_said",
   "bink_films_match_the_reference",
   "bink_rejects_other_files",
@@ -213,6 +215,7 @@
   "tfa_predicts_from_the_last_two_samples",
   "tfa_rejects_a_short_stream",
   "the_last_mission_ends_the_campaign",
+  "the_opponent_of_mission_8_performs_the_ritual_first",
   "tutorial_1_is_finished",
   "tutorial_2_is_finished",
   "tutorial_3_is_finished",

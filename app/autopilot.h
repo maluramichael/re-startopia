@@ -61,6 +61,8 @@ private:
     bool stock_up(const StationPlay& play, const Trade& trade);
     // Mission 6: scuzzers and the cargo holds it cannot order.
     bool supply(const StationPlay& play, const Trade& trade);
+    // Mission 8: the room plans and the scuzzers, none of which it can order.
+    bool furnish(const StationPlay& play, const Trade& trade);
     // Mission 7: security scuzzers for the locks.
     bool arm(const StationPlay& play, const Trade& trade);
     // Mission 7: grows towards the nearer opponent and, once there, declares war and takes its segments.
@@ -78,6 +80,7 @@ private:
     bool place_blueprint(const StationPlay& play);
     bool set_down_droid(const StationPlay& play);  // the one from the chosen slot
     bool handle_slot(const StationPlay& play, size_t slot);
+    bool hire_somebody(const StationPlay& play);
     bool start_something(const StationPlay& play);
     // The first room of a kind that works and takes the crate of that slot.
     bool bring(const StationPlay& play, const std::string& type, bool empty);

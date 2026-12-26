@@ -87,6 +87,7 @@ struct Figure {
         kPoliceScuzzer,
         kColumn,  // the Security Column
         kSuit,    // a penitent
+        kMemau,
         kModels
     };
     Vec3 position;               // grid coordinates

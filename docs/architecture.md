@@ -655,6 +655,7 @@ Assumed: price of a medical crate (1000), that the patient of the x-ray machine 
 | Litter and junk that lie for 120 to 183 s bring forth vermin, then every 360 to 423 s, at most `VERMIN_PER_SEGMENT_DECK` (25) a deck of a segment. The mission's `vermin_count` counts them | exe `0x41B2C0` |
 | It climbs out of the floor, runs about and dives under again when its mind is used up | mood file |
 | It stands, then runs to a spot up to four cells away in each direction, the near ones likelier | exe `0x429340`; that it decides once a second and goes straight at the spot is assumed |
+| A memau (mission 8: a crate of Arona, content 20, or `place_peep memau`) is kept with the vermin. It eats litter until `MEMAU_TARGET_LEVEL`, does not chat and does not tire; the scripts count it as `memau_count`, not as vermin | exe `0x41D6D0`; one to a crate and the length of a meal are assumed |
 | Of a hundred visitors who arrive, `DISEASE_DOCKING_CHANCE` come ill, with a disease drawn by `VerminRatio`. 10 in missions 3 and 6, 5 in mission 5, 0 in 1 and 2. Guests of the script never do | exe `0x435650` |
 | A meal leaves a wrapper: the peep drops it on the next cell without anything on it, not before round 600 and at most `LITTER_PER_SEGMENT_DECK` (50) a deck of a segment. After a shop it holds on to the wrapper for 36 to 48 rounds first | exe `0x428410`, `0x47751E` |
 | Every 8 rounds a peep with a wrapper looks around, mostly a square of 3 x 3 cells and now and then of up to 11 x 11. A litter bin there that nobody else is at gets the wrapper (10 E) | exe `0x428550`, `0x429630` |
@@ -662,7 +663,9 @@ Assumed: price of a medical crate (1000), that the patient of the x-ray machine 
 | A scuzzer empties a bin with more than `LITTER_BIN_WORTH_EMPTYING` (3) in it, all at once; if it is full already the contents are lost | exe `0x43F2F0`, `0x442020` |
 | Scuzzers carry the dead off like rubbish, a body being worth its `RecycleValue` | exe `0x43F2F0`, `0x442020` |
 
-Missing: the lid of the litter bin does not move (`LITTER_BIN_OPEN_RATE`).
+Missing: the lid of the litter bin does not move (`LITTER_BIN_OPEN_RATE`). A full memau does not infect anybody, so no alien spawn comes of it.
+
+The scripts' `room_count` is the built rooms of the player without benches, lamps and bins (assumed; the exe keeps a counter `Room_Count`).
 
 ## Security
 
@@ -697,7 +700,7 @@ Drawn by eye after recordings: the bars of the fence, the ball over a convict (g
 | There are no hit points of their own: a laser hit takes `MOOD_HIT_BY_LASER` of the race from the body (Kasvagorian 500, Targ 550, Salt Hog 600, Grey 700, others 1000 and more), times `PEEP_LASER_POWER_UNSKILLED` (0.5) to `_SKILLED` (1.2) by skill. Below `CUTOFF_DIE` it falls and its body stays | exe `0x4A9140`, `0x4A7A60`; class data |
 | A target (intruder, agent, the latter also on the station that sets the fighters on it) takes up to ten calls a side (`ATTACK_SPRITES_MAX`): left click one more, right click one fewer. So many fighters go for it, the nearest free ones, another deck counting as about four cells. A further click on a full target takes one call from another target | exe `0x4A60E0`, `0x4AA070`, `0x4AA3E0` |
 | An intruder that comes into another segment is marked once by itself | exe `0x4AAA70` |
-| `peepstat` counts the peeps of the races named, of all races if none is named; `allset`/`allunset resident` narrows it, `stationwide` is read past. An agent counts as race `spy` (`spy_count`), not as what it looks like. Who has died is no peep here, so `allset dead` counts nobody | exe `0x4E8680` (race mask 0 becomes all ones); that the dead are not counted is left out |
+| `peepstat` counts the peeps of the races named, of all races if none is named; `allset`/`allunset resident` narrows it, `stationwide` counts the stations of all players (mission 8). An agent counts as race `spy` (`spy_count`), not as what it looks like. Who has died is no peep here, so `allset dead` counts nobody | exe `0x4E8680` (race mask 0 becomes all ones); that the dead are not counted is left out |
 | The right button held a second on an empty spot of the floor (`COMBAT_MUSTER_HOLDDOWN`) sets down a muster point, one a cell. It is called like a target; without a call it waits, and it goes when the last call is taken back | exe `0x51F060`, `0x41FB50`; mission script of folder 10 (tutorial texts) |
 | A laser has its full strength up to a segment from what its side holds (two on the nearer half); fired from farther out it has 0.1, and a beam that flies out of that reach loses `LASER_EFFECTIVENESS_LOSS` (0.8) four times over each round, down to 0.05. A weak beam is drawn shorter (0.2 + 0.8 x its strength). An agent's keeps everything. Side 0 holds the whole station, so this only weakens intruders (`World::hold`) | exe `0x40F300`, `0x40FA00`, `0x40F440`, `0x5CFF10` |
 | Nobody shoots through a wall or a shut bulkhead (`World::line_of_fire`). The original drops the attack and the peep strolls until it has a line; assumed here instead: it walks on towards the target. Every room but a bench, lamp or bin counts as walled all round; peeps in the way do not block, in the original the first one of another side does | exe `0x4A7BC0`, `0x40E960`, `0x4A7F30`, `0x4AAB80` |

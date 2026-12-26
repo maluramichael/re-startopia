@@ -83,13 +83,13 @@ bool free_near(const World& world, Deck deck, int& x, int& y) {
 
 // Average of a need or the number of the peeps the words ask for: "race grey allset resident mood mind roger"
 // (the exe, 0x4E8680). No race named: all of them. "stationwide" is read past, as there.
-int peep_statistic(const World& world, const Words& w) {
+int peep_statistic(const std::vector<const World*>& stations, const Words& w) {
     std::vector<std::string> races;
     std::optional<bool> resident;
     bool dead = false;
     int need = -1;
     for (size_t i = 1; i + 1 < w.size(); ++i) {
-        if (w[i] == "race" || w[i] == "stationwide") {
+        if (w[i] == "race" || w[i] == "stationwide") {  // "stationwide": the caller has chosen the stations
             continue;
         } else if ((w[i] == "allset" || w[i] == "allunset") && (w[i + 1] == "resident" || w[i + 1] == "dead")) {
             const bool set = w[i] == "allset";
@@ -107,13 +107,14 @@ int peep_statistic(const World& world, const Words& w) {
     // dead spies as there are spies"; mission 10's "= 7" needs the dead counted.
     if (dead) return 0;
     int count = 0, sum = 0;
-    for (const Peep& p : world.peeps()) {
-        if (resident && p.resident != *resident) continue;
-        const std::string& race = p.spy ? "spy" : p.race;  // an agent is of its own race, whatever it looks like
-        if (!races.empty() && std::find(races.begin(), races.end(), race) == races.end()) continue;
-        ++count;
-        if (need >= 0) sum += p.needs[static_cast<size_t>(need)];
-    }
+    for (const World* station : stations)
+        for (const Peep& p : station->peeps()) {
+            if (resident && p.resident != *resident) continue;
+            const std::string& race = p.spy ? "spy" : p.race;  // an agent is of its own race, whatever it looks like
+            if (!races.empty() && std::find(races.begin(), races.end(), race) == races.end()) continue;
+            ++count;
+            if (need >= 0) sum += p.needs[static_cast<size_t>(need)];
+        }
     if (need < 0) return count;
     return count ? sum / count : 0;
 }
@@ -495,7 +496,14 @@ int MissionRun::value(const World& world, const Words& w) const {
     }
     if (name == "cargoexists") return world.cargo(w[1], w[2]);
     if (name == "pbuffer_size") return static_cast<int>(world.buffer.size());
-    if (name == "peepstat") return peep_statistic(world, w);
+    if (name == "peepstat") {
+        std::vector<const World*> stations{&world};
+        if (!seats_.empty() && std::find(w.begin(), w.end(), "stationwide") != w.end()) {
+            stations.clear();
+            for (const Seat& s : seats_) stations.push_back(s.world);
+        }
+        return peep_statistic(stations, w);
+    }
     if (name == "array") {
         const int i = std::stoi(w[2]);
         if (w[1] == "ownsubdeck" || w[1] == "ownmiddeck" || w[1] == "ownbiodeck") {
@@ -531,6 +539,7 @@ int MissionRun::value(const World& world, const Words& w) const {
     // than eight before Arona comes. assumption: it counts what normal_peep_count counts.
     if (name == "peep_count" || name == "normal_peep_count") return static_cast<int>(world.peeps().size());
     if (name == "resident_count") return world.resident_count();
+    if (name == "room_count") return world.room_count();
     if (name == "residentmonkscount") return world.temple_monks();  // hired zedem (the exe, 0x4F3F50)
     if (name == "num_ascensions") return world.ascensions();
     if (name == "scutter_count") return world.scutter_count();
@@ -542,7 +551,9 @@ int MissionRun::value(const World& world, const Words& w) const {
                               "workstation", "microscope", "matter_replicator"})
         if (name == std::string(piece) + "_count") return world.fitted(piece);
     if (name == "bench_count") return world.fitted("lab_bench");
-    if (name == "vermin_count") return static_cast<int>(world.vermin().size());
+    if (name == "vermin_count")
+        return static_cast<int>(
+            std::count_if(world.vermin().begin(), world.vermin().end(), [](const Vermin& v) { return !v.memau; }));
     if (name == "blueprint_count") return world.sites();
     if (name == "lift_count") return world.lifts();
     if (ends_with(name, "_crate_count")) return world.cargo(name.substr(0, name.size() - 6));
@@ -825,7 +836,8 @@ void MissionRun::trader(World& world, const Words& w) {
         if (goods && !field[0].empty()) {
             // A scuzzer crate holds a number in the scripts, a name in the lists.
             Goods g{field[0], engine_name(lower(field[1]))};
-            if (g.type == "scutter_crate") g.content = g.content == "police_scutter" ? kPoliceScutter : "1";
+            if (g.type == "scutter_crate")
+                g.content = g.content == "police_scutter" ? kPoliceScutter : g.content == "memau" ? kMemauCrate : "1";
             if (of_use(g.type, g.content)) {
                 // "price adjust" moves what it asks and what it pays (the exe, 0x57BDC0).
                 const int list = world.list_price(g.type, g.content), adjust = whole(field[4]);

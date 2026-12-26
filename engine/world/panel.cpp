@@ -719,15 +719,21 @@ void MissionPanel::draw_counters(const World& world, const MissionRun& script, s
     for (const Counter& c : script.counters()) {
         // What the player is after in green, what it must not let happen in yellow.
         const bool cured = c.name == "curedsofar", served = c.name == "rehabssofar", fled = c.name == "escapessofar";
-        const char* const key = cured ? "CuredCount" : served ? "RehabCount" : fled ? "EscapeeCount" : "DeathCount";
-        const int now = cured    ? world.cured(c.index)
-                        : served ? world.rehabilitated(c.index)
-                        : fled   ? world.escaped(c.index)
-                                 : world.deaths(c.index);
+        const bool penitents = c.name == "penance_suit_count";
+        const char* const key = cured       ? "CuredCount"
+                                : served    ? "RehabCount"
+                                : fled      ? "EscapeeCount"
+                                : penitents ? "PenitantCount"
+                                            : "DeathCount";
+        const int now = cured       ? world.cured(c.index)
+                        : served    ? world.rehabilitated(c.index)
+                        : fled      ? world.escaped(c.index)
+                        : penitents ? world.peep_count(kPenitent)
+                                    : world.deaths(c.index);
         const std::string text = texts_.interface_text(key) + " " + std::to_string(now);
         const int w = std::max(80, font_.width(text) + 1);
         add(out, {4, y, w, 12}, element("counter " + c.name, text, w, 12, [&](Image& image) {
-                font_.draw(image, text, 0, 0, cured || served ? kGreen : kYellow);
+                font_.draw(image, text, 0, 0, cured || served || penitents ? kGreen : kYellow);
             }));
         y += 13;
     }
@@ -857,11 +863,16 @@ void MissionPanel::draw_trade(const World& world, const MissionRun& script, std:
             for (size_t i = page_ * kTradeRows; i < std::min(trade->goods.size(), (page_ + 1) * kTradeRows); ++i) {
                 const Goods& g = trade->goods[i];
                 const int y = 21 + 41 * static_cast<int>(i % kTradeRows);
-                const std::string name = texts_.interface_text(g.type == "scutter_crate" ? "Scutter" : [&] {
-                    std::string content = g.content.empty() ? g.type : g.content;
-                    content.erase(std::remove(content.begin(), content.end(), '_'), content.end());
-                    return content;
-                }());
+                const bool droid = g.type == "scutter_crate" && g.content != kMemauCrate;
+                const std::string name = texts_.interface_text(
+                    droid ? "Scutter"
+                    : g.content == kMemauCrate
+                        ? "Memau"
+                        : [&] {
+                              std::string content = g.content.empty() ? g.type : g.content;
+                              content.erase(std::remove(content.begin(), content.end(), '_'), content.end());
+                              return content;
+                          }());
                 centred(font_, image, name, 128, y + 5, kYellow);
                 const Image& icon =
                     art(std::string("Interface/Pattern Buffer Icons/") + cargo_icon(g.type) + ".tga.ddt");

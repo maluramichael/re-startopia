@@ -86,7 +86,9 @@ bool wants_more(const World& world, const std::string& race) {
                has < 3 + pieces({"lab_bench", "workstation", "microscope", "matter_replicator"});
     if (race == "siren" || race == "male_siren")
         return residents(world, "siren") + residents(world, "male_siren") < world.count("love_nest");
-    return false;  // ponytail: a computer player's temple comes with mission 8 (STP-6289)
+    // Twelve to a temple (0x4D3430); the first one, which builds it, its script gives it.
+    if (race == "zedem_monk") return has < 12 * world.count("temple");
+    return false;
 }
 
 // Which of its trader's goods is the crate it wishes for, -1: none any more.
@@ -433,10 +435,13 @@ void Computer::examine_peep(const World& world) {
         return;
     }
     constexpr Need kWishes[] = {kBody, kNourishment, kToilet, kLove, kFun, kSleep};
-    const Need worst = *std::min_element(std::begin(kWishes), std::end(kWishes),
-                                         [&](Need a, Need b) { return p.needs[a] < p.needs[b]; });
+    Need worst = *std::min_element(std::begin(kWishes), std::end(kWishes),
+                                   [&](Need a, Need b) { return p.needs[a] < p.needs[b]; });
+    // Somebody who lacks soul has it hire a monk (0x4D0280), which only a temple has places for.
+    if (world.count("temple") && p.needs[kSoul] < p.needs[worst]) worst = kSoul;
     // assumption: it wishes for something below a third.
     if (p.needs[worst] >= kNeedMost / 3) return;
+    if (worst == kSoul) return queue(Thought::kHire, "zedem_monk");
     constexpr const char* kFood[] = {"vendor", "rough_bar", "cocktail_bar", "beer_bar"};
     constexpr const char* kFun[] = {"casino", "orophux",   "viewing_gallery", "holosuite",
                                     "disco",  "rough_bar", "beer_bar",        "cocktail_bar"};

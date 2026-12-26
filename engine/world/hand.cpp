@@ -1058,7 +1058,9 @@ std::string Hand::tech_title(const std::string& tech) {
 std::string Hand::crate_name(const PortablePlacement& crate) {
     if (crate.type == kDeadBody) return texts_.interface_text(race_text(crate.content));
     return texts_.interface_text(crate.type == "scutter_crate" || crate.type == kBeamedScuzzer
-                                     ? (crate.content == kPoliceScutter ? "PoliceScutter" : "Scutter")
+                                     ? (crate.content == kPoliceScutter ? "PoliceScutter"
+                                        : crate.content == kMemauCrate  ? "Memau"
+                                                                        : "Scutter")
                                  : crate.type == "bomb" ? "BombCrate"
                                                         : text_key(crate.content.empty() ? crate.type : crate.content));
 }

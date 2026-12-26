@@ -992,7 +992,8 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
                                           {"vermin/", "wreevilat.SSM", "wreevilat"},
                                           {"", "policescutter.SSM", "scut"},
                                           {"gunner/", "gunner.SSM", "gunner body"},
-                                          {"", "penance suit.ssm", "body"}};  // the others are boxes of its skeleton
+                                          {"", "penance suit.ssm", "body"},  // the others are boxes of its skeleton
+                                          {"memau/", "memau.SSM", ""}};
     for (int i = 0; i < Figure::kModels; ++i) {
         const auto& [folder, file, only] = kActors[i];
         Model& model = parts_->actors[i] = load_ssm(read_file(parts_->data + folder + file));
@@ -1441,10 +1442,13 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
         if (v.deck != deck) continue;
         Figure figure;
         const bool walking = stand(v, figure);
-        figure.model = Figure::kVermin;
-        figure.key = "vermin";
-        figure.scale = kVerminScale;
-        figure.take = walking ? "walk" : v.partner ? talks(world.round(), v.chat, v.number, v.partner) : "stand";
+        figure.model = v.memau ? Figure::kMemau : Figure::kVermin;
+        figure.key = v.memau ? "Memau" : "vermin";
+        figure.scale = v.memau ? 1 : kVerminScale;
+        figure.take = walking     ? "walk"
+                      : v.eating  ? "eat"
+                      : v.partner ? talks(world.round(), v.chat, v.number, v.partner)
+                                  : "stand";
         const bool born = v.age < kClimbRounds;
         if (born || v.diving) {
             figure.take = born ? "climbout" : "diveunder";

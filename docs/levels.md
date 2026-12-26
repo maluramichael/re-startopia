@@ -109,7 +109,12 @@ Weniger als zwei Scuzzer oder abgerissene Grundbauten: einmal Ersatz (berichtet)
 3. 12 Besucher zu Büßern machen und den Tempel halten (Skript).
 4. Aufstiegsritual vor dem Gegner (Skript). Ab 6 Büßern kommen Saboteure (berichtet).
 
-Stand der Engine: das Skript lädt, aber Sterntempel, Mönche und Büßer fehlen, ihre Werte lesen sich als 0 (STP-6288, STP-6289).
+- In der Engine spielbar (STP-6289). Ein Baumenü gibt es nicht, Baupläne verkaufen nur die Händler.
+- Wie viele Mönche an Bord kommen, hängt an den Räumen (Skript): (Räume + 8 × Tempel + Aussichtsgalerie - Love Nests - Sammler, Booster, Recycler, Fabrik, Lavotrons, Imbisse, 2 × Gunner) / 2. Für 12 eingestellte Mönche braucht es rund zwanzig Räume.
+- Der Gegner wirbt keine Besucher an: für jeden Büßer des Spielers bekommt er 5000 Energie, und bei jedem neuen Büßer stehen bei ihm ein Salt Hog und ein Targ mehr bereit (`:Fees200` in beiden Skripten). Wer Büßer sammelt und keine Mönche einstellt, verliert (im Test nach rund 38000 Runden).
+- Ohne Sammler, Sammlerkiste im Puffer und Energie greift vorher die allgemeine Niederlage (`losenocollector00.txt`).
+- Der Autopilot stellt jeden Mönch sofort ein, kauft bei den Händlern Baupläne für Räume, die aufs Startdeck passen, dazu Scuzzer und Security Scuzzer, und gewinnt nach 8000 bis 17000 Runden (16 Würfelfolgen).
+- Offen: das Memau frisst nur herumliegenden Müll, das Anstecken und die Alienbrut fehlen.
 
 ### 9: The Polvakian Aristocracy (Vergnügungsstation, drei Gegner)
 

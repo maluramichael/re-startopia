@@ -24,6 +24,7 @@ constexpr int kPrison = 11;    // the folder of mission 4
 constexpr int kLab = 12;       // the folder of mission 5
 constexpr int kFarm = 5;       // the folder of mission 6
 constexpr int kKingdom = 6;    // the folder of mission 7
+constexpr int kConclave = 7;   // the folder of mission 8
 constexpr int kHoldDepth = 5;  // cells a cargo hold takes from its wall
 // A store this full loses what still comes in (it holds 100000).
 constexpr int kFullStore = 95000;
@@ -62,6 +63,17 @@ int wanted(const StationPlay& play, const std::string& type) {
         if (type == "vendor" || type == "lavotron" || type == "berth") return 2;
         return type == "laboratory" || type == "workshop" || type == "charger" || type == "collector_node";
     }
+    if (play.mission == kConclave) {
+        // The script lets in as many monks as half of the rooms, the temple counted nine times, less the machines, and
+        // twelve must be hired: some twenty rooms, of what fits on the deck it builds on.
+        if (type == "vendor" || type == "lavotron") return 2;
+        // Machines and love nests lower the number, a dry dock holds Arona up, a hold wants a wall, the rest the
+        // engine does not have.
+        for (const char* never : {"collector_node", "recycler", "workshop", "gunner", "love_nest", "dry_dock",
+                                  "cargo_bay", "hotel_two", "hotel_three"})
+            if (type == never) return 0;
+        return type == "berth" ? 14 : type == "collector" ? 1 : 3;
+    }
     if (type == "brig" || type == "securitycontrol") return 0;
     if (play.mission != 2) return type == "sick_bay" ? 1 : 2;
     return type == "sick_bay" || type == "lavotron" ? 5 : 3;
@@ -74,6 +86,8 @@ int hands(const StationPlay& play, const std::string& race) {
     // Who fights off the intruders that come through a broken bulkhead.
     if (play.mission == kKingdom) return race == "gor" || race == "kasvagorian" || race == "targ" ? 3 : 0;
     if (play.mission == kPrison) return race == "gor" ? 6 : race == "grey" ? 2 : 0;
+    // Twelve for the ritual, two to spare for those the bombs get.
+    if (play.mission == kConclave) return race == "zedem_monk" ? 14 : 0;
     if (play.mission == kLab) return race == "salt_hog" && play.world.count("workshop") ? 4 : 0;
     if (race == "grey") return play.world.count("sick_bay") ? 1 : 0;
     return race == "salt_hog" && play.script.variable("speechcount") >= 12 ? 6 : 0;
@@ -114,7 +128,7 @@ bool fresh(const World& world, const std::string& type, const std::string& conte
 // Whether the station still wants the room of that plan: the script gives collector and port as crates.
 bool to_build(const StationPlay& play, const std::string& type) {
     const bool needed = type == "collector" || type == "port";
-    return play.world.standing(type) < (needed ? 1 : wanted(play, type));
+    return play.world.standing(type) < (needed && play.mission != kConclave ? 1 : wanted(play, type));
 }
 
 bool material(const StationPlay& play, const PortablePlacement& crate) {
@@ -338,6 +352,7 @@ void Autopilot::act(const StationPlay& play) {
         if (play.mission == kLab && stock_up(play, *trade)) return;
         if (play.mission == kFarm && supply(play, *trade)) return;
         if (play.mission == kKingdom && arm(play, *trade)) return;
+        if (play.mission == kConclave && furnish(play, *trade)) return;
         // In mission 2 the energy goes to the sick bays.
         for (size_t i = 0; play.mission == 1 && i < std::min(goods.size(), MissionPanel::kTradeRows); ++i)
             if (goods[i].stock && world.energy.stored >= goods[i].price) return click(play, play.panel.trade_item(i));
@@ -461,6 +476,33 @@ bool Autopilot::supply(const StationPlay& play, const Trade& trade) {
                       world.standing(g.content) + world.cargo(g.type, g.content) < wanted(play, g.content);
         const int keep = g.type == "scutter_crate" ? kReserve : kHoldReserve;
         if (!g.stock || !wants || world.energy.stored - g.price < keep) continue;
+        trade_row(play, i, false);
+        return true;
+    }
+    return false;
+}
+
+// Mission 8 has no build menu: the plans come from whoever sells them.
+bool Autopilot::furnish(const StationPlay& play, const Trade& trade) {
+    // One plan after the other, so that the buffer keeps room, and with energy to spare for hiring and furniture.
+    constexpr int kReserve = 15000, kEnough = 30;
+    const World& world = play.world;
+    const auto plans = std::count_if(world.buffer.begin(), world.buffer.end(),
+                                     [](const PortablePlacement& p) { return p.type == "hard_plan_crate"; });
+    for (size_t i = 0; i < trade.goods.size(); ++i) {
+        const Goods& g = trade.goods[i];
+        const bool droid = g.type == "scutter_crate" && g.content == "1";
+        // Against the saboteurs, whose bombs kill the monks.
+        const bool guard = g.type == "scutter_crate" && g.content == kPoliceScutter;
+        const bool wants =
+            guard ? world.police_count() + world.cargo(g.type, g.content) < 6
+            : droid
+                ? world.scutter_count() + world.cargo(g.type, g.content) < 6
+                : g.type == "hard_plan_crate" && room_known(g.content) && plans < 4 && world.room_count() < kEnough &&
+                      world.standing(g.content) + world.cargo(g.type, g.content) < wanted(play, g.content);
+        if (!wants || !g.stock || world.energy.stored - g.price < kReserve ||
+            (!droid && !guard && !finishable(world, room_plan(world, g.content, Deck::kSub, 0))))
+            continue;
         trade_row(play, i, false);
         return true;
     }
@@ -879,6 +921,21 @@ bool Autopilot::bring(const StationPlay& play, const std::string& type, bool emp
     return false;
 }
 
+bool Autopilot::hire_somebody(const StationPlay& play) {
+    const World& world = play.world;
+    for (const Peep& p : world.peeps()) {
+        if (p.resident || p.crime < 0 || (play.mission == kConclave && p.side) || p.deck != Deck::kSub ||
+            hidden(world, p) || world.energy.stored < world.hire_price(p))
+            continue;
+        if (p.disease || residents(world, p.race.c_str()) >= hands(play, p.race)) continue;
+        step_ = "Hiring";
+        hire_ = p.number;
+        click_cell(play, 40, p.x, p.y);
+        return true;
+    }
+    return false;
+}
+
 // Nothing is chosen: the next thing to click. false if there is nothing to do but wait.
 bool Autopilot::start_something(const StationPlay& play) {
     const World& world = play.world;
@@ -907,6 +964,8 @@ bool Autopilot::start_something(const StationPlay& play) {
         }
         return true;
     }
+    // Mission 8 is a race for the twelfth monk: whoever steps off is hired before anything else.
+    if (play.mission == kConclave && hire_somebody(play)) return true;
     const bool recycler = recycler_works(world);
     // Crates on the floor into the pattern buffer, junk only once it can be used up.
     for (const PortablePlacement& p : world.portables) {
@@ -929,7 +988,11 @@ bool Autopilot::start_something(const StationPlay& play) {
         if (play.mission == kLab && material(play, crate)) {
             if (!free_analyser(world)) continue;
         } else if (crate.type == "hard_plan_crate") {
-            if ((play.mission == kLab || play.mission == kFarm) && !to_build(play, crate.content)) continue;
+            if ((play.mission == kLab || play.mission == kFarm || play.mission == kConclave) &&
+                !to_build(play, crate.content))
+                continue;
+            // Mission 8 has no energy until the collector stands, which a room that is drawn waits for.
+            if (play.mission == kConclave && crate.content != "collector" && !world.count("collector")) continue;
             // A crate bought while a hold stands goes into it, where the pilot would not get it out again: the first
             // hold of mission 6 goes up once the plans for both are in hand.
             if (farm && crate.content == "cargo_bay" && !world.standing(crate.content) &&
@@ -993,16 +1056,7 @@ bool Autopilot::start_something(const StationPlay& play) {
         return true;
     }
     // Salt hogs to work, Greys for the sick bays.
-    for (const Peep& p : world.peeps()) {
-        if (p.resident || p.crime < 0 || p.deck != Deck::kSub || hidden(world, p) ||
-            world.energy.stored < world.hire_price(p))
-            continue;
-        if (p.disease || residents(world, p.race.c_str()) >= hands(play, p.race)) continue;
-        step_ = "Hiring";
-        hire_ = p.number;
-        click_cell(play, 40, p.x, p.y);
-        return true;
-    }
+    if (hire_somebody(play)) return true;
     // The war once the base stands.
     if (play.mission == kKingdom && world.standing("port") && world.count("collector")) return conquer(play);
     return false;

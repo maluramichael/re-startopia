@@ -190,6 +190,8 @@ int World::walk_in(const Peep& p) const {
 }
 
 int World::peep_count(const std::string& race) const {
+    if (race == "memau")
+        return static_cast<int>(std::count_if(vermin_.begin(), vermin_.end(), [](const Vermin& v) { return v.memau; }));
     // An agent is of its own race "spy" (the exe's CSpy), whatever it looks like.
     return static_cast<int>(std::count_if(peeps_.begin(), peeps_.end(), [&](const Peep& p) {
         return !p.side && (p.spy ? race == "spy" : p.race == race);
@@ -462,6 +464,11 @@ void World::add_peep(const Guest& guest) {
         add_scuzzer(Deck::kSub, guest.at->at(0), guest.at->at(1), guest.race == "police_scutter");
         ++revision_;
         return;
+    }
+    if (guest.race == "memau") {  // an animal that steps off at the port
+        const std::vector<int> cells = ports(Deck::kSub);
+        const int cell = cells.empty() ? grid_cell(kSegmentCellsAlong / 2, kSegmentCellsAcross / 2) : cells.front();
+        return add_memau(Deck::kSub, grid_x(cell), grid_y(cell));
     }
     Peep p;
     p.talent = guest.talent;

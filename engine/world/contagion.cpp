@@ -18,6 +18,8 @@ constexpr int kSkinRounds = 4, kSkinClears = 4;
 constexpr int kShowsNot = 6000, kShowsMost = 3000;
 // What vermin lose of their mind a second where no file says it.
 constexpr int kVerminTires = -25;
+// assumption: a memau's meal, about its take "eat".
+constexpr int kMealRounds = 12;
 
 // 2048 per turn, 0 towards +y.
 int heading_of(int dx, int dy) {
@@ -65,7 +67,7 @@ bool World::chats(Talker& t) {
         if (!found && p.job == Peep::Job::kIdle && p.crime >= 0 && !p.spy && ready(p)) found = &p;
     if (t.number > 0)  // vermin have nothing to say to each other
         for (Vermin& v : vermin_)
-            if (!found && v.age >= kClimbRounds && !v.diving && ready(v)) found = &v;
+            if (!found && !v.memau && v.age >= kClimbRounds && !v.diving && ready(v)) found = &v;
     if (!found) return false;
     t.partner = found->number, found->partner = t.number;
     t.chat = found->chat = round_ + (chance_.next() % 120 + 120) / 4;
@@ -139,6 +141,40 @@ void World::burst(const Peep& p) {
     bursts_.push_back(b);
 }
 
+void World::add_memau(Deck deck, int x, int y) {
+    Vermin v;
+    v.memau = true;
+    v.number = --vermin_born_;
+    v.deck = deck;
+    v.x = v.from_x = x, v.y = v.from_y = y;
+    v.walked = kRoundsPerCell;
+    v.age = kClimbRounds;  // it does not come out of the floor
+    vermin_.push_back(v);
+}
+
+// A memau that is not full yet goes for the nearest litter and eats it (the exe, 0x41D6D0). ponytail: what it does when
+// full, infecting somebody, is left out. false: nothing to eat, it strolls like vermin.
+bool World::graze(Vermin& v) {
+    if (v.eating) return --v.eating, true;
+    if (v.eaten >= tuned("MEMAU_TARGET_LEVEL", 15)) return false;
+    const auto here = std::find_if(litter_.begin(), litter_.end(),
+                                   [&](const Litter& l) { return l.deck == v.deck && l.x == v.x && l.y == v.y; });
+    if (here != litter_.end()) {
+        litter_.erase(here);
+        ++v.eaten, v.eating = kMealRounds, v.target = -1;
+        ++revision_;
+        return true;
+    }
+    if (v.target < 0 && round_ % kRoundsPerSecond == 0) {
+        int nearest = 0;
+        for (const Litter& l : litter_) {
+            const int far = std::abs(l.x - v.x) + std::abs(l.y - v.y);
+            if (l.deck == v.deck && (v.target < 0 || far < nearest)) v.target = grid_cell(l.x, l.y), nearest = far;
+        }
+    }
+    return false;
+}
+
 void World::breed() {
     const int most = tuned("VERMIN_PER_SEGMENT_DECK", 25) * segment_decks();
     const auto later = [&](int seconds) { return round_ + (chance_.next() % 64 + seconds) * kRoundsPerSecond; };
@@ -168,7 +204,7 @@ bool World::run(Vermin& v) {
         if (found == data_.moods.end() || !found->second.count("vermin")) return nullptr;
         return &found->second.at("vermin");
     };
-    if (round_ % kRoundsPerSecond == 0) {
+    if (round_ % kRoundsPerSecond == 0 && !v.memau) {
         const std::vector<int>* const tires = row("MOOD_INC_DEFAULT");
         v.mind += tires ? tires->at(0) : kVerminTires;
     }
@@ -176,7 +212,11 @@ bool World::run(Vermin& v) {
         ++v.walked;
         if (v.walked < kRoundsPerCell) return true;
     }
-    if (chats(v)) return true;
+    if (v.memau) {
+        if (graze(v)) return true;
+    } else if (chats(v)) {
+        return true;
+    }
     const std::vector<int>* const leaves = row("CUTOFF_LEAVE");
     if (v.mind < (leaves ? leaves->at(0) : 10)) {
         v.diving = 1;
