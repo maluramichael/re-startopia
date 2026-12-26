@@ -1211,6 +1211,20 @@ RE_TEST(world_scuzzers_stow_cargo) {
     check(rounds_until(world, [&] { return cargo.size() == 2; }, 600) > 0, "then it follows");
 }
 
+// A crate no hold takes may lie on the same cell as one that is to be stowed: it stays where it is.
+RE_TEST(world_scuzzers_stow_beside_damaged_goods) {
+    World world(made_up_game(), 1, two_rooms(1000));
+    add_scuzzer(world, 8, 20);
+    world.add_room({"cargo_bay", 7, 27, Deck::kSub, 2}, room_footprint({"cargo_bay", 7, 27, Deck::kSub, 2}));
+    world.add_portable({"damaged_goods_crate", "", 10, 16, Deck::kSub, 0});
+    world.add_portable({"ore_crate", "", 10, 16, Deck::kSub, 0});
+    const std::vector<StoredCrate>& cargo = world.rooms().back().at.cargo;
+    check(rounds_until(world, [&] { return cargo.size() == 1; }, 600) > 0, "the ore is stowed");
+    check(world.portables.size() == 1 && world.portables[0].type == "damaged_goods_crate", "the damaged goods stay");
+    steps(world, 100);
+    check(world.scuzzers()[0].job == Scuzzer::Job::kIdle && !world.scuzzers()[0].load, "and the arms are empty");
+}
+
 RE_TEST(world_scuzzers_recharge) {
     const std::string dir = made_up_game();
     // The battery loses 2 a second and the condition 1, as the scuzzer's row of the moods file says.

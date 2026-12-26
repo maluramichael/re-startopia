@@ -411,7 +411,8 @@ void World::work(Scuzzer& s) {
         case Scuzzer::Job::kStow: {
             if (!s.load && !s.busy) {
                 const auto crate = std::find_if(portables.begin(), portables.end(), [&](const PortablePlacement& p) {
-                    return p.deck == s.deck && at(p.x, p.y) == s.target;
+                    // Not the first on the cell: damaged goods there would stay in its arms, as no hold takes them.
+                    return p.deck == s.deck && at(p.x, p.y) == s.target && stowable(p);
                 });
                 s.load = *crate;
                 portables.erase(crate);
@@ -459,6 +460,11 @@ void World::run(Scuzzer& s) {
     if (s.police) return police(s);
 
     if (s.job != Scuzzer::Job::kIdle && !wanted(s)) s.job = Scuzzer::Job::kIdle;
+    // Whatever ended its job, a crate still in its arms goes down first: choose() counts on them being empty.
+    if (s.job == Scuzzer::Job::kIdle && s.load) {
+        s.load->left_alone = round_ + kStowAfter;
+        if (!lay_down(s, at(s.x, s.y))) return;
+    }
     // A low battery comes before the job in hand, unless that has a crate in its arms.
     if (s.job == Scuzzer::Job::kIdle || (s.job != Scuzzer::Job::kCharge && !s.load && low(s) && charger_ready(s.deck)))
         choose(s);
