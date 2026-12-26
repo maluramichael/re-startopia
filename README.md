@@ -24,7 +24,7 @@ Do you remember how StarTopia felt? Play a mission next to the original and tell
 
 ## What you get
 
-- **Missions 1 to 8**, from the miners' rest stop to the Zedem temple, plus the five tutorials and the sandbox.
+- **Missions 1 to 9**, from the miners' rest stop to the fight over the rent, plus the five tutorials and the sandbox.
 - **The station**: build rooms of any size, trade, produce, research, shape the bio deck, run a prison and a hospital.
 - **Opponents**: computer administrators who build, expand, make peace and fight you for segments.
 - **Modern screens**: any resolution, widescreen, windowed, borderless or full screen, scaled interface.

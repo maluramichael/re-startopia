@@ -261,7 +261,7 @@ wish on the spending list: a segment (38000), a room to place (20000), a room's 
   Plans it lacks it buys from a trader, only for rooms it has wanted to build.
 - **People:** the rooms it looks at decide whom it hires, up to the original's limits (five Salt Hogs for each recycler
   and factory, a Grey for each piece in a sick bay, four Karmaramas to a segment, and so on).
-- **Segments:** only those its script has unlocked (`unlock` in `:go`), and only when it is rich
+- **Segments:** only those a script has unlocked (`unlock` offers them to every player, exe `0x4FCD40`), and only when it is rich
   (`AI_EXPAND_FOR_HELL_OF_IT`), a bio deck is asked for, or the deck is full (`AI_EXPAND_SUB`, `AI_EXPAND_MID`, less
   `AI_EXPAND_RELAX` for every time it found no room). A segment next to somebody's is also wanted to get at them.
 - **Pace in mission 6:** its script waits for the player to finish the first task. From then on it takes a second

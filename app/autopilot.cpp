@@ -25,6 +25,7 @@ constexpr int kLab = 12;       // the folder of mission 5
 constexpr int kFarm = 5;       // the folder of mission 6
 constexpr int kKingdom = 6;    // the folder of mission 7
 constexpr int kConclave = 7;   // the folder of mission 8
+constexpr int kRent = 8;       // the folder of mission 9
 constexpr int kHoldDepth = 5;  // cells a cargo hold takes from its wall
 // A store this full loses what still comes in (it holds 100000).
 constexpr int kFullStore = 95000;
@@ -74,6 +75,11 @@ int wanted(const StationPlay& play, const std::string& type) {
             if (type == never) return 0;
         return type == "berth" ? 14 : type == "collector" ? 1 : 3;
     }
+    if (play.mission == kRent) {
+        // Stay small and outlast the others: what the visitors pay at, and the rent goes by the deck.
+        if (type == "vendor") return 2;
+        return type == "collector" || type == "port" || type == "charger" || type == "lavotron" || type == "hotel_one";
+    }
     if (type == "brig" || type == "securitycontrol") return 0;
     if (play.mission != 2) return type == "sick_bay" ? 1 : 2;
     return type == "sick_bay" || type == "lavotron" ? 5 : 3;
@@ -81,6 +87,7 @@ int wanted(const StationPlay& play, const std::string& type) {
 
 int hands(const StationPlay& play, const std::string& race) {
     if (play.mission == 2) return race == "grey" ? 8 : 0;
+    if (play.mission == kRent) return 0;
     if (play.mission == kFarm) return race == "karmarama" ? 8 : 0;
     if (play.mission == 3) return race == "targ" ? 1 : race == "salt_hog" && play.world.count("workshop") ? 4 : 0;
     // Who fights off the intruders that come through a broken bulkhead.
@@ -944,7 +951,7 @@ bool Autopilot::start_something(const StationPlay& play) {
     const bool farm = play.mission == kFarm;
     const Span& own = world.span(Deck::kSub);
     const int next = own.end();
-    if (play.mission != kKingdom && !farm && world.can_open(Deck::kSub, next) &&
+    if (play.mission != kKingdom && play.mission != kRent && !farm && world.can_open(Deck::kSub, next) &&
         world.energy.stored >= world.segment_price()) {
         step_ = "Opening a new segment";
         // The right button on the bulkhead brings up the button that opens it.
@@ -988,11 +995,13 @@ bool Autopilot::start_something(const StationPlay& play) {
         if (play.mission == kLab && material(play, crate)) {
             if (!free_analyser(world)) continue;
         } else if (crate.type == "hard_plan_crate") {
-            if ((play.mission == kLab || play.mission == kFarm || play.mission == kConclave) &&
+            if ((play.mission == kLab || play.mission == kFarm || play.mission == kConclave || play.mission == kRent) &&
                 !to_build(play, crate.content))
                 continue;
-            // Mission 8 has no energy until the collector stands, which a room that is drawn waits for.
-            if (play.mission == kConclave && crate.content != "collector" && !world.count("collector")) continue;
+            // Missions 8 and 9 have no energy until the collector stands, which a room that is drawn waits for.
+            if ((play.mission == kConclave || play.mission == kRent) && crate.content != "collector" &&
+                !world.count("collector"))
+                continue;
             // A crate bought while a hold stands goes into it, where the pilot would not get it out again: the first
             // hold of mission 6 goes up once the plans for both are in hand.
             if (farm && crate.content == "cargo_bay" && !world.standing(crate.content) &&

@@ -16,7 +16,7 @@ Die Menünummer ist nicht die Ordnernummer. Skripte liegen in `missions/<Ordner>
 | 6 | `05` | The Karmarama Commune | vier ganze Segmente (das eigene und drei daneben) | Frachtauftrag verfehlt, Gegner schneller |
 | 7 | `06` | The Kasvagorian Kingdom | letzter Verwalter und mehr als 5 Sektionen | allgemeine Niederlage |
 | 8 | `07` | The Zedem Conclave | eigenes Aufstiegsritual zuerst | Gegner zuerst |
-| 9 | `08` | The Polvakian Aristocracy | letzter Verwalter (oder alle 48 Sektionen) | Pacht nicht bezahlbar |
+| 9 | `08` | The Polvakian Aristocracy | letzter Verwalter | Pacht nicht bezahlbar |
 | 10 | `09` | The Siren Agency | letzter Verwalter und alle 48 Sektionen | allgemeine Niederlage |
 
 "Sektion" ist ein Segment auf einem Deck (16 Segmente mal 3 Decks ergeben 48).
@@ -122,7 +122,10 @@ Weniger als zwei Scuzzer oder abgerissene Grundbauten: einmal Ersatz (berichtet)
 - Regelmäßige Pacht, die mit jeder Sektion steigt. Berichtet: 3000 Energie je 10 Rotationen plus 1000 je Zusatzsegment.
 - Gewinnen, indem die anderen nicht mehr zahlen können. Kampf ist nicht nötig (berichtet).
 - Die Pacht rechnet das Skript selbst (`gemtimer`-Blöcke in `mish08.txt`): verloren, wenn die Energie unter der Pacht liegt (Skript).
-- Stand der Engine: das Skript lädt nicht, `set profitspeech 1 say` ohne `after` (STP-6290).
+- Die Pacht läuft in zehn Schritten ab (`gemtimer`, je 700 Takte weniger 10 je besetzter Sektion aller Spieler) und kostet 1000 je eigener Sektion. Wer sie nicht zahlen kann, verliert; ein Computergegner scheidet damit aus (`ai2.txt` bis `ai4.txt`, je 100 je Sektion alle 700 Takte).
+- Gewonnen, sobald nur noch ein Verwalter übrig ist. Die Bedingung "alle 48 Sektionen" steht auskommentiert im Skript.
+- `set profitspeech 1 say ...` ohne `after` gelingt im Original nicht (Exe `0x4EB110`): die Zeile schlägt fehl, keine der drei Gewinnreden erklingt. So auch hier.
+- In der Engine: die Gegner kaufen die freigegebenen Segmente, überheben sich und scheiden nach 10 bis 20 Minuten aus. Der Autopilot bleibt auf einem Segment und wartet.
 
 ### 10: The Siren Agency (Endkampf)
 

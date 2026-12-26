@@ -41,6 +41,13 @@ size_t after_at(const Words& w) {
     return w.size();
 }
 
+// "set x 1 say ..." without "after" (mission 9): the exe takes no command behind the value, so the line fails and
+// nothing is set or said (0x4EB110).
+bool broken_set(const Words& w) {
+    return lower(w[0]) == "set" && after_at(w) == w.size() && w.size() > 3 &&
+           std::any_of(w.begin() + 3, w.end(), [](const std::string& word) { return lower(word) == "say"; });
+}
+
 // How many meteors and how strong a quake if the script does not say (the exe's METEOR_SHOWER_QUANTITY and 0x4ED9C0).
 constexpr int kMeteors = 25, kQuakeStrength = 5;
 
@@ -136,7 +143,7 @@ MissionRun::MissionRun(const std::string& game_dir, int mission, const ScriptOpt
             if (std::none_of(std::begin(kCommands), std::end(kCommands), [&](const char* c) { return name == c; }))
                 throw std::runtime_error("unknown mission script command: " + name);
             const size_t end = after_at(w);
-            if (name == "set" && end > 2) parse_term(Words(w.begin() + 2, w.begin() + end));
+            if (name == "set" && end > 2 && !broken_set(w)) parse_term(Words(w.begin() + 2, w.begin() + end));
         }
         block.commands = std::move(read.commands);
         blocks_.push_back(std::move(block));
@@ -300,6 +307,7 @@ bool MissionRun::command(World& world, size_t block, const Words& w) {
     const size_t end = after_at(w);
     const std::vector<Words> later{Words(w.begin(), w.begin() + static_cast<std::ptrdiff_t>(end))};
 
+    if (broken_set(w)) return false;
     if ((name == "set" || name == "trigger") && end < w.size()) {
         say(world, w, end + 1, later);
     } else if (name == "set") {
@@ -364,7 +372,11 @@ bool MissionRun::command(World& world, size_t block, const Words& w) {
     } else if (name == "cam_pos") {
         camera_ = std::array<int, 5>{arg(1), arg(2), arg(3), arg(4), arg(5)};
     } else if (name == "unlock") {
-        for (size_t i = 1; i < w.size(); ++i) world.offer_segment(world.segment_numbered(arg(i)));
+        // The offer is one for the whole station, whoever's script makes it (the exe, 0x4FCD40).
+        for (size_t i = 1; i < w.size(); ++i) {
+            world.offer_segment(world.segment_numbered(arg(i)));
+            for (const Seat& s : seats_) s.world->offer_segment(s.world->segment_numbered(arg(i)));
+        }
     } else if (name == "meteor_shower" || name == "quake" || name == "evacuate") {
         disaster(world, name, w);
     } else if (name == "allow" || name == "disallow") {

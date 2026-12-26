@@ -413,9 +413,11 @@ void MissionRun::wage(World& world) {
 
     for (int k = 0; k < players; ++k)
         if (part(k).lock_done()) resolve(k);
-    // Who has lost its last energy collector is out.
+    // Who has lost its last energy collector is out, and so is a computer whose script has said "lose": the rent of
+    // mission 9.
     for (int k = 0; k < players; ++k) {
-        if (war_.is_out(k) || !part(k).collector_lost()) continue;
+        const bool gave_up = k && seats_[static_cast<size_t>(k)].script->result() == Result::kLost;
+        if (war_.is_out(k) || !(part(k).collector_lost() || gave_up)) continue;
         war_.out |= 1 << k;
         for (int i = 0; i < players; ++i) war_.set(k, i, 0);
         part(k).shut_down();

@@ -170,16 +170,13 @@ RE_TEST_DATA(internal_menu_every_level_loads) {
     FrontEnd front(dir, "English", "");
     for (const Mission& level : front.levels()) {
         const std::string name = "folder " + std::to_string(level.folder) + " (" + level.title + ")";
-        // Mission 9: its script has a line the reader does not take yet (STP-6384).
-        const bool broken = level.folder == 8;
         try {
             StationPlay play(dir, level.folder, false, "English", 1u);
             for (int round = 0; round < 60; ++round) play.world.step(), play.script.step(play.world);
             play.set_layout(Layout());
             check(!play.view(10, true).triangles.empty(), name + " draws nothing");
-            check(!broken, name + " loads now: drop its exception here");
         } catch (const std::exception& e) {
-            check(broken, name + ": " + e.what());
+            check(false, name + ": " + e.what());
         }
     }
     StationPlay rich(dir, 1, false, "English", 1u);

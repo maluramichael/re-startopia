@@ -807,7 +807,8 @@ RE_TEST_DATA(saved_games_and_progress_of_a_profile) {
         check(next_mission(1) == 2 && next_mission(2) == 3, "Next Level goes there and on to mission 3");
         check(next_mission(3) == 11 && next_mission(11) == 12, "then to mission 4 and on to mission 5");
         check(next_mission(12) == 5 && next_mission(5) == 6, "and on to mission 6 and 7");
-        check(next_mission(6) == 7 && next_mission(7) == 0, "mission 8 is the last one that can be played");
+        check(next_mission(6) == 7 && next_mission(7) == 8, "and on to mission 8 and 9");
+        check(next_mission(8) == 0, "mission 9 is the last one that can be played");
         front.won(1);
         front.won(30);
         check(front.missions().size() == 7, "nothing else opens more");
@@ -853,7 +854,10 @@ RE_TEST_DATA(saved_games_and_progress_of_a_profile) {
         check(front.missions().size() == 13 && front.missions().back().folder == 7, "winning opens mission 8");
         front.won(7);
         front.return_to_missions();
-        check(front.missions().size() == 13, "mission 9 is not offered yet");
+        check(front.missions().size() == 14 && front.missions().back().folder == 8, "winning opens mission 9");
+        front.won(8);
+        front.return_to_missions();
+        check(front.missions().size() == 14, "mission 10 is not offered yet");
         check(press(front, Id::kBack) && press(front, Id::kBack) && press(front, Id::kDelete) && press(front, Id::kYes),
               "the profile is deleted");
         check(!path_exists(file), "and its saved game with it");
@@ -1516,11 +1520,42 @@ RE_TEST_DATA(mission_6_opponent_builds_hires_and_expands) {
     check(run(30) == run(30), "the same every time");
 }
 
+// Mission 9, folder 08: the rent counts down ten steps and is due then; without the energy for it the mission is lost.
+RE_TEST_DATA(mission_9_is_lost_by_unpaid_rent) {
+    const std::string dir = game_dir + "/app";
+    World world(dir, 8, Play::without_crates(load_mission(dir, 8)));
+    MissionRun script(dir, 8);
+    int round = 0;
+    for (; round < 6000 && script.result() == MissionRun::Result::kRunning; ++round) {
+        world.step();
+        script.step(world);
+    }
+    check(script.result() == MissionRun::Result::kLost && script.result_key() == "lev08_lose01",
+          "lost on the rent: round " + std::to_string(round) + " " + script.result_key());
+    check(round > 1500, "not before the ten steps are over: " + std::to_string(round));
+}
+
+// An opponent that cannot pay its rent is out, and the last administrator wins.
+RE_TEST_DATA(mission_9_is_won_when_the_opponents_cannot_pay) {
+    const std::string dir = game_dir + "/app";
+    World world(dir, 8, Play::without_crates(load_mission(dir, 8)));
+    MissionRun script(dir, 8);
+    check(script.opponents().size() == 3, "three opponents");
+    for (int round = 0; round < 6000 && script.result() == MissionRun::Result::kRunning; ++round) {
+        for (const auto& other : script.opponents()) other->station().energy.stored = 0;
+        world.energy.stored = 50000;
+        world.step();
+        script.step(world);
+    }
+    for (int k = 1; k < 4; ++k) check(script.war().is_out(k), "opponent " + std::to_string(k) + " is out");
+    check(script.result() == MissionRun::Result::kWon && script.result_key() == "lev08_win01",
+          "the last one wins: " + script.result_key());
+}
+
 // Every mission with computer administrators loads and runs.
 RE_TEST_DATA(missions_with_computer_administrators_load) {
     const std::string dir = game_dir + "/app";
-    // Folder 08 does not load yet: its script has "set profitspeech 1 say" without "after".
-    for (const auto& [mission, others] : {std::pair{5, 1}, {6, 2}, {7, 1}, {9, 3}, {34, 2}}) {
+    for (const auto& [mission, others] : {std::pair{5, 1}, {6, 2}, {7, 1}, {8, 3}, {9, 3}, {34, 2}}) {
         World world(dir, mission, Play::without_crates(load_mission(dir, mission)));
         MissionRun script(dir, mission);
         for (int round = 0; round < 600; ++round) {
