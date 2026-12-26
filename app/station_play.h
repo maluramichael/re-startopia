@@ -161,7 +161,7 @@ private:
     double hovered_since_ = 0;
     Image cursor_, white_, green_;
     std::array<Image, 3> reticles_;  // by the calls: 1, 2, 3 and more
-    std::array<Image, 10> digits_;  // of the number of calls in a reticle
+    std::array<Image, 10> digits_;   // of the number of calls in a reticle
     // The right button held on a spot of the floor sets down a muster point there.
     std::optional<std::array<int, 2>> mustering_;
     double mustering_since_ = 0;

@@ -60,8 +60,8 @@ StationPlay::StationPlay(const std::string& game_dir, int number, bool outside, 
     green_.at(0, 0) = 0xFF00D000u;
     cursor_ = decode_tga(read_file(game_dir + "/data/cursors/mouse.tga"));
     const Image reticle = decode_dds(read_file(game_dir + "/data/papalmagnet/32attack.tga.ddt"));
-    // The exe, 0x753B34: with one call the reticle is half as bright, with two three quarters. Layers take their colours
-    // premultiplied by alpha.
+    // The exe, 0x753B34: with one call the reticle is half as bright, with two three quarters. Layers take their
+    // colours premultiplied by alpha.
     for (size_t i = 0; i < reticles_.size(); ++i) {
         reticles_[i] = reticle;
         for (uint32_t& p : reticles_[i].px) {
@@ -358,9 +358,9 @@ void StationPlay::draw_targets(std::vector<Layer>& out) {
         const auto seen = screen_of(shown_, middle), edge = screen_of(shown_, middle + shown_.right() * half);
         if (!seen || !edge) return;
         const float px = layout_.x + (*seen)[0] * layout_.scale, py = layout_.y + (*seen)[1] * layout_.scale;
-        const float r = std::hypot(static_cast<float>((*edge)[0] - (*seen)[0]),
-                                   static_cast<float>((*edge)[1] - (*seen)[1])) *
-                        layout_.scale;
+        const float r =
+            std::hypot(static_cast<float>((*edge)[0] - (*seen)[0]), static_cast<float>((*edge)[1] - (*seen)[1])) *
+            layout_.scale;
         const float unit = r / 32;  // of the picture's 64
         const auto put = [&](const Image& image, float left, float top, float w, float h) {
             out.push_back({&image,
@@ -368,9 +368,10 @@ void StationPlay::draw_targets(std::vector<Layer>& out) {
                             static_cast<int>(w * unit), static_cast<int>(h * unit)}});
         };
         put(reticles_[static_cast<size_t>(std::clamp(at_most, 1, 3) - 1)], -32, -32, 64, 64);
-        const int there = static_cast<int>(
-            std::count_if(world.peeps().begin(), world.peeps().end(),
-                          [&](const Peep& p) { return !p.side && p.job == job && p.target == target; }));
+        const int there =
+            static_cast<int>(std::count_if(world.peeps().begin(), world.peeps().end(), [&](const Peep& p) {
+                return !p.side && p.job == job && p.target == target;
+            }));
         // The digits are drawn three quarters of their size.
         const auto digit = [&](int n, float middle_x) {
             const Image& image = digits_[static_cast<size_t>(n)];

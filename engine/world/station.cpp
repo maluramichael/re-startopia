@@ -1580,9 +1580,7 @@ SecurityPose security(const World& world, float fraction, Deck deck) {
             continue;
         const float age = static_cast<float>(p.busy % kShotRounds) + fraction;
         // The exe, 0x5CFF10: the streak is 0.2 + 0.8 x the beam's strength long.
-        const auto length = [&](int x, int y) {
-            return 0.2f + 0.8f * static_cast<float>(world.laser_power(p, x, y));
-        };
+        const auto length = [&](int x, int y) { return 0.2f + 0.8f * static_cast<float>(world.laser_power(p, x, y)); };
         if (p.job == Peep::Job::kSmash) {
             const RoomPlacement& room = world.rooms()[static_cast<size_t>(p.target)].at;
             Vec3 at = room_position(room);
@@ -2876,7 +2874,7 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
     }
     for (const AnalyserPose& a : parts_->analysers) parts_->effects->analyser(camera, a, out);
     for (const RangeRing& r : parts_->rings) parts_->effects->ring(camera, r, out);
-    for (const SecurityPose::Shot& s : parts_->security.shots) 
+    for (const SecurityPose::Shot& s : parts_->security.shots)
         parts_->effects->laser(camera, s.from, s.to, s.age, s.length, out);
     for (const SecurityPose::Blast& b : parts_->security.blasts) parts_->effects->blast(camera, b.at, b.age, out);
     for (const SecurityPose::Razed& r : parts_->security.razed)
