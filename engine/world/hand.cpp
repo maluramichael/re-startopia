@@ -369,12 +369,13 @@ int Hand::crate_under(const Camera& camera, const World& world) const {
     return -1;
 }
 
-int Hand::peep_under(const Camera& camera, const World& world) const {
+int Hand::peep_under(const Camera& camera, const World& world, int shift) const {
     for (const float height : {100.0f, 40.0f, 0.0f}) {
         const std::optional<Vec3> at = pick(camera, x_, y_, height);
         if (!at) continue;
         for (const Peep& p : world.peeps())
-            if (p.deck == deck_ && !hidden(world, p) && p.x == cell_of(at->x) && p.y == cell_of(at->y)) return p.number;
+            if (p.deck == deck_ && !hidden(world, p) && p.x + shift == cell_of(at->x) && p.y == cell_of(at->y))
+                return p.number;
     }
     return -1;
 }

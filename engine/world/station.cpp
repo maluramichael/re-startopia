@@ -870,8 +870,10 @@ struct StationScene::Parts {
     std::map<std::string, Model> models;
     std::vector<Lamp> lamps;
     std::vector<WorldTriangle> triangles, opening;
-    std::array<std::vector<WorldTriangle>, 2> leaves;  // of the bulkhead that is opening: they slide to -y and to +y
-    float slid = 0;
+    // The leaves of the bulkheads that are opening: the one bought last, the forced one below the first segment and the
+    // forced one at the end, each a leaf sliding to -y and one to +y.
+    std::array<std::vector<WorldTriangle>, 6> leaves;
+    std::array<float, 3> slid{};
     std::vector<Moving> moving;
     std::vector<BlinkingLight> blinking;
     std::unique_ptr<Effects> effects;
@@ -1782,12 +1784,13 @@ void StationScene::raise(std::vector<Rise> rises) {
     parts_->rises = std::move(rises);
 }
 
-void StationScene::slide(int bulkhead) {
-    parts_->slid = static_cast<float>(bulkhead);
+void StationScene::slide(int bulkhead, const std::array<int, 2>& forced) {
+    parts_->slid = {static_cast<float>(bulkhead), static_cast<float>(forced[0]), static_cast<float>(forced[1])};
 }
 
 void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vector<PortablePlacement>& portables,
-                         const std::vector<Litter>& litter, const Span& whole_span, bool ship, Deck deck) {
+                         const std::vector<Litter>& litter, const Span& whole_span, bool ship, Deck deck,
+                         const Span& own) {
     // On the bio deck the hull and the land are the exterior's; only what stands on it is drawn here.
     const Span segments = deck == Deck::kBio ? Span{whole_span.first, 0} : whole_span;
     Parts* const parts = parts_.get();
@@ -1797,7 +1800,7 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
     parts->triangles.clear();
     parts->opening.clear();
     for (auto& leaf : parts->leaves) leaf.clear();
-    slide(segments.opened);
+    slide(segments.opened, own.forced);
     parts->moving.clear();
     parts->blinking.clear();
     parts->things.clear();
@@ -1852,20 +1855,11 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
             // Towards a neighbour of the player's the bulkhead stands open, else the doors are shut and locked. The
             // blinking windows are one model half each, so they come once.
             const bool open = segments.has(at.turn == 0 ? segment + 1 : segment - 1);
-            // Broken open towards another's segment: forced an eighth of the way apart.
-            // ponytail: the original slides it open onto the neighbour's segment, which is not drawn here, and
-            // throws sparks (0x411AE0).
-            const bool broken = !open && (at.turn == 0 ? segments.broken & 2 && segment == segments.end() - 1
-                                                       : segments.broken & 1 && segment == segments.first);
+            // The bulkhead at an end of the player's part that was broken open slides like a new one, onto what is
+            // drawn of the neighbour's (the exe: door state 9, 0x4F9110).
+            const int forced = at.turn == 0 ? (own.broken & 2 && segment == own.end() - 1 ? 1 : -1)
+                                            : (own.broken & 1 && segment == own.first ? 0 : -1);
             scene.model(hull, hull_file, at, {"hull", "ceiling", "segment"}, {}, 0, at.turn == 0);
-            if (broken) {
-                for (const bool left : {true, false}) {
-                    Transform leaf = at;
-                    leaf.offset.y += static_cast<float>(left == (at.turn == 0) ? -kBulkheadOpen : kBulkheadOpen) / 8;
-                    scene.model(hull, hull_file, leaf, {left ? "door left" : "door right"});
-                }
-                continue;
-            }
             if (!open) {
                 const size_t first = parts->triangles.size(), moving = parts->moving.size();
                 scene.model(hull, hull_file, at, {"door left", "door right", "lock", "red"}, {}, 0, at.turn == 0);
@@ -1874,12 +1868,20 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
             }
             // The leaves slide apart along the wall (the exe, 0x5E7FE0). The short ones of the model are for the end of
             // the way, where the long ones would stick out of the hull (assumed).
-            const bool opening = segments.opened < kBulkheadOpen && segment + (at.turn == 0) == segments.moving;
+            const bool opening = forced >= 0
+                                     ? own.forced[static_cast<size_t>(forced)] < kBulkheadOpen
+                                     : segments.opened < kBulkheadOpen && segment + (at.turn == 0) == segments.moving;
+            // The other side of a forced bulkhead is the same pair of leaves seen from behind.
+            const int back = at.turn == 0 ? (own.broken & 1 && segment == own.first - 1 ? 0 : -1)
+                                          : (own.broken & 2 && segment == own.end() ? 1 : -1);
+            const bool forcing = back >= 0 && own.forced[static_cast<size_t>(back)] < kBulkheadOpen;
+            const int pair = forced >= 0 ? 1 + forced : forcing ? 1 + back : 0;
             for (const bool left : {true, false}) {
                 const std::string part = left ? "door left" : "door right";
-                if (opening) {
+                if (opening || forcing) {
                     Builder leaf(data, parts->textures, parts->models, parts->lamps,
-                                 parts->leaves[left == (at.turn == 0) ? 0 : 1], parts->moving, parts->blinking);
+                                 parts->leaves[static_cast<size_t>(2 * pair + (left == (at.turn == 0) ? 0 : 1))],
+                                 parts->moving, parts->blinking);
                     leaf.model(hull, hull_file, at, {part});
                     continue;
                 }
@@ -2415,7 +2417,7 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
     for (const WorldTriangle& t : parts_->triangles) add(t);
     for (size_t i = 0; i < parts_->leaves.size(); ++i)
         for (WorldTriangle t : parts_->leaves[i]) {
-            for (WorldCorner& c : t.c) c.p.y += i ? parts_->slid : -parts_->slid;
+            for (WorldCorner& c : t.c) c.p.y += i % 2 ? parts_->slid[i / 2] : -parts_->slid[i / 2];
             add(t);
         }
     const auto age = [&](int round) { return static_cast<float>(seconds - round / double{World::kRoundsPerSecond}); };
@@ -2877,6 +2879,8 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
     for (const SecurityPose::Shot& s : parts_->security.shots)
         parts_->effects->laser(camera, s.from, s.to, s.age, s.length, out);
     for (const SecurityPose::Blast& b : parts_->security.blasts) parts_->effects->blast(camera, b.at, b.age, out);
+    for (const SecurityPose::Forced& f : parts_->security.forced)
+        parts_->effects->forced(camera, f.x, f.opened, f.round, out);
     for (const SecurityPose::Razed& r : parts_->security.razed)
         parts_->effects->razing(camera, r.at, r.size, r.age, out);
     for (const SkyPose::Thing& b : parts_->sky.burnt)

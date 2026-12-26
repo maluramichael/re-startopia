@@ -28,7 +28,10 @@ void World::set_war(const War& war) {
             return beyond(deck, n) && other >= 0 && other != player_ && war_.breached >> bulkhead(deck, n) & 1;
         };
         const int now = (broken(own.first - 1) ? 1 : 0) | (broken(own.end()) ? 2 : 0);
-        if (now != own.broken) own.broken = now, ++revision_;
+        if (now == own.broken) continue;
+        for (size_t side = 0; side < 2; ++side)
+            if (now >> side & ~own.broken >> side & 1) own.forced[side] = 0;  // shut until now
+        own.broken = now, ++revision_;
     }
 }
 
@@ -166,7 +169,7 @@ void World::cede(Deck deck, int n, World& to) {
     for (size_t i = peeps_.size(); i-- > 0;) {
         if (!in(peeps_[i], peeps_[i].x)) continue;
         // Those that came from the taker are at home again; the others belong to nobody.
-        const bool theirs = peeps_[i].side && peeps_[i].side == to.player_;
+        const bool theirs = peeps_[i].side && peeps_[i].side == side_for(to.player_);
         hand_over(i, to, peeps_[i].x + dx, peeps_[i].y);
         to.peeps_.back().side = 0, to.peeps_.back().resident = theirs;
     }
@@ -209,18 +212,19 @@ bool World::send_over(int number, World& to, int n) {
     const int x = n < span(it->deck).first ? (there + 1) * kSegmentCellsAlong - 1 : there * kSegmentCellsAlong;
     hand_over(static_cast<size_t>(it - peeps_.begin()), to, x, before_door(to, it->deck, x));
     Peep& p = to.peeps_.back();
-    p.side = player_, p.resident = false;
+    p.side = to.side_for(player_), p.resident = false;
     // Its lasers are strong near what its side holds.
     int held = 0;
     for (const Span& own : spans_)
         for (int s = own.first; s < own.end(); ++s) held |= 1 << (to.segment_numbered(first_segment_ + s) & 15);
-    to.hold(player_, held);
+    to.hold(to.side_for(player_), held);
     return true;
 }
 
 void World::send_back(World& home) {
+    const int side = side_for(home.player_);
     for (size_t i = peeps_.size(); i-- > 0;) {
-        if (!home.player_ || peeps_[i].side != home.player_) continue;
+        if (!side || peeps_[i].side != side) continue;
         // Back onto the deck it is on; where nothing of that is left it has to stay.
         const Span& left = home.span(peeps_[i].deck);
         if (!left.count) continue;
@@ -229,6 +233,60 @@ void World::send_back(World& home) {
         // Who has nobody to go back to any more stays where the droids stopped, neutral.
         home.peeps_.back().side = 0, home.peeps_.back().resident = !home.war_.is_out(home.player_);
     }
+}
+
+namespace {
+
+// The column of the station beside the bulkhead towards segment n.
+int door_column(const Span& own, int n) {
+    return n < own.first ? own.first_cell() : own.end_cell() - 1;
+}
+
+}  // namespace
+
+void World::come_back(int number, World& home, int n) {
+    const auto it = std::find_if(peeps_.begin(), peeps_.end(), [&](const Peep& p) { return p.number == number; });
+    if (it == peeps_.end() || !home.span(it->deck).count) return;
+    const Deck deck = it->deck;
+    const int x = door_column(home.span(deck), n);
+    hand_over(static_cast<size_t>(it - peeps_.begin()), home, x, before_door(home, deck, x));
+    home.peeps_.back().side = 0, home.peeps_.back().resident = !home.war_.is_out(home.player_);
+}
+
+bool World::at_door(const Peep& p) const {
+    if (p.job != Peep::Job::kThrough) return false;
+    return std::max(std::abs(p.x - grid_x(p.target)), std::abs(p.y - grid_y(p.target))) <= 1;
+}
+
+bool World::call_over(Deck deck, int n) {
+    return call_back(0, deck, n);
+}
+
+bool World::call_back(int side, Deck deck, int n) {
+    if (!span(deck).count) return false;
+    const int x = door_column(span(deck), n), y = before_door(*this, deck, x);
+    Peep* best = nullptr;
+    int far = 0;
+    for (Peep& p : peeps_) {
+        // As for a call in the station: from what it does, but not out of a fight, a cell or a sick bay.
+        const bool busy = p.job == Peep::Job::kGo || p.job == Peep::Job::kUse;
+        const std::string job_room = busy ? rooms_[static_cast<size_t>(p.target)].at.type : std::string();
+        if (p.side != side || (!side && !p.resident) || p.deck != deck || !fights(p) || p.spy || p.crime || p.patient ||
+            (!busy && p.job != Peep::Job::kIdle && p.job != Peep::Job::kGarden) || job_room == "brig" ||
+            job_room == "sick_bay")
+            continue;
+        const int away = std::max(std::abs(p.x - x), std::abs(p.y - y));
+        if (!best || away < far) best = &p, far = away;
+    }
+    if (!best) return false;
+    best->job = Peep::Job::kThrough, best->target = grid_cell(x, y);
+    best->busy = 0, best->place = -1, best->since = -1, best->partner = 0;
+    return true;
+}
+
+void World::stay(int side) {
+    for (Peep& p : peeps_)
+        if (p.side == side && p.job == Peep::Job::kThrough) p.job = Peep::Job::kIdle;
 }
 
 // The exe, 0x4DD840.
@@ -321,14 +379,66 @@ void MissionRun::wage(World& world) {
         if (k == 0 && result_ == Result::kRunning) result_ = Result::kLost, result_key_ = "general_lose01";
     }
     seat(world);
-    // Intruders go home once no broken bulkhead or no war is left.
+    // Intruders go home once no broken bulkhead or no war is left. Who walks to a bulkhead is chosen anew every round.
+    std::vector<int> arrived;
+    for (const Peep& p : world.peeps())
+        if (!p.side && world.at_door(p)) arrived.push_back(p.number);
+    world.stay(0);
     for (int k = 1; k < players; ++k) {
         bool way = false;
         for (const Deck deck : {Deck::kSub, Deck::kMid, Deck::kBio})
             for (const int n : {world.span(deck).first - 1, world.span(deck).end()})
                 way |= world.beyond(deck, n) && world.neighbour(deck, n) == k &&
                        war_.breached >> world.bulkhead(deck, n) & 1;
-        if (!way || !war_.at(0, k)) world.send_back(part(k));
+        if (way && war_.at(0, k)) {
+            campaign(world, k, arrived);
+            continue;
+        }
+        world.send_back(part(k));
+        part(k).send_back(world);
+    }
+}
+
+// The player's fighters: as many as are called to something in that administrator's part walk up to the broken bulkhead
+// and go through, and once nothing there is called any more they walk back.
+void MissionRun::campaign(World& world, int other, const std::vector<int>& arrived) {
+    World& theirs = part(other);
+    const int side = theirs.side_for(0);
+    // The bulkheads towards that part, as the player counts segments.
+    std::vector<std::pair<Deck, int>> doors;
+    for (const Deck deck : {Deck::kSub, Deck::kMid, Deck::kBio})
+        for (const int n : {world.span(deck).first - 1, world.span(deck).end()})
+            if (world.beyond(deck, n) && world.neighbour(deck, n) == other &&
+                war_.breached >> world.bulkhead(deck, n) & 1)
+                doors.emplace_back(deck, n);
+
+    const int wanted = theirs.called(side);
+    int there = 0;
+    for (const Peep& p : theirs.peeps()) there += p.side == side && fights(p);
+    for (const int number : arrived)
+        for (const auto& [deck, n] : doors)
+            if (there < wanted && world.send_over(number, theirs, n)) {
+                ++there;
+                break;
+            }
+    while (there < wanted &&
+           std::any_of(
+               doors.begin(), doors.end(), [&](const auto& door) { return world.call_over(door.first, door.second); }))
+        ++there;
+
+    // Back.
+    std::vector<int> home;
+    for (const Peep& p : theirs.peeps())
+        if (p.side == side && theirs.at_door(p)) home.push_back(p.number);
+    theirs.stay(side);
+    if (wanted) return;
+    for (const auto& [deck, n] : doors) {
+        for (const int number : home) {
+            const Peep* const p = theirs.peep(number);
+            if (p && p->deck == deck) theirs.come_back(number, world, n);
+        }
+        while (theirs.call_back(side, deck, theirs.segment_numbered(world.first_segment() + n))) {
+        }
     }
 }
 

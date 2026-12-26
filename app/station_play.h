@@ -107,6 +107,17 @@ struct StationPlay {
     void release_clock();
 
 private:
+    // What of a neighbour's station shows behind a broken bulkhead of the deck in view.
+    struct Beyond {
+        int player;    // whose
+        World* world;  // theirs
+        int shift;     // cells from its x to the player's
+        Span seen;     // those segments of it, numbered as the player's
+        bool shows(int x) const { return seen.has(segment_of(x + shift)); }  // x: of theirs
+    };
+    std::vector<Beyond> beyond();
+    int revision();  // of all that is in the picture
+    void add_figures(std::vector<Figure>& out, const Beyond& b, float share) const;
     CameraInput read(Window& window);
     // Whether the pointer is on a picture of the interface.
     bool over_interface(const std::vector<Layer>& layers) const;
@@ -121,6 +132,7 @@ private:
     // Combat: the peep or muster point under the pointer is called to by one fighter more or less; false: there is
     // none.
     bool call_fighters(int by);
+    bool call_beyond(int by);                    // likewise on what is behind a broken bulkhead
     void draw_targets(std::vector<Layer>& out);  // the reticles over what fighters are set on
     // The brush over the land under the pointer, with a command byte of it.
     void paint(uint8_t command);

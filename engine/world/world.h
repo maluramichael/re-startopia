@@ -269,7 +269,7 @@ constexpr int kClimbRounds = 6, kDiveRounds = 5;
 
 // A visitor or, once hired, a resident.
 struct Peep : Talker {
-    enum class Job { kIdle, kGo, kUse, kLeave, kAttack, kPlant, kFlee, kPanic, kSmash, kGarden, kMuster };
+    enum class Job { kIdle, kGo, kUse, kLeave, kAttack, kPlant, kFlee, kPanic, kSmash, kGarden, kMuster, kThrough };
     enum Spy { kNoSpy, kAssassin, kSaboteur };
     std::string race;  // as in the scripts: "salt_hog", "grey", "male_siren"
     bool resident = false;
@@ -277,7 +277,8 @@ struct Peep : Talker {
     int money = 0;  // what a visitor can still pay with
     Job job = Job::kIdle;
     int target = -1;  // the room it walks to or is in; kAttack: the number of its victim; kFlee, kPanic, kGarden: a
-                      // cell; kSmash: a room; kMuster: the number of the muster point
+                      // cell; kSmash: a room; kMuster: the number of the muster point; kThrough: the
+                      // cell before a broken bulkhead
     // Rounds in the room, below 0: until it is out of the recycler. kPanic: the runs it has still in it.
     int busy = 0;
     int since = -1;  // the round it took its place in the room's queue, -1: not there yet
@@ -684,6 +685,7 @@ public:
     void mark_room(size_t room, int side, int by);
     // The same for a muster point, which goes when the last call is taken back or it has none.
     void mark_muster(int number, int by);
+    int called(int side) const;  // fighters of that side its targets and muster points ask for
     // A new muster point on a free cell, its number; 0: there is none to be had there.
     int place_muster(int side, Deck deck, int x, int y);
     const std::vector<Muster>& musters() const { return musters_; }
@@ -836,10 +838,22 @@ public:
     // Segment n at an end of this part, with all that is on it, goes to `to`, whose part it borders: rooms switched
     // off, the droids shut down, the residents neutral.
     void cede(Deck deck, int n, World& to);
+    // What Peep::side and Muster::side call a player in this station: 0 its own administrator, else the player's
+    // number, the human (player 0) under the number of the administrator whose station it is.
+    int side_for(int player) const { return player == player_ ? 0 : player ? player : player_; }
     // A resident goes through the broken bulkhead towards n into the part behind it, as an intruder there, and whoever
     // came from `home` goes back.
     bool send_over(int number, World& to, int n);
     void send_back(World& home);
+    // A fighter of `home` that stands at the broken bulkhead towards its segment goes back through it.
+    void come_back(int number, World& home, int n);
+    // Fighters that walk up to the broken bulkhead towards segment n, to go through it: of this station's own, or of
+    // the intruders of a side. The nearest free one sets off; false: there is none.
+    bool call_over(Deck deck, int n);
+    bool call_back(int side, Deck deck, int n);
+    // Whether a walking one has got there.
+    bool at_door(const Peep& p) const;
+    void stay(int side);  // nobody of that side walks to a door any more
     // The last energy collector has been taken or shot to pieces.
     bool collector_lost() const { return collector_lost_; }
     void shut_down();  // eliminated: the droids stop and the residents are nobody's

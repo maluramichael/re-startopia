@@ -183,7 +183,7 @@ void World::archive(Archive& a) {
     a.list(orders_, [&](Order& o) { a(o.number, o.deck, o.x, o.y, o.to_x, o.to_y); });
     a.list(price_tags_, [&](PriceTag& t) { a(t.amount, t.x, t.y, t.round, t.lift, t.deck); });
     a(revision_, served_, round_, offered_, holders_);
-    for (Span& s : spans_) a(s.first, s.count, s.moving, s.opened, s.broken);
+    for (Span& s : spans_) a(s.first, s.count, s.moving, s.opened, s.broken, s.forced);
     a(sow_.state, fight_.state, muster_numbers_, held_);
     a(war_.feud, war_.breached, war_.out, war_.possible, collector_lost_);
     bool locking = lock_.has_value();

@@ -97,6 +97,22 @@ int resident(World& of, const char* race, int segment, int y) {
     return of.peeps().back().number;
 }
 
+// A lavotron somewhere free in that segment, where no computer player has built.
+size_t lavotron(World& of, int segment) {
+    const int low = of.segment_numbered(segment) * kSegmentCellsAlong;
+    for (int y = 4; y < kSegmentCellsAcross - 4; y += 3)
+        for (int x = low + 3; x < low + 13; x += 3) {
+            const RoomPlacement at{"lavotron", x, y, Deck::kSub, 0};
+            try {
+                of.add_room(at, room_footprint(at));
+                return of.rooms().size() - 1;
+            } catch (const std::exception&) {
+            }
+        }
+    check(false, "room for a lavotron");
+    return 0;
+}
+
 }  // namespace
 
 // The player sets the opponent to foe, its security scuzzer breaks the bulkhead open and takes the segment behind it,
@@ -212,6 +228,59 @@ RE_TEST_DATA(war_intruders_come_through_a_broken_door_and_go_home) {
               std::to_string(f.foe().peeps().size()) + " of " + std::to_string(before));
 }
 
+// The player calls its fighters onto somebody behind the broken bulkhead: they walk up to it, go through, shoot and,
+// with nobody left to shoot at, walk back.
+RE_TEST_DATA(war_the_players_fighters_cross_fight_and_come_back) {
+    Front f(game_dir);
+    World& world = f.world;
+    f.script.set_foe(world, 1, true);
+    Front::guard(world);
+    check(f.work(world, 2, Lock::kBreach), "broken open");
+    World& foe = f.foe();
+    check(world.side_for(1) == 1 && foe.side_for(0) == 1 && foe.side_for(1) == 0, "who is who");
+    // Its fighters come over as well once the door is open: the player has some to spare.
+    for (int y = 6; y <= 26; y += 2) resident(world, "gor", 1, y);
+    const int ours = residents(world), side = foe.side_for(0);
+    const size_t room = lavotron(foe, 2);
+    f.step(1);
+    check(world.war().at(0, 1) > 0, "at war");
+    for (int i = 0; i < 3; ++i) foe.mark_room(room, side, 1);
+    check(foe.called(side) == 3, "three are called: " + std::to_string(foe.called(side)));
+    const auto over = [&] {
+        return std::count_if(foe.peeps().begin(), foe.peeps().end(), [&](const Peep& p) { return p.side == side; });
+    };
+    const auto walking = [&] {
+        return std::count_if(world.peeps().begin(), world.peeps().end(),
+                             [](const Peep& p) { return p.job == Peep::Job::kThrough; });
+    };
+    f.step(1);
+    check(walking() > 0 && over() == 0, "they set off on foot: " + std::to_string(walking()));
+    for (int i = 0; i < 5 * kMinute && over() < 3; ++i) f.step(1);
+    check(over() == 3, "three over there: " + std::to_string(over()));
+    bool shot = false;
+    for (int i = 0; i < 5 * kMinute && foe.called(side); ++i) {
+        f.step(1);
+        shot = shot || std::any_of(foe.peeps().begin(), foe.peeps().end(), [&](const Peep& p) {
+                   return p.side == side && p.job == Peep::Job::kSmash && p.busy > 0;
+               });
+    }
+    check(shot && !foe.called(side), "they shoot until the target is gone");
+    const Bytes saved = f.state();
+    World loaded(f.dir, 6, f.start());
+    MissionRun again(f.dir, 6);
+    Reader in(saved);
+    Archive a(in);
+    loaded.archive(a);
+    again.archive(a);
+    check(in.done() && loaded.span(Deck::kSub).forced == world.span(Deck::kSub).forced &&
+              again.opponents()[0]->station().peeps().size() == foe.peeps().size(),
+          "a saved game keeps it");
+    for (int i = 0; i < 10 * kMinute && over(); ++i) f.step(1);
+    check(over() == 0 && residents(world) > ours - 3, "and are home again: " + std::to_string(over()) +
+                                                          " over there, " + std::to_string(residents(world)) + " of " +
+                                                          std::to_string(ours));
+}
+
 // Peace comes back by itself after ten minutes without a fight, and the player can give it at once.
 RE_TEST_DATA(war_falls_back_to_peace) {
     Front f(game_dir, false);
@@ -312,12 +381,62 @@ RE_TEST_DATA(war_the_switch_and_the_bulkhead_buttons) {
     check(world.lock_order() && world.lock_order()->what == Lock::kBreach, "ordered");
     for (int i = 0; i < 10 * kMinute && world.lock_order(); ++i) step(1);
     check(world.war().breached, "broken open");
-    door("war-door-broken");
     at_bulkhead();
     buttons = play.hand.door_buttons(world);
     check(buttons.size() == 2 && buttons[0].second == Lock::kCapture && buttons[1].second == Lock::kRelock,
           "take it or shut it");
     shot("war-capture-buttons");
+
+    // Behind it the neighbour's segment, with what stands and walks there.
+    World& foe = script.opponents()[0]->station();
+    const int theirs = foe.segment_numbered(2) * kSegmentCellsAlong;
+    lavotron(foe, 2);
+    const int gor = resident(foe, "gor", 2, 17);
+    step(16);
+    check(world.span(Deck::kSub).forced[1] > 0 && world.span(Deck::kSub).forced[1] < kBulkheadOpen, "sliding");
+    door("war-door-opening");
+    step(kBulkheadOpen / 16);
+    check(world.span(Deck::kSub).forced[1] == kBulkheadOpen, "open");
+    door("war-door-broken");
+    // The floor behind the bulkhead is drawn: the picture is not black there.
+    {
+        play.camera.position = {world.span(Deck::kSub).end_cell() * kCellSize - 1700.0f, 16.0f * kCellSize, -650};
+        play.camera.yaw = 1536, play.camera.pitch = 120;
+        play.settle(0);
+        play.deck = Deck::kMid, play.view(0, false), play.deck = Deck::kSub;
+        Image out(1280, 960);
+        compose(play.view(world.round() / 6.0, false), out);
+        const Vec3 behind{(world.span(Deck::kSub).end_cell() + 1.5f) * kCellSize, 16.5f * kCellSize, 0};
+        const auto at = screen_of(play.seen(), behind);
+        check(at.has_value(), "the spot is in view");
+        if (at) {
+            const uint32_t pixel = out.at(static_cast<int>(layout.x + (*at)[0] * layout.scale),
+                                          static_cast<int>(layout.y + (*at)[1] * layout.scale));
+            check((pixel & 0xFFFFFF) != 0, "floor behind the forced door");
+        }
+    }
+    play.hand.cancel(world);  // the buttons of the bulkhead are still up
+    // A click on somebody over there calls a fighter.
+    const Peep* const other = foe.peep(gor);
+    check(other, "the gor is there");
+    if (other) {
+        const float ox = (world.span(Deck::kSub).end_cell() - theirs + other->x + 0.5f) * kCellSize,
+                    oy = (other->y + 0.5f) * kCellSize;
+        play.camera.position = {ox, oy, -1800};
+        play.camera.yaw = 0, play.camera.pitch = 400;
+        play.settle(100);  // past the blend from the camera before
+        const auto at = screen_of(play.seen(), {ox, oy, -100});
+        check(at.has_value(), "the gor in view");
+        if (at) {
+            play.point(static_cast<int>(layout.x + (*at)[0] * layout.scale),
+                       static_cast<int>(layout.y + (*at)[1] * layout.scale));
+            play.press();
+            check(foe.called(foe.side_for(0)) == 1, "one fighter called over there");
+            shot("war-target-over-there");
+            play.cancel();
+            check(foe.called(foe.side_for(0)) == 0, "and off again");
+        }
+    }
 }
 
 // A saved game keeps who is at war and a lock that is being worked, and goes on alike.

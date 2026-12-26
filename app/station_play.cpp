@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <utility>
 
 #include <re/log.h>
 
@@ -21,6 +22,11 @@ constexpr double kTooltipSeconds = 0.5;
 MissionStart without_crates(MissionStart start) {
     start.portables.clear();
     return start;
+}
+
+template <class T>
+void append(std::vector<T>& to, const std::vector<T>& more) {
+    to.insert(to.end(), more.begin(), more.end());
 }
 
 // A mission has no rules to choose.
@@ -196,8 +202,10 @@ Frame StationPlay::view(double seconds, bool opening) {
         scene.plant(plant_poses(world, share));
         scene.unpack({}), scene.guard({}), scene.analyse({}), scene.treat({}), scene.range({});
         scene.sky(sky(world, share));
-        const std::vector<Triangle> stands =
-            scene.view(shown_, seconds, opening, {}, figures(world, share, Deck::kBio));
+        std::vector<Figure> walking = figures(world, share, Deck::kBio);
+        const std::vector<Beyond> others = beyond();
+        for (const Beyond& b : others) add_figures(walking, b, share);
+        const std::vector<Triangle> stands = scene.view(shown_, seconds, opening, {}, walking);
         out.triangles.insert(out.triangles.end(), stands.begin(), stands.end());
         std::vector<std::string> name;
         if (pointed_ && !paused_ && !panel.end_shown())
@@ -207,15 +215,43 @@ Frame StationPlay::view(double seconds, bool opening) {
     } else {
         const double into = seconds * World::kRoundsPerSecond - world.round();
         if (stale_ || built_ != deck) build();
-        scene.slide(world.span(deck).opened);
+        scene.slide(world.span(deck).opened, world.span(deck).forced);
         const float share = static_cast<float>(std::max(0.0, std::min(1.0, into)));
         scene.work(recyclers(world, share));
-        scene.occupy(occupancies(world, share, deck));
         scene.treat(medidroids(world, share, deck));
         scene.sort(cargo_holds(world, share, deck));
-        scene.raise(rises(world, deck));
         scene.unpack(crate_poses(world, share, deck));
-        scene.guard(security(world, share, deck));
+        // With what the neighbours have behind broken bulkheads.
+        std::vector<Figure> walking = figures(world, share, deck);
+        std::vector<Occupancy> occupied = occupancies(world, share, deck);
+        std::vector<Rise> raised = rises(world, deck);
+        SecurityPose guarded = security(world, share, deck);
+        for (const Beyond& b : beyond()) {
+            add_figures(walking, b, share);
+            const float along = static_cast<float>(b.shift) * kCellSize;
+            for (Occupancy o : occupancies(*b.world, share, deck)) o.x += b.shift, occupied.push_back(o);
+            for (Rise r : rises(*b.world, deck)) r.x += b.shift, raised.push_back(r);
+            SecurityPose theirs = security(*b.world, share, deck);
+            for (SecurityPose::Cell& c : theirs.cells) c.piece.x += b.shift;
+            for (SecurityPose::Field& f : theirs.fields) f.x += b.shift;
+            for (SecurityPose::Shot& s : theirs.shots) s.from.x += along, s.to.x += along;
+            for (SecurityPose::Blast& blast : theirs.blasts) blast.at.x += along;
+            for (SecurityPose::Razed& r : theirs.razed) r.at.x += along;
+            append(guarded.cells, theirs.cells);
+            append(guarded.fields, theirs.fields);
+            append(guarded.shots, theirs.shots);
+            append(guarded.blasts, theirs.blasts);
+            append(guarded.razed, theirs.razed);
+        }
+        const Span& own = world.span(deck);
+        for (int side = 0; side < 2; ++side)
+            if (own.broken >> side & 1)
+                guarded.forced.push_back({static_cast<float>(side ? own.end_cell() : own.first_cell()) * kCellSize,
+                                          own.forced[static_cast<size_t>(side)],
+                                          static_cast<float>(world.round()) + share});
+        scene.occupy(std::move(occupied));
+        scene.raise(std::move(raised));
+        scene.guard(std::move(guarded));
         scene.sky({});
         std::vector<AnalyserPose> lit = analysers(world, share, deck);
         for (AnalyserPose& a : lit) a.name = hand.tech_title(a.name);
@@ -227,8 +263,8 @@ Frame StationPlay::view(double seconds, bool opening) {
         if (pointed_ && !paused_ && ghosts.empty() && !over_interface(out.layers))
             aim = Aim{static_cast<float>(layout_.scene_x(mouse_x_)), static_cast<float>(layout_.scene_y(mouse_y_)),
                       true, std::nullopt};
-        out.triangles = scene.view(shown_, seconds, opening, ghosts, figures(world, share, deck), world.price_tags(),
-                                   aim ? &*aim : nullptr);
+        out.triangles =
+            scene.view(shown_, seconds, opening, ghosts, walking, world.price_tags(), aim ? &*aim : nullptr);
         std::vector<std::string> name = aim && aim->thing ? aim->thing->keys : std::vector<std::string>();
         if (pointed_ && !paused_ && !panel.end_shown())
             for (const std::string& key : {panel.hint(), hand.hint(world), roster.hint(world)})
@@ -240,6 +276,43 @@ Frame StationPlay::view(double seconds, bool opening) {
         out.layers.push_back({&cursor_, {mouse_x_, mouse_y_, at.w, at.h}});
     }
     return out;
+}
+
+std::vector<StationPlay::Beyond> StationPlay::beyond() {
+    std::vector<Beyond> out;
+    const Span& own = world.span(deck);
+    int left = kGridSegments - own.count;  // the ring has no more
+    for (int side = 0; side < 2; ++side) {
+        if (!(own.broken >> side & 1)) continue;
+        const int n = side ? own.end() : own.first - 1;
+        const int player = world.neighbour(deck, n);
+        if (player < 1 || player >= script.players()) continue;
+        World& theirs = script.part(player);
+        const int there = theirs.segment_numbered(world.first_segment() + n);
+        const Span& part = theirs.span(deck);
+        if (!part.has(there)) continue;
+        const int count = std::min(left, side ? part.end() - there : there - part.first + 1);
+        left -= count;
+        out.push_back({player, &theirs, (n - there) * kSegmentCellsAlong, {side ? n : n - count + 1, count}});
+    }
+    return out;
+}
+
+int StationPlay::revision() {
+    int out = world.revision();
+    for (const Beyond& b : beyond()) out += b.world->revision();
+    return out;
+}
+
+void StationPlay::add_figures(std::vector<Figure>& out, const Beyond& b, float share) const {
+    const int ours = b.world->side_for(0);
+    for (Figure f : figures(*b.world, share, deck)) {
+        f.position.x += static_cast<float>(b.shift) * kCellSize;
+        if (!b.seen.has(segment_of(static_cast<int>(std::floor(f.position.x / kCellSize))))) continue;
+        // The logos by the player's numbers.
+        if (f.badge > 0) f.side = f.side == 0 ? b.player : f.side == ours ? 0 : f.side;
+        out.push_back(std::move(f));
+    }
 }
 
 void StationPlay::draw_hover(const std::vector<std::string>& name, double seconds, std::vector<Layer>& out) {
@@ -344,6 +417,36 @@ bool StationPlay::call_fighters(int by) {
             world.mark_muster(m.number, by);
             return true;
         }
+    return call_beyond(by);
+}
+
+bool StationPlay::call_beyond(int by) {
+    const std::optional<std::array<int, 2>> cell = hand.floor_under(shown_);
+    for (const Beyond& b : beyond()) {
+        World& theirs = *b.world;
+        if (!world.war().at(0, b.player)) continue;
+        const int side = theirs.side_for(0);
+        const size_t s = static_cast<size_t>(side);
+        if (const int number = hand.peep_under(shown_, theirs, b.shift); number >= 0) {
+            const Peep& p = *theirs.peep(number);
+            // Its own people and others' intruders; visitors and the player's own are no targets.
+            if ((p.resident || (p.side && p.side != side)) && b.shows(p.x) && (by > 0 || p.marked[s])) {
+                theirs.mark_peep(number, side, by);
+                return true;
+            }
+        }
+        if (!cell || !b.seen.has(segment_of((*cell)[0]))) continue;
+        const int x = (*cell)[0] - b.shift, y = (*cell)[1];
+        for (const Muster& m : theirs.musters())
+            if (m.side == side && m.deck == deck && m.x == x && m.y == y) {
+                theirs.mark_muster(m.number, by);
+                return true;
+            }
+        if (const Room* const room = theirs.room_at(deck, x, y); room && (by > 0 || room->marked[s])) {
+            theirs.mark_room(static_cast<size_t>(room - theirs.rooms().data()), side, by);
+            return true;
+        }
+    }
     return false;
 }
 
@@ -351,7 +454,8 @@ bool StationPlay::call_fighters(int by) {
 // number of those that have gone for it. It hangs 2 x ATTACKSPRITE_SIZE (100) over the higher of the target and
 // ATTACKSPRITE_HEIGHT (256).
 void StationPlay::draw_targets(std::vector<Layer>& out) {
-    const auto reticle = [&](float x, float y, float height, int calls, Peep::Job job, int target) {
+    const auto reticle = [&](const World& of, int ours, float x, float y, float height, int calls, Peep::Job job,
+                             int target) {
         const Vec3 middle{x * kCellSize, y * kCellSize, -(std::max(height, 256.0f) + 200)};
         const int at_most = std::min(calls, 9);
         const float half = 70 + 100.0f / 30 * static_cast<float>(at_most);
@@ -368,10 +472,9 @@ void StationPlay::draw_targets(std::vector<Layer>& out) {
                             static_cast<int>(w * unit), static_cast<int>(h * unit)}});
         };
         put(reticles_[static_cast<size_t>(std::clamp(at_most, 1, 3) - 1)], -32, -32, 64, 64);
-        const int there =
-            static_cast<int>(std::count_if(world.peeps().begin(), world.peeps().end(), [&](const Peep& p) {
-                return !p.side && p.job == job && p.target == target;
-            }));
+        const int there = static_cast<int>(std::count_if(of.peeps().begin(), of.peeps().end(), [&](const Peep& p) {
+            return p.side == ours && p.job == job && p.target == target;
+        }));
         // The digits are drawn three quarters of their size.
         const auto digit = [&](int n, float middle_x) {
             const Image& image = digits_[static_cast<size_t>(n)];
@@ -381,13 +484,27 @@ void StationPlay::draw_targets(std::vector<Layer>& out) {
         if (there > 9) digit(there / 10 % 10, -6), digit(there % 10, 6);
         if (there > 0 && there < 10) digit(there, 0);
     };
-    for (const Peep& p : world.peeps())
-        if (p.deck == deck && p.marked[0] && !hidden(world, p))
-            reticle(p.x + 0.5f, p.y + 0.5f, static_cast<float>(peep_size(p.race).height), p.marked[0],
-                    Peep::Job::kAttack, p.number);
-    for (const Muster& m : world.musters())
-        if (m.deck == deck && m.side == 0)  // one nobody is called to shows the smallest and faintest
-            reticle(m.x + 0.5f, m.y + 0.5f, 0, m.marks, Peep::Job::kMuster, m.number);
+    // What the player's fighters are set on in a station: side is what they are there.
+    const auto targets = [&](const World& of, int side, int shift, const std::function<bool(int)>& shows) {
+        const size_t s = static_cast<size_t>(side);
+        const float along = static_cast<float>(shift);
+        for (const Peep& p : of.peeps())
+            if (p.deck == deck && p.marked[s] && (p.side != side || p.spy) && shows(p.x) && !hidden(of, p))
+                reticle(of, side, along + p.x + 0.5f, p.y + 0.5f, static_cast<float>(peep_size(p.race).height),
+                        p.marked[s], Peep::Job::kAttack, p.number);
+        for (const Muster& m : of.musters())
+            if (m.deck == deck && m.side == side)  // one nobody is called to shows the smallest and faintest
+                reticle(of, side, along + m.x + 0.5f, m.y + 0.5f, 0, m.marks, Peep::Job::kMuster, m.number);
+        for (size_t i = 0; i < of.rooms().size(); ++i) {
+            const Room& r = of.rooms()[i];
+            if (r.at.deck == deck && r.marked[s] && r.built() && r.wear < kWearMost && shows(r.at.x))
+                reticle(of, side, along + r.at.x + r.size.along / 2.0f, r.at.y + r.size.across / 2.0f, 0, r.marked[s],
+                        Peep::Job::kSmash, static_cast<int>(i));
+        }
+    };
+    targets(world, 0, 0, [](int) { return true; });
+    for (const Beyond& b : beyond())
+        targets(*b.world, b.world->side_for(0), b.shift, [&](int x) { return b.shows(x); });
 }
 
 void StationPlay::press() {
@@ -496,7 +613,7 @@ void StationPlay::tell_script() {
 }
 
 void StationPlay::redraw() {
-    drawn_ = world.revision();
+    drawn_ = revision();
     docked_ = merchant_docked();
     hand.docked(docked_);
     stale_ = true;  // put together when a picture is asked for: every click on a panel comes here
@@ -507,7 +624,25 @@ void StationPlay::redraw() {
 void StationPlay::build() {
     stale_ = false;
     built_ = deck;
-    scene.place(hand.rooms(world), world.portables, world.litter(), world.span(deck), docked_, deck);
+    std::vector<RoomPlacement> rooms = hand.rooms(world);
+    std::vector<PortablePlacement> crates = world.portables;
+    std::vector<Litter> litter = world.litter();
+    Span span = world.span(deck);
+    for (const Beyond& b : beyond()) {
+        for (const Room& r : b.world->rooms()) {
+            if (!b.shows(r.at.x + r.size.along / 2)) continue;
+            rooms.push_back(r.at);
+            rooms.back().x += b.shift;
+            for (Fitting& piece : rooms.back().fittings) piece.x += b.shift;
+        }
+        for (PortablePlacement p : b.world->portables)
+            if (b.shows(p.x)) p.x += b.shift, crates.push_back(std::move(p));
+        for (Litter l : b.world->litter())
+            if (b.shows(l.x)) l.x += b.shift, litter.push_back(l);
+        span.first = std::min(span.first, b.seen.first);
+        span.count += b.seen.count;
+    }
+    scene.place(rooms, crates, litter, span, docked_, deck, world.span(deck));
 }
 
 int StationPlay::bio_pointed(size_t count, const std::function<std::optional<Vec3>(size_t)>& place) const {
@@ -640,14 +775,19 @@ void StationPlay::run(Window& window) {
     // The exe, 0x51F060: the right button held for COMBAT_MUSTER_HOLDDOWN, a second, on the same cell.
     if (mustering_ && (!window.held(HeldKey::kCancel) || hand.floor_under(shown_) != mustering_)) mustering_.reset();
     if (mustering_ && now - mustering_since_ >= 1) {
-        if (world.place_muster(0, deck, (*mustering_)[0], (*mustering_)[1])) {
+        bool placed = world.place_muster(0, deck, (*mustering_)[0], (*mustering_)[1]);
+        for (const Beyond& b : beyond())
+            if (!placed && world.war().at(0, b.player) && b.seen.has(segment_of((*mustering_)[0])))
+                placed =
+                    b.world->place_muster(b.world->side_for(0), deck, (*mustering_)[0] - b.shift, (*mustering_)[1]);
+        if (placed) {
             if (!hand.idle()) hand.menu_press(shown_, world);  // what the press has opened goes again
             redraw();
         }
         mustering_.reset();
     }
     // What the scuzzers did.
-    if (world.revision() != drawn_ || docked_ != merchant_docked()) redraw();
+    if (revision() != drawn_ || docked_ != merchant_docked()) redraw();
     const long long due = static_cast<long long>(now * Camera::kTicksPerSecond);
     // After a stall the camera does not race.
     ticks_ = std::max(ticks_, due - 10);

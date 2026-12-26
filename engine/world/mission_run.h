@@ -156,7 +156,9 @@ private:
     void seat(World& world);  // tells every script and every world who holds what
     MissionRun& lead() { return seats_.empty() ? *this : *seats_[0].script; }
     const MissionRun& lead() const { return seats_.empty() ? *this : *seats_[0].script; }
-    void wage(World& world);                         // a round of the war, of the human's script
+    void wage(World& world);  // a round of the war, of the human's script
+    // The player's fighters go through a broken bulkhead and back. arrived: those that have walked up to one.
+    void campaign(World& world, int other, const std::vector<int>& arrived);
     void resolve(int player);                        // a lock order that is worked through
     void warn(const World& world, const char* key);  // one of VAL's short messages
     War war_;                                        // only the human's script has it

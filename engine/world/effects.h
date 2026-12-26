@@ -102,6 +102,8 @@ public:
     void laser(const Camera& camera, const Vec3& from, const Vec3& to, float age, float length,
                std::vector<Triangle>& out) const;
     void blast(const Camera& camera, const Vec3& place, float age, std::vector<Triangle>& out) const;
+    // The sparks off the leaves of a forced bulkhead at x. opened: how far they have slid, round: of the game.
+    void forced(const Camera& camera, float x, int opened, float round, std::vector<Triangle>& out) const;
     // What goes off over a worn out room that is torn down, so many rounds ago (kRazingRounds).
     void razing(const Camera& camera, const Vec3& at, float size, float age, std::vector<Triangle>& out) const;
     // A meteor in flight, and what it throws up where it comes down, so many rounds ago (kImpactRounds).

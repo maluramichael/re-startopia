@@ -6,6 +6,7 @@
 
 #include "core/bytes.h"
 #include "formats/tga.h"
+#include "world/mission.h"
 #include "world/projection.h"
 
 namespace startopia {
@@ -560,6 +561,40 @@ void Effects::laser(const Camera& camera, const Vec3& from, const Vec3& to, floa
 }
 
 // assumption: the original's picture of an explosion, growing to the reach of the bomb while it fades, over a flash.
+// The exe, 0x411AE0 and 0x4F9110: while the leaves of a forced bulkhead start to part, four times a round one chance in
+// eight of a burst at the edge of a leaf, later once a round. A spark lives 5 to 19 rounds, falls and bounces off the
+// floor; its red stays full until the end nears while green and blue flicker (0x609C30). assumption: how many a burst
+// has and how fast they fly.
+void Effects::forced(const Camera& camera, float x, int opened, float round, std::vector<Triangle>& out) const {
+    constexpr int kBurst = 12, kEarlyRounds = 18, kLongest = 20;
+    constexpr float kMiddle = kSegmentCellsAcross * 256 / 2.0f, kGravity = 4;
+    const int now = static_cast<int>(round);
+    for (int born = now - kLongest; born <= now; ++born) {
+        // Rounds since the breach; how long ago is only told while the leaves still move.
+        const int since = opened < kBulkheadOpen ? opened / 16 - (now - born) : kEarlyRounds + 1;
+        if (since < 0 || born < 0) continue;
+        Random random{static_cast<uint32_t>(born) * 2654435761u + static_cast<uint32_t>(x)};
+        for (int i = since <= kEarlyRounds ? 4 : 1; i > 0; --i) {
+            if (random.next(7)) continue;
+            const float leaf = static_cast<float>(std::min(opened, since * 16));
+            const float y = kMiddle + (random.next(1) ? leaf : -leaf), z = -static_cast<float>(random.next(2047));
+            for (int k = 0; k < kBurst; ++k) {
+                const int life = 5 + random.next(15) % 15;
+                const float vx = static_cast<float>(random.next(63) - 31),
+                            vy = static_cast<float>(random.next(31) - 15), vz = -static_cast<float>(random.next(31));
+                const float age = round - static_cast<float>(born);
+                if (age >= static_cast<float>(life)) continue;
+                float height = z + vz * age + kGravity / 2 * age * age;
+                if (height > 0) height = -height / 2;
+                const float left = static_cast<float>(life) - age;
+                const float red = std::clamp(left * 64 - 255, 0.0f, 255.0f) / 255;
+                const float other = static_cast<float>(static_cast<int>(left * 32) & 255) / 255 * std::min(1.0f, red);
+                sprite(seen_from(camera, {x + vx * age, y + vy * age, height}), 14, {red, other, other}, glow_, out);
+            }
+        }
+    }
+}
+
 void Effects::blast(const Camera& camera, const Vec3& place, float age, std::vector<Triangle>& out) const {
     if (age < 0 || age >= kBlastRounds) return;
     const float done = age / kBlastRounds, left = 1 - done;

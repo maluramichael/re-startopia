@@ -724,12 +724,21 @@ of the tuning forbids it (folders 05 and 07).
 | Who loses the last energy collector is out: the droids shut down, the doors to its segments need no breaking, and `players` no longer counts it. The human loses the mission (`general_lose01`, assumed) | exe `0x4DD840` |
 | The sandbox rule "Allow war between players" off: nobody can declare war | exe `0x4DDC10`, `LEVELOPT_DECLARE_WAR` |
 | The computer declares war on a neighbour when its `AI_FIGHT_*` of the tuning allows it, sends for a security scuzzer, breaches and takes segments (`AI_TAKEOVER_DELAY`) and sends half its fighters through | exe `0x4C7E20`, `0x4CA270`; how it counts its strength is assumed |
+| A forced bulkhead slides open like a new one, 16 a round, and the neighbour's segments behind it are part of the station one sees | exe `0x43A7F0` (door state 9), `0x4F9110` |
+| As it starts to part it throws sparks for 18 rounds, four times a round one chance in eight, and once a round after that. A spark lives 5 to 19 rounds, falls and bounces; red stays full, green and blue flicker | exe `0x411AE0`, `0x4F9110`, `0x609C30`; how many a burst has and how fast they fly is assumed |
 
 A hand-over moves walkers, rooms and things from one `World` into the other and shifts them, since each counts its cells
 from its own first segment. Simplified: a segment is held on all three decks at once (STP-6218), so it is taken with
 all of them; both locks of a bulkhead are worked from one side; friends cannot open the doors between them; the energy
-in a taken node is not carried over; only the computer's fighters go through a breach, since the player sees no other
-administrator's segment yet; a forced bulkhead stands an eighth open, without the original's sparks (`0x411AE0`).
+in a taken node is not carried over; a bulkhead that is shut again closes at once; on the bio deck only who walks in a
+neighbour's part is drawn, not its plants.
+
+**Beyond a breached bulkhead** (`StationPlay::beyond`, `MissionRun::campaign`). Rooms, crates, rubbish and walkers of the
+neighbour are drawn behind it, and the player calls its fighters onto people, rooms and muster points there as in its own
+part (at war only). As many as are called walk up to the bulkhead and go through, and walk back once nothing there is
+called any more. There they are intruders: `Peep::side` names the human by the number of the station's owner
+(`World::side_for`), since 0 is always the owner. The computer's fighters still turn up behind the bulkhead without
+walking to it.
 
 ## Research
 

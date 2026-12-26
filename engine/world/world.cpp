@@ -818,6 +818,9 @@ void World::step() {
                                      [&](const PriceTag& tag) { return round_ - tag.round >= kPriceTagRounds; }),
                       price_tags_.end());
     for (Span& s : spans_) {
+        for (size_t side = 0; side < 2; ++side)
+            if (s.broken >> side & 1 && s.forced[side] < kBulkheadOpen)
+                s.forced[side] = std::min(kBulkheadOpen, s.forced[side] + 16);
         if (s.opened >= kBulkheadOpen) continue;
         s.opened = std::min(kBulkheadOpen, s.opened + 16);
         revision_ += s.opened == kBulkheadOpen;

@@ -97,6 +97,18 @@ void World::mark_muster(int number, int by) {
     command();
 }
 
+int World::called(int side) const {
+    const size_t s = static_cast<size_t>(side);
+    int out = 0;
+    for (const Peep& p : peeps_)
+        if (p.side != side || p.spy) out += p.marked[s];
+    for (const Room& r : rooms_)
+        if (r.built() && r.wear < kWearMost) out += r.marked[s];
+    for (const Muster& m : musters_)
+        if (m.side == side) out += m.marks;
+    return out;
+}
+
 // The exe, 0x41FB50: any number of them, one a cell.
 int World::place_muster(int side, Deck deck, int x, int y) {
     if (!span(deck).has(segment_of(x)) || y < 0 || y >= kSegmentCellsAcross || blocked(deck, x, y)) return 0;
@@ -142,6 +154,7 @@ void World::command() {
             case Peep::Job::kAttack:
             case Peep::Job::kSmash:
             case Peep::Job::kMuster:
+            case Peep::Job::kThrough:
                 return true;
             case Peep::Job::kGo:
             case Peep::Job::kUse:

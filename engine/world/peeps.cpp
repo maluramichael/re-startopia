@@ -1025,6 +1025,12 @@ bool World::run(Peep& p) {
         if (!march(p)) p.job = Peep::Job::kIdle;
         return true;
     }
+    // To a broken bulkhead, where the war takes it through (MissionRun::wage).
+    if (p.job == Peep::Job::kThrough) {
+        p.bin = -1;
+        if (approach(p, {p.target}) < 0) p.job = Peep::Job::kIdle;
+        return true;
+    }
     // An intruder has no errands here: it stands until it is shot at or given a target.
     if (p.side && p.job == Peep::Job::kIdle) return true;
     if (p.partner && chats(p)) return true;

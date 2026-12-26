@@ -59,7 +59,7 @@ bool World::flee(Peep& p) {
     const int here = segment_of(p.x);
     // Who is at a deed or a fight stays.
     const bool stays = p.job == Peep::Job::kAttack || p.job == Peep::Job::kPlant || p.job == Peep::Job::kSmash ||
-                       p.job == Peep::Job::kMuster;
+                       p.job == Peep::Job::kMuster || p.job == Peep::Job::kThrough;
     if (p.crime < 0 || stays || p.job == Peep::Job::kFlee || p.job == Peep::Job::kLeave || !scared(p.deck, here))
         return false;
     // Down from the upper decks, up from the sub deck.

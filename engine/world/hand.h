@@ -158,7 +158,8 @@ public:
     // A row of so many in the build menu or window; the list stands on the panel with the buttons.
     static Rect row(int index, int rows, int ui_width = kScreenWidth, int ui_height = kScreenHeight);
 
-    int peep_under(const Camera& camera, const World& world) const;  // its number, -1: none
+    // Its number, -1: none. shift: what its x lacks to the cells the camera sees.
+    int peep_under(const Camera& camera, const World& world, int shift = 0) const;
     // The cell of the floor at the pointer, none above the horizon.
     std::optional<std::array<int, 2>> floor_under(const Camera& camera) const;
     // Nothing is in hand and none of its windows is up: a click means what lies under the pointer.

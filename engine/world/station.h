@@ -220,6 +220,13 @@ struct SecurityPose {
         float size;
         float age;  // rounds
     };
+    // A bulkhead that was broken open throws sparks (the exe, CBreachEffect 0x411AE0).
+    struct Forced {
+        float x;      // of the bulkhead, in grid units
+        int opened;   // Span::forced
+        float round;  // of the game
+    };
+    std::vector<Forced> forced;
     std::vector<Razed> razed;
     std::vector<Cell> cells;
     std::vector<Field> fields;
@@ -255,8 +262,8 @@ public:
     StationScene(const StationScene&) = delete;
     StationScene& operator=(const StationScene&) = delete;
 
-    // How far the bulkhead to the newest segment has opened, after place().
-    void slide(int bulkhead);
+    // How far the bulkhead to the newest segment has opened, and the forced ones (Span::forced), after place().
+    void slide(int bulkhead, const std::array<int, 2>& forced = {});
     // The plants of the bio deck.
     void plant(std::vector<PlantPose> plants);
     // The land of the bio deck, on which place() puts the crates down.
@@ -279,9 +286,11 @@ public:
     void analyse(std::vector<AnalyserPose> analysers);
     void range(std::vector<RangeRing> rings);
     // The rooms, crates or litter changed: the picture is built again from them. segments: the player's. deck: the one
-    // to draw, the sub or the entertainment deck.
+    // to draw, the sub or the entertainment deck. own: the player's part where segments reaches beyond it, for the
+    // bulkheads at its ends that are broken open.
     void place(const std::vector<RoomPlacement>& rooms, const std::vector<PortablePlacement>& portables,
-               const std::vector<Litter>& litter, const Span& segments = {}, bool ship = false, Deck deck = Deck::kSub);
+               const std::vector<Litter>& litter, const Span& segments = {}, bool ship = false, Deck deck = Deck::kSub,
+               const Span& own = {});
 
     // What the camera sees so many seconds into the mission, projected for a kSceneWidth x kSceneHeight picture.
     // opening: the script has run its opening block, which puts the crates down. The textures live as long as the
