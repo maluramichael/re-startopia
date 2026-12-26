@@ -107,6 +107,7 @@ size_t lavotron(World& of, int segment) {
                 of.add_room(at, room_footprint(at));
                 return of.rooms().size() - 1;
             } catch (const std::exception&) {
+                continue;  // taken
             }
         }
     check(false, "room for a lavotron");
