@@ -27,9 +27,6 @@ constexpr int kKingdom = 6;    // the folder of mission 7
 constexpr int kHoldDepth = 5;  // cells a cargo hold takes from its wall
 // A store this full loses what still comes in (it holds 100000).
 constexpr int kFullStore = 95000;
-// Interface pixels: a bulkhead is clicked this far from the edges, as its buttons come up around the pointer and the
-// panels lie over what of them reaches there.
-constexpr int kDoorMargin = 160;
 constexpr const char* kFood = "food_supply_crate";
 // The climate its food grows in, hot and wet, and how often and how long it looks after the bio deck.
 constexpr int kHot = 200, kWet = 200, kBioClicks = 36, kBioEvery = 20 * World::kRoundsPerSecond;
@@ -508,14 +505,8 @@ bool Autopilot::at_bulkhead(const StationPlay& play, int side, Lock what) {
     // On the bio deck the pointer has to be past the own land to be on the wall (Hand::bio_door_press).
     const int beyond = play.deck == Deck::kBio;
     const int end = side < 0 ? own.first_cell() - beyond : own.end_cell() - 1 + beyond;
-    const Layout& l = play.layout();
-    if (const std::optional<Point> door = find(play, 0, [&](const Vec3& at) {
-            if (cell_of(at.x) != end || cell_of(at.y) < 2 || cell_of(at.y) >= 14) return false;
-            const std::optional<std::array<int, 2>> seen = screen_of(play.seen(), at);
-            if (!seen) return false;
-            const int x = l.ui_x(static_cast<int>(l.x + (*seen)[0] * l.scale)),
-                      y = l.ui_y(static_cast<int>(l.y + (*seen)[1] * l.scale));
-            return x > kDoorMargin && x < l.ui_width - kDoorMargin && y > kDoorMargin && y < l.ui_height - kDoorMargin;
+    if (const std::optional<Point> door = find(play, 0, [=](const Vec3& at) {
+            return cell_of(at.x) == end && cell_of(at.y) >= 2 && cell_of(at.y) < 14;
         })) {
         send_({Input::Kind::kMove, (*door)[0], (*door)[1]});
         right_click();

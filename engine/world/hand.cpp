@@ -491,7 +491,7 @@ bool Hand::open_door(const World& world, int x, int edge) {
                                       : x < own.first_cell() + edge ? std::optional<int>(own.first - 1)
                                                                     : std::nullopt;
     if (!behind || world.locks(deck_, *behind).empty()) return false;
-    door_ = Door{*behind, ui_x_, ui_y_};
+    door_ = *behind;
     return true;
 }
 
@@ -505,17 +505,16 @@ bool Hand::bio_door_press(const Camera& camera, const World& world) {
 
 std::optional<Rect> Hand::door_button() const {
     if (!door_) return std::nullopt;
-    return Rect{std::max(0, std::min(ui_.ui_width - 128, door_->ui_x - 64)),
-                std::max(0, std::min(ui_.ui_height - 128, door_->ui_y - 64)), 128, 128};
+    return Rect{(ui_.ui_width - 128) / 2, (ui_.ui_height - 128) / 2, 128, 128};
 }
 
 std::vector<std::pair<Rect, Lock>> Hand::door_buttons(const World& world) const {
     std::vector<std::pair<Rect, Lock>> out;
     if (!door_) return out;
-    const std::vector<Lock> locks = world.locks(deck_, door_->segment);
+    const std::vector<Lock> locks = world.locks(deck_, *door_);
     Rect at = *door_button();
     const int wide = at.w * static_cast<int>(locks.size());
-    at.x = std::max(0, std::min(ui_.ui_width - wide, door_->ui_x - wide / 2));
+    at.x = (ui_.ui_width - wide) / 2;
     for (const Lock lock : locks) out.push_back({at, lock}), at.x += at.w;
     return out;
 }
@@ -880,7 +879,7 @@ bool Hand::press(const Camera& camera, World& world) {
         if (panel_at(ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) return false;
     }
     if (door_) {
-        const int segment = door_->segment;
+        const int segment = *door_;
         const std::vector<std::pair<Rect, Lock>> buttons = door_buttons(world);
         door_.reset();
         for (const auto& [at, lock] : buttons) {
@@ -1516,7 +1515,6 @@ void Hand::draw(const World& world, std::vector<Layer>& out) {
     draw_hold(world, out);
     draw_alien(world, out);
     draw_crate(world, out);
-    draw_door(world, out);
 }
 
 }  // namespace startopia

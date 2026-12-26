@@ -477,6 +477,61 @@ RE_TEST_DATA(war_the_switch_and_the_bulkhead_buttons) {
                    static_cast<int>(layout.y + (*seen)[1] * layout.scale));
         play.cancel();
     };
+    // Wherever the bulkhead stands in the picture, its buttons come up in the middle and can be pressed: the original
+    // centres them (0x569E10), so no panel at an edge hides them (STP-6287).
+    const auto at_edges = [&] {
+        const Camera before = play.camera;
+        const int seg = world.span(Deck::kSub).end();
+        for (int edge = 0; edge < 4; ++edge) {
+            const auto near_edge = [&](const std::array<int, 2>& p) {
+                const int ux = layout.ui_x(static_cast<int>(layout.x + p[0] * layout.scale)),
+                          uy = layout.ui_y(static_cast<int>(layout.y + p[1] * layout.scale));
+                if (ux < 0 || uy < 0 || ux >= layout.ui_width || uy >= layout.ui_height) return false;
+                return (edge == 0   ? ux
+                        : edge == 1 ? layout.ui_width - ux
+                        : edge == 2 ? uy
+                                    : layout.ui_height - uy) < 90;
+            };
+            // Moves the camera about until the right button on the bulkhead there brings them up.
+            const auto open = [&] {
+                for (int dx = -2400; dx <= 1600; dx += 100)
+                    for (int dy = -1600; dy <= 1600; dy += 100) {
+                        play.camera.position = {x + dx, y + dy, -1800};
+                        play.settle(100);
+                        for (int along = -5; along <= 5; ++along) {
+                            const auto p = screen_of(play.seen(), {x, y + along * kCellSize, 0});
+                            if (!p || !near_edge(*p)) continue;
+                            play.point(static_cast<int>(layout.x + (*p)[0] * layout.scale),
+                                       static_cast<int>(layout.y + (*p)[1] * layout.scale));
+                            play.cancel();
+                            if (!play.hand.door_buttons(world).empty()) return true;
+                            if (!play.hand.idle()) play.hand.cancel(world);
+                        }
+                    }
+                return false;
+            };
+            const std::string where = "edge " + std::to_string(edge);
+            check(open(), (where + ": buttons up").c_str());
+            const size_t offered = play.hand.door_buttons(world).size();
+            for (size_t i = 0; i < offered; ++i) {
+                if (i > 0) check(open(), (where + ": buttons up again").c_str());
+                const auto now = play.hand.door_buttons(world);
+                if (i >= now.size()) break;
+                const auto [rect, lock] = now[i];
+                check(std::abs(rect.y + rect.h / 2 - layout.ui_height / 2) <= 1, (where + ": in the middle").c_str());
+                // The management window lies over the middle: the button still gets the click.
+                if (edge == 0) play.roster.toggle(), play.settle(100);
+                click(rect, false);
+                if (edge == 0) check(play.roster.over(), "under the management window"), play.roster.toggle();
+                check(world.lock_order() && world.lock_order()->what == lock, (where + ": pressed").c_str());
+                world.order_lock(seg, Deck::kSub, Lock::kCancel);
+            }
+            if (!play.hand.idle()) play.hand.cancel(world);
+        }
+        play.camera = before;
+        play.settle(0);
+    };
+    at_edges();  // the button that breaks it open
     at_bulkhead();
     auto buttons = play.hand.door_buttons(world);
     check(buttons.size() == 1 && buttons[0].second == Lock::kBreach, "one button, to breach");
@@ -491,6 +546,8 @@ RE_TEST_DATA(war_the_switch_and_the_bulkhead_buttons) {
     check(buttons.size() == 2 && buttons[0].second == Lock::kCapture && buttons[1].second == Lock::kRelock,
           "take it or shut it");
     shot("war-capture-buttons");
+    if (!play.hand.idle()) play.hand.cancel(world);
+    at_edges();  // take it, shut it
 
     // Behind it the neighbour's segment, with what stands and walks there.
     World& foe = script.opponents()[0]->station();

@@ -150,7 +150,8 @@ public:
     // A merchant's ship lies in the star dock: it cannot be torn down then (the exe, 0x54C5A0).
     void docked(bool ship) { docked_ = ship; }
     std::optional<Rect> door_button() const;
-    // The buttons over the bulkhead, side by side, the first where door_button() is if it is the only one.
+    // The buttons of the bulkhead, side by side in the middle of the picture wherever the bulkhead is (the original
+    // centres its button each frame, 0x569E10); door_button() is where a single one stands.
     std::vector<std::pair<Rect, Lock>> door_buttons(const World& world) const;
     // Where they are in a window this many interface pixels large.
     static Rect slot(int index, int ui_width = kScreenWidth, int ui_height = kScreenHeight);
@@ -240,12 +241,8 @@ private:
     int factory_ = -1, hold_ = -1, category_ = -1, page_ = 0;
     int room_ = -1;                              // the room whose window is up
     bool demolishing_ = false, docked_ = false;  // its demolish button was pressed: the two bars are lit
-    struct Door {
-        int segment;     // behind the bulkhead
-        int ui_x, ui_y;  // of the pointer when its button came up
-    };
-    std::optional<Door> door_;
-    std::string tool_;  // the piece to set down; none while the plan itself is still open
+    std::optional<int> door_;                    // segment behind the bulkhead whose buttons are up
+    std::string tool_;                           // the piece to set down; none while the plan itself is still open
     std::vector<std::string> actions_, sounds_, notices_;
     std::optional<std::array<int, 2>> shortfall_;
     std::string dir_;

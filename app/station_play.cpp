@@ -187,8 +187,8 @@ Frame StationPlay::view(double seconds, bool opening) {
         hand.draw(world, out.layers);
     }
     if (!exterior && !bio && !panel.end_shown()) draw_targets(out.layers);
-    if (bio && !panel.end_shown()) hand.draw_door(world, out.layers);
     panel.draw(world, script, out.layers);
+    if (!exterior && !panel.end_shown()) hand.draw_door(world, out.layers);  // over the panels, as it takes the click
     if (!exterior && !panel.end_shown()) draw_pointer(out.layers);
     if (exterior) {
         out.triangles = exterior->view(shown_, seconds);
@@ -513,7 +513,12 @@ void StationPlay::press() {
     if (paused_) return;
     left_down_ = true;
     const int x = layout_.ui_x(mouse_x_), y = layout_.ui_y(mouse_y_);
-    if (panel.press(world, script, x, y)) {
+    // A bulkhead's buttons lie over everything in the middle of the picture, panels and windows included.
+    const std::vector<std::pair<Rect, Lock>> buttons = hand.door_buttons(world);
+    const bool on_door =
+        !exterior && !panel.end_shown() &&
+        std::any_of(buttons.begin(), buttons.end(), [&](const auto& b) { return b.first.contains(x, y); });
+    if (!on_door && panel.press(world, script, x, y)) {
         const MissionPanel::End end = panel.take_end();
         if (end == MissionPanel::End::kNextLevel) choice_ = Choice::kNextMission;
         if (end == MissionPanel::End::kReplay) choice_ = Choice::kRestart;
@@ -528,10 +533,7 @@ void StationPlay::press() {
         return;
     }
     if (exterior) return;
-    // A bulkhead's button lies over the land: a click on it is the hand's, one beside it closes it.
-    const std::vector<std::pair<Rect, Lock>> buttons = hand.door_buttons(world);
-    const bool on_door =
-        std::any_of(buttons.begin(), buttons.end(), [&](const auto& b) { return b.first.contains(x, y); });
+    // On the bio deck a click beside a bulkhead's buttons closes them.
     if (on_bio_deck() && !buttons.empty() && !on_door) hand.cancel(world);
     if (on_bio_deck() && !on_door) {
         // A crate under the pointer goes aboard, else a brush that is out raises.
@@ -548,7 +550,7 @@ void StationPlay::press() {
     }
     // The alien panel lies over the list.
     const bool on_alien = hand.peep() >= 0 && alien_window(layout_.ui_width).contains(x, y);
-    if (!on_alien && roster.press(world)) {
+    if (!on_alien && !on_door && roster.press(world)) {
         if (roster.open_tab() == Roster::Tab::kOverview) script.did("managementoverview");
         if (const std::optional<int> other = roster.take_foe_switch())
             script.set_foe(world, *other, !world.war().at(0, *other));
