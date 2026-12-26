@@ -197,6 +197,17 @@ void Land::set_target(Quantity what, int x, int y, float value, bool relative, i
     target->humidity = static_cast<uint8_t>(clamp_byte(humidity));
 }
 
+void Land::level(int x, int y, int radius, int height) {
+    // It drains the circle, writes the middle and smooths the rest towards it (0x41F080).
+    for (int row = std::max(0, y - radius + 1); row < std::min(kLandRows, y + radius); ++row)
+        for (int column = x - radius + 1; column < x + radius; ++column)
+            if ((column - x) * (column - x) + (row - y) * (row - y) < radius * radius)
+                set_water(cell(index(column, row)), 0);
+    cell(index(x, y)).height = static_cast<int16_t>(height);
+    ++revision_;
+    brush(Quantity::kHeight, x, y, static_cast<float>(radius), 0);
+}
+
 void Land::brush(Quantity what, int x, int y, float radius, float amount) {
     if (y < 0 || y >= kLandRows) return;
     const int reach = ftol(radius);

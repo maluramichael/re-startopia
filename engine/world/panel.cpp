@@ -88,18 +88,19 @@ const char* cargo_icon(const std::string& type, const std::string& content) {
 }
 
 std::string race_picture(const std::string& race) {
-    return race == "salt_hog"     ? "salthog"
-           : race == "zedem_monk" ? "zedem"
-           : race == "siren"      ? "sirenf"
-           : race == "male_siren" ? "sirenm"
-           : race == "turakken"   ? "turraken"
-           : race == "gem_slug"   ? "gemslug"
-                                  : race;
+    return race == "salt_hog"                          ? "salthog"
+           : race == "zedem_monk" || race == kPenitent ? "zedem"
+           : race == "siren"                           ? "sirenf"
+           : race == "male_siren"                      ? "sirenm"
+           : race == "turakken"                        ? "turraken"
+           : race == "gem_slug"                        ? "gemslug"
+                                                       : race;
 }
 
 std::string race_text(const std::string& race) {
     return race == "salt_hog"     ? "Salthog"
            : race == "zedem_monk" ? "zedem"
+           : race == kPenitent    ? "penancesuit"
            : race == "male_siren" ? "malesiren"
            : race == "turakken"   ? "scientist"
            : race == "gem_slug"   ? "gemslug"

@@ -200,6 +200,7 @@ Frame StationPlay::view(double seconds, bool opening) {
         scene.ground(&world.land());
         if (stale_ || built_ != deck) build();
         scene.plant(plant_poses(world, share));
+        scene.shrine(world.temple());
         scene.unpack({}), scene.guard({}), scene.analyse({}), scene.treat({}), scene.range({});
         scene.sky(sky(world, share));
         std::vector<Figure> walking = figures(world, share, Deck::kBio);

@@ -81,6 +81,8 @@ public:
     // One command of the original's stream (0x4B5180): bits 0-1 what (0 land, 1 water, 2 humidity, 3 temperature),
     // bits 2-4 the size less one, bit 6 smoothing, bit 7 raising.
     void command(int x, int y, uint8_t bits);
+    // Sets the spot to that height and lets the circle around it slide towards it over the next rounds.
+    void level(int x, int y, int radius, int height);
     // Water to a spot (positive) or away from it (negative, as far as it has any). It runs off over the next rounds.
     void add_water(int x, int y, int amount);
     // A meteor's crater (Terrain::Crater, 0x4B36F0): a bowl around the spot, deepest in the middle and nowhere higher

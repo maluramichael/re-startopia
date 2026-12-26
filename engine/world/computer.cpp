@@ -86,7 +86,7 @@ bool wants_more(const World& world, const std::string& race) {
                has < 3 + pieces({"lab_bench", "workstation", "microscope", "matter_replicator"});
     if (race == "siren" || race == "male_siren")
         return residents(world, "siren") + residents(world, "male_siren") < world.count("love_nest");
-    return false;  // ponytail: zedem monks work in temples, which the engine has none of
+    return false;  // ponytail: a computer player's temple comes with mission 8 (STP-6289)
 }
 
 // Which of its trader's goods is the crate it wishes for, -1: none any more.

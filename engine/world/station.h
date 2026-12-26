@@ -21,6 +21,7 @@ namespace startopia {
 class Land;
 class World;
 struct Litter;
+struct Temple;
 
 constexpr float kCellSize = 256;
 
@@ -85,6 +86,7 @@ struct Figure {
         kVermin,
         kPoliceScuzzer,
         kColumn,  // the Security Column
+        kSuit,  // a penitent
         kModels
     };
     Vec3 position;               // grid coordinates
@@ -272,6 +274,8 @@ public:
     void raise(std::vector<Rise> rises);
     // What the recyclers do; one that is not named here is at rest.
     void work(std::vector<RecyclerPose> recyclers);
+    // The stones of the Star Temple as they stand now.
+    void shrine(const Temple& temple);
     // Who is in the motels and lavotrons; one that is not named here is empty and shut.
     void occupy(std::vector<Occupancy> rooms);
     // The crates that move; place() is not given these.

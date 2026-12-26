@@ -599,7 +599,7 @@ Tasten 1 und 2, die Deckknöpfe und die Ringe der Karte wechseln das Deck; das S
 
 Offen: die übrigen Räume des Decks.
 
-Offen: Greys kommen in Mission 1 erst in der zweiten Etappe (`set grey_every 20`), die ohne Skript nicht erreicht wird. Soul und drunkness haben noch keinen Raum. Die Türen von Lavotron und Koje bewegen sich nicht, die Lifte sind stumm. Außerhalb der Schlange teilen sich Peeps beim Gehen ein Feld.
+Offen: Greys kommen in Mission 1 erst in der zweiten Etappe (`set grey_every 20`), die ohne Skript nicht erreicht wird. Drunkness hat noch keinen Raum, Soul nur den Star Temple. Die Türen von Lavotron und Koje bewegen sich nicht, die Lifte sind stumm. Außerhalb der Schlange teilen sich Peeps beim Gehen ein Feld.
 
 ## Recycler
 
@@ -771,6 +771,17 @@ walking to it.
 The model `lab\bin.SSM` with its lid of 42 frames is never drawn by the original: its table of furniture models (`0x5DD250`) has no entry for the analysis bin, and no mission places one. It cannot be researched (`Tech00.csv`), so the engine does not offer it either; a laboratory needs a door and the projector.
 
 Assumed: the disguise a spy arrives in. Missing: what was discovered in earlier missions is not carried over.
+
+## Star Temple
+
+`world/temple.cpp` holds the whole temple; the rules are in `docs/mechanik.md`, "Star Temple".
+
+- The temple is a room of type `temple` like any other, so that drawing, saving and tearing down come for free. Only the monks place it.
+- Its state is `World::Temple`: which of the twelve stones stand, how high each still hangs, and how far an ascension is. Everything else is read from the peeps: who kneels, who fetches a stone, who waits for a blessing.
+- Inside the temple a peep is not on the cell grid: `Peep::act` says what it is at, `Peep::spot` from where to where it walks, in 256ths of a cell, `Peep::stride` how far it has got.
+- A penitent is the peep itself with the race `penance_suit`; the script counts it as that race.
+- Drawing: the altar and its crystal are part of the static scene, the stones are drawn each picture at their height (`StationScene::shrine`). Stone n is the mesh `temple(n+1)` of `temple/temple.SSM`.
+- Test: `temple_from_the_first_stone_to_the_ascension`, with `STARTOPIA_SHOTS` set it writes `temple.bmp` and `ascension.bmp`.
 
 ## Events
 

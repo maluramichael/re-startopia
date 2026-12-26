@@ -139,7 +139,8 @@ static void archive(Archive& a, Peep& p) {
     archive(a, static_cast<Talker&>(p));
     a(p.race, p.resident, p.needs, p.money, p.job, p.target, p.busy, p.since, p.place, p.talent, p.disease, p.transport,
       p.patient, p.cured, p.crime, p.thieving, p.rank, p.learns, p.skin, p.strength, p.wrapper, p.drops_after, p.bin,
-      p.came, p.stride, p.spy, p.acts, p.halted, p.own, p.side, p.marked, p.noticed);
+      p.came, p.stride, p.spy, p.acts, p.halted, p.own, p.side, p.marked, p.noticed, p.act, p.charge, p.spot);
+    if (p.act < Peep::kVisits || p.act > Peep::kKneels) a.fail("somebody at an unknown thing in the temple");
 }
 
 static void archive(Archive& a, Litter& l) {
@@ -195,6 +196,7 @@ void World::archive(Archive& a) {
         a(p.number, p.type, p.x, p.y, p.heading, p.size, p.before, p.full, p.state, p.harvest);
         if (p.type < 0 || p.type >= kPlantTypes) a.fail("an unknown plant");
     });
+    a(temple_.stones, temple_.removing, temple_.height, temple_.state, temple_.progress, ascensions_);
     land_.archive(a);
     if (!a.loading()) return;
     crate_shows_.clear();  // only for the picture, not in the file

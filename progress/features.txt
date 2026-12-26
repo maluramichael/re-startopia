@@ -56,6 +56,7 @@ Station | Textures and light of the first segment like the original | station_mi
 Station | Hull, bio doors, hub and space seen from outside | station_exterior
 Station | Collector plasma ball and lightning, node ring, blinking lights | station_mission_1
 Station | Three decks of sixteen segments | -
+Station | Star Temple: monks, penitents and the ascension ritual | temple_from_the_first_stone_to_the_ascension
 Station | Open and close segment doors | world_second_segment_is_used,world_segment_before_the_first_is_used,station_both_segments,station_left_bulkhead,mission_1_is_won
 Station | Opening a segment costs the mission's price | station_bulkhead_price
 Station | Bulkheads are bought deck by deck, on the bio deck too | world_bulkheads_are_bought_deck_by_deck,world_the_tuning_can_ask_for_all_decks_first,autopilot_wins_mission_6

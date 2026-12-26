@@ -269,7 +269,23 @@ constexpr int kClimbRounds = 6, kDiveRounds = 5;
 
 // A visitor or, once hired, a resident.
 struct Peep : Talker {
-    enum class Job { kIdle, kGo, kUse, kLeave, kAttack, kPlant, kFlee, kPanic, kSmash, kGarden, kMuster, kThrough };
+    enum class Job {
+        kIdle,
+        kGo,
+        kUse,
+        kLeave,
+        kAttack,
+        kPlant,
+        kFlee,
+        kPanic,
+        kSmash,
+        kGarden,
+        kMuster,
+        kThrough,
+        kBuildTemple
+    };
+    // What somebody in the Star Temple is at (temple.cpp): a visitor, anybody on the way out, a monk, a penitent.
+    enum Act { kVisits, kLeaves, kWanders, kComes, kBlesses, kFetches, kPuts, kPraises, kKneels };
     enum Spy { kNoSpy, kAssassin, kSaboteur };
     std::string race;  // as in the scripts: "salt_hog", "grey", "male_siren"
     bool resident = false;
@@ -311,7 +327,27 @@ struct Peep : Talker {
     int side = 0;
     std::array<int, 4> marked{};  // how many fighters of each side are to shoot at it, up to kMarkMost
     int noticed = -1;             // the segment in which an intruder has been marked by itself
+    // In the Star Temple. place is then a visitor's step of prayer, or the stone of a monk or a penitent; stride counts
+    // the rounds of the walk from the first spot to the second, 256 to a cell.
+    int act = kVisits;
+    int charge = 0;  // a monk: the number of the visitor it blesses
+    std::array<int, 4> spot{};
 };
+// The converted, in their penance suits.
+constexpr const char* kPenitent = "penance_suit";
+constexpr int kTempleStones = 12, kTempleVisitors = 4;
+// The Star Temple's stones and where the ascension is. Stone n stands where the mesh "temple(n+1)" of the model is.
+struct Temple {
+    int stones = 0, removing = 0;             // bit n: stone n is there; it is on its way out
+    std::array<int, kTempleStones> height{};  // above its place, 0: it stands
+    int state = 0, progress = 0;              // 0 waiting, 1 the ritual, 2 the penitents rise, 3 they fade
+};
+// A spot around the middle of the temple in 256ths of a cell, the angle in 1024 a turn from +x towards +y; the angle
+// of a stone; where somebody in the temple is, in cells, and whether it is still walking there.
+std::array<int, 2> temple_spot(const Room& temple, float angle, int radius);
+float temple_stone_angle(int stone);
+std::array<float, 2> temple_position(const Peep& p, float more = 0);
+bool temple_walks(const Peep& p);
 // What a convict has to serve, in steps of so many rounds in its cell each.
 constexpr int kSentence = 50, kSentenceRounds = 8;
 // Rounds in which the door of a cell opens or shuts.
@@ -626,6 +662,10 @@ public:
     int usual_price(const Room& room) const;
     // The script's place_peep: it comes out of the port.
     void add_peep(const Guest& guest);
+    const Temple& temple() const { return temple_; }
+    int temple_room() const;   // an index into rooms(), -1: no temple
+    int temple_monks() const;  // hired zedem monks
+    int ascensions() const { return ascensions_; }
     // How long a doctor of that skill treats at one of the pieces for the hard cases (dispenser, medi_bed,
     // x_ray_machine).
     static int piece_rounds(const std::string& type, int skill);
@@ -910,7 +950,20 @@ private:
     void ruin(PortablePlacement& crate) const;       // now it is damaged goods
     int gate(const Room& hold) const;                // the cell a scuzzer hands a crate over from
     bool afford(int cost);
-    void appear(Peep p, const std::vector<int>& needs);             // at the port
+    void appear(Peep p, const std::vector<int>& needs);  // at the port
+    // temple.cpp
+    bool stones_ready() const;  // all twelve, and twelve penitents to kneel before them
+    int temple_visitors() const;
+    std::optional<std::array<int, 2>> temple_site() const;
+    bool seek_temple(Peep& p);
+    void raise_temple(Peep& p);
+    void enter_temple(Peep& p);
+    void leave_temple(Peep& p);
+    void worship(Peep& p);
+    void bless(Peep& p);
+    void tend_temple();
+    Temple temple_;
+    int ascensions_ = 0;
     static void tally(std::array<int, 32>& counts, const Peep& p);  // by the transports it belongs to
     // One step of a walk towards the nearest of the cells: 1 there, 0 under way, -1 no way.
     int approach(Walker& w, const std::vector<int>& goals);

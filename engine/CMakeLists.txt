@@ -52,6 +52,7 @@ add_library(startopia_engine STATIC
   world/research.cpp
   world/sickbay.cpp
   world/station.cpp
+  world/temple.cpp
   world/world.cpp)
 target_include_directories(startopia_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(startopia_engine PUBLIC anvil::core)

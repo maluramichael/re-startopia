@@ -855,6 +855,7 @@ void World::step() {
         if (rooms_[i].at.type == "cargo_bay" && rooms_[i].built()) sort_cargo(i);
     end_auctions();
     arrive();
+    tend_temple();
     for (size_t i = 0; i < peeps_.size();)
         if (run(peeps_[i]))
             ++i;

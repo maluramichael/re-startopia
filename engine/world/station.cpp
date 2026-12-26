@@ -538,6 +538,7 @@ const RoomModel& room_model(const std::string& type) {
         {"plaza_bench", "plaza/", "bench.ssm", {}},
         {"plaza_lamp", "plaza/", "streetlamp.ssm", {}},
         {"litter_bin", "bin/", "bin.SSM", {}},
+        {"temple", "temple/", "temple.SSM", {"alter", "crystal"}},
     };
     for (const RoomModel& model : models)
         if (type == model.type) return model;
@@ -741,6 +742,8 @@ RigidRoom build_rigid(Builder& scene, const std::string& data, const RoomPlaceme
     const bool pit = scene.pit(folder, model.file, pit_centre);
     const Vec3 shift = at.rotate(pit_centre);
     at.offset = {at.offset.x - shift.x, at.offset.y - shift.y, 0};
+    // The monks level the land under their temple to the sea's height.
+    if (room.type == "temple") at.offset.z = -kLandWaterLevel;
     std::vector<std::string> only = model.only;
     // Once it is built its droid and barrier move: StationScene::view().
     if (room.type == "cargo_bay" && room.stage >= kStageBuilt) {
@@ -913,9 +916,13 @@ struct StationScene::Parts {
         int x, y, thing;
         Transform at;
     };
-    std::vector<Recycler> recyclers;          // the finished ones
-    std::vector<Recycler> holds;              // and cargo holds
-    std::vector<Recycler> motels, lavotrons;  // and the rooms that show who is in
+    std::vector<Recycler> recyclers;  // the finished ones
+    std::vector<Recycler> holds;      // and cargo holds
+    std::vector<Recycler> temples;
+    Temple shrine;
+    Model temple;
+    std::vector<std::vector<const Image*>> temple_pictures;  // per mesh and submesh
+    std::vector<Recycler> motels, lavotrons;                 // and the rooms that show who is in
     std::vector<Occupancy> occupied;
     Model motel, lavotron;
     std::vector<std::vector<const Image*>> motel_pictures, lavotron_pictures;  // per mesh and submesh
@@ -984,7 +991,8 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
                                           {"", "gem slug.ssm", ""},
                                           {"vermin/", "wreevilat.SSM", "wreevilat"},
                                           {"", "policescutter.SSM", "scut"},
-                                          {"gunner/", "gunner.SSM", "gunner body"}};
+                                          {"gunner/", "gunner.SSM", "gunner body"},
+                                          {"", "penance suit.ssm", "body"}};  // the others are boxes of its skeleton
     for (int i = 0; i < Figure::kModels; ++i) {
         const auto& [folder, file, only] = kActors[i];
         Model& model = parts_->actors[i] = load_ssm(read_file(parts_->data + folder + file));
@@ -1016,6 +1024,7 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
     };
     room_parts(parts_->motel, "Hotels/", "1star.SSM", parts_->motel_pictures);
     room_parts(parts_->lavotron, "refresh/", "refresh.SSM", parts_->lavotron_pictures);
+    room_parts(parts_->temple, "temple/", "temple.SSM", parts_->temple_pictures);
     parts_->window_dark = &load_texture(parts_->textures, parts_->data, parts_->data + "Hotels/", "windowoff.tga");
     parts_->cargo = load_ssm(read_file(parts_->data + "Cargo/cargo.SSM"));
     for (const Mesh& mesh : parts_->cargo.meshes) {
@@ -1075,7 +1084,8 @@ Figure::Model model_of(const std::string& race) {
                                                                  {"gor", Figure::kGor},
                                                                  {"karmarama", Figure::kKarmarama},
                                                                  {"turakken", Figure::kTurakken},
-                                                                 {"gem_slug", Figure::kGemSlug}};
+                                                                 {"gem_slug", Figure::kGemSlug},
+                                                                 {kPenitent, Figure::kSuit}};
     for (const auto& [name, model] : kModels)
         if (race == name) return model;
     return Figure::kSaltHog;
@@ -1091,7 +1101,8 @@ const char* name_key(const std::string& race) {
                                                              {"gor", "gor"},
                                                              {"karmarama", "karmarama"},
                                                              {"turakken", "scientist"},
-                                                             {"gem_slug", "gemslug"}};
+                                                             {"gem_slug", "gemslug"},
+                                                             {kPenitent, "penancesuit"}};
     for (const auto& [name, key] : kKeys)
         if (race == name) return key;
     return "Salthog";
@@ -1339,7 +1350,22 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
         // The exe, 0x42DDC0: who stands where it is dangerous cowers, if its model can.
         if (!walking && std::strcmp(figure.take, "Stand") == 0 && world.scared(p.deck, segment_of(p.x)))
             figure.take = kCowers;
-        if (room == "securitycontrol" || room == "brig" || room == "love_nest") {
+        if (room == "temple") {
+            const std::array<float, 2> at = temple_position(p, fraction);
+            figure.position = {at[0] * kCellSize, at[1] * kCellSize, 0};
+            figure.position.z = -ground_height(world.land(), figure.position.x, figure.position.y);
+            const bool gesture = p.act == Peep::kBlesses || p.act == Peep::kPuts;
+            figure.take = temple_walks(p)           ? "Walk"
+                          : p.act == Peep::kPraises ? "ritual1"
+                          : gesture                 ? "convert"
+                                                    : "Stand";
+            // The twelve rise and spin (0x47ADD0), 20 units for each of the original's ticks.
+            if (p.act == Peep::kKneels && world.temple().state >= 2) {
+                const float up = static_cast<float>(world.temple().progress) / 4 + fraction;
+                figure.position.z -= 20 * up;
+                figure.heading = (figure.heading + static_cast<int>(64 * up)) & 2047;
+            }
+        } else if (room == "securitycontrol" || room == "brig" || room == "love_nest") {
             // To its seat or into the cell, where it stays in sight until the door is shut, and out again.
             const std::array<float, 2> to = world.inside(p);
             const int way = std::max(1, world.walk_in(p));
@@ -1738,6 +1764,10 @@ void StationScene::treat(std::vector<MedidroidPose> medidroids) {
     parts_->droids = std::move(medidroids);
 }
 
+void StationScene::shrine(const Temple& temple) {
+    parts_->shrine = temple;
+}
+
 void StationScene::work(std::vector<RecyclerPose> recyclers) {
     parts_->poses = std::move(recyclers);
 }
@@ -1805,6 +1835,7 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
     parts->blinking.clear();
     parts->things.clear();
     parts->recyclers.clear();
+    parts->temples.clear();
     parts->holds.clear();
     parts->motels.clear();
     parts->lavotrons.clear();
@@ -2010,6 +2041,8 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
             parts->recyclers.push_back({room.x, room.y, static_cast<int>(parts->things.size()), at});
         if (built && room.type == "cargo_bay")
             parts->holds.push_back({room.x, room.y, static_cast<int>(parts->things.size()), at});
+        if (built && room.type == "temple")
+            parts->temples.push_back({room.x, room.y, static_cast<int>(parts->things.size()), at});
         if (built && (room.type == "hotel_one" || room.type == "lavotron"))
             (room.type == "lavotron" ? parts->lavotrons : parts->motels)
                 .push_back({room.x, room.y, static_cast<int>(parts->things.size()), at});
@@ -2529,6 +2562,17 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
         emit(mesh, pictures, at, nullptr, parts_->lamps, posed);
         for (size_t i = first; i < posed.size(); ++i) posed[i].thing = thing;
     };
+    // A stone hangs that high over its place while it comes down or goes again.
+    for (const Parts::Recycler& r : parts_->temples)
+        for (size_t m = 0; m < parts_->temple.meshes.size(); ++m) {
+            const std::string& name = parts_->temple.meshes[m].name;
+            if (name.compare(0, 6, "temple") != 0) continue;
+            const int stone = std::stoi(name.substr(6)) - 1;
+            if (!(parts_->shrine.stones >> stone & 1)) continue;
+            Transform at = r.at;
+            at.offset.z -= static_cast<float>(parts_->shrine.height.at(static_cast<size_t>(stone)));
+            room_part(parts_->temple.meshes[m], parts_->temple_pictures[m], at, r.thing);
+        }
     // The exe, 0x625670: the motel's door turns half around while its upper half rises and its lower half sinks, each
     // by its own height. A window "roomNN" is lit while somebody is in compartment NN.
     for (const Parts::Recycler& r : parts_->motels) {

@@ -25,6 +25,8 @@ constexpr Service kServices[] = {
     {"shop_general", kFun, "CUTOFF_BORED", "MOOD_INC_SHOPPING_GENERAL"},
     {"shop_music", kFun, "CUTOFF_BORED", "MOOD_INC_SHOPPING_MUSIC"},
     {"love_nest", kLove, "CUTOFF_HORNY", "MOOD_INC_LOVING"},
+    // assumption: the original weighs the temple with the other rooms; here a soul below CUTOFF_BORED seeks it.
+    {"temple", kSoul, "CUTOFF_BORED", "MOOD_INC_TEMPLE"},
 };
 // The diseases in the order of the exe's numbers (0x5C44D0), from 1 on, as the moods files name them.
 constexpr const char* kDiseaseNames[kDiseases] = {"EXPLODYHEAD", "BLOTCHYGREEN",      "SPACEPLAGUE", "ALIENSPAWN",
@@ -123,6 +125,7 @@ bool hidden(const World& world, const Peep& p) {
 
 std::array<float, 2> World::inside(const Peep& p) const {
     const Room& room = rooms_[static_cast<size_t>(p.target)];
+    if (room.at.type == "temple") return temple_position(p);
     if (workplace(room.at.type) && p.place >= 0) {
         // The four sides of the machine, which stands a cell in front of the room's middle (the exe, 0x46A540).
         const auto& front = kOut[(room.at.quarter_turns + 2) & 3];
@@ -255,7 +258,7 @@ int World::promote_price(const Peep& p) const {
 bool World::hire(int number) {
     Peep* p = peep(number);
     // assumption: nobody who has a sentence to serve can be hired.
-    if (!p || p->resident || p->side || p->crime < 0 || !afford(hire_price(*p))) return false;
+    if (!p || p->resident || p->side || p->crime < 0 || p->race == kPenitent || !afford(hire_price(*p))) return false;
     p->resident = true;
     change(*p, data_.mood("MOOD_HIRED", p->race));
     if (p->job == Peep::Job::kLeave) p->job = Peep::Job::kIdle;
@@ -513,6 +516,8 @@ int World::wish(const Peep& p) const {
         if (need > lowest) continue;
         // A Siren does not seek love where she would be the one to give it.
         if (s.need == kLove && p.resident && siren(p)) continue;
+        // A hired monk works in the temple.
+        if (s.need == kSoul && p.resident && p.race == "zedem_monk") continue;
         for (int i = 0; i < static_cast<int>(rooms_.size()); ++i) {
             const Room& r = rooms_[static_cast<size_t>(i)];
             // The cutoff is only looked up where there is such a room.
@@ -556,6 +561,7 @@ bool World::offers(int room) const {
     const Room& r = rooms_[static_cast<size_t>(room)];
     if (!r.working()) return false;
     if (r.at.type == "love_nest") return staffed(room);
+    if (r.at.type == "temple") return temple_visitors() < kTempleVisitors;
     if (shop(r.at.type) && !r.units)
         return energy.stored >=
                tuned(r.at.type == "shop_music" ? "SHOP_STOCK_RECHARGE_COST_MUSIC" : "SHOP_STOCK_RECHARGE_COST_GENERAL",
@@ -675,6 +681,13 @@ void World::recycle(Peep& p) {
 // What to do next: leave, or go to the room for the lowest need that has one.
 void World::choose(Peep& p) {
     if (p.crime < 0 || p.spy) return plot(p);
+    if (p.race == kPenitent) {
+        // To kneel, once they are twelve and the stones stand (the exe, 0x439DF0).
+        const int temple = temple_room();
+        if (temple >= 0 && !locked(Deck::kBio) && temple_.state < 2 && stones_ready())
+            p.job = Peep::Job::kGo, p.target = temple, p.place = -1, p.since = -1;
+        return;
+    }
     p.patient = ill(p);
     if (p.patient) {
         const int bay = bay_for(p);
@@ -688,6 +701,10 @@ void World::choose(Peep& p) {
     }
     const int best = wish(p);
     if (best < 0) {
+        if (p.resident && p.race == "zedem_monk") {
+            seek_temple(p);
+            return;
+        }
         if (p.resident && siren(p)) {
             // A hired Siren takes the chair of a love nest without one.
             const Ways to = ways(p.deck, p.x, p.y);
@@ -918,6 +935,17 @@ bool World::run(Peep& p) {
     fade(p);
     if (p.job != Peep::Job::kIdle) p.idle = 0;
 
+    if (p.job == Peep::Job::kUse && rooms_[static_cast<size_t>(p.target)].at.type == "temple") {
+        worship(p);
+        return true;
+    }
+    if (p.job == Peep::Job::kBuildTemple) {
+        if (p.walked < kRoundsPerCell)
+            ++p.walked;
+        else
+            raise_temple(p);
+        return true;
+    }
     if (p.job == Peep::Job::kUse && rooms_[static_cast<size_t>(p.target)].at.type == "sick_bay") {
         attend(p);
         return true;
@@ -1045,7 +1073,8 @@ bool World::run(Peep& p) {
         if (p.crime >= 0 && !p.spy && chats(p)) return true;
         // The work of a resident is in the engineering deck; only the Sirens have theirs elsewhere.
         // assumption: not while it is dangerous down there, or it would ride up and down all the time.
-        if (p.resident && !siren(p) && p.deck != Deck::kSub && !scared(Deck::kSub, segment_of(p.x))) {
+        if (p.resident && !siren(p) && p.race != "zedem_monk" && p.deck != Deck::kSub &&
+            !scared(Deck::kSub, segment_of(p.x))) {
             ride(p, Deck::kSub);
             return true;
         }
@@ -1085,6 +1114,13 @@ bool World::run(Peep& p) {
     const bool sick_bay = room.at.type == "sick_bay";
     if (room.at.deck != p.deck) {
         if (locked(room.at.deck) || ride(p, room.at.deck) < 0) p.job = Peep::Job::kIdle;
+        return true;
+    }
+    if (room.at.type == "temple") {
+        const bool visits = p.race != kPenitent && !(p.resident && p.race == "zedem_monk");
+        const int there = room.working() && (!visits || offers(p.target)) ? approach(p, entrances(room)) : -1;
+        if (there > 0) enter_temple(p);
+        if (there < 0) p.job = Peep::Job::kIdle;
         return true;
     }
     if (room.at.type == "love_nest" && p.resident && siren(p)) {

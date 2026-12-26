@@ -531,6 +531,8 @@ int MissionRun::value(const World& world, const Words& w) const {
     // than eight before Arona comes. assumption: it counts what normal_peep_count counts.
     if (name == "peep_count" || name == "normal_peep_count") return static_cast<int>(world.peeps().size());
     if (name == "resident_count") return world.resident_count();
+    if (name == "residentmonkscount") return world.temple_monks();  // hired zedem (the exe, 0x4F3F50)
+    if (name == "num_ascensions") return world.ascensions();
     if (name == "scutter_count") return world.scutter_count();
     // Both kinds of rubbish (the exe, 0x4F3F40).
     if (name == "junk_count") return world.cargo("junk") + static_cast<int>(world.litter().size());
