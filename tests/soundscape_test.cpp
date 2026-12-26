@@ -193,3 +193,21 @@ RE_TEST(voice_starts_in_the_middle_and_takes_a_volume) {
     voice.stop();
     recording_mixer() = nullptr;
 }
+
+// -showcase-nomusic: a muted voice adds nothing, and runs as before.
+RE_TEST(muted_voice_plays_without_a_sound) {
+    recording_mixer() = std::make_unique<Mixer>();
+    Audio audio;
+    audio.channels = 1, audio.rate = 100;
+    audio.samples = {1000, 1000, 1000, 1000};
+    Voice voice;
+    voice.mute();
+    voice.play(audio, false);
+    voice.set_volume(0.5f);
+    int16_t out[4] = {1, 1, 1, 1};
+    recording_mixer()->render(out, 2, 100);
+    check(out[0] == 0 && out[3] == 0, "silent, whatever volume is asked for");
+    check(voice.playing() && std::abs(voice.played() - 0.02) < 1e-9, "it plays on");
+    voice.stop();
+    recording_mixer() = nullptr;
+}

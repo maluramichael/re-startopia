@@ -130,7 +130,8 @@ RE_TEST(launcher_has_a_control_for_every_switch_and_setting) {
         check(keys.count(entry.first) == 1, "the launcher has the setting " + entry.first);
     check(one_time == std::set<std::string>{"station", "outside", "pause", "texture", "shot", "quit", "background",
                                             "playintro", "credits", "autopilot", "showcase", "showcase_window",
-                                            "showcase_speed", "showcase_sound", "showcase_hold", "showcase_record"},
+                                            "showcase_speed", "showcase_sound", "showcase_hold", "showcase_record",
+                                            "showcase_nomusic"},
           "only these count for one start");
     check(ui::theme_problems(launcher::theme()).empty(), "the colours can be read");
 }
@@ -165,14 +166,15 @@ RE_TEST(launcher_command_line_is_read_by_the_engine) {
     rig.set("showcase_speed", "max");
     rig.set("showcase_sound", "1");
     rig.set("showcase_hold", "1");
+    rig.set("showcase_nomusic", "1");
     const Options o = rig.engine_reads();
     check(o.language == "German" && o.profiles == "my profiles.txt", "paths");
     check(o.skip_intro && o.renderer == "gdi" && o.station == 3 && o.outside && o.pause, "switches");
     check(o.texture == "data/a b.ddt" && o.shot == "a picture.bmp" && o.quit && o.background && o.autopilot &&
               o.play_intro == 3 && o.credits == 20,
           "developer switches");
-    check(o.showcase && o.showcase_hold && o.showcase_sound && o.speed == 1 && o.tile[0] == 10 && o.tile[2] == 800 &&
-              o.tile[3] == 600,
+    check(o.showcase && o.showcase_hold && o.showcase_nomusic && o.showcase_sound && o.speed == 1 && o.tile[0] == 10 &&
+              o.tile[2] == 800 && o.tile[3] == 600,
           "showcase switches, at 1x with sound");
     rig.set("showcase_sound", "0");
     check(rig.engine_reads().speed == 0, "as fast as it can");

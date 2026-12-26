@@ -153,6 +153,7 @@ void Launcher::declare() {
     speed.arg.none = "1";
     once("autopilot", Kind::Check, "showcase_sound", "Showcase with sound (at 1x)").as_flag({"-showcase-sound"});
     once("autopilot", Kind::Check, "showcase_hold", "Keep the window at the end").as_flag({"-showcase-hold"});
+    once("autopilot", Kind::Check, "showcase_nomusic", "No music (for videos)").as_flag({"-showcase-nomusic"});
     Control& record = once("autopilot", Kind::Path, "showcase_record", "Record the run to");
     record.path_kind = PathKind::SaveFile;
     record.filter = "Video|*.mp4";

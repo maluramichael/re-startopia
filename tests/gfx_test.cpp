@@ -276,7 +276,8 @@ RE_TEST_DATA(app_records_the_autopilot) {
     }
     const std::string video = temp_folder() + "run.mp4";
     std::remove(video.c_str());
-    check(run_app("-game \"" + game_dir + "/app\" -showcase-record \"" + video + "\" -showcase-speed 128"),
+    check(run_app("-game \"" + game_dir + "/app\" -showcase-record \"" + video +
+                  "\" -showcase-nomusic -showcase-speed 128"),
           "mission 1 is filmed to its end");
     check(read_file(video).size() > 100000, "a video");
 #endif

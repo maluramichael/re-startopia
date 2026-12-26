@@ -35,11 +35,6 @@ constexpr int kCampaign[] = {1, 2, 3, 11, 12, 5, 6, 7, 8, 9};
 constexpr int kPlayable = 9;
 constexpr int kTutorialFolder = 30, kTutorialCount = 5;
 
-int number_of(int folder) {
-    const auto found = std::find(std::begin(kCampaign), std::end(kCampaign), folder);
-    return found == std::end(kCampaign) ? 0 : static_cast<int>(found - std::begin(kCampaign)) + 1;
-}
-
 // Parts of the atlas data/Interface/FrontEnd/32buttons*.tga: idle, pointed at, pressed.
 constexpr Rect kWideSprite[3] = {{11, 1, 225, 35}, {11, 37, 225, 35}, {11, 73, 225, 35}};
 constexpr Rect kSmallSprite[3] = {{129, 163, 114, 37}, {129, 201, 114, 37}, {10, 217, 114, 37}};
@@ -150,13 +145,18 @@ void framed(Image& target, const Rect& r, uint32_t border, uint32_t inside) {
 
 }  // namespace
 
+int mission_number(int folder) {
+    const auto found = std::find(std::begin(kCampaign), std::end(kCampaign), folder);
+    return found == std::end(kCampaign) ? 0 : static_cast<int>(found - std::begin(kCampaign)) + 1;
+}
+
 int next_mission(int folder) {
-    const int number = number_of(folder);
+    const int number = mission_number(folder);
     return number > 0 && number < kPlayable ? kCampaign[number] : 0;
 }
 
 bool ends_campaign(int folder) {
-    return number_of(folder) == static_cast<int>(std::size(kCampaign));
+    return mission_number(folder) == static_cast<int>(std::size(kCampaign));
 }
 
 FrontEnd::FrontEnd(const std::string& game_dir, const std::string& language, std::string profile_file)
@@ -214,7 +214,8 @@ std::vector<Mission> FrontEnd::levels() const {
     for (const std::string& name : folders_in(game_dir_ + "/missions")) {
         if (name.size() != 2 || name.find_first_not_of("0123456789") != std::string::npos) continue;
         if (!path_exists(game_dir_ + "/missions/" + name + "/mish" + name + ".txt")) continue;
-        const int folder = std::atoi(name.c_str()), number = number_of(folder), tutorial = folder - kTutorialFolder;
+        const int folder = std::atoi(name.c_str()), number = mission_number(folder),
+                  tutorial = folder - kTutorialFolder;
         const std::string title = number ? text("Missions.Mish" + std::to_string(number))
                                   : tutorial >= 0 && tutorial < kTutorialCount
                                       ? text("Missions.TMish" + std::to_string(tutorial))
@@ -230,7 +231,7 @@ std::vector<Mission> FrontEnd::levels() const {
 }
 
 void FrontEnd::won(int folder) {
-    const int number = number_of(folder);
+    const int number = mission_number(folder);
     if (!number || current_.empty()) return;
     int& open = open_[current_];
     const int next = std::min(static_cast<int>(std::size(kCampaign)), number + 1);

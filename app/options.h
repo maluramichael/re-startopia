@@ -15,6 +15,7 @@ struct Options {
     double credits = -1;     // the credits from this second on, -1: not asked for
     // -showcase: the autopilot to watch, in a window at tile (x, y, width, height; width 0: not given).
     bool showcase = false, showcase_sound = false, showcase_hold = false;
+    bool showcase_nomusic = false;  // -showcase-nomusic: no music, also none of a film; effects and speech stay
     int tile[4] = {0, 0, 0, 0};
     int speed = 1;       // -showcase-speed: the run so many times as fast, 0: as fast as it can
     std::string record;  // -showcase-record: the video of the run

@@ -45,6 +45,7 @@ With "Teleporter for testers" on (launcher, page Game) there is one more tab, Te
 | `-showcase` | the autopilot to watch: a caption with its step, `+` and `-` change the speed, Esc ends it, ten seconds after the win the window closes |
 | `-showcase-window 0,0,960,570`, `-showcase-speed max`, `-showcase-sound`, `-showcase-hold` | its place on the screen, its speed (1 to 128 or `max`), sound (at 1x), keep the window open |
 | `-showcase-record run.mp4` | film the run unseen: 1920x1080 with sound, needs `ffmpeg` in PATH and Direct3D 9 |
+| `-showcase-nomusic` | no music in menus, missions and credits, and no films; effects and speech stay |
 | `-mode window\|borderless\|fullscreen`, `-res 2560x1440` | window |
 | `-uiscale 2`, `-integer 0`, `-borders black` | interface scale, fractional scale, borders of the loading screen |
 | `-language German` | another language of your installation, as under Options |

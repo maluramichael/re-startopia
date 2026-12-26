@@ -75,6 +75,8 @@ Options parse(int argc, const char* const* argv) {
             o.showcase_sound = true;
         else if (a == "-showcase-hold")
             o.showcase_hold = true;
+        else if (a == "-showcase-nomusic")
+            o.showcase_nomusic = true;
         else if (a == "-showcase-record" && has_value)
             o.record = argv[++i];
         else if (a == "-showcase-window" && has_value) {

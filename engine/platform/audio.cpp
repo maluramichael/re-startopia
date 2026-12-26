@@ -127,7 +127,7 @@ void Voice::play(Audio audio, bool loop, double from) {
     stop();
     if (audio.samples.empty() || audio.channels < 1 || audio.rate < 1) return;
     const double first = std::max(from, 0.0) * audio.rate;
-    track_ = std::make_shared<Track>(Track{std::move(audio), loop, first});
+    track_ = std::make_shared<Track>(Track{std::move(audio), loop, first, muted_ ? 0.0f : 1.0f});
     if (const std::unique_ptr<Mixer>& recording = recording_mixer()) {
         recording->tracks.push_back(track_);
         return;
@@ -142,7 +142,7 @@ void Voice::stop() {
 }
 
 void Voice::set_volume(float volume) {
-    if (track_) held([&] { track_->volume = volume; });
+    if (track_) held([&] { track_->volume = muted_ ? 0 : volume; });
 }
 
 bool Voice::playing() const {

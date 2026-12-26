@@ -4,7 +4,7 @@
 //             [-mode window|borderless|fullscreen] [-res <w>x<h>] [-uiscale <n>] [-integer 0|1] [-borders blur|black]
 //             [-background] [-quit] [-shot <file.bmp>] [-station <mission> [-outside] [-pause]]
 //             [-autopilot] [-showcase [-showcase-window <x>,<y>,<w>,<h>] [-showcase-speed <1..128|max>]
-//             [-showcase-sound] [-showcase-hold]] [-showcase-record <file.mp4>] [texture]
+//             [-showcase-sound] [-showcase-hold]] [-showcase-record <file.mp4>] [-showcase-nomusic] [texture]
 // -shot and -quit draw one frame and end; both imply background mode, which is silent. A texture path (relative to the
 // game folder) shows that texture instead of the menus, -station the first segment of a mission, with -outside the
 // whole station from outside, with -pause under the pause menu that Esc opens. In the station: cursor keys or the mouse
@@ -267,8 +267,10 @@ int run(const Options& o) {
         return ok;
     };
 
-    const bool wants_films = o.play_intro >= 0 || (!o.skip_intro && ini_line(ini, "skip_intro") != "1" && !one_frame &&
-                                                   !o.autopilot && o.credits < 0);
+    // The films' music is part of their sound.
+    const bool wants_films =
+        !o.showcase_nomusic && (o.play_intro >= 0 || (!o.skip_intro && ini_line(ini, "skip_intro") != "1" &&
+                                                      !one_frame && !o.autopilot && o.credits < 0));
     if (menu && wants_films) {
         std::vector<std::string> films;
         for (const std::string& film : intro_films()) films.push_back(dir + "/Intro/" + film);
@@ -359,6 +361,8 @@ int run(const Options& o) {
     if (filmed) film = std::make_unique<Recording>(o.record, o.speed);
     double run_time = 0, speech_until = 0;  // of the autopilot's run, in seconds
     Voice music, effect, speech, hum;
+    // All music of the program: menus, missions and credits.
+    if (o.showcase_nomusic) music.mute(), re::log_line("no music (-showcase-nomusic)");
     std::string tune;  // what the music voice plays
     // In a mission the music voice plays the decks' tracks.
     StationSound station_sound(dir, music, static_cast<uint32_t>(static_cast<uint64_t>(clock_seconds() * 1000)),
@@ -781,9 +785,10 @@ int run(const Options& o) {
         double next = clock_seconds(), next_draw = 0, ended = -1;
         const auto label = [&] {
             std::string text = pilot.step();
-            if (station) text = "Mission " + std::to_string(station->mission) + ": " + text;
+            const int number = station ? mission_number(station->mission) : 0;
+            if (station) text = "Mission " + std::to_string(number) + ": " + text;
             if (pilot.finished())
-                text = pilot.failure().empty() ? "Mission " + std::to_string(station ? station->mission : 0) + " won"
+                text = pilot.failure().empty() ? "Mission " + std::to_string(number) + " won"
                                                : "Gave up: " + pilot.failure();
             // The autopilot has no cheats to count.
             if (o.showcase)
@@ -869,6 +874,9 @@ int run(const Options& o) {
             if (ended < 0) {
                 ended = now;
                 speed = 1;
+                // How long the run is at 1x, also if pictures were skipped or it was not waited for.
+                re::log_line("autopilot: %.0f s of the run", total * kPicture);
+                std::fprintf(stderr, "autopilot: %.0f s of the run\n", total * kPicture);
                 if (filmed) film->slow_down();
             } else if (now - ended >= (filmed ? kFilmedAtEnd : kShownAtEnd) && !o.showcase_hold) {
                 if (filmed)

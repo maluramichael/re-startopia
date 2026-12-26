@@ -58,6 +58,8 @@ struct SaveSlot {
     std::string name, file;
 };
 
+// The number of the campaign mission in this folder (folder 11 holds mission 4), 0: none of the campaign.
+int mission_number(int folder);
 // The folder of the mission after this one in the order of the campaign, 0: there is none that can be played yet.
 int next_mission(int folder);
 // Whether the campaign is over once the mission in this folder is won.
