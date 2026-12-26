@@ -11,15 +11,12 @@
 namespace startopia::launcher {
 
 re::launcher::Info info();
-// Colours, icon and our own picture; with a game folder the box shows the station of the game's loading screen instead.
+// Colours, icon and the pictures of launcher/art: title picture, lettering and DVD spine.
 re::launcher::ui::Theme theme();
 
 class Launcher : public re::launcher::Launcher {
 public:
     using re::launcher::Launcher::Launcher;
-
-    // The station of the player's loading screen, empty without it.
-    re::launcher::Picture title_picture() override;
 
 protected:
     void declare() override;

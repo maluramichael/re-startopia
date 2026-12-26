@@ -4,6 +4,8 @@ target_include_directories(startopia_launcher_model PUBLIC ${CMAKE_CURRENT_SOURC
 target_compile_definitions(startopia_launcher_model PRIVATE STARTOPIA_VERSION="${STARTOPIA_VERSION}")
 target_link_libraries(startopia_launcher_model PUBLIC anvil::launcher_ui PRIVATE startopia_engine startopia_setup_check)
 anvil_embed(startopia_launcher_model startopia_title art/title.png)
+anvil_embed(startopia_launcher_model startopia_lettering art/lettering.png)
+anvil_embed(startopia_launcher_model startopia_spine art/spine.png)
 anvil_embed(startopia_launcher_model startopia_icon art/icon.png)
 
 add_executable(startopia_launcher WIN32 main.cpp launcher.rc)

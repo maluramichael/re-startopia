@@ -1,16 +1,14 @@
 #include "startopia.h"
 
 #include <cstdio>
-#include <exception>
 
-#include "formats/tga.h"
 #include "game_check.h"
 #include "platform/files.h"
 #include "platform/settings.h"
 #include "platform/window.h"
 
-extern const unsigned char startopia_title[], startopia_icon[];
-extern const unsigned int startopia_title_size, startopia_icon_size;
+extern const unsigned char startopia_title[], startopia_lettering[], startopia_spine[], startopia_icon[];
+extern const unsigned int startopia_title_size, startopia_lettering_size, startopia_spine_size, startopia_icon_size;
 
 namespace startopia::launcher {
 
@@ -18,12 +16,6 @@ using namespace re::launcher;
 namespace ui = re::launcher::ui;
 
 namespace {
-
-// The engine and its file functions take paths in the ANSI code page of Windows.
-std::string ansi(const std::string& utf8) {
-    std::string out;
-    return to_ansi(utf8, &out) ? out : utf8;
-}
 
 std::string digits_only(const std::string& label, const std::string& value) {
     return value.find_first_not_of("0123456789") == std::string::npos ? std::string()
@@ -47,8 +39,9 @@ ui::Theme theme() {
     t.play = ui::rgb(0xE8352C);
     t.on_play = ui::rgb(0xFFFFFF);
     ui::decode_png(startopia_title, startopia_title_size, &t.title);
+    ui::decode_png(startopia_lettering, startopia_lettering_size, &t.lettering);
+    ui::decode_png(startopia_spine, startopia_spine_size, &t.spine);
     ui::decode_png(startopia_icon, startopia_icon_size, &t.icon);
-    t.title_focus_x = 0.27f;  // the station, on our picture and on the game's
     t.name = "StarTopia";
     t.folder_hint = "Choose the folder with data and missions.";
     t.piece_lines["autopilot"] = "Watch it play";
@@ -131,7 +124,7 @@ void Launcher::declare() {
     model.add_page("autopilot", "Autopilot");
     once("autopilot", Kind::Message, "autopilot_note", "")
         .with_default(
-            "The autopilot plays mission 1, or 2 to 7 if one is chosen under Workshop. In the showcase, + and - "
+            "The autopilot plays mission 1, or 2 to 8 if one is chosen under Workshop. In the showcase, + and - "
             "change the speed and Esc ends it. A video needs ffmpeg in PATH and takes no window.");
     once("autopilot", Kind::Check, "autopilot", "Autopilot plays in this window").as_flag({"-autopilot"});
     once("autopilot", Kind::Check, "showcase", "Showcase: watch the autopilot").as_flag({"-showcase"});
@@ -169,7 +162,8 @@ void Launcher::declare() {
                           {"11", "Mission 4"},
                           {"12", "Mission 5"},
                           {"5", "Mission 6"},
-                          {"6", "Mission 7"}});
+                          {"6", "Mission 7"},
+                          {"7", "Mission 8"}});
     station.with_default("0")
         .with_help("Or type the number of a folder under missions.")
         .as_switch("-station")
@@ -269,23 +263,6 @@ RunResult Launcher::run_engine(const Run& r) {
     Run own = r;
     if (background()) own.args.insert(own.args.end(), {"-background", "-quit"});
     return re::launcher::run(own);
-}
-
-// The station of the loading screen, without the black bars and the progress bar around it.
-Picture Launcher::title_picture() {
-    constexpr int kTop = 96, kBottom = 384;
-    Picture out;
-    try {
-        const Image image = decode_tga(read_file(ansi(folder()) + "/data/Screens/loading screen.tga"));
-        if (image.h < kBottom) return out;
-        out.width = image.w;
-        out.height = kBottom - kTop;
-        out.argb.assign(image.px.begin() + static_cast<std::ptrdiff_t>(image.w) * kTop,
-                        image.px.begin() + static_cast<std::ptrdiff_t>(image.w) * kBottom);
-    } catch (const std::exception&) {
-        return {};  // no game: our own picture stays
-    }
-    return out;
 }
 
 }  // namespace startopia::launcher
