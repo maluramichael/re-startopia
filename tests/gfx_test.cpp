@@ -2,11 +2,14 @@
 #include <windows.h>
 #else
 #include <sys/wait.h>
+#include <unistd.h>
 #endif
 
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <deque>
+#include <fstream>
 
 #include <re/test.h>
 #include <re/viewport.h>
@@ -45,17 +48,41 @@ size_t differences(const Image& a, const Image& b, uint32_t mask) {
 }
 #endif
 
+// What a failed run printed: the level seed it names at the start and its last lines.
+void print_end(const std::string& output) {
+    std::ifstream in(output);
+    std::string seed;
+    std::deque<std::string> last;
+    for (std::string line; std::getline(in, line);) {
+        if (line.find("level seed") != std::string::npos) seed = line;
+        last.push_back(line);
+        if (last.size() > 20) last.pop_front();
+    }
+    if (!seed.empty()) std::printf("  %s\n", seed.c_str());
+    for (const std::string& line : last) std::printf("  %s\n", line.c_str());
+}
+
 // Runs the program with these arguments and says whether it exited with 0. The limit is generous on purpose:
 // check.ps1 runs at BelowNormal priority, and on a loaded machine starting an exe has taken over 80 s. Under
 // AddressSanitizer a mission takes several times as long; that limit stays under the 30 min of the test frame.
 bool run_app(const std::string& arguments, [[maybe_unused]] int at_most = 5) {  // minutes, Windows only
     std::string command = std::string("\"") + STARTOPIA_APP + "\" " + arguments;
 #ifdef _WIN32
+    // What the game prints goes to a file of this test process, to be shown when the run fails.
+    const std::string output = temp_folder() + "startopia-run-" + std::to_string(GetCurrentProcessId()) + ".txt";
+    SECURITY_ATTRIBUTES inherited = {sizeof(inherited), nullptr, TRUE};
+    const HANDLE file = CreateFileA(output.c_str(), GENERIC_WRITE, FILE_SHARE_READ, &inherited, CREATE_ALWAYS,
+                                    FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return false;
     STARTUPINFOA startup = {sizeof(startup)};
+    startup.dwFlags = STARTF_USESTDHANDLES;
+    startup.hStdOutput = startup.hStdError = file;
     PROCESS_INFORMATION process = {};
     const auto start = std::chrono::steady_clock::now();
-    if (!CreateProcessA(nullptr, &command[0], nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &process))
-        return false;
+    const BOOL started =
+        CreateProcessA(nullptr, &command[0], nullptr, nullptr, TRUE, 0, nullptr, nullptr, &startup, &process);
+    CloseHandle(file);
+    if (!started) return false;
 #ifdef __SANITIZE_ADDRESS__
     const DWORD minutes = std::min(5 * at_most, 29);
 #else
@@ -72,13 +99,18 @@ bool run_app(const std::string& arguments, [[maybe_unused]] int at_most = 5) {  
     CloseHandle(process.hProcess);
     const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - start;
     std::printf("startopia: exit code %lu after %.1f s%s\n", code, seconds.count(), finished ? "" : " (timed out)");
-    return finished && code == 0;
+    const bool won = finished && code == 0;
 #else
+    const std::string output = temp_folder() + "startopia-run-" + std::to_string(getpid()) + ".txt";
+    command += " >\"" + output + "\" 2>&1";
     std::fflush(stdout);
     const int status = std::system(command.c_str());  // the watchdog of the test frame ends a run that hangs
     std::printf("startopia: exit code %d\n", WIFEXITED(status) ? WEXITSTATUS(status) : -1);
-    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+    const bool won = WIFEXITED(status) && WEXITSTATUS(status) == 0;
 #endif
+    if (!won) print_end(output);
+    std::remove(output.c_str());
+    return won;
 }
 
 }  // namespace

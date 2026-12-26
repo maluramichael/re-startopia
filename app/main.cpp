@@ -667,7 +667,13 @@ int run(const Options& o) {
                 if (front->animating()) front->advance(kPicture);
                 if (total > lead && !pilot.finished()) pilot.menu(*front, layout());
             } else {
-                if (flown != station.get()) flown = station.get(), pictures = 0;
+                if (flown != station.get()) {
+                    flown = station.get(), pictures = 0;
+                    // STARTOPIA_SEED plays the same run again.
+                    re::log_line("autopilot: level seed %u", station->level_seed);
+                    std::fprintf(stderr, "autopilot: level seed %u\n", station->level_seed);
+                    std::fflush(stderr);
+                }
                 if (!station->keys) station->keys = CameraInput();
                 // Half a picture on, so that the tick is due whatever the rounding.
                 station->clock = (static_cast<double>(++pictures) + 0.5) * kPicture;

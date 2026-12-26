@@ -22,7 +22,11 @@ gewinnt trotzdem. `-showcase-speed` über 1 lässt im Video Bilder aus, die Spra
 läuft dabei ohne Tongerät und mit halber Lautstärke. In den Missionen spielt die Engine noch keine Musik, das Video hat
 dort nur Sprache und Effekte.
 
-Die Testfälle `autopilot_wins_mission_1` bis `autopilot_wins_mission_7` starten die Exe mit `-background`.
+Die Testfälle `autopilot_wins_mission_1` bis `autopilot_wins_mission_7` starten die Exe mit `-background`. Scheitert
+ein Lauf, zeigt der Test den Startwert des Bodens und die letzten 20 Zeilen des Spiels. Den Startwert nennt der
+Autopilot zu Beginn (`autopilot: level seed N`); mit der Umgebungsvariable `STARTOPIA_SEED=N` läuft derselbe Lauf noch
+einmal. Ohne die Variable kommt der Startwert aus der Uhr, jeder Lauf ist also ein anderer: eine Änderung am
+Autopiloten oder an der Simulation gehört über viele Startwerte geprüft, nicht über einen Lauf.
 
 ## Was er darf
 

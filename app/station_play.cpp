@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 #include <re/log.h>
 
@@ -27,12 +28,18 @@ ScriptOptions options_of(int number, const SandboxSettings& rules) {
     return number == kSandboxMission ? rules.options() : ScriptOptions{};
 }
 
+// STARTOPIA_SEED lays the floor as in an earlier run, which the autopilot names at its start.
+uint32_t fresh_seed() {
+    const char* asked = std::getenv("STARTOPIA_SEED");
+    return static_cast<uint32_t>(asked ? std::strtoull(asked, nullptr, 10) : clock_now() / 1000000);
+}
+
 }  // namespace
 
 StationPlay::StationPlay(const std::string& game_dir, int number, bool outside, const std::string& language,
                          std::optional<uint32_t> seed, const SandboxSettings& rules)
     : mission(number),
-      level_seed(seed.value_or(static_cast<uint32_t>(clock_now() / 1000000))),
+      level_seed(seed ? *seed : fresh_seed()),
       sandbox(rules),
       start(without_crates(load_mission(game_dir, number, options_of(number, rules)))),
       world(game_dir, number, start, level_seed),
