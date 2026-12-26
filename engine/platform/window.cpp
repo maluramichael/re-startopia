@@ -320,7 +320,9 @@ LRESULT Window::handle(UINT msg, WPARAM wp, LPARAM lp) {
             }
             return 0;
         case WM_CHAR:
-            if (input_ && wp != VK_ESCAPE) input_({Input::Kind::kChar, 0, 0, static_cast<char>(wp)});
+            if (input_ && wp != VK_ESCAPE)
+                input_({Input::Kind::kChar, 0, 0, static_cast<char>(wp), 0, wp == '\r' ? keys::kReturn : 0,
+                        (lp & (1 << 30)) != 0});
             return 0;
         case WM_SETCURSOR:
             if (input_ && LOWORD(lp) == HTCLIENT) {
@@ -331,12 +333,26 @@ LRESULT Window::handle(UINT msg, WPARAM wp, LPARAM lp) {
         case WM_KEYDOWN:
             if (wp == VK_ESCAPE) {
                 if (input_)
-                    input_({Input::Kind::kEscape});
+                    input_({Input::Kind::kEscape, 0, 0, 0, 0, keys::kEscape, (lp & (1 << 30)) != 0});
                 else
                     DestroyWindow(hwnd);
+            } else if (input_) {
+                input_({Input::Kind::kKey, 0, 0, 0, 0, static_cast<int>(wp), (lp & (1 << 30)) != 0});
             }
             return 0;
+        case WM_KEYUP:
+            if (input_) input_({Input::Kind::kKeyUp, 0, 0, 0, 0, static_cast<int>(wp)});
+            return 0;
+        // F10 comes as a system key. Handed on it would open the window's own menu, which then takes the arrows.
+        case WM_SYSKEYUP:
+            if (wp != VK_F10) return DefWindowProcA(hwnd, msg, wp, lp);
+            if (input_) input_({Input::Kind::kKeyUp, 0, 0, 0, 0, keys::kF10});
+            return 0;
         case WM_SYSKEYDOWN:
+            if (wp == VK_F10) {
+                if (input_) input_({Input::Kind::kKey, 0, 0, 0, 0, keys::kF10, (lp & (1 << 30)) != 0});
+                return 0;
+            }
             // Alt+Enter, once however long it is held (bit 29: Alt, bit 30: repeated).
             if (wp == VK_RETURN && (lp & (1 << 29))) {
                 if (!(lp & (1 << 30))) {

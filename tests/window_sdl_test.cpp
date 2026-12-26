@@ -90,7 +90,8 @@ RE_TEST(sdl_window_input) {
         int rounds = 0;
         window.run([&] { ++paints; },
                    [&](const Input& input) {
-                       if (input.kind != Input::Kind::kMove) got.push_back(input);
+                       // The key events beside them are the F10 menu's (internal_menu_test.cpp).
+                       if (input.kind != Input::Kind::kMove && input.kind < Input::Kind::kKey) got.push_back(input);
                        if (input.kind == Input::Kind::kEscape) window.close();
                    },
                    [&] {

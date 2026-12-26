@@ -13,7 +13,9 @@
 // drops it. A click sets the blueprint down, another takes it up again, Accept builds it. A plan of free size takes two
 // corners; a click on an edge or corner resizes it, one inside moves it, and Accept goes on to bunks and a door, Accept
 // again builds. The right button on a finished room of free size brings up its window with the button that furnishes it
-// anew, on a closed bulkhead the button that opens the segment behind it.
+// anew, on a closed bulkhead the button that opens the segment behind it. F10 opens the settings anywhere, and with
+// cheats=1 in startopia.ini a teleporter into every level (menu/internal_menu.h); STARTOPIA_MENU_TEST lets a test use
+// it in a hidden run (cheats: with the teleporter).
 // -autopilot plays from the menus to the win screen of mission 1, or with -station another mission's, with the inputs
 // of a player (autopilot.h), at the speed of the game; Esc ends it. With -background it runs as fast as it can, silent
 // and unseen, -shot writes the last picture, and the exit code is 0 if the mission was won. The films before the menu
@@ -35,6 +37,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <map>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -59,6 +62,7 @@
 #include "gfx/renderer.h"
 #include "menu/credits.h"
 #include "menu/front_end.h"
+#include "menu/internal_menu.h"
 #include "menu/opening.h"
 #include "menu/own_text.h"
 #include "options.h"
@@ -135,6 +139,16 @@ int run(const Options& o) {
         return menu || o.station ? start_window_size(o.background) : WindowSize{1024, 768};
     };
 
+    // What the F10 menu changes that is not one of the Settings.
+    const auto kept_line = [&](const char* key, const std::string& otherwise) {
+        const std::string line = keeps_ini ? ini_line(ini, key) : "";
+        return line.empty() ? otherwise : line;
+    };
+    std::map<std::string, std::string> extra = {{"renderer", o.renderer},
+                                                {"skip_intro", kept_line("skip_intro", "0")},
+                                                {"menu_key", kept_line("menu_key", "F10")}};
+    if (o.renderer == "auto") extra["renderer"] = kept_line("renderer", "auto");
+
     set_dpi_aware();
     const WindowSize first =
         settings.window == WindowMode::kWindowed ? windowed_size() : start_window_size(o.background);
@@ -142,10 +156,17 @@ int run(const Options& o) {
     Window window("RE Startopia", first.w, first.h, hidden, o.showcase ? &tile : nullptr);
     if (settings.window != WindowMode::kWindowed) window.set_mode(settings.window, settings.width, settings.height);
     // Only the graphics card draws the station in the video's full size.
-    const auto renderer = make_renderer(filmed ? "d3d9" : o.renderer, window);
+    const std::string& asked = extra["renderer"];
+    const auto renderer = make_renderer(filmed                              ? "d3d9"
+                                        : asked == "d3d9" || asked == "gdi" ? asked
+                                                                            : o.renderer,
+                                        window);
     re::log_line("renderer %s", renderer->name());
 
     std::unique_ptr<FrontEnd> front;
+    std::unique_ptr<InternalMenu> internal;  // behind F10
+    bool froze = false;                      // it paused the mission
+    bool jumped = false;                     // reached by its teleporter: a victory there opens nothing
     // While they run they stand in place of the menus.
     std::unique_ptr<Credits> credits;
     std::unique_ptr<CreditsOpening> opening;  // Arona's scene before the text, not in every language
@@ -175,7 +196,7 @@ int run(const Options& o) {
     bool loading = menu;  // the original's loading screen stands
     const auto client = [&] { return window.client_size(); };
     // The station fills the window; the menus' ship, the pause menu too, is scaled with their buttons.
-    const auto in_menu = [&] { return !station || station->paused(); };
+    const auto in_menu = [&] { return !station || (station->paused() && !froze); };
     const auto layout = [&] {
         const WindowSize size = client();
         return make_layout(size.w, size.h, settings.ui_scale, settings.integer_scale, in_menu());
@@ -207,8 +228,14 @@ int run(const Options& o) {
     // Of -showcase and its video: the step of the autopilot.
     std::unique_ptr<Caption> caption;
     if (o.showcase || filmed) caption = std::make_unique<Caption>(dir);
+    const auto place_internal = [&] {
+        const WindowSize size = client();
+        internal->set_view(size.w, size.h,
+                           make_layout(size.w, size.h, settings.ui_scale, settings.integer_scale, true).ui);
+    };
     const auto present = [&](Frame frame, Image* out) {
         if (caption) caption->draw(frame, client().w, client().h);
+        if (internal) place_internal(), internal->draw(frame);
         return renderer->draw_frame(frame, out);
     };
     const auto draw = [&](Image* out) {
@@ -220,7 +247,7 @@ int run(const Options& o) {
             if (menu) return present(loading_frame(), out);
             return renderer->draw(picture, re::fit_view(picture.w, picture.h, size.w, size.h, true), out);
         }
-        if (station->paused()) return present(front->frame(layout()), out);
+        if (station->paused() && !froze) return present(front->frame(layout()), out);
         const auto now = [] { return 1000 * clock_seconds(); };
         // A single picture shows the models at the start of their animation.
         const double start = now();
@@ -361,6 +388,7 @@ int run(const Options& o) {
         station = StationPlay::load(dir, read_file(front->chosen_save()), language);
         station->panel.note("general_Loaded");
         running = station->mission;
+        froze = jumped = false;
         renderer->forget_textures();
     };
     const std::string sfx = dir + "/data/sfx/";
@@ -471,6 +499,7 @@ int run(const Options& o) {
         if (front->take_display_change()) apply_choice();
         if (front->take_language_change()) {
             language = front->language();
+            if (internal) internal->set_levels(front->levels());
             if (keeps_ini && !save_lines(ini, {{"language", language}})) re::log_line("cannot write %s", ini.c_str());
         }
         if (front->take_manual() && !open_document(manual_file(dir)))
@@ -584,9 +613,111 @@ int run(const Options& o) {
     };
     // The next mission is open from the moment of the victory, however its screen is left.
     const auto note_victory = [&] {
-        if (front && station->script.result() == MissionRun::Result::kWon) front->won(running);
+        if (front && !jumped && station->script.result() == MissionRun::Result::kWon) front->won(running);
+    };
+    // The F10 menu (menu/internal_menu.h). Unseen it stays shut, as nobody could close it; a test may ask for it.
+    const char* const menu_test = std::getenv("STARTOPIA_MENU_TEST");
+    const auto say = [&](const std::string& line) {
+        re::log_line("%s", line.c_str());
+        if (!menu_test) return;
+        std::fprintf(stderr, "%s\n", line.c_str());
+        std::fflush(stderr);
+    };
+    if (front && !o.autopilot && (!hidden || menu_test)) {
+        InternalMenu::Choices choices{front->levels(), installed_languages(dir), display_sizes(hidden)};
+        internal = std::make_unique<InternalMenu>(dir, std::move(choices), [&] {
+            std::map<std::string, std::string> now = extra;
+            for (const auto& entry : entries(settings)) now[entry.first] = entry.second;
+            now["language"] = language;
+            return now;
+        });
+        internal->set_developer(menu_test ? std::string(menu_test) == "cheats" : kept_line("cheats", "0") == "1");
+    }
+    const auto apply_menu = [&](const std::vector<std::pair<std::string, std::string>>& changes) {
+        bool resized = false;
+        std::vector<std::pair<std::string, std::string>> lines;
+        for (const auto& [key, word] : changes) {
+            if (set(settings, key, word)) {
+                set(stored, key, word);
+                resized = resized || key == "window" || key == "width" || key == "height" || key == "ui_scale";
+                continue;
+            }
+            if (key == "language") {
+                language = word;
+                front->set_language(word);
+                internal->set_levels(front->levels());
+            } else {
+                extra[key] = word;
+            }
+            lines.emplace_back(key, word);
+        }
+        if (keeps_ini && !lines.empty() && !save_lines(ini, lines)) re::log_line("cannot write %s", ini.c_str());
+        if (!resized) {
+            save();
+            return;
+        }
+        DisplayChoice choice = front->display();
+        choice.window = static_cast<int>(settings.window);
+        choice.width = settings.width, choice.height = settings.height, choice.ui_scale = settings.ui_scale;
+        front->set_display(std::move(choice));
+        apply_choice();
+    };
+    const auto teleport = [&](const InternalMenu::Jump& to) {
+        music.stop(), speech.stop(), effect.stop();
+        front->return_to_main();
+        station.reset();
+        renderer->forget_textures();
+        window.confine(false);
+        froze = false;
+        picture = decode_tga(read_file(dir + "/data/Screens/loading screen.tga"));
+        loading = true;
+        window.redraw_now();
+        try {
+            begin(to.folder);
+            if (to.everything) station->give_everything();
+            jumped = true;
+            loading = false;
+            say("teleporter: mission " + std::to_string(to.folder) + " runs, energy " +
+                std::to_string(station->world.energy.stored));
+        } catch (const std::exception& e) {
+            say("teleporter: mission " + std::to_string(to.folder) + ": " + e.what());
+            loading = false;
+            leave(false);
+        }
+    };
+    // True: the input was for the F10 menu.
+    const auto taken = [&](const Input& input) {
+        if (!internal || credits) return false;
+        const bool was_open = internal->is_open();
+        const std::string before = internal->selected();
+        internal->set_in_mission(station != nullptr);
+        place_internal();
+        if (!internal->input(input)) return false;
+        // The game's own pointer under the menu goes along with the menu's.
+        if (input.kind == Input::Kind::kMove) {
+            if (froze)
+                station->point(input.x, input.y);
+            else
+                front->move(layout().scene_x(input.x), layout().scene_y(input.y));
+        }
+        if (internal->is_open() && internal->selected() != before) say("menu: " + internal->selected());
+        apply_menu(internal->take_changes());
+        // The mission stands still behind it.
+        if (!was_open && internal->is_open() && station && !station->paused()) station->escape(), froze = true;
+        if (!internal->is_open() && froze) station->escape(), froze = false;
+        if (was_open != internal->is_open() && station)
+            say(std::string("menu: ") + (was_open ? "closed" : "open") + ", round " +
+                std::to_string(station->world.round()));
+        if (const auto to = internal->take_jump()) teleport(*to);
+        menu_clock = 0;
+        window.redraw();
+        return true;
     };
     const auto idle = [&] {
+        if (internal && internal->is_open()) {
+            window.confine(false);
+            return false;
+        }
         window.confine(!in_menu() && settings.mouse_capture);
         if (credits) {
             if (opening) sound_opening();
@@ -630,7 +761,13 @@ int run(const Options& o) {
     const auto loop = [&](const std::function<void(const Input&)>& handle) {
         const auto paint = [&] { draw(nullptr); };
         if (!o.autopilot) {
-            window.run(paint, handle, idle);
+            if (internal) say("menu: ready");  // a test posts its keys from now on
+            window.run(
+                paint,
+                [&](const Input& input) {
+                    if (!taken(input) && input.kind < Input::Kind::kKey) handle(input);
+                },
+                idle);
             return 0;
         }
         Autopilot pilot(handle);
@@ -746,6 +883,7 @@ int run(const Options& o) {
         window.run(
             paint,
             [&](const Input& input) {
+                if (input.kind >= Input::Kind::kKey) return;
                 if (pilot.finished() && !o.showcase && !filmed) return handle(input);
                 if (input.kind == Input::Kind::kEscape) window.close();
                 const bool faster = input.c == '+';
@@ -769,9 +907,12 @@ int run(const Options& o) {
         play_music("menu");
     leave = [&](bool to_main) {
         station.reset();
+        froze = jumped = false;
         renderer->forget_textures();
         window.confine(false);
-        if (to_main)
+        if (front->profile().empty())
+            front->return_to_profiles();
+        else if (to_main)
             front->return_to_main();
         else
             front->return_to_missions();
@@ -804,6 +945,7 @@ int run(const Options& o) {
             window.redraw_now();
             // As with a damaged saved game, the player is back at the missions.
             try {
+                jumped = false;
                 if (front->from_save())
                     load_saved();
                 else

@@ -28,7 +28,14 @@ Uninstall through "Installed apps" of Windows. Settings, profiles and saved game
 | `r` | turn the blueprint |
 | Right button | drop the blueprint or close what is open; on the empty floor the build menu |
 | Esc | pause menu: save, load, options, quit |
+| F10 | settings menu, see below; another F key can be chosen there or in the launcher |
 | Alt+Enter | window or full screen |
+
+## Settings menu and teleporter
+
+F10 opens a small menu in the main menu and in a level, which stands still meanwhile. It holds the settings of the launcher (tabs Picture, Controls, Game). Arrows, Enter or the mouse change a value, Page Up and Page Down the tab, Esc or F10 closes it. The original has no such menu.
+
+With "Teleporter for testers" on (launcher, page Game) there is one more tab, Teleporter: choose any mission, tutorial or the sandbox of your copy and "Go there". "At the start" either starts it as a new game does, or with every room known and the energy store full. A mission reached this way does not count for the campaign and writes no saved game by itself. Mission 9 does not load yet, and missions 9 and 10 cannot be played to the end.
 
 ## Command line
 

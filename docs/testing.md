@@ -13,7 +13,7 @@ The automated tests know that a mission can be won. They do not know whether the
 ## How it works
 
 1. Install one of the two and point it to your game ([manual](manual.md)).
-2. Pick a mission from the table. To get there without winning the ones before, choose it under Workshop, "Start in mission", in the launcher (or type its folder number; mission 8 is folder `7`).
+2. Pick a mission from the table. To get there without winning the ones before, turn on "Teleporter for testers" on the page Game of the launcher, start the game and press F10: the tab Teleporter goes to every level, from the main menu or out of a mission. (Release 0.2.0 does not have it yet: there, choose the mission under Workshop, "Start in mission", or type its folder number; mission 8 is folder `7`.)
 3. Play it next to the original: the real game if you can run it, otherwise the video.
 4. [Open an issue](https://github.com/maluramichael/re-startopia/issues/new/choose) and tell us what differs. "Everything felt right" is a useful report too.
 

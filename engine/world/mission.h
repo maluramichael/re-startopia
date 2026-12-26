@@ -137,6 +137,8 @@ struct Footprint {
 // Cells a room covers, after its rotation. Throws for a room type that is not known yet.
 Footprint room_footprint(const RoomPlacement& room);
 bool room_known(const std::string& type);
+// Every type room_footprint knows.
+std::vector<std::string> room_type_names();
 // The exe's number of the room, by which the tuning values go: "ROOM_DETERIORATIONS_LASER_0037". 0: not known.
 int room_number(const std::string& type);
 // "sub_deck", "mid_deck", "bio_deck"; throws for any other name.

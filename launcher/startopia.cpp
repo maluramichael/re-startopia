@@ -74,6 +74,10 @@ void Launcher::declare() {
     profiles.with_help("The players and their saved games. Empty: the list in your user folder.")
         .as_switch("-profiles");
 
+    kept("game", Kind::Check, "cheats", "Teleporter for testers")
+        .with_default("0")
+        .with_help("In the game the menu key (F10) then offers a tab that takes you into every level.");
+
     model.add_page("picture", "Picture");
     kept("picture", Kind::Choice, "window", "Window")
         .with_choices({{"windowed", "Window"}, {"borderless", "Borderless full screen"}, {"fullscreen", "Full screen"}})
@@ -115,11 +119,14 @@ void Launcher::declare() {
 
     model.add_page("controls", "Controls");
     kept("controls", Kind::Check, "mouse_capture", "Keep the mouse in the window").with_default("1");
+    Control& menu_key = kept("controls", Kind::Choice, "menu_key", "Key of the settings menu");
+    for (int f = 1; f <= 12; ++f) menu_key.choices.push_back({"F" + std::to_string(f), "F" + std::to_string(f)});
+    menu_key.with_default("F10").with_help("Opens the settings while you play.");
     once("controls", Kind::Message, "keys_note", "In the game")
         .with_default(
             "Cursor keys or the mouse at an edge move the camera, Insert, Delete and the wheel change its height, the "
             "middle button or right Ctrl looks around, r turns a blueprint, the right button drops it, Alt+Enter "
-            "switches full screen, Esc pauses.");
+            "switches full screen, Esc pauses, F10 (or the key above) opens the settings.");
 
     model.add_page("autopilot", "Autopilot");
     once("autopilot", Kind::Message, "autopilot_note", "")

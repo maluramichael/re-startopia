@@ -650,6 +650,8 @@ public:
     // 0: unknown, 1: discovered, above that improved, 10 at most: what the scripts read as "@vendor".
     int level(const std::string& tech) const;
     void discover(const std::string& tech);
+    // The teleporter's "everything": every room and piece of furniture is known and the collectors are full.
+    void give_everything();
     // What the tree calls the thing in a crate, "": nothing to research.
     static std::string tech_in(const std::string& type, const std::string& content);
     // What the analyser would learn from that crate now, as the tree calls it; "": nothing.

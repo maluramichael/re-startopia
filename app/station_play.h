@@ -83,6 +83,9 @@ struct StationPlay {
 
     // Runs the rounds and ticks that are due. Keys and mouse count only while the window is in front.
     void run(Window& window);
+    // The teleporter's "everything" (World::give_everything), after the first round, in which the script sets what the
+    // mission starts with.
+    void give_everything() { world.step(), script.step(world), world.give_everything(); }
     // Time since the mission began, what the animations run on.
     double seconds() const;
 

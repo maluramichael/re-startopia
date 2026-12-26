@@ -17,13 +17,23 @@
 
 namespace startopia {
 
+// The keys kKey and kKeyUp carry, by the codes of Windows on every system.
+namespace keys {
+constexpr int kReturn = 0x0D, kEscape = 0x1B, kPageUp = 0x21, kPageDown = 0x22;
+constexpr int kLeft = 0x25, kUp = 0x26, kRight = 0x27, kDown = 0x28;
+constexpr int kF1 = 0x70, kF10 = 0x79, kF12 = 0x7B;
+}  // namespace keys
+
 // What the player does with mouse and keyboard; x and y in client pixels.
 struct Input {
-    enum class Kind { kMove, kPress, kRelease, kChar, kWheel, kCancel, kEscape };  // kCancel: right button
+    // kCancel: right button. kKey and kKeyUp: a key went down or up, beside what the other kinds say about it.
+    enum class Kind { kMove, kPress, kRelease, kChar, kWheel, kCancel, kEscape, kKey, kKeyUp };
     Kind kind;
     int x = 0, y = 0;
-    char c = 0;     // kChar: in the system's code page, '\b' and '\r' included
-    int wheel = 0;  // kWheel: notches, away from the player is positive
+    char c = 0;           // kChar: in the system's code page, '\b' and '\r' included
+    int wheel = 0;        // kWheel: notches, away from the player is positive
+    int key = 0;          // kKey, kKeyUp, kEscape and the Enter of kChar: the code of the key (keys)
+    bool repeat = false;  // the key has been held down and comes again
 };
 
 // Pixels of a client area or a display.

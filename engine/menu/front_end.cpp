@@ -209,6 +209,26 @@ std::vector<Mission> FrontEnd::missions() const {
     return out;
 }
 
+std::vector<Mission> FrontEnd::levels() const {
+    std::vector<std::pair<int, Mission>> found;  // by their place in the list
+    for (const std::string& name : folders_in(game_dir_ + "/missions")) {
+        if (name.size() != 2 || name.find_first_not_of("0123456789") != std::string::npos) continue;
+        if (!path_exists(game_dir_ + "/missions/" + name + "/mish" + name + ".txt")) continue;
+        const int folder = std::atoi(name.c_str()), number = number_of(folder), tutorial = folder - kTutorialFolder;
+        const std::string title = number ? text("Missions.Mish" + std::to_string(number))
+                                  : tutorial >= 0 && tutorial < kTutorialCount
+                                      ? text("Missions.TMish" + std::to_string(tutorial))
+                                  : folder == kSandboxMission ? text("Play.Sandbox")
+                                                              : "missions/" + name;
+        found.push_back({number ? number : 100 + folder, {title, folder}});
+    }
+    std::sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    std::vector<Mission> out;
+    out.reserve(found.size());
+    for (auto& level : found) out.push_back(std::move(level.second));
+    return out;
+}
+
 void FrontEnd::won(int folder) {
     const int number = number_of(folder);
     if (!number || current_.empty()) return;

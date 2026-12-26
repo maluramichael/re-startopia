@@ -192,6 +192,10 @@ What the engine itself writes in the menus stands in one table with a column per
 
 The manual is the `Manual.pdf` of the installation, opened in the system's own program (`open_document`); without the file the button is grey. Hidden runs open nothing.
 
+## The menu behind F10
+
+`menu/internal_menu` is our own, the original has none: the settings of the launcher as tabs (anvil `re/menu.h`) and, with `cheats=1` in `startopia.ini`, a teleporter. Its list is every folder of `missions/` that has a script (`FrontEnd::levels`). Nothing is carried from one mission to the next, so a jump only asks whether the mission starts as in a new game or with everything known and the energy full (`World::give_everything`). A mission reached by a jump opens nothing in the campaign. While the menu is open the mission is paused; the key that opened or closed it is swallowed until it comes up. F10 is a system key of Windows: the window keeps `WM_SYSKEYDOWN` and `WM_SYSKEYUP` of it, else the window's own menu would take the arrows. Hidden runs have no such menu unless `STARTOPIA_MENU_TEST` is set (`cheats`: with the teleporter), which is how `app_internal_menu_teleports` drives the game with posted messages.
+
 ## Missions
 
 `world/mission` reads `missions/NN/mishNN.txt` with its `{missions\00\x.txt}` includes. A block is `:label`, `if`, conditions, `then`, commands, `end`; `;` starts a comment. Without the script VM it takes the commands of the `:autorun` blocks and of the opening block (the first with `cam_pos`):

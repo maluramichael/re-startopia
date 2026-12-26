@@ -17,6 +17,7 @@ add_library(startopia_engine STATIC
   menu/backdrop.cpp
   menu/credits.cpp
   menu/front_end.cpp
+  menu/internal_menu.cpp
   menu/opening.cpp
   menu/own_text.cpp
   platform/settings.cpp

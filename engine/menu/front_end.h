@@ -108,6 +108,10 @@ public:
     }
     // Quit Mission of the pause menu leads to the main menu, as in the original.
     void return_to_main() { leave_mission(Screen::kMain); }
+    // For a mission without a profile, which only the teleporter of the F10 menu starts.
+    void return_to_profiles() { leave_mission(Screen::kProfile); }
+    // Another folder of text/.
+    void set_language(const std::string& language) { load_texts(language); }
 
     // Opens the pause menu of a mission, with Save and Load offered or greyed out. Animated, it comes up from black.
     void pause(bool can_save, bool can_load);
@@ -156,6 +160,8 @@ public:
     const std::vector<std::string>& profiles() const { return profiles_; }
     const std::string& profile() const { return current_; }
     std::vector<Mission> missions() const;
+    // Every folder of missions/ that has a script, the campaign's first and in its order: what the teleporter offers.
+    std::vector<Mission> levels() const;
     // Text of FrontEnd.txt, "Section.Key"; the name itself when the file has none.
     std::string text(const std::string& name) const;
 

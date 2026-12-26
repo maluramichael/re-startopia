@@ -43,6 +43,32 @@ int pixels_per_point() {
     return points > 0 ? std::max(1, pixels / points) : 1;
 }
 
+// The code of keys that stands for an SDL key, 0: the game does not ask for it.
+int key_code(SDL_Keycode sym) {
+    if (sym >= SDLK_F1 && sym <= SDLK_F12) return keys::kF1 + static_cast<int>(sym - SDLK_F1);
+    switch (sym) {
+        case SDLK_UP:
+            return keys::kUp;
+        case SDLK_DOWN:
+            return keys::kDown;
+        case SDLK_LEFT:
+            return keys::kLeft;
+        case SDLK_RIGHT:
+            return keys::kRight;
+        case SDLK_PAGEUP:
+            return keys::kPageUp;
+        case SDLK_PAGEDOWN:
+            return keys::kPageDown;
+        case SDLK_ESCAPE:
+            return keys::kEscape;
+        case SDLK_RETURN:
+        case SDLK_KP_ENTER:
+            return keys::kReturn;
+        default:
+            return 0;
+    }
+}
+
 }  // namespace
 
 std::vector<char> letters_of(const char* utf8) {
@@ -278,17 +304,22 @@ void Window::handle_events() {
             case SDL_TEXTINPUT:
                 for (const char c : letters_of(e.text.text)) send({Input::Kind::kChar, 0, 0, c});
                 break;
+            case SDL_KEYUP:
+                if (const int code = key_code(e.key.keysym.sym)) send({Input::Kind::kKeyUp, 0, 0, 0, 0, code});
+                break;
             case SDL_KEYDOWN:
+                if (const int code = key_code(e.key.keysym.sym); code && code != keys::kEscape && code != keys::kReturn)
+                    send({Input::Kind::kKey, 0, 0, 0, 0, code, e.key.repeat != 0});
                 if (e.key.keysym.sym == SDLK_ESCAPE && !e.key.repeat) {
                     if (input_)
-                        send({Input::Kind::kEscape});
+                        send({Input::Kind::kEscape, 0, 0, 0, 0, keys::kEscape});
                     else
                         open_ = false;
                 } else if (e.key.keysym.sym == SDLK_BACKSPACE) {
                     send({Input::Kind::kChar, 0, 0, '\b'});
                 } else if ((e.key.keysym.sym == SDLK_RETURN || e.key.keysym.sym == SDLK_KP_ENTER) &&
                            !(e.key.keysym.mod & (KMOD_ALT | KMOD_GUI))) {
-                    send({Input::Kind::kChar, 0, 0, '\r'});
+                    send({Input::Kind::kChar, 0, 0, '\r', 0, keys::kReturn, e.key.repeat != 0});
                 }
                 break;
             default:

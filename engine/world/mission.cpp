@@ -127,6 +127,12 @@ Deck deck_named(const std::string& name) {
     throw std::runtime_error("unknown deck " + name);
 }
 
+std::vector<std::string> room_type_names() {
+    std::vector<std::string> out;
+    for (const RoomType& type : kRoomTypes) out.emplace_back(type.name);
+    return out;
+}
+
 bool room_known(const std::string& type) {
     return room_type(type) != nullptr;
 }

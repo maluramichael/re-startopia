@@ -161,6 +161,18 @@ void World::discover(const std::string& tech) {
     }
 }
 
+void World::give_everything() {
+    for (const std::string& room : room_type_names()) discover("@" + tech_name(room));
+    for (const char* piece :
+         {"lab_bench", "workstation", "microscope", "health_charts", "dispenser", "medi_bed", "bunk", "love_chair",
+          "x_ray_machine", "projector", "matter_replicator", "analysis_bin", "scutter_level2", "police_scutter"})
+        discover("@" + tech_name(piece));
+    const auto collectors =
+        std::count_if(rooms_.begin(), rooms_.end(), [](const Room& r) { return r.at.type == "collector"; });
+    const int full = collector_holds_ * std::max(1, static_cast<int>(collectors));
+    if (energy.stored < full) energy.take(energy.stored - full);
+}
+
 std::string World::tech_in(const std::string& type, const std::string& content) {
     if (goods(type)) return type.substr(0, type.size() - std::string("_crate").size());
     if (type == "scutter_crate") return content == kPoliceScutter ? "police_scutter" : "scutter_level" + content;
