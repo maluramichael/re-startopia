@@ -1119,6 +1119,26 @@ RE_TEST_DATA(mission_2_lavotron_lamp) {
     check(!lit(), "vacant again");
 }
 
+// The names the scripts and trader lists give three rooms are read as the engine's.
+RE_TEST(script_room_names) {
+    check(engine_name("One_Star_Hotel") == "hotel_one", "the motel");
+    check(engine_name("general_store_count") == "shop_general_count", "a counter");
+    check(engine_name("music_shop") == "shop_music", "the music shop");
+    check(engine_name("two_star_hotel") == "two_star_hotel", "a room of its own, number 22 of the exe");
+    check(engine_name("hard_plan_crate") == "hard_plan_crate", "any other word");
+}
+
+// Mission 5: the opponent sets the plan of its motel down, unpacks it and counts motels.
+RE_TEST_DATA(mission_5_opponent_names_its_motel) {
+    size_t placed = 0, counted = 0;
+    for (const ScriptBlock& block : load_mission_script(game_dir + "/app", 5, {}, 2)) {
+        for (const Words& w : block.commands)
+            if (w.size() > 6 && w[0] == "placeportable" && w[1] == "hard_plan_crate" && w[6] == "hotel_one") ++placed;
+        for (const Words& w : block.conditions) counted += w[0] == "hotel_one_count";
+    }
+    check(placed > 0 && counted > 0, std::to_string(placed) + " crates, " + std::to_string(counted) + " counts");
+}
+
 // Every line of the four lists of mission 2's traders can be offered, the plans of the entertainment deck and the goods
 // for its rooms included.
 RE_TEST_DATA(mission_2_traders_offer_all_their_goods) {

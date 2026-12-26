@@ -152,7 +152,7 @@ ClassData load_class_data(const std::string& game_dir, int mission,
         else
             read_moods(data, game_dir + path);
     }
-    // The class data calls some of the entertainment deck otherwise than the scripts do.
+    // The class data calls some of the entertainment deck otherwise than the engine does.
     for (const auto& [script, file] : {std::pair{"room hotel_one", "room one_star_hotel"},
                                        {"room shop_general", "room general_store"},
                                        {"room shop_music", "room music_shop"},

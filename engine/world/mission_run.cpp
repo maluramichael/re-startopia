@@ -810,7 +810,7 @@ void MissionRun::trader(World& world, const Words& w) {
         if (field[0] == "spend range") trade.cash = draw({whole(field[1]), whole(field[2])});
         if (goods && !field[0].empty()) {
             // A scuzzer crate holds a number in the scripts, a name in the lists.
-            Goods g{field[0], lower(field[1])};
+            Goods g{field[0], engine_name(lower(field[1]))};
             if (g.type == "scutter_crate") g.content = g.content == "police_scutter" ? kPoliceScutter : "1";
             if (of_use(g.type, g.content)) {
                 // "price adjust" moves what it asks and what it pays (the exe, 0x57BDC0).

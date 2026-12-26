@@ -213,6 +213,8 @@ it walks all blocks in file order (a turn is four of the original's per round) a
 hold. `set x .. after say ..` hangs a command on a message: it runs when the player removes the message. Traders,
 incoming calls and objectives are messages too. An unknown condition or command throws when the mission is loaded.
 An include is text put in its place, also inside a block; `{file|OPT_X=n}` takes it only when the option is n.
+Scripts and trader lists name rooms as the exe's room table does (`one_star_hotel`, `general_store`, `music_shop`);
+`engine_name` (`world/script`) turns them into the engine's names while reading.
 What mission 1 needs step by step: [mission1.md](mission1.md).
 
 ### Computer administrators

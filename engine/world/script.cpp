@@ -69,8 +69,9 @@ void read_blocks(const std::string& game_dir, const std::string& file, const Scr
     enum class In { kNothing, kConditions, kCommands } in = In::kNothing;
     std::string label;
     for (const Line& line : lines) {
-        const Words w = script_words(line.text);
+        Words w = script_words(line.text);
         if (w.empty()) continue;
+        for (std::string& word : w) word = engine_name(word);
         if (w[0][0] == ':') {
             label = lower(w[0]);
             // ":loop 370" is written with a blank.
@@ -270,6 +271,17 @@ Words script_words(const std::string& line) {
     }
     end_word();
     return out;
+}
+
+std::string engine_name(const std::string& word) {
+    constexpr const char* kNames[][2] = {
+        {"one_star_hotel", "hotel_one"}, {"general_store", "shop_general"}, {"music_shop", "shop_music"}};
+    const std::string low = lower(word);
+    for (const auto& [script, engine] : kNames) {
+        if (low == script) return engine;
+        if (low == std::string(script) + "_count") return std::string(engine) + "_count";
+    }
+    return word;
 }
 
 std::vector<ScriptBlock> load_script(const std::string& game_dir, const std::string& file,

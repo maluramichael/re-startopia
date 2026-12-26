@@ -14,6 +14,10 @@ using Words = std::vector<std::string>;
 // Blank separated, quotes removed, ";" starts a comment. ( ) = < > + - * / stand for themselves.
 Words script_words(const std::string& line);
 
+// Scripts and trader lists call three rooms by their names in the exe's room table (0x785F89): one_star_hotel,
+// general_store and music_shop. The engine's name for them, also in front of "_count"; any other word as it is.
+std::string engine_name(const std::string& word);
+
 struct ScriptBlock {
     std::string label;              // lower case with the colon, empty if it has none
     std::vector<Words> conditions;  // all of them have to hold; none: it runs at once
