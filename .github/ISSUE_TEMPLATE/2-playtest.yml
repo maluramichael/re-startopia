@@ -1,0 +1,71 @@
+name: Test report
+description: You played a mission and want to tell us how it went, also when everything was fine
+body:
+  - type: markdown
+    attributes:
+      value: Screenshots always help. Please do not attach game files.
+  - type: input
+    id: mission
+    attributes:
+      label: Mission
+      placeholder: Mission 2, at the sick bay
+    validations:
+      required: true
+  - type: textarea
+    id: right
+    attributes:
+      label: What felt right
+      description: Useful too, then we leave it alone.
+    validations:
+      required: false
+  - type: textarea
+    id: differences
+    attributes:
+      label: What was off
+      description: One line each is enough. Feel, speed, money and needs, damage, mechanics, opponents, mission, language.
+    validations:
+      required: false
+  - type: dropdown
+    id: source
+    attributes:
+      label: How do you know?
+      options: [I played the original next to it, A video of the original, From memory]
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or clip
+      description: Drag them in here. Best are two of the same spot, the original and ours.
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language you played in
+      options: [English, German, French, Italian, Spanish]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of the engine
+      description: Shown in the launcher.
+    validations:
+      required: true
+  - type: dropdown
+    id: game
+    attributes:
+      label: Your copy of the game
+      options: [CD, GOG, Steam, Not sure]
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: System
+      placeholder: Windows 11
+  - type: checkboxes
+    id: credit
+    attributes:
+      label: Contributors
+      options:
+        - label: You may show my GitHub name and avatar in the README
