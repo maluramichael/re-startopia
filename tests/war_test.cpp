@@ -121,7 +121,7 @@ size_t lavotron(World& of, int segment) {
 RE_TEST_DATA(war_the_player_breaches_captures_and_ends_an_administrator) {
     Front f(game_dir);
     World& world = f.world;
-    check(f.locks(world, 2).empty(), "a friend's doors stay shut");
+    check(f.locks(world, 2) == std::vector<Lock>{Lock::kUnlock}, "a friend's doors are locked");
     check(f.script.read(world, "enemy_count") == 0 && f.script.read(world, "players") == 3, "at peace");
     f.script.set_foe(world, 1, true);
     check(f.locks(world, 2) == std::vector<Lock>{Lock::kBreach}, "a foe's can be broken open");
@@ -282,6 +282,81 @@ RE_TEST_DATA(war_the_players_fighters_cross_fight_and_come_back) {
                                                           std::to_string(ours));
 }
 
+// Two friends who each unlock their door share the way, the visitors and the plans; war locks both doors again.
+RE_TEST_DATA(war_friends_open_their_doors_and_share_visitors) {
+    Front f(game_dir);
+    World& world = f.world;
+    World& foe = f.foe();
+    check(f.locks(world, 2) == std::vector<Lock>{Lock::kUnlock}, "a friend's door can be unlocked");
+    check(world.span(Deck::kSub).broken == 0, "shut");
+    check(world.order_lock(world.segment_numbered(2), Deck::kSub, Lock::kUnlock), "unlocked");
+    check(f.locks(world, 2) == std::vector<Lock>{Lock::kLock}, "and locked again");
+    // The computer may have opened its own door already: it does when it would grow.
+    const auto open_theirs = [&] {
+        if (f.locks(foe, 1) == std::vector<Lock>{Lock::kUnlock})
+            foe.order_lock(foe.segment_numbered(1), Deck::kSub, Lock::kUnlock);
+    };
+    open_theirs();
+    f.step(1);
+    check(world.span(Deck::kSub).broken == 2 && foe.span(Deck::kSub).broken == 1, "open both ways");
+
+    lavotron(foe, 2);
+    Guest guest;
+    guest.race = "grey";
+    guest.at = {world.segment_numbered(1) * kSegmentCellsAlong + 6, 17};
+    for (int i = 0; i < 8; ++i) world.add_peep(guest);
+    bool crossed = false;
+    for (int i = 0; i < 10 * kMinute && !crossed; ++i) {
+        // Kept at peace: left alone the computer goes to war sooner or later.
+        if (world.war().at(0, 1)) {
+            f.script.set_foe(world, 1, false);
+            world.order_lock(world.segment_numbered(2), Deck::kSub, Lock::kUnlock);
+            open_theirs();
+        }
+        const size_t before = foe.peeps().size();
+        std::vector<int> walking;
+        for (const Peep& p : world.peeps())
+            if (p.job == Peep::Job::kThrough && !p.resident) walking.push_back(p.number);
+        f.step(1);
+        for (const int number : walking) crossed |= !world.peep(number) && foe.peeps().size() > before;
+    }
+    check(crossed, "a visitor walks into the friend's segment");
+
+    // A plan only the friend has.
+    std::string theirs;
+    for (const char* type : {"gunner", "securitycontrol", "brig", "love_nest", "laboratory", "satcom", "workshop",
+                             "hotel_one", "shop_music", "shop_general", "sick_bay", "berth", "vendor"})
+        if (foe.knows("@" + tech_name(type)) && !world.knows("@" + tech_name(type))) theirs = type;
+    check(!theirs.empty(), "the friend knows something the player does not");
+    check(world.can_order(theirs), "and lends it: " + theirs);
+
+    f.script.set_foe(world, 1, true);
+    check(world.span(Deck::kSub).broken == 0 && !world.can_order(theirs), "war locks the doors");
+    f.script.set_foe(world, 1, false);
+    check(f.locks(world, 2) == std::vector<Lock>{Lock::kUnlock}, "and they stay locked in the peace after it");
+}
+
+// A computer at war that has somebody hurt puts a Security Column up near them.
+RE_TEST_DATA(war_the_computer_builds_a_security_column) {
+    Front f(game_dir);
+    World& world = f.world;
+    World& foe = f.foe();
+    const int hurt = resident(foe, "gor", 3, 16);
+    const auto columns = [&] {
+        return std::count_if(foe.rooms().begin(), foe.rooms().end(),
+                             [](const Room& r) { return r.at.type == "gunner"; });
+    };
+    const auto before = columns();
+    f.script.set_foe(world, 1, true);
+    for (int i = 0; i < 30 * kMinute && columns() == before; ++i) {
+        if (Peep* const p = foe.peep(hurt)) p->needs[kBody] = 100;
+        if (i % kMinute == 0) f.script.set_foe(world, 1, true);
+        foe.energy.stored = std::max(foe.energy.stored, 100000);
+        f.step(1);
+    }
+    check(columns() > before, "a column is being built: " + std::to_string(before) + " before");
+}
+
 // Peace comes back by itself after ten minutes without a fight, and the player can give it at once.
 RE_TEST_DATA(war_falls_back_to_peace) {
     Front f(game_dir, false);
@@ -350,6 +425,35 @@ RE_TEST_DATA(war_the_switch_and_the_bulkhead_buttons) {
     };
 
     for (int i = 0; i < 20 && script.shown(); ++i) script.tick(world);  // the briefing lies over the window
+    // Still friends: the button at the bulkhead unlocks the own door, and with the other's the way is open.
+    {
+        const Camera before = play.camera;
+        const float x = (world.span(Deck::kSub).end_cell() - 0.5f) * kCellSize, y = 16 * kCellSize;
+        play.camera.position = {x, y, -1800};
+        play.camera.pitch = 400;
+        play.settle(0);
+        const auto at = screen_of(play.seen(), {x, y, 0});
+        check(at.has_value(), "the bulkhead in view");
+        if (at)
+            play.point(static_cast<int>(layout.x + (*at)[0] * layout.scale),
+                       static_cast<int>(layout.y + (*at)[1] * layout.scale));
+        play.cancel();
+        const auto buttons = play.hand.door_buttons(world);
+        check(buttons.size() == 1 && buttons[0].second == Lock::kUnlock, "one button, to unlock");
+        shot("war-unlock-button");
+        if (!buttons.empty()) click(buttons[0].first, false);
+        World& theirs = script.opponents()[0]->station();
+        theirs.order_lock(theirs.segment_numbered(1), Deck::kSub, Lock::kUnlock);  // false if it already has
+        step(kBulkheadOpen / 16 + 2);
+        check(world.span(Deck::kSub).broken == 2 && world.span(Deck::kSub).forced[1] == kBulkheadOpen, "open");
+        door("war-door-friends");
+        check(world.order_lock(world.segment_numbered(2), Deck::kSub, Lock::kLock), "locked again");
+        step(1);
+        check(world.span(Deck::kSub).broken == 0, "shut");
+        play.camera = before;
+        play.settle(0);
+    }
+    for (int i = 0; i < 20 && script.shown(); ++i) script.tick(world);  // and what has come meanwhile
     play.roster.toggle();
     play.settle(0);
     check(find("ManagementOverview"), "the overview tab");

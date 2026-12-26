@@ -159,6 +159,7 @@ private:
     void wage(World& world);  // a round of the war, of the human's script
     // The player's fighters go through a broken bulkhead and back. arrived: those that have walked up to one.
     void campaign(World& world, int other, const std::vector<int>& arrived);
+    void share(World& world);                        // a round of the visitors between friends
     void resolve(int player);                        // a lock order that is worked through
     void warn(const World& world, const char* key);  // one of VAL's short messages
     War war_;                                        // only the human's script has it

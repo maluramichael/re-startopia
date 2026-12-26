@@ -180,7 +180,19 @@ void MissionRun::seat(World& world) {
                 if (of.span(deck).has(of.segment_numbered(segment)))
                     holders[static_cast<size_t>(deck)][static_cast<size_t>(segment)] = static_cast<int>(k) + 1;
     }
+    for (size_t k = 0; k < seats_.size(); ++k) war_.unlocked[k] = seats_[k].world->unlocked();
     for (const Seat& s : seats_) s.world->set_holders(holders), s.world->set_war(war_);
+    // Friends with open doors lend each other their plans.
+    for (const Seat& s : seats_) {
+        std::vector<const World*> lenders;
+        for (const Deck deck : {Deck::kSub, Deck::kMid, Deck::kBio})
+            for (const int n : {s.world->span(deck).first - 1, s.world->span(deck).end()}) {
+                const int other = s.world->neighbour(deck, n);
+                if (s.world->open_to(deck, n) && !war_.at(s.world->player(), other))
+                    lenders.push_back(seats_[static_cast<size_t>(other)].world);
+            }
+        s.world->set_lenders(std::move(lenders));
+    }
     for (const auto& other : opponents_) other->seats_ = seats_;
 }
 

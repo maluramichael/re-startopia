@@ -185,7 +185,7 @@ void World::archive(Archive& a) {
     a(revision_, served_, round_, offered_, holders_);
     for (Span& s : spans_) a(s.first, s.count, s.moving, s.opened, s.broken, s.forced);
     a(sow_.state, fight_.state, muster_numbers_, held_);
-    a(war_.feud, war_.breached, war_.out, war_.possible, collector_lost_);
+    a(war_.feud, war_.breached, war_.out, war_.possible, collector_lost_, unlocked_);
     bool locking = lock_.has_value();
     LockOrder order = lock_.value_or(LockOrder{});
     a(locking, order.segment, order.deck, order.what, order.worked);

@@ -36,7 +36,8 @@ private:
         kBio,         // CThoughtConsiderBioDeck
         kKnownRooms,  // CThoughtPeruseDiscoveredRooms
         kTrader,      // CThoughtConsiderTrader
-        kHostile      // CThoughtBeHostile
+        kHostile,     // CThoughtBeHostile
+        kWeapons      // CThoughtNeedWeapons, a: the cell along the ring times 3 plus the deck
     };
     struct Idea {
         Thought what = Thought::kLookAround;
@@ -67,7 +68,7 @@ private:
     bool weigh(const World& world, const MissionRun& script, const Wish& w, Worth& worth) const;
     bool pay(World& world, MissionRun& script, const Wish& w);
 
-    void look_around(const World& world);
+    void look_around(World& world);
     void energy(World& world);
     void examine(World& world);
     void examine_peep(const World& world);
@@ -86,6 +87,8 @@ private:
     // A neighbour it may go to war with, or already is at war with, or one that is out.
     static bool enemy_next_door(const World& world, Deck deck, int n);
     static bool enemy_beside(const World& world, Deck deck);  // at either end of that deck
+    bool would_grow(const World& world, Deck deck) const;     // rich, or that deck is full
+    void arm(World& world, Deck deck, int x);                 // a Security Column near that cell
 
     std::vector<Idea> ideas_;  // one entry a time it will be thought: more often is more urgent
     std::vector<Wish> wishes_;

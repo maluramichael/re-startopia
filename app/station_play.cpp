@@ -245,7 +245,9 @@ Frame StationPlay::view(double seconds, bool opening) {
         }
         const Span& own = world.span(deck);
         for (int side = 0; side < 2; ++side)
-            if (own.broken >> side & 1)
+            // Sparks only where it was broken, not where friends unlocked it.
+            if (own.broken >> side & 1 &&
+                world.war().breached >> world.bulkhead(deck, side ? own.end() : own.first - 1) & 1)
                 guarded.forced.push_back({static_cast<float>(side ? own.end_cell() : own.first_cell()) * kCellSize,
                                           own.forced[static_cast<size_t>(side)],
                                           static_cast<float>(world.round()) + share});

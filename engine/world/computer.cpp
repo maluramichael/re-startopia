@@ -1,8 +1,7 @@
 // The computer administrator's thinking (the exe's ComputerPlayer, 0x4C6D00): tickets, of which one is thought at
 // random, and purchases that wait until there is energy for them.
 // ponytail: left out are auctions, research, unblocking rooms, demolishing to make room, adding furniture to a
-// standing room and the orders to its droids, which here find their work by themselves. Of war the Security Columns it
-// puts up near intruders (CThoughtNeedWeapons) are missing: nobody can go over to it.
+// standing room and the orders to its droids, which here find their work by themselves.
 #include "world/computer.h"
 
 #include <algorithm>
@@ -236,11 +235,15 @@ void Computer::act(World& world, const Idea& idea, MissionRun& script) {
             return;
         case Thought::kTrader:
             return trade(world, script);
+        case Thought::kWeapons: {
+            const int deck = (idea.a % 3 + 3) % 3;
+            return arm(world, static_cast<Deck>(deck), (idea.a - deck) / 3);
+        }
     }
 }
 
 // 0x4CCF10.
-void Computer::look_around(const World& world) {
+void Computer::look_around(World& world) {
     queue(Thought::kEnergy);
     queue(Thought::kExamine, "", 0, 2);
     if (!world.locked(Deck::kBio) && draw(std::max(1, world.tuned("AI_BIO_THINKNESS", 8))) == 0)
@@ -250,6 +253,25 @@ void Computer::look_around(const World& world) {
     if ((enemy_beside(world, Deck::kSub) || enemy_beside(world, Deck::kMid) || enemy_beside(world, Deck::kBio)) &&
         war_dice_.next() % 5 == 0)
         queue(Thought::kHostile);
+    // The exe's expand action also unlocks its door to a friend, for free but only when it would grow (0x4D2F20 and
+    // 0x4D2B80, door state 1).
+    for (const Deck deck : {Deck::kSub, Deck::kMid, Deck::kBio}) {
+        if (world.locked(deck)) continue;
+        for (const int n : {world.span(deck).first - 1, world.span(deck).end()})
+            if (world.locks(deck, n) == std::vector<Lock>{Lock::kUnlock} && would_grow(world, deck))
+                world.order_lock(n, deck, Lock::kUnlock);
+    }
+}
+
+// Unless it is rich, the deck has to be full first; the oftener it found no room, the less so (0x4D2F20).
+bool Computer::would_grow(const World& world, Deck deck) const {
+    if (world.energy.stored > world.segment_price() * world.tuned("AI_EXPAND_FOR_HELL_OF_IT", 5)) return true;
+    // The bio deck asks for no share, but gets at most one segment ahead of the sub deck.
+    if (deck == Deck::kBio) return world.span(Deck::kBio).count <= world.span(Deck::kSub).count;
+    const float full =
+        world.plant_tuning(deck == Deck::kSub ? "AI_EXPAND_SUB" : "AI_EXPAND_MID", 0.6f) -
+        static_cast<float>(crowded_[static_cast<size_t>(deck)]) * world.plant_tuning("AI_EXPAND_RELAX", 0.03f);
+    return full <= 0.01f || used(world, deck) >= full;
 }
 
 // The exe, 0x4D28D0: AI_FIGHT_<n>_HUMANS and AI_FIGHT_<a>_<b>.
@@ -399,6 +421,8 @@ void Computer::examine_peep(const World& world) {
     if (p.crime > 0 && !p.resident) want("brig");
     if (world.ill(p)) {
         const int how = draw(3);
+        // Somebody hurt: a Security Column there (0x4D0280).
+        if (how == 2) queue(Thought::kWeapons, "", p.x * 3 + static_cast<int>(p.deck));
         if (how == 0) {
             want("sick_bay");
             queue(Thought::kHire, "grey");
@@ -424,6 +448,23 @@ void Computer::examine_peep(const World& world) {
     if (worst == kLove) return want("love_nest");
     if (worst == kSleep) return want(p.race == "gem_slug" ? "three_star_hotel" : kBeds[draw(8)]);
     for (int n = peeps / 12; n > 0; --n) want(kFun[draw(8)]);
+}
+
+// 0x4CC2B0: a Security Column within ten cells of the spot, at most two to a segment, not on the bio deck.
+void Computer::arm(World& world, Deck deck, int x) {
+    const Span& span = world.span(deck);
+    // Without asking for its plans, as in the exe (assumption: nor does what takes the order there).
+    if (deck == Deck::kBio || !span.count || world.sites() >= world.tuned("AI_MAX_BLUEPRINTS", 2) ||
+        world.standing("gunner") > 2 * span.count)
+        return;
+    std::vector<RoomPlacement> spots;
+    for (int i = std::max(span.first_cell(), x - 10); i < std::min(span.end_cell(), x + 11); ++i)
+        for (int y = 1; y < kSegmentCellsAcross - 1; ++y)
+            if (const RoomPlacement at{"gunner", i, y, deck, 0}; world.can_place(at)) spots.push_back(at);
+    // assumption: the exe's "more than three" is the number of free spots.
+    if (spots.size() <= 3) return;
+    const RoomPlacement& at = spots[static_cast<size_t>(draw(static_cast<int>(spots.size())))];
+    if (!world.order(at, false)) queue(Thought::kEnergy);
 }
 
 // 0x4CF570.
@@ -588,14 +629,7 @@ bool Computer::weigh(const World& world, const MissionRun& script, const Wish& w
             const bool buys = world.can_open(deck, below) || world.can_open(deck, above);
             if (world.locked(deck) || (!buys && !enemy_beside(world, deck))) return false;
             worth = {world.tuned("AI_SPEND_SEG", 38000), buys ? world.segment_price() : 0};
-            // Unless it is rich, the deck has to be full first; the oftener it found no room, the less so (0x4D2F20).
-            if (world.energy.stored > world.segment_price() * world.tuned("AI_EXPAND_FOR_HELL_OF_IT", 5)) return true;
-            // The bio deck asks for no share, but gets at most one segment ahead of the sub deck.
-            if (deck == Deck::kBio) return world.span(Deck::kBio).count <= world.span(Deck::kSub).count;
-            const float full =
-                world.plant_tuning(deck == Deck::kSub ? "AI_EXPAND_SUB" : "AI_EXPAND_MID", 0.6f) -
-                static_cast<float>(crowded_[static_cast<size_t>(w.a)]) * world.plant_tuning("AI_EXPAND_RELAX", 0.03f);
-            return full <= 0.01f || used(world, deck) >= full;
+            return would_grow(world, deck);
         }
         case Purchase::kHire: {
             if (!wants_more(world, w.name)) return false;

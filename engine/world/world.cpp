@@ -673,7 +673,7 @@ std::vector<Product> World::products() const {
           "workshop",        "cargo_bay",      "hotel_one", "shop_general", "shop_music", "love_nest",
           "charger",         "collector_node", "collector", "port",         "recycler",   "laboratory",
           "securitycontrol", "brig",           "gunner",    "plaza_bench",  "plaza_lamp"})
-        if (can_order(room)) out.push_back({"hard_plan_crate", room, 0});
+        if (knows("@" + tech_name(room))) out.push_back({"hard_plan_crate", room, 0});
     for (const char* piece : {"lab_bench", "workstation", "microscope", "health_charts", "dispenser", "medi_bed",
                               "bunk", "love_chair", "litter_bin"})
         if (knows("@" + tech_name(piece))) out.push_back({"furniture_plan_crate", piece, 0});
@@ -752,7 +752,13 @@ void World::remove_portable(size_t portable) {
 }
 
 bool World::can_order(const std::string& type) const {
-    return knows("@" + tech_name(type));
+    return lent("@" + tech_name(type));
+}
+
+// Known here or by a friend behind an open door. Only for the build menus, not for the factory or research.
+bool World::lent(const std::string& tech) const {
+    return knows(tech) ||
+           std::any_of(lenders_.begin(), lenders_.end(), [&](const World* other) { return other->knows(tech); });
 }
 
 bool World::can_furnish(const std::string& type) const {
@@ -760,15 +766,15 @@ bool World::can_furnish(const std::string& type) const {
                                            "workstation", "microscope", "matter_replicator", "analysis_bin"};
     return std::none_of(std::begin(kKnownFirst), std::end(kKnownFirst),
                         [&](const char* piece) { return type == piece; }) ||
-           knows("@" + tech_name(type));
+           lent("@" + tech_name(type));
 }
 
 int World::order_price(const RoomPlacement& at) const {
     return data_.room(at.type).cost_to_build + price(at);
 }
 
-bool World::order(const RoomPlacement& at) {
-    if (!can_order(at.type) || !can_place(at)) return false;
+bool World::order(const RoomPlacement& at, bool planned) {
+    if ((planned && !can_order(at.type)) || !can_place(at)) return false;
     if (room_scalable(at.type) && !sound(at, at.fittings)) return false;
     if (!afford(order_price(at))) return false;
     add_site(at);

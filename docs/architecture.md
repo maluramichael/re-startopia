@@ -724,16 +724,20 @@ of the tuning forbids it (folders 05 and 07).
 | Who loses the last energy collector is out: the droids shut down, the doors to its segments need no breaking, and `players` no longer counts it. The human loses the mission (`general_lose01`, assumed) | exe `0x4DD840` |
 | The sandbox rule "Allow war between players" off: nobody can declare war | exe `0x4DDC10`, `LEVELOPT_DECLARE_WAR` |
 | The computer declares war on a neighbour when its `AI_FIGHT_*` of the tuning allows it, sends for a security scuzzer, breaches and takes segments (`AI_TAKEOVER_DELAY`) and sends half its fighters through | exe `0x4C7E20`, `0x4CA270`; how it counts its strength is assumed |
+| Each side has its own door at a bulkhead to a held segment, locked at first. A friend unlocks or locks its own at once; the way is open while both are unlocked. War locks both, and they stay locked in the peace after it | exe `0x4FAC80`, `0x4FB3A0`, `0x4DDC10`, deck constructor |
+| Friends with an open bulkhead share their visitors and lend each other the plans for the build menu (not for the factory or research) | guides (`docs/mechanik.md`); in the engine a visitor walks over now and then, as likely as the other side's share of the finished rooms, which is our own rule |
+| The computer unlocks its door to a friend once it would grow that way (rich, or the deck full) | exe `0x4D2F20`, `0x4D2B80` |
+| The computer that looks at somebody hurt builds, one time in three, a Security Column within ten cells: at most two to a segment, not on the bio deck, without needing its plans | exe `0x4D0280`, `0x4CC2B0`; that it needs no plans where the order is taken, and how the spot is chosen, is assumed |
 | A forced bulkhead slides open like a new one, 16 a round, and the neighbour's segments behind it are part of the station one sees | exe `0x43A7F0` (door state 9), `0x4F9110` |
 | As it starts to part it throws sparks for 18 rounds, four times a round one chance in eight, and once a round after that. A spark lives 5 to 19 rounds, falls and bounces; red stays full, green and blue flicker | exe `0x411AE0`, `0x4F9110`, `0x609C30`; how many a burst has and how fast they fly is assumed |
 
 A hand-over moves walkers, rooms and things from one `World` into the other and shifts them, since each counts its cells
 from its own first segment. Simplified: a segment is held on all three decks at once (STP-6218), so it is taken with
-all of them; both locks of a bulkhead are worked from one side; friends cannot open the doors between them; the energy
+all of them; both locks of a bulkhead are worked from one side; the energy
 in a taken node is not carried over; a bulkhead that is shut again closes at once; on the bio deck only who walks in a
 neighbour's part is drawn, not its plants.
 
-**Beyond a breached bulkhead** (`StationPlay::beyond`, `MissionRun::campaign`). Rooms, crates, rubbish and walkers of the
+**Beyond an open bulkhead** (`StationPlay::beyond`, `MissionRun::campaign`, `MissionRun::share`). Rooms, crates, rubbish and walkers of the
 neighbour are drawn behind it, and the player calls its fighters onto people, rooms and muster points there as in its own
 part (at war only). As many as are called walk up to the bulkhead and go through, and walk back once nothing there is
 called any more. There they are intruders: `Peep::side` names the human by the number of the station's owner

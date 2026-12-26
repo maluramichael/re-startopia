@@ -330,7 +330,8 @@ std::string Hand::hint(const World& world) const {
         if (!at.contains(ui_x_, ui_y_)) continue;
         if (lock == Lock::kBreach) return "ForceUnlockSegment";
         if (lock == Lock::kCapture) return "TakeoverSegment";
-        if (lock == Lock::kRelock) return "LockSegment";
+        if (lock == Lock::kRelock || lock == Lock::kLock) return "LockSegment";
+        if (lock == Lock::kUnlock) return "UnlockSegment";
         if (lock == Lock::kCancel) return "CancelForceSegment";
     }
     return "";
@@ -1452,13 +1453,15 @@ void Hand::draw_door(const World& world, std::vector<Layer>& out) {
     for (const auto& [at, lock] : door_buttons(world)) {
         if (lock != Lock::kBuy) {
             // Greyed while there is no security scuzzer to do it.
-            const bool none = world.police_count() == world.cargo(kBeamedScuzzer, kPoliceScutter);
+            const bool none = world.police_count() == world.cargo(kBeamedScuzzer, kPoliceScutter) &&
+                              lock != Lock::kUnlock && lock != Lock::kLock;
             const bool taking = world.lock_order() && world.lock_order()->what == Lock::kCapture;
-            const std::string name = lock == Lock::kBreach    ? "force unlock"
-                                     : lock == Lock::kCapture ? "attack01"
-                                     : lock == Lock::kRelock  ? "lock"
-                                     : taking                 ? "dontattack"
-                                                              : "cancel force lock";
+            const std::string name = lock == Lock::kBreach                          ? "force unlock"
+                                     : lock == Lock::kCapture                       ? "attack01"
+                                     : lock == Lock::kUnlock                        ? "unlock"
+                                     : lock == Lock::kRelock || lock == Lock::kLock ? "lock"
+                                     : taking                                       ? "dontattack"
+                                                                                    : "cancel force lock";
             const bool grey = none && lock != Lock::kCancel && name != "dontattack";
             const std::string key = "door icons/32" + name + (grey ? " g" : "");
             Image& image = pictures_["bulkhead " + key];

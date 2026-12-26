@@ -618,8 +618,8 @@ public:
     // Whether the build menu offers the room: its technology is known.
     bool can_order(const std::string& type) const;
     // A room from the build menu, without a crate: for CostToBuild and what is in it, for the scuzzers to build.
-    bool order(const RoomPlacement& at);
-    int order_price(const RoomPlacement& at) const;  // the room and what is in it
+    bool order(const RoomPlacement& at, bool planned = true);  // planned: only what it has the plans of
+    int order_price(const RoomPlacement& at) const;            // the room and what is in it
     // A tuning value of the mission; otherwise: the exe's own, where no file names it.
     float plant_tuning(const char* name, float otherwise) const;
     int tuned(const char* name, int otherwise) const;
@@ -821,10 +821,18 @@ public:
     int player() const { return player_; }
     const War& war() const { return war_; }
     void set_war(const War& war);
+    long long unlocked() const { return unlocked_; }
+    // The bulkhead of that deck towards segment n is open onto another's part: broken, or unlocked by two friends.
+    bool open_to(Deck deck, int n) const;
+    // The worlds whose plans this one may build from while a bulkhead between them is open.
+    void set_lenders(std::vector<const World*> lenders) { lenders_ = std::move(lenders); }
+    // A visitor walks up to an open bulkhead towards segment n, and one that has got there goes through it.
+    bool send_visitor(Deck deck, int n);
+    bool let_through(int number, World& to, int n);
     // What can be done at the bulkhead towards segment n, the first behind the player's at either end.
     std::vector<Lock> locks(Deck deck, int n) const;
-    // The order for a security scuzzer to do that on the deck, or kCancel. false if locks(n) does not offer it; kBuy is
-    // open_segment().
+    // The order for a security scuzzer to do that on the deck, or kCancel. kUnlock and kLock need none and are done at
+    // once. false if locks(n) does not offer it; kBuy is open_segment().
     bool order_lock(int n, Deck deck, Lock what);
     const std::optional<LockOrder>& lock_order() const { return lock_; }
     bool lock_done() const;  // worked for SCUTTER_FIDDLE_SEG_LOCK_TIME; at once against one that is out
@@ -1000,6 +1008,10 @@ private:
     War war_;
     std::optional<LockOrder> lock_;
     bool collector_lost_ = false;
+    long long unlocked_ = 0;  // War::unlocked, this world's own
+    std::vector<const World*> lenders_;
+    bool lent(const std::string& tech) const;
+    int behind_door(const World& to, Deck deck, int n) const;
     void seize(Scuzzer& s, Peep& victim);
     void search(Scuzzer& s);
     // The nearest security scuzzer without a job goes after the peep, if one is within so many cells of it.

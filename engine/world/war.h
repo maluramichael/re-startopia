@@ -18,6 +18,9 @@ struct War {
     std::array<int, kStationSides * kStationSides> feud{};  // [a * kStationSides + b], the same both ways
     // Bit 16 * deck + n: that deck's bulkhead between the scripts' segments n and n + 1 stands broken open.
     long long breached = 0;
+    // The same bits, per player: whose own door there stands unlocked. Each world keeps its own (World::unlocked_),
+    // MissionRun hands them round.
+    std::array<long long, kStationSides> unlocked{};
     int out = 0;           // bit per player: eliminated
     bool possible = true;  // not DISABLE_WAR
 
@@ -34,6 +37,8 @@ enum class Lock {
     kBreach,   // at war: break it open
     kCapture,  // it is broken open, or its owner is out: take the segment behind it
     kRelock,   // it is broken open: shut it again
+    kUnlock,   // a friend behind it: open the own door, at once
+    kLock,     // and shut it again
     kCancel    // the order for it
 };
 

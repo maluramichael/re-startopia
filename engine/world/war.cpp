@@ -17,22 +17,36 @@ int before_door(const World& world, Deck deck, int x) {
     return kMiddle;
 }
 
+// The column of the station beside the bulkhead towards segment n.
+int door_column(const Span& own, int n) {
+    return n < own.first ? own.first_cell() : own.end_cell() - 1;
+}
+
 }  // namespace
 
 void World::set_war(const War& war) {
     war_ = war;
     for (const Deck deck : {Deck::kSub, Deck::kMid, Deck::kBio}) {
         Span& own = spans_[static_cast<size_t>(deck)];
-        const auto broken = [&](int n) {
+        // War locks every door between the two (the exe, Player::DeclareWar 0x4DDC10).
+        for (const int n : {own.first - 1, own.end()}) {
             const int other = neighbour(deck, n);
-            return beyond(deck, n) && other >= 0 && other != player_ && war_.breached >> bulkhead(deck, n) & 1;
-        };
-        const int now = (broken(own.first - 1) ? 1 : 0) | (broken(own.end()) ? 2 : 0);
+            if (beyond(deck, n) && other >= 0 && war_.at(player_, other)) unlocked_ &= ~(1LL << bulkhead(deck, n));
+        }
+        const int now = (open_to(deck, own.first - 1) ? 1 : 0) | (open_to(deck, own.end()) ? 2 : 0);
         if (now == own.broken) continue;
         for (size_t side = 0; side < 2; ++side)
             if (now >> side & ~own.broken >> side & 1) own.forced[side] = 0;  // shut until now
         own.broken = now, ++revision_;
     }
+}
+
+bool World::open_to(Deck deck, int n) const {
+    const int other = neighbour(deck, n);
+    if (!beyond(deck, n) || other < 0 || other == player_) return false;
+    const long long bit = 1LL << bulkhead(deck, n);
+    return war_.breached & bit ||
+           (!war_.at(player_, other) && unlocked_ & war_.unlocked[static_cast<size_t>(other)] & bit);
 }
 
 // The exe, 0x4FAC80.
@@ -45,15 +59,21 @@ std::vector<Lock> World::locks(Deck deck, int n) const {
     const bool on = may_advance(deck, n);
     if (war_.breached >> bulkhead(deck, n) & 1 && !war_.is_out(other))
         return on ? std::vector<Lock>{Lock::kCapture, Lock::kRelock} : std::vector<Lock>{Lock::kRelock};
+    if (!war_.is_out(other) && !war_.at(player_, other))
+        return {unlocked_ >> bulkhead(deck, n) & 1 ? Lock::kLock : Lock::kUnlock};
     if (!on) return {};
     if (war_.is_out(other)) return {Lock::kCapture};
-    if (war_.at(player_, other)) return {Lock::kBreach};
-    return {};  // ponytail: friends cannot open the doors between them yet
+    return {Lock::kBreach};
 }
 
 bool World::order_lock(int n, Deck deck, Lock what) {
     const std::vector<Lock> offered = locks(deck, n);
     if (what == Lock::kBuy || std::find(offered.begin(), offered.end(), what) == offered.end()) return false;
+    if (what == Lock::kUnlock || what == Lock::kLock) {
+        unlocked_ ^= 1LL << bulkhead(deck, n);
+        ++revision_;
+        return true;
+    }
     for (Scuzzer& s : scuzzers_)
         if (s.job == Scuzzer::Job::kLock) s.job = Scuzzer::Job::kIdle;
     if (what == Lock::kCancel)
@@ -201,15 +221,19 @@ void World::cede(Deck deck, int n, World& to) {
     ++revision_, ++to.revision_;
 }
 
+// Just behind the door towards our segment n, as `to` counts.
+int World::behind_door(const World& to, Deck deck, int n) const {
+    const int there = to.segment_numbered(first_segment_ + n);
+    return n < span(deck).first ? (there + 1) * kSegmentCellsAlong - 1 : there * kSegmentCellsAlong;
+}
+
 bool World::send_over(int number, World& to, int n) {
     const auto it = std::find_if(peeps_.begin(), peeps_.end(), [&](const Peep& p) {
         return p.number == number && p.resident && !p.side && fights(p);
     });
     if (it == peeps_.end() || !(war_.breached >> bulkhead(it->deck, n) & 1) || neighbour(it->deck, n) != to.player_)
         return false;
-    const int there = to.segment_numbered(first_segment_ + n);
-    // Just behind the door, seen from here.
-    const int x = n < span(it->deck).first ? (there + 1) * kSegmentCellsAlong - 1 : there * kSegmentCellsAlong;
+    const int x = behind_door(to, it->deck, n);
     hand_over(static_cast<size_t>(it - peeps_.begin()), to, x, before_door(to, it->deck, x));
     Peep& p = to.peeps_.back();
     p.side = to.side_for(player_), p.resident = false;
@@ -235,15 +259,6 @@ void World::send_back(World& home) {
     }
 }
 
-namespace {
-
-// The column of the station beside the bulkhead towards segment n.
-int door_column(const Span& own, int n) {
-    return n < own.first ? own.first_cell() : own.end_cell() - 1;
-}
-
-}  // namespace
-
 void World::come_back(int number, World& home, int n) {
     const auto it = std::find_if(peeps_.begin(), peeps_.end(), [&](const Peep& p) { return p.number == number; });
     if (it == peeps_.end() || !home.span(it->deck).count) return;
@@ -251,6 +266,34 @@ void World::come_back(int number, World& home, int n) {
     const int x = door_column(home.span(deck), n);
     hand_over(static_cast<size_t>(it - peeps_.begin()), home, x, before_door(home, deck, x));
     home.peeps_.back().side = 0, home.peeps_.back().resident = !home.war_.is_out(home.player_);
+}
+
+bool World::send_visitor(Deck deck, int n) {
+    if (!open_to(deck, n)) return false;
+    const int x = door_column(span(deck), n), y = before_door(*this, deck, x);
+    Peep* best = nullptr;
+    int far = 0;
+    for (Peep& p : peeps_) {
+        if (p.resident || p.side || p.spy || p.crime || p.patient || p.deck != deck || p.job != Peep::Job::kIdle)
+            continue;
+        const int away = std::max(std::abs(p.x - x), std::abs(p.y - y));
+        if (!best || away < far) best = &p, far = away;
+    }
+    if (!best) return false;
+    best->job = Peep::Job::kThrough, best->target = grid_cell(x, y);
+    best->busy = 0, best->place = -1, best->since = -1, best->partner = 0;
+    return true;
+}
+
+bool World::let_through(int number, World& to, int n) {
+    const auto it = std::find_if(peeps_.begin(), peeps_.end(), [&](const Peep& p) { return p.number == number; });
+    if (it == peeps_.end() || it->resident || it->side || !at_door(*it) || !open_to(it->deck, n) ||
+        neighbour(it->deck, n) != to.player_ || grid_x(it->target) != door_column(span(it->deck), n))
+        return false;
+    const Deck deck = it->deck;
+    const int x = behind_door(to, deck, n);
+    hand_over(static_cast<size_t>(it - peeps_.begin()), to, x, before_door(to, deck, x));
+    return true;
 }
 
 bool World::at_door(const Peep& p) const {
@@ -286,7 +329,7 @@ bool World::call_back(int side, Deck deck, int n) {
 
 void World::stay(int side) {
     for (Peep& p : peeps_)
-        if (p.side == side && p.job == Peep::Job::kThrough) p.job = Peep::Job::kIdle;
+        if (p.side == side && (side || p.resident) && p.job == Peep::Job::kThrough) p.job = Peep::Job::kIdle;
 }
 
 // The exe, 0x4DD840.
@@ -397,6 +440,32 @@ void MissionRun::wage(World& world) {
         world.send_back(part(k));
         part(k).send_back(world);
     }
+    share(world);
+}
+
+// Friends with an open bulkhead share their visitors. ponytail: the exe's visitors pick rooms over all it can walk to;
+// here one in ten seconds walks over, as likely as the other side's share of the finished rooms.
+void MissionRun::share(World& world) {
+    const int players = static_cast<int>(seats_.size());
+    const auto rooms = [](const World& of) {
+        return static_cast<int>(
+            std::count_if(of.rooms().begin(), of.rooms().end(), [](const Room& r) { return r.built(); }));
+    };
+    for (int k = 0; k < players; ++k)
+        for (const Deck deck : {Deck::kSub, Deck::kMid, Deck::kBio})
+            for (const int n : {part(k).span(deck).first - 1, part(k).span(deck).end()}) {
+                World& from = part(k);
+                const int other = from.neighbour(deck, n);
+                if (!from.open_to(deck, n) || war_.at(k, other) || war_.is_out(k) || war_.is_out(other)) continue;
+                World& to = part(other);
+                std::vector<int> there;
+                for (const Peep& p : from.peeps())
+                    if (from.at_door(p)) there.push_back(p.number);
+                for (const int number : there) from.let_through(number, to, n);
+                if (world.round() % (10 * World::kRoundsPerSecond)) continue;
+                const int theirs = rooms(to), both = theirs + rooms(from);
+                if (both && dice_.next() % both < theirs) from.send_visitor(deck, n);
+            }
 }
 
 // The player's fighters: as many as are called to something in that administrator's part walk up to the broken bulkhead
