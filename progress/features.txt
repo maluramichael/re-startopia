@@ -100,7 +100,7 @@ Aliens | Treatment furniture, contagion and what diseases look like | world_hard
 Aliens | Visitors that arrive ill | world_visitors_arrive_ill
 Aliens | Crime, arrest and prison | security_brig_holds_one_convict_a_cell,security_sentence_and_after,security_without_cells,security_saved_and_changed
 Aliens | Spies and bombs | security_bombs,security_assassin,disasters_sandbox_spies
-Aliens | Security Column | security_column_shoots_agents_only,security_column_reports_criminals,security_column_shows_its_range
+Aliens | Security Column | security_column_shoots_agents_only,security_column_reports_criminals,security_column_shows_its_range,war_the_computer_builds_a_security_column
 Aliens | Residents panic or fight back | security_residents_panic_or_fight_back
 
 Economy | Trading with Arona Daal | mission_1_is_won,mission_2_is_won
@@ -111,7 +111,7 @@ Economy | Auctions | -
 
 Conflict | Several administrators in one station | world_computer_administrators_have_their_own_part_and_script,mission_6_opponent_stands_in_its_segment,station_map_shows_who_holds_what,missions_with_computer_administrators_load
 Conflict | Computer administrators | mission_6_opponent_builds_hires_and_expands
-Conflict | Diplomacy and alliances | war_falls_back_to_peace,war_the_switch_and_the_bulkhead_buttons
+Conflict | Diplomacy and alliances | war_falls_back_to_peace,war_the_switch_and_the_bulkhead_buttons,war_friends_open_their_doors_and_share_visitors
 Conflict | Combat and rally points | combat_two_sides_meet_the_stronger_wins,combat_priority_splits_the_fighters,combat_muster_point,combat_rooms_take_damage_and_the_column_shoots_intruders,combat_saved_game_keeps_the_fight,combat_clicks_call_fighters,combat_lasers_are_weak_far_from_home,combat_no_shot_through_a_wall,combat_beams_fade_on_their_way
 Conflict | Capture and defend segments | war_the_player_breaches_captures_and_ends_an_administrator,war_the_computer_attacks_on_its_own_and_takes_a_segment,war_intruders_come_through_a_broken_door_and_go_home,war_the_players_fighters_cross_fight_and_come_back,war_the_switch_and_the_bulkhead_buttons,war_saved_game_keeps_a_running_breach
 
