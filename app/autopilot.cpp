@@ -25,6 +25,8 @@ constexpr int kLab = 12;       // the folder of mission 5
 constexpr int kFarm = 5;       // the folder of mission 6
 constexpr int kKingdom = 6;    // the folder of mission 7
 constexpr int kHoldDepth = 5;  // cells a cargo hold takes from its wall
+// A store this full loses what still comes in (it holds 100000).
+constexpr int kFullStore = 95000;
 // Interface pixels: a bulkhead is clicked this far from the edges, as its buttons come up around the pointer and the
 // panels lie over what of them reaches there.
 constexpr int kDoorMargin = 160;
@@ -524,7 +526,9 @@ bool Autopilot::at_bulkhead(const StationPlay& play, int side, Lock what) {
 }
 
 // Mission 6 takes the three segments below its own, bulkhead by bulkhead on every deck: the first of the sub deck with
-// the first cargo hold and then that of the bio deck, for more land, the rest once the delivery is made.
+// the first cargo hold and then that of the bio deck, for more land, that of the mid deck once the store is as good as
+// full, the rest once the delivery is made. Without the mid deck's the energy of a station whose plants run out before
+// the last bulkhead does not reach it.
 bool Autopilot::expand_farm(const StationPlay& play) {
     const World& world = play.world;
     const bool hold_waits = std::any_of(world.buffer.begin(), world.buffer.end(), [](const PortablePlacement& p) {
@@ -532,8 +536,10 @@ bool Autopilot::expand_farm(const StationPlay& play) {
     });
     for (const Deck deck : {Deck::kSub, Deck::kBio, Deck::kMid}) {
         const Span& own = world.span(deck);
-        const bool early =
-            own.count < 2 && (deck == Deck::kSub ? hold_waits : deck == Deck::kBio && world.span(Deck::kSub).count > 1);
+        const bool early = own.count < 2 && (deck == Deck::kSub   ? hold_waits
+                                             : deck == Deck::kBio ? world.span(Deck::kSub).count > 1
+                                                                  : world.span(Deck::kBio).count > 1 &&
+                                                                        world.energy.stored >= kFullStore);
         if ((!early && play.script.variable("stage") < 2) || !world.can_open(deck, own.first - 1) ||
             world.energy.stored < world.segment_price())
             continue;
