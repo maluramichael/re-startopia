@@ -895,6 +895,8 @@ The original draws the whole station when the camera is on the bio deck. Placeme
 
 The ring's radius is 65536 / 2 pi = 10430.
 
+- **Floor plates:** the hull mesh `floor` (`nanofloor`, z = 607) is not drawn where the land is. The lowest land is at z = 600, and the plates are long enough that their flat middles stand up to 14 units over the bent deck, so they showed through deep pits. The original draws them in a segment without an owner and the land in an owned one (exe `0x6A7FA2`, `0x5EAF00`, `0x5B3490`). The engine draws land in all sixteen segments, so it leaves the floor out on the whole ring.
+
 - **Window lights:** the meshes of the player's hull and of the hub named `name*A/B+C` blink by the rule of [What moves](#what-moves). The original draws hull and hub at x = 0, so their place adds nothing. They are added to the picture (`ONE`, `ONE`), `*100/100` included. Checked in eight traces for the hull: the groups drawn fit the rule, and the engine's picture of the same state differs in 0.1 percent of the pixels around the lights, another state in 0.9. The hub was out of sight there: its position is from the exe (`0x5EBBC0`), its blending assumed to be the hull's.
 - **Turning:** stars, planets and the sun turn 2.25 degrees a second, a planet spins 1.884 times as far. Where they stand when a mission starts is not known; the engine starts at 0.
 - **Light:** one directional light, towards (0.583, -0.583, 0.583) before the turn, plus ambient (76, 25, 35)/255 outside and (76, 76, 76)/255 on the floor and inner walls of the player's segment: colour = ambient + max(0, normal . light), clamped to 1. Stars, window lights and the red lamps of the locks are unlit.

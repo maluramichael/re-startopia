@@ -99,9 +99,13 @@ void emit(const Mesh& mesh, const std::vector<const Image*>& pictures, const std
 struct Exterior::Parts {
     std::map<std::string, Image> textures;
     std::vector<Face3> hull, hull_glass;  // on the flat grid, bent for every picture
-    std::vector<Face3> hub;               // counted from the ring's centre
-    std::vector<Face3> stars;             // counted from the camera, the far ones first
-    std::vector<Planet> planets;          // in front of the stars
+    // The floor plates lie just below the lowest land, but each is so long that its middle stays flat above the bent
+    // deck. The original draws them only in segments without an owner, where it draws no land (0x6A7FA2).
+    // ponytail: here all sixteen segments have land, so it is one or the other for the whole ring.
+    std::vector<Face3> floor;
+    std::vector<Face3> hub;       // counted from the ring's centre
+    std::vector<Face3> stars;     // counted from the camera, the far ones first
+    std::vector<Planet> planets;  // in front of the stars
     std::vector<OutsideLight> lights;
     std::array<const Image*, 9> soils{};  // the nine climates of Land, by climate_scores
     const Image *cold_bed = nullptr, *warm_bed = nullptr, *water = nullptr;
@@ -171,7 +175,8 @@ Exterior::Exterior(const std::string& game_dir, const MissionStart& start) {
             std::vector<bool> blend;
             const auto seen = pictures(torus, mesh, blend);
             const bool indoors = segment == 0 && (mesh.name == "inner" || mesh.name == "floor");
-            emit(mesh, seen, blend, indoors ? &kInside : &kOutside, place, turned, parts->hull, parts->hull_glass);
+            emit(mesh, seen, blend, indoors ? &kInside : &kOutside, place, turned,
+                 mesh.name == "floor" ? parts->floor : parts->hull, parts->hull_glass);
         }
     }
 
@@ -298,6 +303,7 @@ std::vector<Triangle> Exterior::view(const Camera& camera, double seconds, const
     add(parts_->hub, axle, as_is);
     const auto ring = [&](const Vec3& p) { return from_eye(bend(p, eye.x)); };
     add(parts_->hull, ring, as_is);
+    if (!land) add(parts_->floor, ring, as_is);
     add(parts_->hull_glass, ring, as_is);
     if (land) {
         // The ground: one quad of two triangles per spot, lit from above and from one side.

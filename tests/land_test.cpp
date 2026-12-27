@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -22,6 +23,7 @@
 #include "world/hand.h"
 #include "world/land.h"
 #include "world/mission.h"
+#include "world/projection.h"
 
 using namespace startopia;
 using re::test::check;
@@ -382,6 +384,37 @@ RE_TEST_DATA(land_bio_deck_picture) {
     if (const char* folder = std::getenv("STARTOPIA_SHOTS")) {
         check(write_bmp(std::string(folder) + "/biodeck.bmp", land), "write bio deck");
         check(write_bmp(std::string(folder) + "/biodeck-pit.bmp", pit), "write bio deck");
+    }
+}
+
+// A crater of the lowest height lies just above the hull's floor plates, and their flat middles stick out of the bent
+// deck: where the land is drawn, they are not.
+RE_TEST_DATA(land_bio_deck_crater_without_hull_floor) {
+    const std::string dir = game_dir + "/app";
+    const MissionStart start = load_mission(dir, 1);
+    const Exterior hull(dir, start);
+    Land land;
+    land.crater(8, 20, 8);
+    run(land, kSettle);
+    check(land.at(8, 20).height == land.tuning().min_height, "as deep as land can be");
+    Camera camera;
+    camera.use_bio_limits(true);
+    camera.position = {2056, 7900, -3000};
+    camera.pitch = 250;
+    std::map<std::string, Image> textures;
+    const Image& plates = load_texture(textures, dir + "/data/", dir + "/" + start.torus + "/", "nanofloor.tga");
+    const auto floors = [&plates](const std::vector<Triangle>& seen) {
+        int count = 0;
+        for (const Triangle& t : seen) count += t.texture->px == plates.px;
+        return count;
+    };
+    check(floors(hull.view(camera, 0)) > 0, "without land the floor is there");
+    const std::vector<Triangle> seen = hull.view(camera, 0, &land);
+    check(floors(seen) == 0, "no floor plate where the land is drawn");
+    if (const char* folder = std::getenv("STARTOPIA_SHOTS")) {
+        Image picture(kSceneWidth, kSceneHeight);
+        draw_scene(seen, picture);
+        check(write_bmp(std::string(folder) + "/biodeck-crater.bmp", picture), "write the crater");
     }
 }
 
