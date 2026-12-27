@@ -254,6 +254,12 @@ RE_TEST_DATA(autopilot_wins_mission_9) {
     check(run_app("-game \"" + game_dir + "/app\" -station 8 -autopilot -background", 15), "mission 9 is won");
 }
 
+// Its folder is 09. Three allied opponents: it takes their segments, then buys what is left until all 48 decks are its
+// own.
+RE_TEST_DATA(autopilot_wins_mission_10) {
+    check(run_app("-game \"" + game_dir + "/app\" -station 9 -autopilot -background", 29), "mission 10 is won");
+}
+
 // -showcase is the same run in a tile; here hidden, which skips no step of it. -shot keeps its last picture.
 RE_TEST_DATA(app_showcase_runs_to_the_end) {
     const std::string shot = temp_folder() + "showcase.bmp";

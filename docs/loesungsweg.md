@@ -199,7 +199,9 @@ W and G share text and count as one source. "Deck" is one deck of one segment (4
   - A dead resident costs 1000 E (V2, V3).
   - Opponents take trade ships first (V1, V2, V3).
 - **Time:** long. Fastest listed run about 68 minutes (speedrun.com, read from a search result only); full videos run 3.5 to 4.5 hours.
-- **Gaps:** no video read here reaches the win. Starting decks, the opponents' exact places, their alliance rules and attack triggers have to come from `mish09*.txt`.
+- **From the scripts:** every administrator starts with one segment, the player at 0 and the opponents at 4, 8 and 12, with all segments unlocked. The opponents fight the player only, never each other, and an administrator who loses the collector is out.
+- **In this engine:** a station reaches 8 segments one way from its own start and 7 the other, so nothing is bought or taken across the seam opposite the start.
+- **Gaps:** no video read here reaches the win, so the attack triggers of the original are not compared.
 
 ## Known bugs of the original
 
@@ -220,7 +222,7 @@ For the rebuild: do not copy these without a decision.
 ## Open, to be read from the scripts
 
 - 6: message and end after a missed delivery.
-- 7 and 10: triggers and timing of attacks, starting decks.
+- 7 and 10: triggers and timing of attacks.
+- 7: starting decks.
 - 8: starting energy, whether the opponent needs monks and penitents.
 - 9: formula of the rent interval; W also says AI players pay 100 E per rotation instead of 1000 E per 10.
-- 10: rules of the alliance.

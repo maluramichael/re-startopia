@@ -7,7 +7,7 @@ The automated tests know that a mission can be won. They do not know whether the
 ## What you can play today
 
 - **[Release 0.2.0](https://github.com/maluramichael/re-startopia/releases/latest)**, the public download: missions 1 to 5 and tutorial 1. No combat, no computer opponents, and no sound effects or music during a mission.
-- **The current source:** missions 1 to 9, all five tutorials, the sandbox with opponents and combat, music and ambient sound. Still no sound effects. [Build it yourself](building.md), or take `re-startopia-setup` from the newest [build run](https://github.com/maluramichael/re-startopia/actions/workflows/build.yml?query=branch%3Amaster+is%3Asuccess) (GitHub login needed).
+- **The current source:** missions 1 to 10, all five tutorials, the sandbox with opponents and combat, music and ambient sound. Still no sound effects. [Build it yourself](building.md), or take `re-startopia-setup` from the newest [build run](https://github.com/maluramichael/re-startopia/actions/workflows/build.yml?query=branch%3Amaster+is%3Asuccess) (GitHub login needed).
 - Missions 9 and 10 and multiplayer cannot be played yet.
 
 ## How it works

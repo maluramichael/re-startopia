@@ -90,7 +90,8 @@ RE_TEST_DATA(temple_from_the_first_stone_to_the_ascension) {
         check(a.stones == b.stones && a.state == b.state && a.progress == b.progress && a.height == b.height &&
                   loaded->world.temple_room() == world.temple_room() &&
                   of_race(loaded->world, kPenitent) == of_race(world, kPenitent) &&
-                  loaded->world.temple_monks() == world.temple_monks(),
+                  loaded->world.temple_monks() == world.temple_monks() &&
+                  loaded->world.converted() == world.converted(),
               "a saved game keeps temple, monks and penitents");
         for (int i = 0; i < 400; ++i) world.step(), loaded->world.step();
         check(loaded->world.ascensions() == world.ascensions(), "and goes on alike");
@@ -99,7 +100,8 @@ RE_TEST_DATA(temple_from_the_first_stone_to_the_ascension) {
     check(of_race(world, kPenitent) <= before - kTempleStones, "the twelve are gone");
     const auto script = [&](const char* name) { return play.script.read(world, name); };
     check(script("temple_count") == 1 && script("residentmonkscount") >= 12 && script("num_ascensions") == 1 &&
-              script("penance_suit_count") == of_race(world, kPenitent),
+              script("penance_suit_count") == of_race(world, kPenitent) && script("num_suited") == world.converted() &&
+              world.converted() > 0,
           "and the mission script reads it all");
 }
 

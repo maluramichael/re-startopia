@@ -675,6 +675,7 @@ public:
     int temple_room() const;   // an index into rooms(), -1: no temple
     int temple_monks() const;  // hired zedem monks
     int ascensions() const { return ascensions_; }
+    int converted() const { return converted_; }  // visitors the temple has made penitents
     // How long a doctor of that skill treats at one of the pieces for the hard cases (dispenser, medi_bed,
     // x_ray_machine).
     static int piece_rounds(const std::string& type, int skill);
@@ -840,14 +841,19 @@ public:
     int first_segment() const { return first_segment_; }
     // The script's number of a segment as ours, the short way round the ring.
     int segment_numbered(int script) const { return ((script - first_segment_ + 8) % 16 + 16) % 16 - 8; }
+    // ponytail: a station is a straight strip of the ring, -8 to 7 from its start, so nothing is bought, breached or
+    // taken across the seam opposite the start, only from the other side. The original goes round; it would take a
+    // grid that wraps.
+    static constexpr bool on_grid(int n) {
+        return n >= -kGridSegmentsBefore && n < kGridSegments - kGridSegmentsBefore;
+    }
     // The script's "unlock n", for our segment n: it can be opened from its neighbour.
     void offer_segment(int n) { offered_ |= 1 << (n & 15); }
     // Whether that deck of it can be opened now: it is offered, lies beside the player's on that deck and nobody else
     // holds it. A sandbox's tuning offers them all (UNLOCK_ALL_SEGS, the exe, Segment::DoorState 0x4FAC80).
     bool can_open(Deck deck, int n) const {
-        return beyond(deck, n) && n >= -kGridSegmentsBefore && n < kGridSegments - kGridSegmentsBefore &&
-               (offered_ >> (n & 15) & 1 || tuned("UNLOCK_ALL_SEGS", 0)) && !holder(deck, first_segment_ + n) &&
-               may_advance(deck, n);
+        return beyond(deck, n) && on_grid(n) && (offered_ >> (n & 15) & 1 || tuned("UNLOCK_ALL_SEGS", 0)) &&
+               !holder(deck, first_segment_ + n) && may_advance(deck, n);
     }
     // Segment n is the first behind the player's on that deck, at either end.
     bool beyond(Deck deck, int n) const {
@@ -973,7 +979,7 @@ private:
     void bless(Peep& p);
     void tend_temple();
     Temple temple_;
-    int ascensions_ = 0;
+    int ascensions_ = 0, converted_ = 0;
     static void tally(std::array<int, 32>& counts, const Peep& p);  // by the transports it belongs to
     // One step of a walk towards the nearest of the cells: 1 there, 0 under way, -1 no way.
     int approach(Walker& w, const std::vector<int>& goals);

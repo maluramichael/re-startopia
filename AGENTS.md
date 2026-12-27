@@ -1,6 +1,6 @@
 # For coding agents
 
-re-startopia is a new engine in C++ for StarTopia (2001). It reads the data files of the player's own copy and rebuilds the game: no code from the original programs, no original DLLs. Missions 1 to 9 are playable from the menu to the win picture, everything after that is missing (`progress/features.txt`). Setup and releases are on GitHub. People read [CONTRIBUTING.md](CONTRIBUTING.md); this file is the short version for you, plus what you would otherwise search for.
+re-startopia is a new engine in C++ for StarTopia (2001). It reads the data files of the player's own copy and rebuilds the game: no code from the original programs, no original DLLs. All ten missions of the campaign are playable from the menu to the credits; what is missing is in `progress/features.txt`. Setup and releases are on GitHub. People read [CONTRIBUTING.md](CONTRIBUTING.md); this file is the short version for you, plus what you would otherwise search for.
 
 ## Hard limits
 

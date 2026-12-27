@@ -108,7 +108,7 @@ A font is a TGA sheet with glyphs in rows of fixed height, starting at `!`; a gl
 
 ## Front end
 
-`menu/front_end` holds the screens (profiles, new and delete profile, main menu, quit question, missions, pause menu, saved games) and reacts to mouse and keys; it returns which button sound to play and, once a mission is started, its number. It knows nothing about windows, so tests click through it directly (mouse in design pixels, see [Windows and scaling](#windows-and-scaling)). Options leads to buttons of our own: window, size, interface scale, language, manual and credits. Sandbox leads to the rules of a sandbox game: a box, a bar or a list per row, at the pixels of the original. Texts come from `text/<language>/FrontEnd.txt`, `Patch1.txt` and `option.txt`, our own ones from `menu/own_text` (see [Languages](#languages)). Profiles are one line each in `%APPDATA%\re-startopia\profiles.txt`: the name, a tab and how many missions of the campaign are won. A win opens the next mission of the profile, in the order of the campaign (folders 1, 2, 3, 11, 12, 5 to 9); the list shows only what the engine can play.
+`menu/front_end` holds the screens (profiles, new and delete profile, main menu, quit question, missions, pause menu, saved games) and reacts to mouse and keys; it returns which button sound to play and, once a mission is started, its number. It knows nothing about windows, so tests click through it directly (mouse in design pixels, see [Windows and scaling](#windows-and-scaling)). Options leads to buttons of our own: window, size, interface scale, language, manual and credits. Sandbox leads to the rules of a sandbox game: a box, a bar or a list per row, at the pixels of the original. Texts come from `text/<language>/FrontEnd.txt`, `Patch1.txt` and `option.txt`, our own ones from `menu/own_text` (see [Languages](#languages)). Profiles are one line each in `%APPDATA%\re-startopia\profiles.txt`: the name, a tab and how many missions of the campaign are won. A win opens the next mission of the profile, in the order of the campaign (folders 1, 2, 3, 11, 12, 5 to 9).
 
 `menu/backdrop` draws what lies behind the widgets, as the original does: the flat picture `data/Screens/backdrop texture.tga.ddt` stretched over 640x480 (there is no 3D sky in the menus) and in front of it the whole avatar model `data/Avatar/avatar.SSM` through the rasteriser of `gfx/raster`. What looks like a station beside the screen is the avatar's own body.
 
@@ -158,7 +158,7 @@ Abweichungen: Über tiefem Wasser lässt das Original die Klimaschichten so steh
 
 ## Credits
 
-`menu/credits` turns seconds into a picture and knows no window. Options starts them, `-credits <second>` too; either mouse button, Esc, Enter or space ends them, like a film. The original goes there by its game state 0x10: the "leave" button of the victory screen sets it (`0x58EC10`) if the mission was the last one of the campaign, folder 9 (`0x4DD9C0`, `0x513390`), and state 3, the main menu, follows. `ends_campaign` in `menu/front_end` does the same here; as missions 8 to 10 are not built yet, that way has been tested only by its parts. That Options has a button for them is our own choice: its main menu has none.
+`menu/credits` turns seconds into a picture and knows no window. Options starts them, `-credits <second>` too; either mouse button, Esc, Enter or space ends them, like a film. The original goes there by its game state 0x10: the "leave" button of the victory screen sets it (`0x58EC10`) if the mission was the last one of the campaign, folder 9 (`0x4DD9C0`, `0x513390`), and state 3, the main menu, follows. `ends_campaign` in `menu/front_end` does the same here; the autopilot ends with the won mission, so the step from the victory screen into the credits is tested only by its parts. That Options has a button for them is our own choice: its main menu has none.
 
 From the exe (`Credits::Draw`, `0x49BAE0`):
 - `credits.txt` is split at carriage returns. One tag may start a line: `<big>` (1.5 times), `<small>` (0.7 times), `<scene>` (a film starts once the line has come in).
@@ -727,7 +727,7 @@ of the tuning forbids it (folders 05 and 07).
 | Hostility between two players is 0 (friend) to 100 (foe) and the same both ways. It falls by one every 36 rounds, so peace returns after ten minutes. Work at a lock and a broken bulkhead set it to 100 again | exe `0x4DDE10`, `0x4DDDC0` |
 | The player switches friend or foe per opponent in the overview of the management window | the mission's tutorial text; which of the three rows is whose is assumed |
 | A bulkhead to a held segment offers: break it open (at war), then take the segment or lock it again. A security scuzzer of the nearer side does it, in `SCUTTER_FIDDLE_SEG_LOCK_TIME` (120 s); ordering it again cancels | exe `0x4FAC80`, `0x4FB3A0`, `0x43B2D0`, `0x43A910` |
-| Taking a segment gives its rooms, switched off, and everything that stands in it to the taker. The droids in it shut down, its people go neutral | exe `0x4D50D0`, `0x4D5520`, `0x4F8BD0` |
+| Taking a segment gives its rooms and everything that stands in it to the taker. Rooms arrive switched off, except collectors and energy nodes; a collector brings the energy it holds. The droids in it shut down, its people go neutral | exe `0x4D50D0`, `0x4D5520`, `0x4F8BD0` |
 | Who loses the last energy collector is out: the droids shut down, the doors to its segments need no breaking, and `players` no longer counts it. The human loses the mission (`general_lose01`, assumed) | exe `0x4DD840` |
 | The sandbox rule "Allow war between players" off: nobody can declare war | exe `0x4DDC10`, `LEVELOPT_DECLARE_WAR` |
 | The computer declares war on a neighbour when its `AI_FIGHT_*` of the tuning allows it, sends for a security scuzzer, breaches and takes segments (`AI_TAKEOVER_DELAY`) and sends half its fighters through | exe `0x4C7E20`, `0x4CA270`; how it counts its strength is assumed |
@@ -740,9 +740,9 @@ of the tuning forbids it (folders 05 and 07).
 
 A hand-over moves walkers, rooms and things from one `World` into the other and shifts them, since each counts its cells
 from its own first segment. Simplified: a segment is held on all three decks at once (STP-6218), so it is taken with
-all of them; both locks of a bulkhead are worked from one side; the energy
-in a taken node is not carried over; a bulkhead that is shut again closes at once; on the bio deck only who walks in a
-neighbour's part is drawn, not its plants.
+all of them; both locks of a bulkhead are worked from one side; a bulkhead that is shut again closes at once; on the bio deck only who walks in a
+neighbour's part is drawn, not its plants; a station reaches 8 segments one way from its own start and 7 the other
+(`World::on_grid`), so nothing is bought, breached or taken across the seam opposite the start.
 
 **Beyond an open bulkhead** (`StationPlay::beyond`, `MissionRun::campaign`, `MissionRun::share`). Rooms, crates, rubbish and walkers of the
 neighbour are drawn behind it, and the player calls its fighters onto people, rooms and muster points there as in its own

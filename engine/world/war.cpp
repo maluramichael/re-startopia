@@ -51,7 +51,7 @@ bool World::open_to(Deck deck, int n) const {
 
 // The exe, 0x4FAC80.
 std::vector<Lock> World::locks(Deck deck, int n) const {
-    if (war_.is_out(player_) || !beyond(deck, n)) return {};
+    if (war_.is_out(player_) || !beyond(deck, n) || !on_grid(n)) return {};
     if (lock_ && lock_->segment == n && lock_->deck == deck) return {Lock::kCancel};
     const int other = neighbour(deck, n);
     if (other < 0) return can_open(deck, n) ? std::vector<Lock>{Lock::kBuy} : std::vector<Lock>{};
@@ -148,7 +148,8 @@ void World::cede(Deck deck, int n, World& to) {
     const auto in = [&](const auto& it, int x) { return it.deck == deck && segment_of(x) == n; };
     lock_.reset();
 
-    // A room goes with the segment its middle lies in, and is switched off (0x4D5520).
+    // A room goes with the segment its middle lies in. Collectors and energy nodes stay as they are and a collector
+    // takes the energy it holds with it, everything else is switched off (0x4D5520).
     bool collector = false;
     for (size_t i = rooms_.size(); i-- > 0;) {
         if (!in(rooms_[i].at, rooms_[i].at.x + rooms_[i].size.along / 2)) continue;
@@ -162,8 +163,15 @@ void World::cede(Deck deck, int n, World& to) {
         room.wear = old.wear, room.uses = old.uses, room.price = old.price, room.units = old.units,
         room.value = old.value;
         room.studies = old.studies, room.found = old.found, room.sample = old.sample, room.packed = old.packed;
-        room.switched_on = false, room.power = 0;
-        collector |= old.at.type == "collector";
+        if (old.at.type == "collector" || old.at.type == "collector_node")
+            room.switched_on = old.switched_on, room.power = old.power;
+        else
+            room.switched_on = false, room.power = 0;
+        if (old.at.type == "collector") {
+            const int held = std::clamp(energy.stored, 0, collector_holds_);
+            energy.take(held), to.energy.take(-held);
+            collector = true;
+        }
     }
     for (size_t i = portables.size(); i-- > 0;) {
         if (!in(portables[i], portables[i].x)) continue;

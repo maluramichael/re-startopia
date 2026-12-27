@@ -543,6 +543,7 @@ int MissionRun::value(const World& world, const Words& w) const {
     if (name == "departuressofar") return world.departed();
     if (name == "rehabssofar") return world.rehabilitated();
     if (name == "escapessofar") return world.escaped();
+    if (name == "num_suited") return world.converted();  // the penitents made so far (the exe, 0x4F5230)
     if (name == "convict_count") return world.convict_count();
     if (name == "police_scutter_count") return world.police_count();
     if (name == "rnd") return dice_.next();
@@ -558,10 +559,6 @@ int MissionRun::value(const World& world, const Words& w) const {
     // Both kinds of rubbish (the exe, 0x4F3F40).
     if (name == "junk_count") return world.cargo("junk") + static_cast<int>(world.litter().size());
     if (name == "litter_count") return static_cast<int>(world.litter().size());
-    if (name == "bunk_count") return world.fitted("bunk");
-    for (const char* piece : {"cell", "health_charts", "dispenser", "medi_bed", "x_ray_machine", "projector",
-                              "workstation", "microscope", "matter_replicator"})
-        if (name == std::string(piece) + "_count") return world.fitted(piece);
     if (name == "bench_count") return world.fitted("lab_bench");
     if (name == "vermin_count")
         return static_cast<int>(
@@ -574,7 +571,8 @@ int MissionRun::value(const World& world, const Words& w) const {
         const std::string standing = "not_destroyed_";
         if (what.compare(0, standing.size(), standing) == 0) return world.standing(what.substr(standing.size()));
         if (what.compare(0, 5, "tree_") == 0 || what.compare(0, 5, "bush_") == 0) return world.plant_count(what);
-        return room_known(what) ? world.count(what) : world.peep_count(what);
+        // A kind of peep or a piece of furniture, "love_chair_count": no name is both.
+        return room_known(what) ? world.count(what) : world.peep_count(what) + world.fitted(what);
     }
     return variable(name);
 }

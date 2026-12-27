@@ -26,6 +26,7 @@ constexpr int kFarm = 5;       // the folder of mission 6
 constexpr int kKingdom = 6;    // the folder of mission 7
 constexpr int kConclave = 7;   // the folder of mission 8
 constexpr int kRent = 8;       // the folder of mission 9
+constexpr int kSiren = 9;      // the folder of mission 10
 constexpr int kHoldDepth = 5;  // cells a cargo hold takes from its wall
 // A store this full loses what still comes in (it holds 100000).
 constexpr int kFullStore = 95000;
@@ -48,6 +49,13 @@ int residents(const World& world, const char* race) {
                                           [&](const Peep& p) { return p.resident && p.race == race; }));
 }
 
+// Opponents that are not out yet.
+int opponents_left(const World& world) {
+    int left = 0;
+    for (int other = 1; other < kStationSides; ++other) left += !world.war().is_out(other);
+    return left;
+}
+
 // How many of a kind of room it wants, and how many of a race in its pay.
 int wanted(const StationPlay& play, const std::string& type) {
     if (play.mission == 3) return 0;  // every energy goes into the goods
@@ -56,9 +64,9 @@ int wanted(const StationPlay& play, const std::string& type) {
         return type == "collector" || type == "port" || type == "collector_node" || type == "charger" ||
                type == "berth" || type == "vendor" || type == "lavotron";
     }
-    if (play.mission == kKingdom)
+    if (play.mission == kKingdom || play.mission == kSiren)
         return type == "collector" || type == "port" || type == "charger" || type == "berth" || type == "vendor" ||
-               type == "lavotron";
+                     type == "lavotron";
     if (play.mission == kPrison) return type == "securitycontrol" || type == "sick_bay" ? 1 : 2;
     if (play.mission == kLab) {
         if (type == "vendor" || type == "lavotron" || type == "berth") return 2;
@@ -90,6 +98,11 @@ int hands(const StationPlay& play, const std::string& race) {
     if (play.mission == kRent) return 0;
     if (play.mission == kFarm) return race == "karmarama" ? 8 : 0;
     if (play.mission == 3) return race == "targ" ? 1 : race == "salt_hog" && play.world.count("workshop") ? 4 : 0;
+    if (play.mission == kSiren) {
+        // Fighters for the war, then doctors for the sick bays it brought: without them the station falls ill.
+        if (!opponents_left(play.world)) return race == "grey" ? 6 : 0;
+        return race == "gor" || race == "kasvagorian" || race == "targ" ? 6 : 0;
+    }
     // Who fights off the intruders that come through a broken bulkhead.
     if (play.mission == kKingdom) return race == "gor" || race == "kasvagorian" || race == "targ" ? 3 : 0;
     if (play.mission == kPrison) return race == "gor" ? 6 : race == "grey" ? 2 : 0;
@@ -358,7 +371,8 @@ void Autopilot::act(const StationPlay& play) {
         if (play.mission == kPrison && equip(play, *trade)) return;
         if (play.mission == kLab && stock_up(play, *trade)) return;
         if (play.mission == kFarm && supply(play, *trade)) return;
-        if (play.mission == kKingdom && arm(play, *trade)) return;
+        if ((play.mission == kKingdom || (play.mission == kSiren && opponents_left(world))) && arm(play, *trade))
+            return;
         if (play.mission == kConclave && furnish(play, *trade)) return;
         // In mission 2 the energy goes to the sick bays.
         for (size_t i = 0; play.mission == 1 && i < std::min(goods.size(), MissionPanel::kTradeRows); ++i)
@@ -444,8 +458,11 @@ void Autopilot::act(const StationPlay& play) {
         --bio_clicks_;
         if (!tend(play)) bio_clicks_ = 0;
     } else if (play.deck == Deck::kBio) {
-        send_({Input::Kind::kChar, 0, 0, '1'});
-        wait_ = kAfterClick;
+        // Mission 10 buys the bio deck last and stays there until it has it all.
+        if (play.mission != kSiren || !(world.lock_order() || conquer(play))) {
+            send_({Input::Kind::kChar, 0, 0, '1'});
+            wait_ = kAfterClick;
+        }
     } else if (!start_something(play)) {
         // Until the delivery is made, then until the bulkheads are paid for.
         if (play.mission == kFarm && !world.locked(Deck::kBio) &&
@@ -518,15 +535,16 @@ bool Autopilot::furnish(const StationPlay& play, const Trade& trade) {
 
 bool Autopilot::arm(const StationPlay& play, const Trade& trade) {
     // The reserve pays for two segments on each side.
-    constexpr int kPolice = 2, kDroids = 4, kReserve = 62000;
+    constexpr int kPolice = 2, kDroids = 4;
     const World& world = play.world;
+    const int reserve = play.mission == kSiren ? 20000 : 62000;
     for (size_t i = 0; i < trade.goods.size(); ++i) {
         const Goods& g = trade.goods[i];
         if (g.type != "scutter_crate") continue;
         const bool guard = g.content == kPoliceScutter;
         const bool wants = guard ? world.police_count() + world.cargo(g.type, g.content) < kPolice
                                  : world.scutter_count() + world.cargo(g.type, g.content) < kDroids;
-        if (!g.stock || !wants || world.energy.stored - g.price < (guard ? 0 : kReserve)) continue;
+        if (!g.stock || !wants || world.energy.stored - g.price < (guard ? 0 : reserve)) continue;
         trade_row(play, i, false);
         return true;
     }
@@ -597,37 +615,57 @@ bool Autopilot::expand_farm(const StationPlay& play) {
 
 bool Autopilot::conquer(const StationPlay& play) {
     const World& world = play.world;
-    // The war is fought on the sub deck.
-    if (play.deck != Deck::kSub) {
-        send_({Input::Kind::kChar, 0, 0, '1'});
+    // In mission 10 one thing at a time, so that the view stays on the deck of the lock.
+    if (play.mission == kSiren && world.lock_order()) return false;
+    // The war is fought on the sub deck. Mission 10 ends with all 48 decks in its hands: once the last opponent is out
+    // it goes on to the other two.
+    Deck deck = Deck::kSub;
+    if (play.mission == kSiren && opponents_left(world) == 0) {
+        for (const Deck other : {Deck::kBio, Deck::kMid, Deck::kSub})
+            if (world.span(other).count < 16) deck = other;
+        // What the beaten still hold is had for the lock alone: that comes before anything that is bought.
+        for (const Deck other : {Deck::kBio, Deck::kMid, Deck::kSub})
+            for (int n = -kGridSegmentsBefore; n < kGridSegments - kGridSegmentsBefore; ++n) {
+                const int holder = world.neighbour(other, n);
+                if (holder >= 0 && holder != world.player()) deck = other;
+            }
+    }
+    if (play.deck != deck) {
+        if (deck == Deck::kBio)
+            click(play, play.panel.deck_button(3));
+        else
+            send_({Input::Kind::kChar, 0, 0, deck == Deck::kSub ? '1' : '2'});
+        wait_ = kAfterClick;
         return true;
     }
-    const Span& own = world.span(Deck::kSub);
+    const Span& own = world.span(deck);
     // The nearer of the two opponents, over the segments that nobody holds.
     int side = 0, gap = 16;
     for (const int way : {1, -1}) {
         const int next = way > 0 ? own.end() : own.first - 1;
-        for (int k = 0; k < gap; ++k) {
-            const int other = world.neighbour(Deck::kSub, next + way * k);
+        for (int k = 0; k < gap && World::on_grid(next + way * k); ++k) {
+            const int other = world.neighbour(deck, next + way * k);
             if (other < 0) continue;
             if (other != world.player()) side = way, gap = k;
             break;
         }
     }
+    // Nobody behind either end: the rest is empty land to buy.
+    if (!side) side = world.can_open(deck, own.end()) ? 1 : world.can_open(deck, own.first - 1) ? -1 : 0;
     if (!side) return false;
     const int next = side > 0 ? own.end() : own.first - 1;
-    const int other = world.neighbour(Deck::kSub, next);
+    const int other = world.neighbour(deck, next);
     if (play.roster.is_open() && (other < 0 || world.war().at(world.player(), other))) {
         click(play, play.panel.alien_button());  // shut the window again
         return true;
     }
     if (other < 0) {
-        if (!world.can_open(Deck::kSub, next) || world.energy.stored < world.segment_price()) return false;
+        if (!world.can_open(deck, next) || world.energy.stored < world.segment_price()) return false;
         step_ = "Opening a new segment";
         return at_bulkhead(play, side, Lock::kBuy);
     }
     if (world.lock_order() || !world.police_count()) return false;
-    const std::vector<Lock> locks = world.locks(Deck::kSub, next);
+    const std::vector<Lock> locks = world.locks(deck, next);
     const auto offers = [&](Lock what) { return std::find(locks.begin(), locks.end(), what) != locks.end(); };
     if (offers(Lock::kCapture)) {
         step_ = "Taking the segment";
@@ -649,6 +687,42 @@ bool Autopilot::conquer(const StationPlay& play) {
         click(play, play.roster.foe(row));
         say("round " + std::to_string(world.round()) + ": declares war");
     }
+    return true;
+}
+
+bool Autopilot::switch_on(const StationPlay& play) {
+    const World& world = play.world;
+    const auto off = [](const Room& r) {
+        return r.built() && !r.switched_on && r.at.deck == Deck::kSub &&
+               (r.at.type == "berth" || r.at.type == "vendor" || r.at.type == "lavotron" || r.at.type == "sick_bay");
+    };
+    const auto room = std::find_if(world.rooms().begin(), world.rooms().end(), off);
+    if (room == world.rooms().end()) return false;
+    step_ = "Switching a room on";
+    const int open = play.hand.panel_room();
+    if (play.deck != Deck::kSub) {
+        send_({Input::Kind::kChar, 0, 0, '1'});
+    } else if (open >= 0 && off(world.rooms()[static_cast<size_t>(open)])) {
+        click(play, Hand::button(Hand::kPower, play.layout().ui_width, play.layout().ui_height));
+        return true;
+    } else {
+        // A right click opens the window of the room, if nobody stands where it goes.
+        const Footprint f = room_footprint(room->at);
+        const std::optional<Point> at = find(play, 0, [&](const Vec3& spot) {
+            const int x = cell_of(spot.x), y = cell_of(spot.y);
+            return world.room_at(Deck::kSub, x, y) == &*room &&
+                   std::none_of(world.peeps().begin(), world.peeps().end(),
+                                [&](const Peep& p) { return std::abs(p.x - x) < 3 && std::abs(p.y - y) < 3; });
+        });
+        if (at) {
+            send_({Input::Kind::kMove, (*at)[0], (*at)[1]});
+            right_click();
+        } else {  // the camera goes there
+            click_floor(play, 0, room->at.x + f.along / 2.0f, room->at.y + f.across / 2.0f,
+                        [](const Vec3&) { return false; });
+        }
+    }
+    wait_ = kAfterClick;
     return true;
 }
 
@@ -936,6 +1010,11 @@ bool Autopilot::hire_somebody(const StationPlay& play) {
             continue;
         if (p.disease || residents(world, p.race.c_str()) >= hands(play, p.race)) continue;
         step_ = "Hiring";
+        if (play.deck != Deck::kSub) {  // mission 10 hires while it buys the other decks
+            send_({Input::Kind::kChar, 0, 0, '1'});
+            wait_ = kAfterClick;
+            return true;
+        }
         hire_ = p.number;
         click_cell(play, 40, p.x, p.y);
         return true;
@@ -951,7 +1030,7 @@ bool Autopilot::start_something(const StationPlay& play) {
     const bool farm = play.mission == kFarm;
     const Span& own = world.span(Deck::kSub);
     const int next = own.end();
-    if (play.mission != kKingdom && play.mission != kRent && !farm && world.can_open(Deck::kSub, next) &&
+    if (play.mission != kKingdom && play.mission != kSiren && play.mission != kRent && !farm && world.can_open(Deck::kSub, next) &&
         world.energy.stored >= world.segment_price()) {
         step_ = "Opening a new segment";
         // The right button on the bulkhead brings up the button that opens it.
@@ -971,6 +1050,19 @@ bool Autopilot::start_something(const StationPlay& play) {
         }
         return true;
     }
+    // In mission 10 the war comes before everything else.
+    if (play.mission == kSiren) {
+        // The last decks are paid by visitors who find the rooms of the beaten opponents open, and doctors in them:
+        // both before the money goes into bulkheads.
+        if (!opponents_left(world) && (switch_on(play) || hire_somebody(play))) return true;
+        if (world.standing("port") && world.count("collector") && conquer(play)) return true;
+        // Everything else is done on the sub deck.
+        if (play.deck != Deck::kSub) {
+            send_({Input::Kind::kChar, 0, 0, '1'});
+            wait_ = kAfterClick;
+            return true;
+        }
+    }
     // Mission 8 is a race for the twelfth monk: whoever steps off is hired before anything else.
     if (play.mission == kConclave && hire_somebody(play)) return true;
     const bool recycler = recycler_works(world);
@@ -983,6 +1075,8 @@ bool Autopilot::start_something(const StationPlay& play) {
         if (((play.mission == 3 || play.mission == kPrison || play.mission == kFarm) && World::goods(p.type)) ||
             p.type == "bomb")
             continue;
+        // What the taken segments leave lying about stays there.
+        if (play.mission == kSiren && p.type != "hard_plan_crate" && p.type != "scutter_crate") continue;
         // What teaches nothing new would only fill the buffer.
         if (play.mission == kLab && World::goods(p.type) && !fresh(world, p.type, p.content)) continue;
         step_ = "Collecting crates";
@@ -995,7 +1089,8 @@ bool Autopilot::start_something(const StationPlay& play) {
         if (play.mission == kLab && material(play, crate)) {
             if (!free_analyser(world)) continue;
         } else if (crate.type == "hard_plan_crate") {
-            if ((play.mission == kLab || play.mission == kFarm || play.mission == kConclave || play.mission == kRent) &&
+            if ((play.mission == kLab || play.mission == kFarm || play.mission == kConclave || play.mission == kRent ||
+                 play.mission == kSiren) &&
                 !to_build(play, crate.content))
                 continue;
             // Missions 8 and 9 have no energy until the collector stands, which a room that is drawn waits for.

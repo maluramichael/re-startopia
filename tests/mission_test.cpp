@@ -808,7 +808,8 @@ RE_TEST_DATA(saved_games_and_progress_of_a_profile) {
         check(next_mission(3) == 11 && next_mission(11) == 12, "then to mission 4 and on to mission 5");
         check(next_mission(12) == 5 && next_mission(5) == 6, "and on to mission 6 and 7");
         check(next_mission(6) == 7 && next_mission(7) == 8, "and on to mission 8 and 9");
-        check(next_mission(8) == 0, "mission 9 is the last one that can be played");
+        check(next_mission(8) == 9 && next_mission(9) == 0, "mission 10 is the last one");
+        check(ends_campaign(9) && !ends_campaign(8), "and its victory brings the credits");
         front.won(1);
         front.won(30);
         check(front.missions().size() == 7, "nothing else opens more");
@@ -857,7 +858,10 @@ RE_TEST_DATA(saved_games_and_progress_of_a_profile) {
         check(front.missions().size() == 14 && front.missions().back().folder == 8, "winning opens mission 9");
         front.won(8);
         front.return_to_missions();
-        check(front.missions().size() == 14, "mission 10 is not offered yet");
+        check(front.missions().size() == 15 && front.missions().back().folder == 9, "winning opens mission 10");
+        front.won(9);
+        front.return_to_missions();
+        check(front.missions().size() == 15, "nothing comes after it");
         check(press(front, Id::kBack) && press(front, Id::kBack) && press(front, Id::kDelete) && press(front, Id::kYes),
               "the profile is deleted");
         check(!path_exists(file), "and its saved game with it");
@@ -1550,6 +1554,28 @@ RE_TEST_DATA(mission_9_is_won_when_the_opponents_cannot_pay) {
     for (int k = 1; k < 4; ++k) check(script.war().is_out(k), "opponent " + std::to_string(k) + " is out");
     check(script.result() == MissionRun::Result::kWon && script.result_key() == "lev08_win01",
           "the last one wins: " + script.result_key());
+}
+
+// Mission 10, folder 09. A station is a strip of the ring, -8 to 7 from its start: across the seam opposite the start
+// nothing is bought or taken, only from the other side.
+RE_TEST_DATA(mission_10_nothing_is_taken_across_the_seam) {
+    const std::string dir = game_dir + "/app";
+    World world(dir, 9, Play::without_crates(load_mission(dir, 9)));
+    MissionRun script(dir, 9);
+    check(script.opponents().size() == 3, "three opponents");
+    world.step(), script.step(world);
+    world.energy.stored = 1000000;
+    for (int n = 1; n < 4; ++n) check(world.open_segment(Deck::kSub, n), "segment " + std::to_string(n));
+    World& second = script.opponents()[0]->station();
+    second.cede(Deck::kSub, second.segment_numbered(4), world);
+    world.step(), script.step(world);
+    for (int n = 5; n < 8; ++n) check(world.open_segment(Deck::kSub, n), "segment " + std::to_string(n));
+    check(world.span(Deck::kSub).end() == 8 && world.neighbour(Deck::kSub, 8) > 0,
+          "the third opponent behind the seam");
+    check(world.locks(Deck::kSub, 8).empty() && !world.order_lock(8, Deck::kSub, Lock::kUnlock), "nothing to do there");
+    check(world.can_open(Deck::kSub, -1), "the other way round is open");
+    // Furniture and penitents are counted as the peeps are.
+    check(script.read(world, "love_chair_count") == 0 && script.read(world, "num_suited") == 0, "none yet");
 }
 
 // Every mission with computer administrators loads and runs.

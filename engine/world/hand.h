@@ -99,6 +99,8 @@ public:
     int selected() const { return selected_; }  // slot, -1: none
     bool unpacking() const { return unpacking_; }
     bool menu() const { return menu_; }
+    // The room whose window is up, also that of the open factory or cargo hold; an index into rooms(), -1: none.
+    int panel_room() const { return room_ >= 0 ? room_ : factory_ >= 0 ? factory_ : hold_; }
     // The factory whose window is up, an index into the world's rooms, -1: none. Its rows are the world's products()
     // and below them, while something is ordered, "take the last order back".
     int factory() const { return factory_; }
@@ -211,8 +213,6 @@ private:
     std::vector<Shelf> shelves(const World& world) const;  // all kinds of the chosen category in the open hold
     std::optional<bool> press_hold(World& world);          // as press(); nothing: the click was not on its window
     void draw_hold(const World& world, std::vector<Layer>& out);
-    // The room whose window is up, also that of the open factory or cargo hold; an index into rooms(), -1: none.
-    int panel_room() const { return room_ >= 0 ? room_ : factory_ >= 0 ? factory_ : hold_; }
     void draw_room(const World& world, std::vector<Layer>& out);
     void draw_room_panel(const World& world, std::vector<Layer>& out);  // the one over that window
     void draw_alien(const World& world, std::vector<Layer>& out);

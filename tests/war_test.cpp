@@ -140,10 +140,17 @@ RE_TEST_DATA(war_the_player_breaches_captures_and_ends_an_administrator) {
     check(!f.foe().rooms().empty() && f.foe().count("collector") == 1, "the base");
     const size_t rooms = f.foe().rooms().size();
     f.script.set_foe(world, 1, true);
+    const int before = world.energy.stored, theirs = f.foe().energy.stored;
     check(f.work(world, 3, Lock::kBreach) && f.work(world, 3, Lock::kCapture), "the next one");
     check(world.standing("collector") == 1 && world.rooms().size() >= rooms, "the rooms are the player's");
-    check(std::none_of(world.rooms().begin(), world.rooms().end(), [](const Room& r) { return r.switched_on; }),
-          "switched off");
+    check(std::all_of(world.rooms().begin(), world.rooms().end(),
+                      [](const Room& r) {
+                          return r.switched_on == (r.at.type == "collector" || r.at.type == "collector_node");
+                      }),
+          "switched off, but the collector runs on");
+    check(theirs > 0 && world.energy.stored > before, "and brings its energy: " + std::to_string(before) + " + " +
+                                                          std::to_string(theirs) + " -> " +
+                                                          std::to_string(world.energy.stored));
     check(f.foe().span(Deck::kSub).count == 0 && world.war().is_out(1), "without a collector it is out");
     check(f.foe().scuzzers().empty() && residents(f.foe()) == 0,
           "its droids have stopped: " + std::to_string(f.foe().scuzzers().size()) + " droids, " +
@@ -169,7 +176,7 @@ RE_TEST_DATA(war_the_computer_attacks_on_its_own_and_takes_a_segment) {
         // Some of the player's people are in that segment as the door opens; they stroll, so not all may stay.
         if (!broken && world.war().breached) {
             broken = i;
-            for (int y = 8; y <= 24; y += 4) resident(world, "siren", 1, y);
+            for (int y = 8; y <= 24; y += 4) resident(world, "turakken", 1, y);
         }
     }
     check(war > 0, "it declares war");
@@ -182,11 +189,11 @@ RE_TEST_DATA(war_the_computer_attacks_on_its_own_and_takes_a_segment) {
                                        [](const Room& r) { return r.at.type == "lavotron"; });
     // (Its Computer switches it on again.)
     check(lavotron != f.foe().rooms().end(), "the room is its own now");
-    const auto sirens =
-        std::count_if(f.foe().peeps().begin(), f.foe().peeps().end(), [](const Peep& p) { return p.race == "siren"; });
-    check(sirens > 0 && std::none_of(f.foe().peeps().begin(), f.foe().peeps().end(),
-                                     [](const Peep& p) { return p.race == "siren" && p.resident; }),
-          "who was there works for nobody: " + std::to_string(sirens));
+    const auto people = std::count_if(f.foe().peeps().begin(), f.foe().peeps().end(),
+                                      [](const Peep& p) { return p.race == "turakken"; });
+    check(people > 0 && std::none_of(f.foe().peeps().begin(), f.foe().peeps().end(),
+                                     [](const Peep& p) { return p.race == "turakken" && p.resident; }),
+          "who was there works for nobody: " + std::to_string(people));
 }
 
 // Mission 7 is lost when the opponent takes the segment with the player's only energy collector.

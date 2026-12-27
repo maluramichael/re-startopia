@@ -196,7 +196,7 @@ void World::archive(Archive& a) {
         a(p.number, p.type, p.x, p.y, p.heading, p.size, p.before, p.full, p.state, p.harvest);
         if (p.type < 0 || p.type >= kPlantTypes) a.fail("an unknown plant");
     });
-    a(temple_.stones, temple_.removing, temple_.height, temple_.state, temple_.progress, ascensions_);
+    a(temple_.stones, temple_.removing, temple_.height, temple_.state, temple_.progress, ascensions_, converted_);
     land_.archive(a);
     if (!a.loading()) return;
     crate_shows_.clear();  // only for the picture, not in the file

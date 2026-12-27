@@ -31,8 +31,6 @@ constexpr double kBlink = 2.048;
 
 // The folders of the campaign's missions in the order of the menu.
 constexpr int kCampaign[] = {1, 2, 3, 11, 12, 5, 6, 7, 8, 9};
-// ponytail: the engine plays the first nine; what is won beyond them is kept, but not listed yet.
-constexpr int kPlayable = 9;
 constexpr int kTutorialFolder = 30, kTutorialCount = 5;
 
 // Parts of the atlas data/Interface/FrontEnd/32buttons*.tga: idle, pointed at, pressed.
@@ -152,7 +150,7 @@ int mission_number(int folder) {
 
 int next_mission(int folder) {
     const int number = mission_number(folder);
-    return number > 0 && number < kPlayable ? kCampaign[number] : 0;
+    return number > 0 && number < static_cast<int>(std::size(kCampaign)) ? kCampaign[number] : 0;
 }
 
 bool ends_campaign(int folder) {
@@ -204,7 +202,7 @@ std::vector<Mission> FrontEnd::missions() const {
     for (int i = 0; tutorials_ && i < kTutorialCount; ++i)
         out.push_back({text("Missions.TMish" + std::to_string(i)), kTutorialFolder + i});
     const auto open = open_.find(current_);
-    for (int i = 0; i < std::min(kPlayable, open == open_.end() ? 1 : open->second); ++i)
+    for (int i = 0; i < (open == open_.end() ? 1 : open->second); ++i)
         out.push_back({text("Missions.Mish" + std::to_string(i + 1)), kCampaign[i]});
     return out;
 }

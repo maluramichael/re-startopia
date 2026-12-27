@@ -127,7 +127,7 @@ Missions | Mission 6: The Karmarama Commune | mission_6_is_won,mission_6_is_lost
 Missions | Mission 7: The Kasvagorian Kingdom | mission_7_is_lost_when_the_opponent_takes_the_base,autopilot_wins_mission_7
 Missions | Mission 8: The Zedem Conclave | the_opponent_of_mission_8_performs_the_ritual_first,autopilot_wins_mission_8
 Missions | Mission 9: The Polvakian Aristocracy | mission_9_is_lost_by_unpaid_rent,mission_9_is_won_when_the_opponents_cannot_pay,autopilot_wins_mission_9
-Missions | Mission 10: The Siren Agency | -
+Missions | Mission 10: The Siren Agency | mission_10_nothing_is_taken_across_the_seam,autopilot_wins_mission_10
 
 Modes | Tutorial panels and their conditions | tutorial_1_is_finished,tutorial_scripts_load
 Modes | Tutorial 1: Building and Beaming | tutorial_1_is_finished
@@ -153,6 +153,7 @@ Extras | Autopilot through mission 6 | autopilot_wins_mission_6
 Extras | Autopilot through mission 7 | autopilot_wins_mission_7
 Extras | Autopilot through mission 8 | autopilot_wins_mission_8
 Extras | Autopilot through mission 9 | autopilot_wins_mission_9
+Extras | Autopilot through mission 10 | autopilot_wins_mission_10
 Extras | Autopilot to watch in a window | app_showcase_runs_to_the_end
 Extras | Video of an autopilot run | app_records_the_autopilot
 Extras | Installer | setup_installs_and_removes,setup_installation_reaches_the_first_mission

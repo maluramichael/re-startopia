@@ -347,6 +347,7 @@ void World::bless(Peep& p) {
     if (p.crime || p.spy || p.side || p.race == kPenitent || monks >= kMonksMost) return;
     const int none = tuned("PENITENT_CHANCE_NO_MIND", 50), full = tuned("PENITENT_CHANCE_MAX_MIND", -50);
     if (dice_.next() % 100 >= none + p.needs[kMind] * (full - none) / kNeedMost) return;
+    ++converted_;
     p.race = kPenitent;
     p.resident = false;
     p.money = p.rank = p.disease = p.skin = p.strength = 0;
