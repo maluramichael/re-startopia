@@ -16,7 +16,8 @@ struct BioBrush {
 
     // The command byte of Land::command for a click on the land with a tool: raise or lower, or smooth.
     uint8_t command(bool raise) const { return byte(raise ? 0x80 : 0); }
-    uint8_t smooth_command() const { return byte(0x40); }
+    // Both buttons: the original keeps the raise bit beside smoothing, and water knows no smoothing, so it rises.
+    uint8_t smooth_command() const { return byte(0xC0); }
 
 private:
     uint8_t byte(int what) const {

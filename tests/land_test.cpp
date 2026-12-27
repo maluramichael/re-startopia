@@ -391,7 +391,7 @@ RE_TEST(land_brush_command) {
     check(!brush.tool && brush.size == 1, "no tool and the second size to begin with");
     brush.tool = BioBrush::Tool::kHumidity, brush.size = 3;
     check(brush.command(true) == (0x80 | 3 << 2 | 2) && brush.command(false) == (3 << 2 | 2), "raise and lower");
-    check(brush.smooth_command() == (0x40 | 3 << 2 | 2), "smooth");
+    check(brush.smooth_command() == (0xC0 | 3 << 2 | 2), "smooth");
     Land land;
     const int before = land.at(30, 16).humidity;
     land.command(30, 16, brush.command(true));
@@ -452,8 +452,36 @@ RE_TEST_DATA(land_the_brush_in_the_game) {
     for (int i = 0; i < 3; ++i) station.press(), station.release();
     check(moved()[0] > 0, "a click raises the land");
     over_land();
-    for (int i = 0; i < 3; ++i) station.cancel();
+    for (int i = 0; i < 3; ++i) station.cancel(), station.release_cancel();
     check(moved()[1] < 0, "the other button lowers it");
+
+    // A held button keeps its stroke, and both together smooth, whichever came first.
+    const BioBrush& brush = station.panel.brush();
+    check(!station.stroke(), "no button, no stroke");
+    station.press();
+    check(station.stroke() == brush.command(true), "the left button held raises");
+    station.cancel();
+    check(station.stroke() == brush.smooth_command(), "left, then right: smooth");
+    station.release_cancel();
+    check(station.stroke() == brush.command(true), "right let go: raising again");
+    station.release();
+    check(!station.stroke(), "both let go");
+    station.cancel();
+    check(station.stroke() == brush.command(false), "the right button held lowers");
+    station.press();
+    check(station.stroke() == brush.smooth_command(), "right, then left: smooth");
+    station.release();
+    check(station.stroke() == brush.command(false), "left let go: lowering again");
+    station.release_cancel();
+    moved();
+
+    // A press on the display starts no stroke over the land.
+    const re::ViewRect tool = l.place(station.panel.brush_button(0));
+    station.point(tool.x + tool.w / 2, tool.y + tool.h / 2);
+    station.press();
+    over_land();
+    check(!station.stroke(), "the display was pressed, not the land");
+    station.release();
 
     click(station.panel.brush_button(4));
     check(!station.panel.brush().tool, "the lock puts the brush away");
@@ -461,5 +489,6 @@ RE_TEST_DATA(land_the_brush_in_the_game) {
     station.press();
     station.release();
     station.cancel();
-    check(moved()[0] == 0, "and the land stays");
+    station.release_cancel();
+    check(!station.stroke() && moved()[0] == 0, "and the land stays");
 }

@@ -145,6 +145,7 @@ void StationPlay::escape() {
         wheel = 0;
         looking_ = false;
         release();
+        release_cancel();
     }
 }
 
@@ -544,7 +545,8 @@ void StationPlay::press() {
             return Vec3{(p.x + 0.5f) * kCellSize, (p.y + 0.5f) * kCellSize, -40};
         });
         if (crate < 0) {
-            if (panel.brush().tool) paint(panel.brush().command(true));
+            brushing_ = panel.brush().tool.has_value();
+            if (const std::optional<uint8_t> command = stroke()) paint(*command);
         } else if (!world.beam_in(static_cast<size_t>(crate)))
             panel.say(world.buffer.size() >= kBufferSlots ? "general_Patternbufferfull" : "general_Cannotbeamup");
         return;
@@ -566,14 +568,27 @@ void StationPlay::press() {
     tell_script();
 }
 
+std::optional<uint8_t> StationPlay::stroke() const {
+    if (!brushing_ || !(left_down_ || right_down_) || !panel.brush().tool || !on_bio_deck() ||
+        panel.over_hud(layout_.ui_x(mouse_x_), layout_.ui_y(mouse_y_)))
+        return std::nullopt;
+    if (left_down_ && right_down_) return panel.brush().smooth_command();
+    return panel.brush().command(left_down_);
+}
+
 void StationPlay::cancel() {
-    if (paused_ || panel.cancel(script, layout_.ui_x(mouse_x_), layout_.ui_y(mouse_y_))) return;
+    if (paused_) return;
+    right_down_ = true;
+    if (panel.cancel(script, layout_.ui_x(mouse_x_), layout_.ui_y(mouse_y_))) return;
     if (on_bio_deck()) {
         if (panel.over_hud(layout_.ui_x(mouse_x_), layout_.ui_y(mouse_y_))) return;
         if (hand.bio_door_press(shown_, world)) return;
         // With a tool out the right button lowers, with both buttons it smooths the land.
-        if (panel.brush().tool)
-            return paint(left_down_ ? panel.brush().smooth_command() : panel.brush().command(false));
+        if (panel.brush().tool) {
+            brushing_ = true;
+            if (const std::optional<uint8_t> command = stroke()) paint(*command);
+            return;
+        }
         // Else a plant under the pointer is marked for harvest, or no longer (the exe, 0x5229B0).
         // ponytail: the pointer finds a plant by its foot or the middle of its height, not by its leaves.
         const int plant = bio_pointed(world.plants().size() * 2, [&](size_t i) -> std::optional<Vec3> {
@@ -791,6 +806,8 @@ void StationPlay::run(Window& window) {
         }
         mustering_.reset();
     }
+    // The window reports no release of the right button.
+    if (right_down_ && !window.held(HeldKey::kCancel)) release_cancel();
     // What the scuzzers did.
     if (revision() != drawn_ || docked_ != merchant_docked()) redraw();
     const long long due = static_cast<long long>(now * Camera::kTicksPerSecond);
@@ -800,6 +817,7 @@ void StationPlay::run(Window& window) {
         before_ = camera;
         camera.tick(read(window));
         shake_.tick();
+        if (const std::optional<uint8_t> command = stroke()) paint(*command);
     }
 }
 

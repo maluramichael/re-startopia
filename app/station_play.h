@@ -58,8 +58,12 @@ struct StationPlay {
         hand.point(layout_.scene_x(x), layout_.scene_y(y), layout_.ui_x(x), layout_.ui_y(y));
     }
     void press();
-    void release() { left_down_ = false, panel.release(); }
-    void cancel();
+    void release() { left_down_ = false, brushing_ &= right_down_, panel.release(); }
+    void cancel();  // the right button goes down
+    void release_cancel() { right_down_ = false, brushing_ &= left_down_; }
+    // What the held buttons brush now, if a press began a stroke on the land: run() paints it every tick, as the
+    // original does every interface tick (exe 0x521C10 and 0x51F060).
+    std::optional<uint8_t> stroke() const;
     void key(char c);
     // Sound files below the game folder that are due: speech, chimes.
     std::vector<std::string> take_sounds();
@@ -165,7 +169,8 @@ private:
     void hear_meteors();
     std::vector<std::string> sounds_;
     bool looking_ = false;
-    bool left_down_ = false;  // the left button, for the brush: both buttons smooth the land
+    bool left_down_ = false, right_down_ = false;  // the mouse buttons, for the brush: both smooth the land
+    bool brushing_ = false;                        // a press with a tool on the land, while a button stays down
     Pointer anchor_ = {};
 
     Layout layout_;
