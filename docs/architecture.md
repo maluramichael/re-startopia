@@ -219,6 +219,9 @@ incoming calls and objectives are messages too. An unknown condition or command 
 An include is text put in its place, also inside a block; `{file|OPT_X=n}` takes it only when the option is n.
 Scripts and trader lists name rooms as the exe's room table does (`one_star_hotel`, `general_store`, `music_shop`);
 `engine_name` (`world/script`) turns them into the engine's names while reading.
+A name the exe does not register (`0x4F4370`: a counter per race, furniture, room and plant, and a handful of others)
+is a variable of the script and reads 0 until it is set. So does `lab_count` in `AIpeephelp00.txt`: there is no kind
+called "Lab", and in the original too that block hires no Turakken.
 What mission 1 needs step by step: [mission1.md](mission1.md).
 
 ### Computer administrators

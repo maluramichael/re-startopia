@@ -9,7 +9,9 @@
 #include "gfx/bmp.h"
 #include "station_play.h"
 #include "world/class_data.h"
+#include "world/computer.h"
 #include "world/save.h"
+#include "world/script.h"
 
 using namespace startopia;
 using re::test::check;
@@ -284,6 +286,49 @@ RE_TEST_DATA(sandbox_computer_player_marks_young_plants) {
                              [](const Plant& p) { return p.harvest && p.size < p.full; });
     }
     check(marked, "a plant that is still growing is marked");
+}
+
+// The helpers of a computer player (missions/00/AIfacilityhelp00.txt, AIpeephelp00.txt) count love chairs, star motels
+// and labs. Its script runs alone here, without the computer that would build rooms of its own.
+RE_TEST_DATA(sandbox_computer_player_helpers_count_what_it_has) {
+    Game game(game_dir + "/app", rules(kRowAis, 1));
+    MissionRun& helpers = *game.script.opponents()[0];
+    World& theirs = helpers.station();
+    theirs.lock(Deck::kMid, false);
+    const auto put = [&](const std::string& type, Deck deck, int chairs = 1) {
+        std::optional<RoomPlacement> room = room_plan(theirs, type, deck);
+        check(room.has_value(), "room for " + type);
+        for (int i = 1; i < chairs; ++i) room->fittings.push_back({"love_chair", room->x + i, room->y + 1, 0});
+        theirs.add_room(*room, room_footprint(*room));
+    };
+    const auto read = [&](const char* name) { return helpers.read(theirs, engine_name(name)); };
+    put("love_nest", Deck::kMid, 3);
+    put("hotel_one", Deck::kMid);
+    put("laboratory", Deck::kSub);
+    check(read("love_chair_count") == 3, "love chairs");
+    check(read("one_star_hotel_count") == 1, "the star motel");
+    // The exe registers no "Lab_Count" either (0x4F4370): a variable nobody sets, so its script hires no Turakken.
+    check(read("laboratory_count") == 1 && read("lab_count") == 0, "the lab");
+
+    // The script waits for turn 20000 and a droid of its own.
+    while (helpers.read(theirs, "turn") <= 20000) theirs.step();
+    if (!theirs.scutter_count()) {
+        theirs.buffer.push_back({"scutter_crate", "1", 0, 0, Deck::kSub, 0});
+        check(theirs.unpack(theirs.buffer.size() - 1, theirs.span(Deck::kSub).first_cell() + 2, 16, Deck::kSub, 0),
+              "a droid");
+    }
+    const auto ordered = [&](int minutes) {
+        for (int i = 0; i < minutes * 60 * World::kRoundsPerSecond; ++i) {
+            theirs.step();
+            theirs.energy.stored = 100000;
+            helpers.step(theirs);
+        }
+        return theirs.cargo("furniture_plan_crate", "love_chair");
+    };
+    check(ordered(1) == 0, "three chairs for one love nest: none ordered");
+    put("love_nest", Deck::kMid);
+    put("love_nest", Deck::kMid);
+    check(ordered(5) == 1, "five for three nests: one more, once");
 }
 
 RE_TEST_DATA(sandbox_war_takes_the_idle_player) {
