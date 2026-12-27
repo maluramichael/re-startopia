@@ -41,7 +41,7 @@ The public release is older than this list: 0.2.0 plays missions 1 to 5 and tuto
 ![Progress](docs/progress.svg)
 <!-- status:end -->
 
-Still missing: missions 9 and 10, multiplayer, sound effects, auctions, particle effects and lights, and the bars, holosuite and larger hotels of the entertainment deck.
+Still missing: multiplayer, sound effects, auctions, particle effects and lights, and the bars, holosuite and larger hotels of the entertainment deck.
 
 ## Screenshots
 
