@@ -168,6 +168,9 @@ struct Room {
     bool closing = false;
     // Sick bay: one for each of the fittings, those of the health charts are used. Empty: all are at home.
     std::vector<Medidroid> medidroids;
+    // Dine-o-mat: what it may stock itself with, a bit for each of the three foods, and the servings left of each.
+    int feeds = 1;
+    std::array<int, 3> food{};
     // Factory: what it has to make, the first one in work, and the labour that has gone into that.
     std::vector<Product> queue;
     int labour = 0;
@@ -523,6 +526,9 @@ public:
     static constexpr int kStowDrive = 3, kStowDrop = 2 + kStowDrive;
     // ponytail: the original waits for the end of each take at the machine.
     static constexpr int kVendorRounds = 24;
+    // The dine-o-mat's foods, each a switch in its window (the exe, 0x47D660): made of energy, of a crate of food
+    // supplies, of a crate of ore. The two from crates have a gauge.
+    enum Food { kEnergyFood, kCargoFood, kOreFood, kFoods };
     // How long a customer stays in a shop (the exe, 0x476F60).
     static constexpr int kShopRounds = 80;
     // The lift (the exe, 0x423AB0): a passenger is on the other deck at once, takes this long to appear there (it does
@@ -572,6 +578,15 @@ public:
     // An arrow of the room's window, -1 or 1: steps of 1, 2, 5 or 10 by the size of the price (the exe, 0x557BA0),
     // from 0 to ROOM_ENERGY_MAXIMUM_MULTIPLIER times the usual one (0x556E80). false: it is at that end already.
     bool step_price(size_t room, int direction);
+    // Switches a dine-o-mat's food on or off. What is in stock stays, a food switched off is not served.
+    void switch_food(size_t room, Food food);
+    // How many servings a dine-o-mat holds of a food.
+    int food_max(Food food) const;
+    // The number of the guest that has this bunk of a berth (an index into its fittings) or this compartment of a
+    // motel, 0: nobody.
+    int sleeper(size_t room, int place) const;
+    // Throws a sleeper out of its bed, as the portrait in the room's window does. false: it has none.
+    bool wake(int number);
     // How much a full shop or sick bay holds of what Room::units counts.
     int stock_max(const Room& room) const;
     // The power switch of a room's window; a collector has none.
@@ -1023,6 +1038,10 @@ private:
     std::vector<int> entrances(const Room& room) const;
     std::vector<int> ports(Deck deck) const;
     int places_of(const Room& room) const;
+    // An empty dine-o-mat fills the foods it is switched to, from the store and the pattern buffer.
+    void stock(Room& room);
+    // A serving of the best food in stock for the peep's race. false: there is none.
+    bool eat(Peep& p, Room& room);
     void count_use(Deck deck, int cell);
     void finished(const Room& room);
     void reorder();

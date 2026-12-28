@@ -24,6 +24,9 @@ std::optional<Vec3> pick(const Camera& camera, int x, int y, float height = 0);
 // pick() the other way round: the design pixel a point of the grid (z: minus its height) shows at. Nothing behind.
 std::optional<std::array<int, 2>> screen_of(const Camera& camera, const Vec3& grid);
 
+// Where the window of a room stands, bottom right.
+Rect panel_at(int ui_width, int ui_height);
+
 class Hand {
 public:
     explicit Hand(const std::string& game_dir, const std::string& language = "English");
@@ -215,6 +218,15 @@ private:
     void draw_hold(const World& world, std::vector<Layer>& out);
     void draw_room(const World& world, std::vector<Layer>& out);
     void draw_room_panel(const World& world, std::vector<Layer>& out);  // the one over that window
+    // Those of the panel over the window (hand_panels.cpp): the text key of what the pointer is over, "" if nothing,
+    // and, as press(), a click; nothing: it was not on the panel.
+    std::string room_panel_hint(const World& world) const;
+    std::optional<bool> press_room_panel(World& world);
+    // The bunk of a berth (an index into its fittings) or compartment of a motel that the panel shows, -1: the berth
+    // has no bunk.
+    int pod(const World& world) const;
+    void step_pod(const World& world, int direction);
+    void draw_dine(const World& world, Image& image);
     void draw_alien(const World& world, std::vector<Layer>& out);
     void draw_crate(const World& world, std::vector<Layer>& out);
 
@@ -241,6 +253,7 @@ private:
     int factory_ = -1, hold_ = -1, category_ = -1, page_ = 0;
     int room_ = -1;                              // the room whose window is up
     bool demolishing_ = false, docked_ = false;  // its demolish button was pressed: the two bars are lit
+    int pod_ = 0, pod_room_ = -1;                // what the panel of a berth or motel shows, and for which room
     std::optional<int> door_;                    // segment behind the bulkhead whose buttons are up
     std::string tool_;                           // the piece to set down; none while the plan itself is still open
     std::vector<std::string> actions_, sounds_, notices_;

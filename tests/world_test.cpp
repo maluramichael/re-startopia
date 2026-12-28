@@ -71,7 +71,7 @@ std::string made_up_game() {
            "MOOD_INC_DEFAULT: every second\r\nTESTS: mind\r\n0 0 0 0 -10 -10 0 -10 0 (Salt hog)\r\n"
            "MOOD_INC_LAVOTRONING: on it\r\n0 0 0 0 0 0 0 500 0 (Salt hog)\r\n"
            "MOOD_INC_RESTING: asleep\r\n0 0 0 0 0 100 0 0 0 (Salt hog)\r\n"
-           "MOOD_INC_USE_VENDING_MACHINE: a meal\r\n0 0 0 0 5000 0 0 -1000 0 (Salt hog)\r\n"
+           "MOOD_INC_USE_VENDING_MACHINE_CHEAP: a meal\r\n0 0 0 0 5000 0 0 -1000 0 (Salt hog)\r\n"
            "MOOD_INC_WORK: at work\r\n0 0 0 0 0 0 1 0 0 (Salt hog)\r\n"
            "MOOD_HIRED:\r\n500 0 0 0 0 0 0 0 0 (Salt hog)\r\n"
            "MOOD_INC_UNDERRANKED:\r\n0 0 0 0 0 0 -3 0 0 (Salt hog)\r\n"

@@ -1870,6 +1870,147 @@ RE_TEST_DATA(station_room_window_sets_the_price) {
     check(price(lavotron) == 0, "down to nothing");
 }
 
+// The panels over the window of the dine-o-mat, the berth and the motel, with the pointer and their buttons alone.
+RE_TEST_DATA(station_room_panels_feed_and_eject) {
+    const std::string dir = game_dir + "/app";
+    MissionStart start = load_mission(dir, 1);
+    start.portables.clear();
+    World world(dir, 1, start);
+    StationScene scene(dir, start);
+    Hand hand(dir);
+    const auto add = [&](const RoomPlacement& at) {
+        world.add_room(at, room_footprint(at));
+        return world.rooms().size() - 1;
+    };
+    const size_t berth = add(
+                     {"berth", 8, 5, Deck::kSub, 0, 5, 5, {{"door", 9, 9, 2}, {"bunk", 8, 5, 0}, {"bunk", 9, 5, 0}}}),
+                 vendor = add({"vendor", 9, 22, Deck::kSub, 0});
+
+    Camera camera;
+    camera.position = {6.5f * kCellSize, 17 * kCellSize, -2600};
+    camera.pitch = 380;
+    const auto open = [&](size_t room) {
+        const Room& r = world.rooms()[room];
+        const auto at = screen_of(
+            camera, {(r.at.x + r.size.along / 2.0f) * kCellSize, (r.at.y + r.size.across / 2.0f) * kCellSize, 0});
+        check(at.has_value(), "in the picture");
+        hand.show(Deck::kSub);
+        hand.point((*at)[0], (*at)[1]);
+        hand.menu_press(camera, world);
+        check(hand.price_buttons(world).has_value(), "a window with a panel: " + r.at.type);
+    };
+    // The panel's place follows from its price arrows, which stand at (0x24, y) of it.
+    const auto at = [&](int x, int y, int arrow_y) {
+        const Rect cheaper = (*hand.price_buttons(world))[0];
+        hand.point(cheaper.x - 0x24 + x, cheaper.y - arrow_y + y);
+    };
+    const auto shot = [&](const char* name) {
+        scene.place(hand.rooms(world), world.portables, world.litter());
+        Frame frame;
+        frame.triangles = scene.view(camera, 1, true, hand.ghosts(camera, world), figures(world, 0));
+        hand.draw(world, frame.layers);
+        if (const char* folder = std::getenv("STARTOPIA_SHOTS")) {
+            Image picture(kSceneWidth, kSceneHeight);
+            compose(frame, picture);
+            check(write_bmp(std::string(folder) + "/" + name + ".bmp", picture), std::string("write ") + name);
+        }
+    };
+
+    // The dine-o-mat starts with food made of energy and pays for it.
+    const Room& machine = world.rooms()[vendor];
+    const int stored = world.energy.stored;
+    world.step();
+    check(machine.food[World::kEnergyFood] == world.food_max(World::kEnergyFood), "filled from the store");
+    check(world.energy.stored < stored, "for energy");
+    check(!machine.food[World::kCargoFood] && !machine.food[World::kOreFood], "the others are off");
+
+    open(vendor);
+    const auto toggle = [&](int food, const char* hint) {
+        at(72, 19 + 29 * food, 0x66);
+        check(hand.hint(world) == hint, std::string("told at the bottom: ") + hint);
+        check(hand.press(camera, world), std::string("switched: ") + hint);
+    };
+    world.buffer = {{"food_supply_crate"}, {"ore_crate"}};
+    toggle(World::kCargoFood, "CargoFood");
+    toggle(World::kOreFood, "OreFood");
+    world.step();
+    check(world.buffer.empty(), "a crate for each");
+    check(machine.food[World::kCargoFood] == world.food_max(World::kCargoFood) &&
+              machine.food[World::kOreFood] == world.food_max(World::kOreFood),
+          "both filled");
+    shot("panel_vendor");
+    toggle(World::kEnergyFood, "EnergyFood");
+    check(machine.feeds == ((1 << World::kCargoFood) | (1 << World::kOreFood)), "energy food off");
+
+    // A guest takes one serving of the two that are on, and pays.
+    Guest who;
+    who.race = "grey", who.resident = false;
+    who.needs.fill(kNeedMost);
+    who.needs[kNourishment] = 100;
+    who.needs[kMind] = 3000;  // no tip
+    who.at = {{9, 20}};
+    world.add_peep(who);
+    const int hungry = world.peeps().back().number, money = world.peep(hungry)->money;
+    const auto served = [&] {
+        return 2 * world.food_max(World::kCargoFood) - machine.food[World::kCargoFood] - machine.food[World::kOreFood];
+    };
+    for (int i = 0; i < 1080 && world.peep(hungry)->money == money; ++i) world.step();
+    check(served() == 1 && world.peep(hungry)->money < money, "one serving, paid for");
+
+    // Somebody tired lies down, its picture in the berth's window wakes it.
+    who.race = "salt_hog";
+    who.needs[kNourishment] = kNeedMost;
+    who.needs[kSleep] = 100;
+    who.at = {{9, 11}};
+    world.add_peep(who);
+    const int tired = world.peeps().back().number;
+    const int first = 1, second = 2;  // the fittings that are bunks
+    const auto asleep = [&] { return world.sleeper(berth, first) == tired || world.sleeper(berth, second) == tired; };
+    for (int i = 0; i < 1080 && !asleep(); ++i) world.step();
+    check(asleep(), "it has a bunk");
+    open(berth);
+    at(74, 28, 0x77);
+    if (hand.hint(world) != "EjectOccupant") {  // it lies in the other one
+        at(111, 35, 0x77);
+        check(hand.press(camera, world), "on to the next bunk");
+        at(74, 28, 0x77);
+    }
+    check(hand.hint(world) == "EjectOccupant", "told at the bottom");
+    shot("panel_berth");
+    at(34, 35, 0x77);
+    check(hand.press(camera, world), "back");
+    at(74, 28, 0x77);
+    check(hand.hint(world).empty(), "the other bunk is empty");
+    shot("panel_berth_empty");
+    at(111, 35, 0x77);
+    check(hand.press(camera, world), "and again on");
+    at(74, 28, 0x77);
+    check(hand.press(camera, world) && !asleep(), "out of bed");
+
+    // The motel's arrows skip the empty compartments, and the guest leaves through the door.
+    const size_t motel = add({"hotel_one", 3, 22, Deck::kSub, 0});
+    who.needs[kSleep] = 100;
+    who.at = {{3, 20}};
+    world.add_peep(who);
+    const int traveller = world.peeps().back().number;
+    const auto compartment = [&] {
+        for (int i = 0; i < World::kCompartments; ++i)
+            if (world.sleeper(motel, i) == traveller) return i;
+        return -1;
+    };
+    for (int i = 0; i < 1080 && compartment() < 0; ++i) world.step();
+    check(compartment() >= 0, "it has a compartment");
+    open(motel);
+    at(111, 35, 0x77);
+    if (compartment() > 0) check(hand.press(camera, world), "on to the guest");
+    at(74, 28, 0x77);
+    check(hand.hint(world) == "EjectOccupant", "the guest of the motel");
+    shot("panel_motel");
+    check(hand.press(camera, world), "out of the motel");
+    for (int i = 0; i < 200 && world.peep(traveller)->job == Peep::Job::kUse; ++i) world.step();
+    check(world.peep(traveller)->job != Peep::Job::kUse, "gone through the door");
+}
+
 // A bench stands in the corridor, is beamed up from there with a click and put down again; what cannot be beamed up is
 // told so in the line at the bottom, and said (the exe, 0x4D65E0).
 RE_TEST_DATA(station_furniture_stands_free_and_refuses) {

@@ -570,6 +570,11 @@ bool World::offers(int room) const {
     if (!r.working()) return false;
     if (r.at.type == "love_nest") return staffed(room);
     if (r.at.type == "temple") return temple_visitors() < kTempleVisitors;
+    if (r.at.type == "vendor") {
+        for (int i = 0; i < kFoods; ++i)
+            if (r.feeds & 1 << i && r.food[static_cast<size_t>(i)] > 0) return true;
+        return false;
+    }
     if (shop(r.at.type) && !r.units)
         return energy.stored >=
                tuned(r.at.type == "shop_music" ? "SHOP_STOCK_RECHARGE_COST_MUSIC" : "SHOP_STOCK_RECHARGE_COST_GENERAL",
@@ -997,7 +1002,13 @@ bool World::run(Peep& p) {
         const bool vending = used.need == kNourishment;
         if (vending || shop(room.at.type)) {
             if (p.busy < (vending ? kVendorRounds : kShopRounds)) return true;
-            change(p, data_.mood(used.mood, p.race));
+            // The dine-o-mat's guest pays for what it got; with nothing in stock it goes away hungry.
+            if (vending && !eat(p, rooms_[static_cast<size_t>(p.target)])) {
+                p.job = Peep::Job::kIdle;
+                return true;
+            }
+            if (vending && !p.resident) pay(p, room, visit_price(room));
+            if (!vending) change(p, data_.mood(used.mood, p.race));
             // What a shop sells it keeps in hand for some seconds (the exe, 0x47751E).
             if (vending || !p.wrapper) p.drops_after = vending ? 0 : round_ + (p.number % 3 + 6) * kRoundsPerSecond;
             p.wrapper = true;
@@ -1207,8 +1218,8 @@ bool World::run(Peep& p) {
     if (p.since < 0) p.since = round_;
     if (!room_scalable(room.at.type)) face(p, room);
     if (spot > 0 || users >= places_of(room)) return true;
-    // A shop's customer pays when it leaves.
-    if (!p.resident && !shop(room.at.type)) pay(p, room, visit_price(room));
+    // A customer of a shop or the dine-o-mat pays when it has what it came for.
+    if (!p.resident && !shop(room.at.type) && room.at.type != "vendor") pay(p, room, visit_price(room));
     if (shop(room.at.type)) {
         if (!room.units) {  // the shelves are filled again (the exe, 0x476080)
             const bool music = room.at.type == "shop_music";

@@ -861,6 +861,8 @@ void World::step() {
         if (rooms_[i].at.type == "sick_bay" && rooms_[i].built()) tend(i);
     for (size_t i = 0; i < rooms_.size(); ++i)
         if (rooms_[i].at.type == "cargo_bay" && rooms_[i].built()) sort_cargo(i);
+    for (Room& room : rooms_)
+        if (room.at.type == "vendor" && room.working()) stock(room);
     end_auctions();
     arrive();
     tend_temple();
