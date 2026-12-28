@@ -1254,9 +1254,6 @@ namespace {
 constexpr float kVerminScale = 0.5f;
 
 // The diseases with a picture in data/disease: alien spawn, cold and radiation sickness do not show.
-// The take of somebody frightened who stands, told apart by this pointer where it is drawn.
-constexpr const char* kCowers = "loopingcower";
-constexpr const char* kAgrees = "agree";
 constexpr const char* kSkins[kDiseases] = {"ExplodyHead", "BlotchyGreen", "SpacePlague", nullptr,
                                            nullptr,       nullptr,        "SolarFever",  "LunaPsychosis",
                                            "Nymphitus",   "GutWorms",     "DroopEye",    "Hyperactivitus"};
@@ -1523,7 +1520,7 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
         // The exe, 0x4298F0: before a work of art, slowly.
         if (p.detour >= 0 && p.stride > 0 && !walking &&
             admired_mood(world.rooms()[static_cast<size_t>(p.detour)].at.type))
-            figure.take = kAgrees, figure.since = (p.stride - 1 + fraction) / (10 * World::kRoundsPerSecond);
+            figure.take = "agree", figure.since = (p.stride - 1 + fraction) / (10 * World::kRoundsPerSecond);
         const bool shooting = p.job == Peep::Job::kAttack || p.job == Peep::Job::kSmash;
         if (shooting && p.busy > 0 && !walking && shot_take(p.race)) figure.take = shot_take(p.race);
         // Who is in a panic or runs away runs; turakken and gem slugs have no take for that.
@@ -1531,7 +1528,7 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
         if (hurries && walking && p.race != "turakken" && p.race != "gem_slug") figure.take = "run";
         // The exe, 0x42DDC0: who stands where it is dangerous cowers, if its model can.
         if (!walking && std::strcmp(figure.take, "Stand") == 0 && world.scared(p.deck, segment_of(p.x)))
-            figure.take = kCowers;
+            figure.take = "loopingcower";
         if (room == "temple") {
             const std::array<float, 2> at = temple_position(p, fraction);
             figure.position = {at[0] * kCellSize, at[1] * kCellSize, 0};
@@ -2956,22 +2953,16 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
     }
     const auto put = [&](const Model& model, const std::vector<const Image*>& all, const Transform& at,
                          const char* take, float since) {
-        // Not every race can.
-        if ((take == kCowers || take == kAgrees) &&
-            std::any_of(model.meshes.begin(), model.meshes.end(), [&](const Mesh& mesh) {
-                return !mesh.animation.joints.empty() && !has_take(mesh.animation, take);
-            }))
-            take = "Stand";
-        const auto lacks = [&](const char* wanted) {
-            return std::any_of(model.meshes.begin(), model.meshes.end(), [&](const Mesh& mesh) {
-                return !mesh.animation.joints.empty() && !has_take(mesh.animation, wanted);
-            });
-        };
+        // The names of the bar takes differ from race to race.
         for (const auto& others : kOtherTakes)
-            if (std::strcmp(take, others[0]) == 0 && lacks(take)) {
-                take = !lacks(others[1]) ? others[1] : !lacks(others[2]) ? others[2] : "Stand";
+            if (std::strcmp(take, others[0]) == 0) {
+                const auto* const found = std::find_if(std::begin(others), std::end(others), [&](const char* name) {
+                    return playable_take(model, name) == name;
+                });
+                take = found == std::end(others) ? "Stand" : *found;
                 break;
             }
+        take = playable_take(model, take);
         size_t first = 0;
         for (const Mesh& mesh : model.meshes) {
             const std::vector<const Image*> pictures(
@@ -3003,7 +2994,7 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
         if (!figure.crate.empty()) {
             const Image& skin =
                 load_texture(parts_->textures, parts_->data, parts_->data + "Cargo/", crate_skin(figure.crate));
-            put(parts_->crate, {&skin}, {at.apply(kCarryAt), at.turn, kCarryScale}, nullptr, -1);
+            put(parts_->crate, {&skin}, {at.apply(kCarryAt), at.turn, kCarryScale}, "Stand", -1);
         }
         if (figure.disease && figure.strength > 0) {
             // Added to the skin and then lit, black in the picture is healthy (the exe, 0x64D430).
