@@ -1,6 +1,7 @@
 {
  "cases": [
   "a_memau_eats_litter",
+  "a_visitor_looks_out_of_the_viewing_gallery",
   "ambient_sounds_follow_deck_and_height",
   "analysing_leads_along_the_technology_tree",
   "app_internal_menu_teleports",
@@ -88,6 +89,7 @@
   "front_end_pause_menu",
   "front_end_sandbox",
   "front_end_save_and_load_screens",
+  "gallery_and_statue_are_for_sale_and_go_where_they_belong",
   "gfx_background_window",
   "gfx_d3d9_readback",
   "gfx_soft_blit",
@@ -152,6 +154,7 @@
   "mission_6_opponent_builds_hires_and_expands",
   "mission_6_opponent_stands_in_its_segment",
   "mission_7_is_lost_when_the_opponent_takes_the_base",
+  "mission_8_counts_gallery_and_statues",
   "mission_9_is_lost_by_unpaid_rent",
   "mission_9_is_won_when_the_opponents_cannot_pay",
   "mission_crate_window_opens_the_crate",
@@ -233,6 +236,7 @@
   "tfa_rejects_a_short_stream",
   "the_last_mission_ends_the_campaign",
   "the_opponent_of_mission_8_performs_the_ritual_first",
+  "the_temple_comes_down_out_of_the_wrath_of_zedem",
   "tutorial_1_is_finished",
   "tutorial_2_is_finished",
   "tutorial_3_is_finished",

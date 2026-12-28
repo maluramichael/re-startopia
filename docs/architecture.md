@@ -810,7 +810,7 @@ Assumed: the disguise a spy arrives in. Missing: what was discovered in earlier 
 
 ## Viewing Gallery
 
-`world/gallery.cpp`: the shutters (`Room::shutter`) and a visit (`World::gaze`). The statue of Father Zeodorus is a piece of furniture like the bench: a room of one cell. Tests: `tests/gallery_test.cpp`.
+`world/gallery.cpp`: the shutters (`Room::shutter`) and a visit (`World::gaze`). Shutters and stars lie beyond the hull, so the station cuts a window into the wall behind a gallery (`cut_window` in `world/station.cpp`). The statue of Father Zeodorus is a piece of furniture like the bench: a room of one cell. Tests: `tests/gallery_test.cpp`.
 
 ## Events
 

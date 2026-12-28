@@ -208,6 +208,60 @@ void shadow(const Land& land, const Vec3& foot, float half, const Image& picture
         }
 }
 
+// The part of a triangle's outline where x or z, times sign, is at least edge times sign.
+std::vector<WorldCorner> clipped(const std::vector<WorldCorner>& shape, bool along_x, float sign, float edge) {
+    std::vector<WorldCorner> out;
+    const auto over = [&](const WorldCorner& c) { return sign * ((along_x ? c.p.x : c.p.z) - edge); };
+    const auto between = [](float a, float b, float t) { return a + (b - a) * t; };
+    for (size_t i = 0; i < shape.size(); ++i) {
+        const WorldCorner &a = shape[i], &b = shape[(i + 1) % shape.size()];
+        const float in = over(a), next = over(b);
+        if (in >= 0) out.push_back(a);
+        if ((in < 0) != (next < 0)) {
+            const float t = in / (in - next);
+            WorldCorner c{{between(a.p.x, b.p.x, t), between(a.p.y, b.p.y, t), between(a.p.z, b.p.z, t)},
+                          between(a.u, b.u, t),
+                          between(a.v, b.v, t),
+                          {}};
+            for (size_t k = 0; k < c.light.size(); ++k) c.light[k] = between(a.light[k], b.light[k], t);
+            out.push_back(c);
+        }
+    }
+    return out;
+}
+
+// Cuts a window into the wall of the hull at y: what of it is seen through there goes (the model's "plug" has its
+// shape). ponytail: a rectangle, the original's is rounded at the top.
+void cut_window(std::vector<WorldTriangle>& list, float y, float left, float right, float top, float bottom) {
+    constexpr float kWall = 128;  // how thick the wall is, to each side of y
+    std::vector<WorldTriangle> out;
+    out.reserve(list.size());
+    for (const WorldTriangle& t : list) {
+        const auto [x0, x1] = std::minmax({t.c[0].p.x, t.c[1].p.x, t.c[2].p.x});
+        const auto [z0, z1] = std::minmax({t.c[0].p.z, t.c[1].p.z, t.c[2].p.z});
+        const bool in_wall = std::all_of(std::begin(t.c), std::end(t.c),
+                                         [&](const WorldCorner& c) { return std::abs(c.p.y - y) <= kWall; });
+        if (!in_wall || x1 <= left || x0 >= right || z1 <= top || z0 >= bottom) {
+            out.push_back(t);
+            continue;
+        }
+        const auto keep = [&](const std::vector<WorldCorner>& shape) {
+            for (size_t i = 2; i < shape.size(); ++i) {
+                WorldTriangle piece = t;
+                piece.c[0] = shape[0], piece.c[1] = shape[i - 1], piece.c[2] = shape[i];
+                out.push_back(piece);
+            }
+        };
+        const std::vector<WorldCorner> whole(std::begin(t.c), std::end(t.c));
+        keep(clipped(whole, true, -1, left));
+        keep(clipped(whole, true, 1, right));
+        const std::vector<WorldCorner> middle = clipped(clipped(whole, true, 1, left), true, -1, right);
+        keep(clipped(middle, false, -1, top));
+        keep(clipped(middle, false, 1, bottom));
+    }
+    list = std::move(out);
+}
+
 // Black, as strong as the picture's alpha times TREE_SHADOW_COLOUR (203 of 255).
 void make_shadow(Image& image) {
     for (uint32_t& p : image.px) p = ((p >> 24) * 203 / 255) << 24;
@@ -1992,6 +2046,14 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
     parts->span = segments;
     const int low = segments.first_cell(), high = segments.end_cell(), wide = high - low;
     std::vector<bool> covered(static_cast<size_t>(wide) * kSegmentCellsAcross);
+    // The hull opens behind a Viewing Gallery, for its shutters and the stars.
+    for (const RoomPlacement& room : rooms) {
+        if (room.deck != deck || room.type != "viewing_gallery" || room.stage < kStageBuilt) continue;
+        const Footprint f = room_footprint(room);
+        const float middle = (room.x + f.along / 2.0f) * kCellSize;
+        cut_window(parts->triangles, room.y ? kSegmentCellsAcross * kCellSize : 0.0f, middle - 984, middle + 984, -1988,
+                   -479);
+    }
     // The building site whose work takes away the floor of a cell, -1: none.
     std::vector<int> under(covered.size(), -1);
     // What gets a red line around it: every room and the lifts.
@@ -2689,7 +2751,10 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
             Transform at = r.at;
             const Vec3 aside = r.at.rotate({side * slid, 0, 0});
             at.offset = {at.offset.x + aside.x, at.offset.y + aside.y, at.offset.z};
+            const size_t first = posed.size();
             room_part(parts_->gallery.meshes[m], parts_->gallery_pictures[m], at, r.thing);
+            for (size_t i = first; !side && i < posed.size(); ++i)
+                for (WorldCorner& c : posed[i].c) c.light = {1, 1, 1};  // no lamp dims a star
         }
     }
     // The exe, 0x627073.
