@@ -6,7 +6,7 @@ re-startopia is a new engine for StarTopia (Mucky Foot, 2001). No compiler neede
 - **All five tutorials** can be finished.
 - **Opponents:** computer administrators build, hire, expand, make peace and fight you. Call your fighters, break through bulkheads and take segments. The sandbox has computer players and a war switch.
 - **The bio deck:** shape the land, set water, humidity and temperature, grow and harvest plants. Visitors spend time there, and meteors can hit it.
-- **More on the station:** two and three star hotels, the Viewing Gallery, the Star Temple of the Zedem, statues and art from the traders, the Security Column, litter bins, and thieves in your shops.
+- **More on the station:** two and three star hotels, the Viewing Gallery, the Star Temple of the Zedem, statues, art and plans of technology from the traders, the cargo hold, the Security Column, litter bins, and thieves in your shops.
 - **Room windows:** switch a room off or demolish it, set what it charges, choose the food of the dine-o-mat.
 - **Music and ambient sound** in the missions.
 - **F10 menu:** change settings while playing. With "Teleporter for testers" it jumps to any mission or tutorial.
