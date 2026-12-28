@@ -599,11 +599,16 @@ bool Autopilot::tend(const StationPlay& play) {
         const float ground = ground_height(world.land(), x, y);
         return std::array<Vec3, 2>{Vec3{x, y, -ground}, Vec3{x, y, -tall * p.size / 2 - ground}};
     };
+    // A click that opened a bulkhead's door instead of marking: close it again.
+    if (play.hand.door_button()) return right_click(), true;
     // Food for the delivery, the rest to sell.
     const auto food = [](const Plant& p) { return p.type < 18 && plant_yield(p.type)[0]; };
     const Plant* out_of_view = nullptr;
     for (const Plant& plant : world.plants()) {
-        if (plant.harvest || !food(plant)) continue;
+        // Still unmarked after its click: from here the same click would do the same for good.
+        const int cell = grid_cell(plant.x, plant.y);
+        if (cell == aimed_ && !plant.harvest) hidden_.insert(cell);
+        if (plant.harvest || !food(plant) || hidden_.count(cell)) continue;
         const std::optional<Point> at = on_screen(points(plant)[0]);
         if (!at) {
             out_of_view = &plant;
@@ -619,6 +624,7 @@ bool Autopilot::tend(const StationPlay& play) {
                     if (!nearest || off < least) nearest = &other, least = off;
                 }
         if (!nearest || nearest->harvest) continue;
+        aimed_ = cell;
         send_({Input::Kind::kMove, (*at)[0], (*at)[1]});
         right_click();
         wait_ = kAfterClick;

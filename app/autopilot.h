@@ -5,6 +5,7 @@
 #pragma once
 #include <functional>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -105,6 +106,8 @@ private:
     bool speaking_ = false;
     // The clicks left of the visit to the bio deck, and the round from which the next one is due.
     int bio_clicks_ = 0, next_bio_ = 0;
+    int aimed_ = -1;        // the cell of the plant the last harvest click was for
+    std::set<int> hidden_;  // cells of plants a click does not mark: the bulkhead's door is before them
 };
 
 }  // namespace startopia
