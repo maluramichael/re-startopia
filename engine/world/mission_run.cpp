@@ -559,7 +559,6 @@ int MissionRun::value(const World& world, const Words& w) const {
     // Both kinds of rubbish (the exe, 0x4F3F40).
     if (name == "junk_count") return world.cargo("junk") + static_cast<int>(world.litter().size());
     if (name == "litter_count") return static_cast<int>(world.litter().size());
-    if (name == "bench_count") return world.fitted("lab_bench");
     if (name == "vermin_count")
         return static_cast<int>(
             std::count_if(world.vermin().begin(), world.vermin().end(), [](const Vermin& v) { return !v.memau; }));

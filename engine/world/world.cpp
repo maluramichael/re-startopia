@@ -426,10 +426,10 @@ bool World::unpack(const PortablePlacement& crate, int x, int y, Deck deck, int 
         // A bench or a lamp is in the crate itself: it stands at once, no scuzzer has to build it (tutorial 2).
         const RoomPlacement at{crate.content, x, y, deck, quarter_turns};
         if (!can_place(at)) return false;
-        discover("@" + crate.content);
+        discover("@" + tech_name(crate.content));
         add_room(at, room_footprint(at));
     } else if (crate.type == "furniture_plan_crate") {
-        discover("@" + crate.content);
+        discover("@" + tech_name(crate.content));
     } else if (crate.type == "scutter_crate" && crate.content == kMemauCrate) {
         add_memau(deck, x, y);  // assumption: one to a crate, the script's place_peep fills up to four
     } else if (crate.type == "scutter_crate") {

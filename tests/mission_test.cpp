@@ -3,8 +3,11 @@
 // the emergency call. Messages, trader and end screen are clicked on the panel; with STARTOPIA_SHOTS each step leaves a
 // picture.
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#include <set>
 #include <string>
 
 #include <re/test.h>
@@ -1189,17 +1192,21 @@ RE_TEST_DATA(mission_2_lavotron_lamp) {
     check(!lit(), "vacant again");
 }
 
-// The names the scripts and trader lists give five rooms are read as the engine's.
+// The names the scripts and trader lists give rooms and pieces are read as the engine's.
 RE_TEST(script_room_names) {
     check(engine_name("One_Star_Hotel") == "hotel_one", "the motel");
     check(engine_name("general_store_count") == "shop_general_count", "a counter");
     check(engine_name("music_shop") == "shop_music", "the music shop");
     check(engine_name("two_star_hotel") == "hotel_two", "the two star hotel");
     check(engine_name("Three_Star_Hotel_Count") == "hotel_three_count", "the three star hotel's counter");
+    check(engine_name("Bench") == "lab_bench" && engine_name("lamp") == "plaza_lamp", "the bench and the lamp");
+    check(engine_name("bench_count") == "lab_bench_count", "the benches' counter");
+    check(engine_name("plaza_bench") == "plaza_bench", "the other bench");
     check(engine_name("hard_plan_crate") == "hard_plan_crate", "any other word");
     // interface.txt calls them by the script names.
     check(text_key("hotel_three") == "threestarhotel" && text_key("shop_general") == "generalstore", "their text keys");
     check(text_key("plaza_lamp") == "lamp" && text_key("love_nest") == "lovenest", "and the pieces'");
+    check(text_key("lab_bench") == "bench", "the lab bench is the text files' bench");
 }
 
 // Mission 5: the opponent sets the plan of its motel down, unpacks it and counts motels.
@@ -1239,6 +1246,51 @@ RE_TEST_DATA(mission_2_traders_offer_all_their_goods) {
             goods = goods || type == "type";
         }
         check(lines > 0, std::string(list) + " has goods");
+    }
+}
+
+// Every furniture plan any trader list sells arrives under a name the engine knows: a piece that stands at once, or a
+// fitting the rooms then offer. The ones in kNoPiece the engine does not have yet.
+RE_TEST_DATA(traders_furniture_plans_can_be_set_down) {
+    const std::string dir = game_dir + "/app";
+    const std::set<std::string> kNoPiece{
+        "clock",      "endeavour", "flegicali_bar", "flegicali_bar_table", "furies",       "gnmerich",
+        "hurbish_bar", "hurbish_bar_table", "kategukhat", "lavalamp",      "legacy",       "machine_that_goes_ping",
+        "matter",     "monument",  "mother",        "planetscape",         "plantpot",     "slug_bar",
+        "slug_bar_table", "spoodian_bar", "spoodian_bar_table", "teevee",  "tower",        "uplanter",
+        "waiting_chair"};
+    std::set<std::string> sold;
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(dir + "/missions")) {
+        if (entry.path().extension() != ".csv" && entry.path().extension() != ".CSV") continue;
+        const Bytes bytes = read_file(entry.path().string());
+        std::string text(bytes.begin(), bytes.end());
+        for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        for (size_t at = 0; at < text.size();) {
+            const size_t end = std::min(text.find('\n', at), text.size());
+            const std::string line = text.substr(at, end - at);
+            at = end + 1;
+            if (line.compare(0, 21, "furniture_plan_crate,") != 0) continue;
+            sold.insert(line.substr(21, line.find_first_of(",\r", 21) - 21));
+        }
+    }
+    check(sold.count("bench") && sold.count("lamp"), "the lists sell a lab bench and a lamp");
+    std::set<std::string> fittings;
+    for (const char* room : {"berth", "brig", "sick_bay", "laboratory", "love_nest"})
+        for (const std::string& piece : room_furniture(room)) fittings.insert(piece);
+    const World start(dir, 2, load_mission(dir, 2));
+    for (const std::string& name : sold) {
+        if (kNoPiece.count(name)) continue;
+        const std::string piece = engine_name(name);
+        World world = start;
+        world.buffer.assign(1, {"furniture_plan_crate", piece, 0, 0, Deck::kSub, 0});
+        bool down = false;
+        for (int x = 0; x < 60 && !down; ++x)
+            for (int y = 4; y < 12 && !down; ++y) down = world.unpack(size_t{0}, x, y, Deck::kSub, 0);
+        check(down, name + " is unpacked");
+        if (room_known(piece))
+            check(world.count(piece) == start.count(piece) + 1, name + " stands");
+        else
+            check(fittings.count(piece) && world.can_furnish(piece), name + " can be put into a room");
     }
 }
 
