@@ -27,6 +27,7 @@ constexpr Service kServices[] = {
     {"shop_general", kFun, "CUTOFF_BORED", "MOOD_INC_SHOPPING_GENERAL"},
     {"shop_music", kFun, "CUTOFF_BORED", "MOOD_INC_SHOPPING_MUSIC"},
     {"love_nest", kLove, "CUTOFF_HORNY", "MOOD_INC_LOVING"},
+    {"disco", kFun, "CUTOFF_BORED", "MOOD_INC_DANCING"},
     // Drinking is fun; by the missions' rows it takes nourishment rather than gives it.
     {"rough_bar", kFun, "CUTOFF_BORED", "MOOD_INC_ROUGH_BAR"},
     {"cocktail_bar", kFun, "CUTOFF_BORED", "MOOD_INC_COCKTAIL_BAR"},
@@ -136,6 +137,7 @@ bool hidden(const World& world, const Peep& p) {
 std::array<float, 2> World::inside(const Peep& p) const {
     const Room& room = rooms_[static_cast<size_t>(p.target)];
     if (bar_room(room.at.type)) return bar_position(p);
+    if (room.at.type == "disco") return floor_position(p);
     if (room.at.type == "temple") return temple_position(p);
     if (room.at.type == "viewing_gallery" && p.place >= 0) return gallery_place(room, p.place);
     if (workplace(room.at.type) && p.place >= 0) {
@@ -200,9 +202,10 @@ int World::bay_way(const Peep& p) const {
 
 int World::walk_in(const Peep& p) const {
     const std::array<float, 2> to = inside(p);
-    // Inside a bar it also walks from seat to seat.
-    const bool bar = bar_room(rooms_[static_cast<size_t>(p.target)].at.type);
-    const std::array<float, 2> from = bar ? bar_start(p) : std::array<float, 2>{p.x + 0.5f, p.y + 0.5f};
+    // Inside a bar it also walks from seat to seat, and off a dance floor from where it stands.
+    const std::string& type = rooms_[static_cast<size_t>(p.target)].at.type;
+    const bool moves = bar_room(type) || type == "disco";
+    const std::array<float, 2> from = moves ? walk_start(p) : std::array<float, 2>{p.x + 0.5f, p.y + 0.5f};
     return kRoundsPerCell * static_cast<int>(std::lround(std::abs(to[0] - from[0]) + std::abs(to[1] - from[1])));
 }
 
@@ -360,6 +363,11 @@ int World::places_of(const Room& room) const {
     if (room.at.type == "viewing_gallery") return kGalleryPlaces;
     if (!room_scalable(room.at.type)) return 1;
     if (bar_room(room.at.type)) return bar_seats(room);
+    // A dancer a cell of the floor (the exe, 0x4574F0); what stands there takes its cells.
+    if (room.at.type == "disco")
+        return room.size.along * room.size.across -
+               static_cast<int>(std::count_if(room.at.fittings.begin(), room.at.fittings.end(),
+                                              [](const Fitting& f) { return f.type != "door"; }));
     const bool love = room.at.type == "love_nest";
     const auto pieces = std::count_if(room.at.fittings.begin(), room.at.fittings.end(),
                                       [&](const Fitting& f) { return f.type == (love ? "love_bench" : "bunk"); });
@@ -561,8 +569,11 @@ void World::feel(Peep& p) {
                 change(p, data_.mood(damaged ? std::string(used->mood) + "_FAULTY" : used->mood, p.race));
                 if (p.act == Peep::kBarAsleep) change(p, data_.mood("MOOD_INC_RESTING", p.race));
             }
-        } else if (used && used->need != kNourishment && !shop(room) && (room != "viewing_gallery" || watching(p)))
+        } else if (room == "disco") {
+            feel_dancing(p);
+        } else if (used && used->need != kNourishment && !shop(room) && (room != "viewing_gallery" || watching(p))) {
             change(p, data_.mood(used->mood, p.race));
+        }
     }
     if (p.disease) change(p, data_.mood(std::string("MOOD_INC_DISEASE_") + disease_name(p.disease), p.race));
     if (p.partner < 0 && data_.moods.count("MOOD_INC_VERMIN_INFECT"))
@@ -585,8 +596,8 @@ int World::wish(const Peep& p) const {
         if (s.need == kLove && p.resident && siren(p)) continue;
         // A hired monk works in the temple.
         if (s.need == kSoul && p.resident && p.race == "zedem_monk") continue;
-        // Who has something urgent to do would leave a bar again at once.
-        if (bar_room(s.room) && in_a_hurry(p)) continue;
+        // Who has something urgent to do would leave a bar or a disco again at once.
+        if ((bar_room(s.room) || std::string(s.room) == "disco") && in_a_hurry(p)) continue;
         for (int i = 0; i < static_cast<int>(rooms_.size()); ++i) {
             const Room& r = rooms_[static_cast<size_t>(i)];
             // The cutoff is only looked up where there is such a room.
@@ -1074,6 +1085,10 @@ bool World::run(Peep& p) {
         drink(p);
         return true;
     }
+    if (p.job == Peep::Job::kUse && rooms_[static_cast<size_t>(p.target)].at.type == "disco") {
+        dance(p);
+        return true;
+    }
     if (p.job == Peep::Job::kUse && rooms_[static_cast<size_t>(p.target)].at.type == "viewing_gallery") {
         gaze(p);
         return true;
@@ -1293,8 +1308,8 @@ bool World::run(Peep& p) {
     }
     // Its place in the line. Whoever uses the dine-o-mat stands at the head of it.
     const bool gallery = room.at.type == "viewing_gallery";  // open to the floor, and several stand in it
-    const bool bar = bar_room(room.at.type);
-    const size_t spot = static_cast<size_t>(ahead + (users && !enters(room) && !gallery && !bar ? 1 : 0));
+    const bool bar = bar_room(room.at.type), disco = room.at.type == "disco";
+    const size_t spot = static_cast<size_t>(ahead + (users && !enters(room) && !gallery && !bar && !disco ? 1 : 0));
     std::vector<int> goals = sick_bay ? entrances(room) : queue(room, spot + 1);
     if (!sick_bay && !goals.empty()) goals = {goals[std::min(spot, goals.size() - 1)]};
     const int there = (sick_bay ? room.working() : offers(p.target)) ? approach(p, goals) : -1;
@@ -1314,8 +1329,9 @@ bool World::run(Peep& p) {
     if (p.since < 0) p.since = round_;
     if (!room_scalable(room.at.type)) face(p, room);
     if (spot > 0 || users >= places_of(room)) return true;
-    // A customer of a shop or the dine-o-mat pays when it has what it came for, a gallery's and a bar's when it goes.
-    if (!p.resident && !shop(room.at.type) && room.at.type != "vendor" && !gallery && !bar)
+    // A customer of a shop or the dine-o-mat pays when it has what it came for, that of a gallery, a bar or a disco
+    // when it goes.
+    if (!p.resident && !shop(room.at.type) && room.at.type != "vendor" && !gallery && !bar && !disco)
         pay(p, room, visit_price(room));
     if (shop(room.at.type)) {
         if (!room.units) {  // the shelves are filled again (the exe, 0x476080)
@@ -1336,6 +1352,7 @@ bool World::run(Peep& p) {
         if (room.at.fittings[i].type == "love_chair") p.place = static_cast<int>(i);
     if (gallery) take_place(p);
     if (bar) enter_bar(p);
+    if (disco) enter_disco(p);
     ++room.uses;
     use(static_cast<size_t>(p.target));
     return true;

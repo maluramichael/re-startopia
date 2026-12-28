@@ -249,6 +249,23 @@ Vermutet oder vereinfacht:
 
 Not built: the pianist droid of the cocktail bar, the particles over the counters, the bars' sounds.
 
+### Disco
+
+| Rule | Source |
+|---|---|
+| Room 16, entertainment deck, free size from 4 x 4, nothing needed but the door; clock, teevee and lava lamp can be added | proven: room table of the exe, its flags |
+| A bored guest takes a free cell, not quite in its middle, turns to another dancer (else the middle of the floor) and dances to the beat, every second one half a beat behind | proven: 0x4574F0, 0x457B60, 0x457DD0 |
+| While it dances it gets `MOOD_INC_DANCING` each second, on a worn floor a mix with `MOOD_INC_DANCING_DAMAGED` by how worn it is | proven: 0x4BDE10, moods file |
+| It goes when it has had its fun (`PEEP_DANCE_STOP_WHEN_FUN_MAX`) and pays then | proven: 0x457B60 |
+| A record runs `DISCO_SHORTEST` rounds plus up to `DISCO_TRACK_VARY` at `DISCO_SLOWEST` beats a round or a little faster; a worn disco drags or races it (`DISCO_PITCHBEND_*`); `DISCO_DAMAGE` wears the room each round | proven: 0x457140, tuning files |
+| The DJ and three lights drift through the room after the `DISCO_DJ_*` values, the walls stop them; now and then on a beat the DJ changes what it does | proven: 0x456400, 0x457140 |
+| The lights throw red, green and blue spots, lean towards where their droid looks and light the glitter floor | assumption: after recordings, the drawing code is not read |
+| Something urgent keeps a guest away or takes it off the floor | assumption, as in the bars |
+
+A working disco on the deck in view plays `sfx/facilities/Disco/Loop.TFA`, quieter from farther off (assumption).
+
+Not built: a worn record does not sound slower or faster.
+
 ## Sandbox, Tutorial, Mehrspieler
 
 ### Sandbox

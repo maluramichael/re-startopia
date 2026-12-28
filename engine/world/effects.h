@@ -56,6 +56,10 @@ struct AnalyserPose {
 
 class Effects {
 public:
+    // A light of a disco: the spot it throws on the floor and the beam down to it.
+    void spotlight(const Camera& camera, const Vec3& lamp, const Vec3& spot, const std::array<float, 3>& colour,
+                   std::vector<Triangle>& out) const;
+
     // Letters live this long, in rounds.
     static constexpr int kLetterRounds = 50;
     void analyser(const Camera& camera, const AnalyserPose& pose, std::vector<Triangle>& out) const;

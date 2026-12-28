@@ -202,7 +202,7 @@ Frame StationPlay::view(double seconds, bool opening) {
         if (stale_ || built_ != deck) build();
         scene.plant(plant_poses(world, share));
         scene.shrine(world.temple());
-        scene.unpack({}), scene.guard({}), scene.analyse({}), scene.treat({}), scene.range({});
+        scene.unpack({}), scene.guard({}), scene.analyse({}), scene.treat({}), scene.range({}), scene.dance({});
         scene.sky(sky(world, share));
         std::vector<Figure> walking = figures(world, share, Deck::kBio);
         const std::vector<Beyond> others = beyond();
@@ -226,6 +226,7 @@ Frame StationPlay::view(double seconds, bool opening) {
         // With what the neighbours have behind broken bulkheads.
         std::vector<Figure> walking = figures(world, share, deck);
         std::vector<Occupancy> occupied = occupancies(world, share, deck);
+        std::vector<DiscoPose> dancing = discos(world, share, deck);
         std::vector<Rise> raised = rises(world, deck);
         SecurityPose guarded = security(world, share, deck);
         for (const Beyond& b : beyond()) {
@@ -233,6 +234,12 @@ Frame StationPlay::view(double seconds, bool opening) {
             const float along = static_cast<float>(b.shift) * kCellSize;
             for (Occupancy o : occupancies(*b.world, share, deck)) o.x += b.shift, occupied.push_back(o);
             for (Rise r : rises(*b.world, deck)) r.x += b.shift, raised.push_back(r);
+            for (DiscoPose d : discos(*b.world, share, deck)) {
+                for (Vec3& at : d.at) at.x += along;
+                for (Vec3& spot : d.spot) spot.x += along;
+                d.floor.x += b.shift;
+                dancing.push_back(d);
+            }
             SecurityPose theirs = security(*b.world, share, deck);
             for (SecurityPose::Cell& c : theirs.cells) c.piece.x += b.shift;
             for (SecurityPose::Field& f : theirs.fields) f.x += b.shift;
@@ -254,6 +261,7 @@ Frame StationPlay::view(double seconds, bool opening) {
                                           own.forced[static_cast<size_t>(side)],
                                           static_cast<float>(world.round()) + share});
         scene.occupy(std::move(occupied));
+        scene.dance(std::move(dancing));
         scene.raise(std::move(raised));
         scene.guard(std::move(guarded));
         scene.sky({});
@@ -760,6 +768,19 @@ CameraInput StationPlay::read(Window& window) {
         in.back = in.back || p.y >= client.h - edge;
     }
     return in;
+}
+
+float StationPlay::disco_volume() const {
+    float loudest = 0;
+    if (exterior) return loudest;
+    for (const Room& room : world.rooms()) {
+        if (room.at.type != "disco" || room.at.deck != deck || !room.working()) continue;
+        const float dx = (room.at.x + room.size.along / 2.0f) * kCellSize - camera.position.x,
+                    dy = (room.at.y + room.size.across / 2.0f) * kCellSize - camera.position.y;
+        // assumption: heard over some twenty cells.
+        loudest = std::max(loudest, 1 - std::sqrt(dx * dx + dy * dy) / (24 * kCellSize));
+    }
+    return loudest;
 }
 
 // The exe, 0x412040: from the middle of the segment, or from below the camera when the whole station quakes.

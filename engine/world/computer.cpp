@@ -115,6 +115,7 @@ std::optional<RoomPlacement> room_plan(const World& world, const std::string& ty
                 if (!room_scalable(type)) return room;
                 const std::string piece = room_furniture(type).at(0);
                 room.fittings = {{"door", room.x + 2, room.y, 0}};
+                if (type == "disco") return room;  // nothing but the floor
                 // The benches, one for every scientist, along the far wall, and the projector, the analyser, without
                 // which the script sends no trader.
                 if (type == "laboratory") {

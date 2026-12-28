@@ -84,6 +84,7 @@ Station | Criminals steal in shops | mission_2_criminals_shoplift
 Station | Motel door and windows, the lamp of the lavotron | mission_2_motel_doors_and_windows,mission_2_lavotron_lamp
 Station | Two and three star hotels with their doors and windows | mission_2_two_and_three_star_hotels
 Station | Rough, Cocktail and Beer Bar with counter, tables and drunk guests | bars_are_bought_built_and_serve_their_guests,a_drunk_sleeps_it_off_at_the_table
+Station | Disco with dancing guests, flying DJ, lights and beat | a_disco_is_bought_built_and_danced_in
 Station | The other entertainment deck facilities | -
 Station | Biodeck terraforming: height, water, humidity, temperature | land_like_the_original,land_brushes_change_every_value,land_brushes_respect_borders,land_water_runs_downhill,land_save_and_load,land_climate_picks_the_soil,land_bio_deck_picture,land_brush_command,land_the_brush_in_the_game
 Station | Plants and harvest per climate | plants_grow_only_in_their_climate,plants_karmarama_to_crate,plants_every_kind_is_drawn,plants_in_the_picture,research_on_a_plant_makes_it_grow_faster,sandbox_computer_player_marks_young_plants

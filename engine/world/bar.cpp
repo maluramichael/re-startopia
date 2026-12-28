@@ -89,7 +89,7 @@ std::array<float, 2> World::bar_position(const Peep& p) const {
 }
 
 // spot: where the walk to the seat, or out again, has started, in 256ths of a cell.
-std::array<float, 2> bar_start(const Peep& p) {
+std::array<float, 2> walk_start(const Peep& p) {
     return {p.spot[0] / 256.0f, p.spot[1] / 256.0f};
 }
 

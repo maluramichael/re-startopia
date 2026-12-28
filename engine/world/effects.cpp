@@ -370,6 +370,16 @@ void Effects::ring(const Camera& camera, const RangeRing& ring, std::vector<Tria
               scan_, out);
 }
 
+// assumption: size and strength as recordings of the original show them; its code that draws them is not read.
+void Effects::spotlight(const Camera& camera, const Vec3& lamp, const Vec3& spot, const std::array<float, 3>& colour,
+                        std::vector<Triangle>& out) const {
+    constexpr float kFloor = 60, kSpot = 500, kBeam = 190;  // the floor of a free room lies at 64
+    const std::array<float, 3> none{0, 0, 0}, faint{colour[0] / 7, colour[1] / 7, colour[2] / 7};
+    const Vec3 ground{spot.x, spot.y, kFloor};
+    draw_cone(camera, {ground, {0, 0, -4}, 0, kSpot, 24, 0, 0}, colour, white_, out, &none);
+    draw_cone(camera, {lamp, ground - lamp, 25, kBeam, 16, 0, 0}, faint, white_, out, &none);
+}
+
 // The exe, 0x5DAD20 and 0x60BB80: a green cone out of the light above the analyser, letters that fall through it, and
 // in its middle the name of what is looked at, on two planes that cross, decoding as the work goes on.
 void Effects::analyser(const Camera& camera, const AnalyserPose& pose, std::vector<Triangle>& out) const {
