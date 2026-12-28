@@ -47,6 +47,7 @@ add_library(startopia_engine STATIC
   world/recycler.cpp
   world/scuzzers.cpp
   world/plants.cpp
+  world/price.cpp
   world/biodeck.cpp
   world/security.cpp
   world/combat.cpp

@@ -682,7 +682,7 @@ public:
     bool order(const RoomPlacement& at, bool planned = true);  // planned: only what it has the plans of
     int order_price(const RoomPlacement& at) const;            // the room and what is in it
     // A tuning value of the mission; otherwise: the exe's own, where no file names it.
-    float plant_tuning(const char* name, float otherwise) const;
+    float tuned_real(const char* name, float otherwise) const;
     int tuned(const char* name, int otherwise) const;
     int usual_price(const Room& room) const;
     // The script's place_peep: it comes out of the port.

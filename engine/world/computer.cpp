@@ -271,8 +271,8 @@ bool Computer::would_grow(const World& world, Deck deck) const {
     // The bio deck asks for no share, but gets at most one segment ahead of the sub deck.
     if (deck == Deck::kBio) return world.span(Deck::kBio).count <= world.span(Deck::kSub).count;
     const float full =
-        world.plant_tuning(deck == Deck::kSub ? "AI_EXPAND_SUB" : "AI_EXPAND_MID", 0.6f) -
-        static_cast<float>(crowded_[static_cast<size_t>(deck)]) * world.plant_tuning("AI_EXPAND_RELAX", 0.03f);
+        world.tuned_real(deck == Deck::kSub ? "AI_EXPAND_SUB" : "AI_EXPAND_MID", 0.6f) -
+        static_cast<float>(crowded_[static_cast<size_t>(deck)]) * world.tuned_real("AI_EXPAND_RELAX", 0.03f);
     return full <= 0.01f || used(world, deck) >= full;
 }
 
@@ -564,7 +564,7 @@ void Computer::bio(World& world) {
         int wet = 0, cells = 0;
         for (int i = span.first_cell(); i < span.end_cell(); ++i)
             for (int j = 1; j < kSegmentCellsAcross - 1; ++j, ++cells) wet += world.land().at(i, j).water > 0;
-        const float ideal = world.plant_tuning("AI_IDEAL_WATER", 0.11f);
+        const float ideal = world.tuned_real("AI_IDEAL_WATER", 0.11f);
         if (static_cast<float>(wet) < ideal * static_cast<float>(cells))
             world.land().command(x, y, 0x80 | 1 | 2 << 2);  // water, size 3, more of it
     } else {
@@ -579,7 +579,7 @@ void Computer::trade(World& world, MissionRun& script) {
     if (draw(1 + world.tuned("AI_DITHERY", 1)) != 0) return queue(Thought::kTrader);
     if (!world.standing("dry_dock")) queue(Thought::kBuild, "dry_dock");
     if (!world.standing("satcom")) queue(Thought::kBuild, "satcom");
-    const bool cramped = used(world, Deck::kSub) >= world.plant_tuning("AI_CRAMPED", 0.6f);
+    const bool cramped = used(world, Deck::kSub) >= world.tuned_real("AI_CRAMPED", 0.6f);
     if (cramped) queue(Thought::kMoreRoom, "", static_cast<int>(Deck::kSub));
     const std::optional<Trade>& offer = script.trade();
     for (size_t i = 0; offer && i < offer->goods.size(); ++i) {

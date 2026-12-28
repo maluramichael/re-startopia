@@ -15,7 +15,6 @@ constexpr int kHomeHeight = 384, kAtDoctor = 160, kInFront = 128;
 constexpr int kFastest = 10;  // units a step of its flight
 // The Grey's takes "callpod" and "typingpod", 9 and 10 frames of 30 a second, in whole rounds.
 constexpr int kCallRounds = 2, kTypeRounds = 2;
-// What a treatment costs a visitor: no file of the game sets the sick bay's price, so this is the exe's own (0x46C700).
 
 }  // namespace
 
@@ -141,17 +140,6 @@ void World::discharge(Peep& p) {
     ++room.uses;
     use(static_cast<size_t>(p.target));
     go_to(p, -1);
-}
-
-// The exe, 0x426810 and 0x4A1520: from six tenths of its mood on a visitor adds what is above that as a share of the
-// price. ponytail: a dear price keeps away only who cannot pay it, the exe also scores it (0x433300).
-void World::pay(Peep& p, const Room& room, int price) {
-    const int tenths = 10 * p.needs[kMind] - 6 * kNeedMost;
-    for (const int amount : {price, std::max(0, tenths) * price / (10 * kNeedMost)}) {
-        p.money = std::max(-1, p.money - amount);
-        energy.take(-amount);
-        tag_price(amount, room);
-    }
 }
 
 }  // namespace startopia

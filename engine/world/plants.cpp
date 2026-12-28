@@ -52,7 +52,7 @@ std::array<const char*, 2> plant_yield(int type) {
     return {goods_type(goods[0]), goods_type(goods[1])};
 }
 
-float World::plant_tuning(const char* name, float otherwise) const {
+float World::tuned_real(const char* name, float otherwise) const {
     return data_.tuning.count(name) ? static_cast<float>(data_.real(name)) : otherwise;
 }
 
@@ -60,23 +60,23 @@ float World::plant_tuning(const char* name, float otherwise) const {
 float World::plant_growth(int type, int x, int y) const {
     // Every improvement of the plant's technology raises the fastest it grows.
     const int improved = std::max(0, level(std::string("@") + plant_name(type)) - 1);
-    const float most = plant_tuning("TREE_GROW_MAX", 0.0003f) +
-                       static_cast<float>(improved) * plant_tuning("TREE_RESEARCH_MODIFIER", 0.00001f);
-    const float least = plant_tuning("TREE_GROW_MIN", -0.0003f);
+    const float most = tuned_real("TREE_GROW_MAX", 0.0003f) +
+                       static_cast<float>(improved) * tuned_real("TREE_RESEARCH_MODIFIER", 0.00001f);
+    const float least = tuned_real("TREE_GROW_MIN", -0.0003f);
     float rate = least;
     if (room_at(Deck::kBio, x, y)) {
-        rate = plant_tuning("TREE_DEATH_BY_CONCRETE", -0.002f);
+        rate = tuned_real("TREE_DEATH_BY_CONCRETE", -0.002f);
     } else {
         const LandCell& c = land_.at(x, y);
-        if (c.water > plant_tuning("TREE_WATER_RUSH_LOWEST", 234)) {
-            const bool weeds = c.water > plant_tuning("TREE_WATER_WEED_HIGHEST", 340) && type == kWeeds;
-            if (c.water <= plant_tuning("TREE_WATER_WEED_LOWEST", 500) && (weeds || type == kLily)) rate = most;
-        } else if (c.water > plant_tuning("TREE_WATER_RUSH_HIGHEST", 22)) {
+        if (c.water > tuned_real("TREE_WATER_RUSH_LOWEST", 234)) {
+            const bool weeds = c.water > tuned_real("TREE_WATER_WEED_HIGHEST", 340) && type == kWeeds;
+            if (c.water <= tuned_real("TREE_WATER_WEED_LOWEST", 500) && (weeds || type == kLily)) rate = most;
+        } else if (c.water > tuned_real("TREE_WATER_RUSH_HIGHEST", 22)) {
             if (type == kRush) rate = most;
         } else if (type < kRush) {
             const float score = climate_scores(c.temperature, c.humidity)[static_cast<size_t>(type / 2)];
-            const float low = plant_tuning("TREE_NO_CHANGE_MIN", 40), high = plant_tuning("TREE_NO_CHANGE_MAX", 150);
-            const float worst = plant_tuning("TREE_WORST", 30), perfect = plant_tuning("TREE_PERFECT", 200);
+            const float low = tuned_real("TREE_NO_CHANGE_MIN", 40), high = tuned_real("TREE_NO_CHANGE_MAX", 150);
+            const float worst = tuned_real("TREE_WORST", 30), perfect = tuned_real("TREE_PERFECT", 200);
             if (score < low)
                 rate = score > worst ? least / (low - worst) * (low - score) : least;
             else if (score > high)
@@ -86,7 +86,7 @@ float World::plant_growth(int type, int x, int y) const {
         }
         char scaler[32];
         std::snprintf(scaler, sizeof(scaler), "TREE_GROW_SCALERS_%04d", type);
-        rate *= plant_tuning(scaler, 1);
+        rate *= tuned_real(scaler, 1);
     }
     return rate * 4;
 }
@@ -106,7 +106,7 @@ bool World::sow(int type, int x, int y, int heading) {
     Plant p;
     p.number = ++numbers_;
     p.type = type, p.x = x, p.y = y, p.heading = heading;
-    const float spread = plant_tuning("TREE_SIZE_VARIATION", 0.2f);
+    const float spread = tuned_real("TREE_SIZE_VARIATION", 0.2f);
     p.full = 1 - spread + spread * static_cast<float>(sow_.next() % 0x4000) / 0x3FFF;
     plants_.push_back(p);
     ++revision_;
@@ -143,7 +143,7 @@ void World::harvest(const Plant& plant) {
 
 // The exe, 0x44CD10: every fourth round a plant grows by what its spot gives, in between it goes on by the same step.
 void World::grow() {
-    const float grown = plant_tuning("TREE_GROWTO", 0.6f);
+    const float grown = tuned_real("TREE_GROWTO", 0.6f);
     for (size_t i = 0; i < plants_.size();) {
         Plant& p = plants_[i];
         const float older = p.before;
@@ -203,11 +203,11 @@ void World::garden(Peep& p) {
     const float rounds = (1 - kEfficiency[skill]) * kPlantRounds;
     if (++p.busy < std::max(kShortestPlanting, static_cast<int>(rounds))) return;
     int chosen = -1, fit = 0;
-    const float enough = plant_tuning("TREE_GROW_SUITABLE", 0);
+    const float enough = tuned_real("TREE_GROW_SUITABLE", 0);
     for (int type = 0; type < kPlantTypes; ++type)
         if (plant_growth(type, x, y) > enough && sow_.next() % ++fit == 0) chosen = type;
     if (chosen >= 0 && chosen < kRush) {
-        const bool tree = sow_.next() % 100 < (skill + 1) * plant_tuning("KARMA_PLANT_CHANCE_UNIT", 5);
+        const bool tree = sow_.next() % 100 < (skill + 1) * tuned_real("KARMA_PLANT_CHANCE_UNIT", 5);
         chosen = tree ? chosen & ~1 : chosen | 1;
     }
     if (chosen >= 0 && sow(chosen, x, y, sow_.next() & 2047)) change(p, data_.mood("MOOD_INC_WORK", p.race));
