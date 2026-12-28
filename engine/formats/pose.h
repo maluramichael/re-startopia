@@ -21,6 +21,11 @@ struct Moment {
 
 bool has_take(const Animation& a, const std::string& take);
 
+// The take, or "Stand" if a jointed mesh of the model lacks it: not every model has every take, a Gor has none for
+// taking from a vendor, a Gem Slug none for sitting.
+// assumption: what the original shows then is not known.
+const char* playable_take(const Model& model, const char* take);
+
 // How many frames a take has. Throws for an unknown take.
 uint32_t take_length(const Animation& a, const std::string& take);
 

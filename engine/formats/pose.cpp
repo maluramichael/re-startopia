@@ -87,6 +87,13 @@ bool has_take(const Animation& a, const std::string& take) {
     return std::any_of(a.takes.begin(), a.takes.end(), [&](const auto& t) { return same_take(t.name, take); });
 }
 
+const char* playable_take(const Model& model, const char* take) {
+    const bool lacks = std::any_of(model.meshes.begin(), model.meshes.end(), [&](const Mesh& mesh) {
+        return !mesh.animation.joints.empty() && !has_take(mesh.animation, take);
+    });
+    return lacks ? "Stand" : take;
+}
+
 uint32_t take_length(const Animation& a, const std::string& take) {
     uint32_t first, end;
     take_range(a, take, first, end);

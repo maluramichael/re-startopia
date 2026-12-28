@@ -239,6 +239,15 @@ RE_TEST(formats_pose_follows_the_joints) {
     check(threw, "unknown take");
 }
 
+RE_TEST(formats_pose_stands_for_a_take_the_model_lacks) {
+    Model model;
+    model.meshes.resize(2);  // the second has no skeleton, as a crate in the hands
+    model.meshes[0].animation.joints.resize(1);
+    model.meshes[0].animation.takes = {{"Stand", 0}, {"getItem", 1}};
+    check(std::string(playable_take(model, "getitem")) == "getitem", "a take it has");
+    check(std::string(playable_take(model, "climbout")) == "Stand", "a take it lacks");
+}
+
 // The wall flag of the station: where its lowest point is at three frames, computed apart from the engine.
 RE_TEST_DATA(formats_pose_wall_flag) {
     const Model model = load_ssm(read_file(game_dir + "/app/data/wallflag/wallflag.SSM"));
