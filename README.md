@@ -36,7 +36,7 @@ The public release is older than this list: 0.2.0 plays missions 1 to 5 and tuto
 ## Status
 
 <!-- status:start -->
-**Features: 134 of 150 (89 %).** Data 8/9, Graphics 7/10, Interface 22/24, Aliens 15/17, Station 38/42, Economy 4/5, Conflict 5/5, Missions 11/11, Modes 8/9, Game 2/3, Extras 14/15. As of 2026-12-28 13:02, details in [docs/progress.md](docs/progress.md).
+**Features: 135 of 151 (89 %).** Data 8/9, Graphics 7/10, Interface 22/24, Aliens 15/17, Station 39/43, Economy 4/5, Conflict 5/5, Missions 11/11, Modes 8/9, Game 2/3, Extras 14/15. As of 2026-12-28 14:57, details in [docs/progress.md](docs/progress.md).
 
 ![Progress](docs/progress.svg)
 <!-- status:end -->

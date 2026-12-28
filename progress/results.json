@@ -2,7 +2,7 @@
  "cases": [
   "a_criminal_monk_who_is_not_hired_curses",
   "a_memau_eats_litter",
-  "a_passing_peep_stops_to_admire_a_statue",
+  "a_passing_peep_stops_to_admire_a_statue_or_art",
   "a_visitor_looks_out_of_the_viewing_gallery",
   "ambient_sounds_follow_deck_and_height",
   "analysing_leads_along_the_technology_tree",
@@ -13,6 +13,7 @@
   "app_rolls_the_credits",
   "app_shot",
   "app_showcase_runs_to_the_end",
+  "art_is_bought_set_down_and_drawn",
   "autopilot_wins_mission_1",
   "autopilot_wins_mission_10",
   "autopilot_wins_mission_2",
