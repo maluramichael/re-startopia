@@ -651,7 +651,7 @@ void World::manufacture(Peep& p) {
         use(static_cast<size_t>(p.target));
         if (room.labour >= needed) deliver(room);
     }
-    if (!p.resident || p.disease || !makes(room) || wish(p) >= 0) p.busy = -std::max(1, way);
+    if (!p.resident || (p.disease && bay_for(p) >= 0) || !makes(room) || wish(p) >= 0) p.busy = -std::max(1, way);
 }
 
 // The middle of the side its place is on, else another free cell of that side, else any.
@@ -698,7 +698,8 @@ void World::recycle(Peep& p) {
         use(static_cast<size_t>(p.target));
         p.thieving = tempted(p);  // every take is work of its own
     }
-    if (worked % kRecycleRounds == 0 && ((!p.resident && !p.thieving) || p.disease || !recycles(room) || wish(p) >= 0))
+    if (worked % kRecycleRounds == 0 &&
+        ((!p.resident && !p.thieving) || (p.disease && bay_for(p) >= 0) || !recycles(room) || wish(p) >= 0))
         p.busy = -std::max(1, way);
 }
 
@@ -712,11 +713,15 @@ void World::choose(Peep& p) {
             p.job = Peep::Job::kGo, p.target = temple, p.place = -1, p.since = -1;
         return;
     }
+    // Without a sick bay to go to, the ill carry on like anybody and leave when fed up (the exe, 0x4272A0 and
+    // 0x433300 ask for no disease). Who stands about instead chats all day and passes it on.
     p.patient = ill(p);
     if (p.patient) {
         const int bay = bay_for(p);
-        if (bay >= 0) p.job = Peep::Job::kGo, p.target = bay, p.since = -1;
-        if (bay >= 0 || p.disease) return;  // nothing else matters to those with a disease
+        if (bay >= 0) {
+            p.job = Peep::Job::kGo, p.target = bay, p.since = -1;
+            return;
+        }
         p.patient = false;
     }
     if (!p.resident && p.needs[kMind] <= data_.mood("CUTOFF_LEAVE", p.race)[0]) {

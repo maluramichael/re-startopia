@@ -293,6 +293,13 @@ bool World::send_visitor(Deck deck, int n) {
     return true;
 }
 
+void World::turn_back(Deck deck, int n) {
+    const int x = door_column(span(deck), n);
+    for (Peep& p : peeps_)
+        if (!p.resident && !p.side && p.deck == deck && p.job == Peep::Job::kThrough && grid_x(p.target) == x)
+            p.job = Peep::Job::kIdle;
+}
+
 bool World::let_through(int number, World& to, int n) {
     const auto it = std::find_if(peeps_.begin(), peeps_.end(), [&](const Peep& p) { return p.number == number; });
     if (it == peeps_.end() || it->resident || it->side || !at_door(*it) || !open_to(it->deck, n) ||
@@ -466,7 +473,10 @@ void MissionRun::share(World& world) {
             for (const int n : {part(k).span(deck).first - 1, part(k).span(deck).end()}) {
                 World& from = part(k);
                 const int other = from.neighbour(deck, n);
-                if (!from.open_to(deck, n) || war_.at(k, other) || war_.is_out(k) || war_.is_out(other)) continue;
+                if (!from.open_to(deck, n) || war_.at(k, other) || war_.is_out(k) || war_.is_out(other)) {
+                    from.turn_back(deck, n);  // else who was on the way stands there for good
+                    continue;
+                }
                 World& to = part(other);
                 std::vector<int> there;
                 for (const Peep& p : from.peeps())

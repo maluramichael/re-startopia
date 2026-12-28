@@ -337,6 +337,15 @@ RE_TEST_DATA(war_friends_open_their_doors_and_share_visitors) {
     check(!theirs.empty(), "the friend knows something the player does not");
     check(world.can_order(theirs), "and lends it: " + theirs);
 
+    const auto walking = [&] {
+        return std::count_if(world.peeps().begin(), world.peeps().end(),
+                             [](const Peep& p) { return p.job == Peep::Job::kThrough; });
+    };
+    check(world.send_visitor(Deck::kSub, world.segment_numbered(2)) && walking(), "another sets off");
+    world.order_lock(world.segment_numbered(2), Deck::kSub, Lock::kLock);
+    f.step(1);
+    check(!walking(), "and turns back once the door is locked");
+
     f.script.set_foe(world, 1, true);
     check(world.span(Deck::kSub).broken == 0 && !world.can_order(theirs), "war locks the doors");
     f.script.set_foe(world, 1, false);

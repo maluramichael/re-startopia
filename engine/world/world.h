@@ -905,6 +905,7 @@ public:
     // A visitor walks up to an open bulkhead towards segment n, and one that has got there goes through it.
     bool send_visitor(Deck deck, int n);
     bool let_through(int number, World& to, int n);
+    void turn_back(Deck deck, int n);  // no visitor walks to that bulkhead any more: it is shut to them
     // What can be done at the bulkhead towards segment n, the first behind the player's at either end.
     std::vector<Lock> locks(Deck deck, int n) const;
     // The order for a security scuzzer to do that on the deck, or kCancel. kUnlock and kLock need none and are done at

@@ -1407,6 +1407,14 @@ RE_TEST_DATA(world_illness_and_cure) {
     check(alone.deaths(0) == 1 && alone.deaths(1) == 1 && alone.cured(0) == 0, "untreated it dies");
     check(seconds > 60 && seconds < 2000, "after " + std::to_string(seconds) + " s");
 
+    // Without a sick bay the ill carry on like anybody: fed up, they go instead of standing about.
+    World without(dir, 1, start);
+    Guest fed_up = guest;
+    fed_up.needs[kMind] = 1;
+    without.add_peep(fed_up);
+    steps(without, World::kRoundsPerSecond);
+    check(without.peeps().at(0).job == Peep::Job::kLeave, "fed up it sets off to leave");
+
     World world(dir, 1, start);
     const RoomPlacement bay{"sick_bay", 4, 3, Deck::kSub, 0, 5, 5, {{"door", 6, 7, 2}, {"health_charts", 6, 4, 0}}};
     world.add_room(bay, room_footprint(bay));

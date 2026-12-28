@@ -639,7 +639,7 @@ Nicht gebaut: der Diebstahl in der Fabrik und die Verbrechen der anderen Arten; 
 
 ## Sick bay and diseases
 
-`World::attend`, `bay_for` and `bay_place` in `world/peeps`. Read in the original: whoever has a disease or a body below `CUTOFF_ILLNESS` goes to a sick bay, a hired Grey without a need of its own goes to a free diagnosis unit (`health_charts`). A patient takes one with a doctor, else a couch; from the couches the weakest goes first.
+`World::attend`, `bay_for` and `bay_place` in `world/peeps`. Read in the original: whoever has a disease or a body below `CUTOFF_ILLNESS` goes to a sick bay, a hired Grey without a need of its own goes to a free diagnosis unit (`health_charts`). A patient takes one with a doctor, else a couch; from the couches the weakest goes first. Without a sick bay to go to, the ill carry on like anybody and leave when fed up: the original's choice of a room (`0x4272A0`, `0x433300`) asks for no disease, and the low mood is looked at first. Whoever stands about ill would chat all day and start an epidemic.
 
 | Rule | Source |
 | --- | --- |
