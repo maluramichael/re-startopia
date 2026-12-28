@@ -1,5 +1,6 @@
 // What a visit of a room costs: the price the player sets and what a visitor pays.
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 #include "world/world.h"
@@ -27,9 +28,32 @@ bool World::step_price(size_t room, int direction) {
     return r.price != now;
 }
 
-// The exe, 0x426810 and 0x4A1520: from six tenths of its mood on a visitor adds what is above that as a share of the
-// price. ponytail: a dear price keeps away only who cannot pay it, the exe also scores it (0x433300).
+// The set price in usual ones: 0 free, 1 as usual, 2 double.
+float World::price_factor(const Room& room) const {
+    const int usual = usual_price(room);
+    return usual ? static_cast<float>(visit_price(room)) / static_cast<float>(usual) : 1.0f;
+}
+
+// The exe, 0x433300: what a visitor's score of a place is multiplied by for its price.
+// ponytail: the price also shifts what 0x433A00 expects the place to do for the mood; the engine ranks by the need,
+// not by that gain.
+float World::price_weight(const Room& room) const {
+    const float off = price_factor(room) - 1;
+    const float at_the_end = off > 0 ? tuned_real("ROOM_SCORE_COST_DOUBLE", 0.7f)  // at twice the usual price
+                                     : tuned_real("ROOM_SCORE_COST_ZERO", 1.4f);   // for free
+    return 1 + std::abs(off) * (at_the_end - 1);
+}
+
+// The exe, 0x426810: first what the price does to the visitor's mood, then the money. 0x4A1520: from six tenths of its
+// mood on it adds what is above that as a share of the price.
 void World::pay(Peep& p, const Room& room, int price) {
+    const float off = price_factor(room) - 1;
+    const char* const felt = off > 0 ? "MOOD_COSTS_DOUBLE" : "MOOD_COSTS_ZERO";
+    if (off != 0 && data_.moods.count(felt)) {
+        std::vector<int> by = data_.mood(felt, p.race);
+        for (int& v : by) v = static_cast<int>(std::abs(off) * static_cast<float>(v));
+        change(p, by);
+    }
     const int tenths = 10 * p.needs[kMind] - 6 * kNeedMost;
     for (const int amount : {price, std::max(0, tenths) * price / (10 * kNeedMost)}) {
         p.money = std::max(-1, p.money - amount);

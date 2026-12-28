@@ -946,6 +946,54 @@ RE_TEST(world_criminal_salt_hogs_steal_at_the_recycler) {
     check(recycler.arm.pending == pending + 60 && world.energy.stored == stored, "all of it");
 }
 
+// The exe, 0x433300 and 0x426810: of two lavotrons the usual price gets the nearer one. At twice that its score is
+// 0.7, worth a walk of up to 35 squares at 0.99 a square, and free it is 1.4. Paying changes the mood.
+RE_TEST(world_a_visitor_weighs_the_price_of_a_place) {
+    const std::string dir = made_up_game();
+    std::ofstream(dir + "/missions/00/moods in00.txt", std::ios::binary | std::ios::app)
+        << "MOOD_COSTS_DOUBLE: dear\r\n-2000 0 0 0 0 0 0 0 0 (Salt hog)\r\n"
+           "MOOD_COSTS_ZERO: free\r\n500 0 0 0 0 0 0 0 0 (Salt hog)\r\n";
+
+    struct Visit {
+        bool nearer;
+        int paid, mind;
+    };
+    // nearer and farther: -1 free, 0 as usual, 1 double.
+    const auto visit = [&](int nearer, int farther, bool hired) {
+        MissionStart start = two_rooms(5000);
+        start.rooms.push_back({"port", 10, 24, Deck::kSub, 0});
+        // Where the visitor makes up its mind, one is two steps away and the other some twenty-five.
+        start.rooms.push_back({"lavotron", 10, 6, Deck::kSub, 0});
+        start.rooms.push_back({"lavotron", 2, 27, Deck::kSub, 0});
+        World world(dir, 1, start);
+        for (const auto& [room, arrow] : {std::pair{3, nearer}, {4, farther}})
+            while (arrow && world.step_price(static_cast<size_t>(room), arrow)) {
+            }
+        world.add_peep({"salt_hog", false, {0, 0, 0}});
+        const int number = world.peeps()[0].number;
+        if (hired) world.hire(number);
+        const int money = world.peep(number)->money;
+        check(rounds_until(world, [&] { return world.peep(number)->job == Peep::Job::kUse; }) >= 0, "it gets there");
+        const Peep& p = *world.peep(number);
+        return Visit{p.target == 3, money - p.money, p.needs[kMind]};
+    };
+
+    const Visit usual = visit(0, 0, false);
+    check(usual.nearer && usual.paid > 0, "the nearer of two alike");
+    const Visit dear = visit(1, 0, false);
+    check(!dear.nearer && dear.mind == usual.mind, "the nearer is dear: the walk to the other is worth it");
+    const Visit both = visit(1, 1, false);
+    check(both.nearer && both.mind == usual.mind - 2000 && both.paid > usual.paid, "both dear: the nearer, unhappily");
+    const Visit free = visit(0, -1, false);
+    check(!free.nearer && free.paid == 0 && free.mind == usual.mind + 500, "a free one is worth the walk");
+    const Visit resident = visit(1, 0, true);
+    check(resident.nearer && resident.paid == 0, "a resident pays nothing and does not look at the price");
+    // With a way that counts for more, the same walk is no longer worth it.
+    std::ofstream(dir + "/missions/00/build changers in00.txt", std::ios::binary | std::ios::app)
+        << "ROOM_SCORE_SCALE_PER_SQUARE   0.95\r\n";
+    check(visit(1, 0, false).nearer, "too far: the dear one all the same");
+}
+
 // Ten seconds unless a file names SCUZZER_LEAVE_CRATES_ALONE_TIME (0x4D6B90, 0x43F2F0).
 RE_TEST(world_scuzzers_leave_alone_what_was_just_put_down) {
     World world(made_up_game(), 1, two_rooms(1000));

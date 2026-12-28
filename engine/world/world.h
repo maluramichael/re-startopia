@@ -685,6 +685,8 @@ public:
     float tuned_real(const char* name, float otherwise) const;
     int tuned(const char* name, int otherwise) const;
     int usual_price(const Room& room) const;
+    float price_factor(const Room& room) const;  // the set price in usual ones
+    float price_weight(const Room& room) const;  // of a visitor's score of the place
     // The script's place_peep: it comes out of the port.
     void add_peep(const Guest& guest);
     const Temple& temple() const { return temple_; }

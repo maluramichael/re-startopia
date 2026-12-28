@@ -518,7 +518,10 @@ void World::feel(Peep& p) {
 int World::wish(const Peep& p) const {
     const Ways from = ways(p.deck, p.x, p.y);
     int lowest = kNeedMost + 1, best = -1;
-    int shortest = 0, nearest = 0;
+    int shortest = 0;
+    double most = 0;
+    // The exe, 0x433300: every square of the way takes a share of a place's score, so a better price is worth a walk.
+    const double per_square = tuned_real("ROOM_SCORE_SCALE_PER_SQUARE", 0.99f);
     for (const Service& s : kServices) {
         const int need = p.needs[s.need];
         if (need > lowest) continue;
@@ -532,7 +535,8 @@ int World::wish(const Peep& p) const {
             if (r.at.type != s.room || need >= data_.mood(s.wanted, p.race)[0] || !offers(i)) continue;
             const int steps = way_to(from, p.deck, r);
             if (steps < 0) continue;
-            // The shortest queue for its size, then the nearest.
+            // The shortest queue for its size, then the best score: with the usual prices the nearest. A resident pays
+            // nothing.
             const int queue =
                 static_cast<int>(std::count_if(peeps_.begin(), peeps_.end(),
                                                [&](const Peep& other) {
@@ -540,8 +544,9 @@ int World::wish(const Peep& p) const {
                                                           (other.job == Peep::Job::kGo || other.job == Peep::Job::kUse);
                                                })) /
                 std::max(1, places_of(r));
-            if (need < lowest || queue < shortest || (queue == shortest && steps < nearest))
-                lowest = need, best = i, shortest = queue, nearest = steps;
+            const double score = (p.resident ? 1.0 : price_weight(r)) * std::pow(per_square, steps);
+            if (need < lowest || queue < shortest || (queue == shortest && score > most))
+                lowest = need, best = i, shortest = queue, most = score;
         }
     }
     return best;
