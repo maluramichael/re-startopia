@@ -47,9 +47,7 @@ int World::recycle_value(const std::string& type, const std::string& content) co
     if (type == "furniture_crate" || type == "furniture_plan_crate") return of("furn " + content);
     if (type == "technology_crate") {
         // The technology of a room is worth what the room is.
-        std::string room = content.substr(content.rfind('@') + 1);
-        if (room == "berths") room = "berth";
-        return of("room " + room);
+        return of("room " + engine_tech(content.substr(content.rfind('@') + 1)));
     }
     if (type == "scutter_crate")
         return of(content == "3" ? "peep hover_scutter" : content == "2" ? "peep wheel_scutter" : "peep scutter");

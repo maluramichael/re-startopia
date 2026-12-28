@@ -143,6 +143,23 @@ std::string Texts::interface_text(const std::string& key) {
     return found == texts.end() ? key : found->second;
 }
 
+std::string Texts::tech_title(const std::string& tech) {
+    if (tech.empty()) return tech;
+    const char* droid = tech == "scutter_level1"   ? "Scutter"
+                        : tech == "scutter_level2" ? "WheelScutter"
+                        : tech == "scutter_level3" ? "HoverScutter"
+                                                   : nullptr;
+    const std::string key = droid ? droid : text_key(engine_tech(tech));
+    for (const std::string& k : {key, key + "Crate", text_key(tech)}) {
+        std::string text = interface_text(k);
+        if (text != k) return text;
+    }
+    // Without one in interface.txt: its own name, spelled out.
+    std::string out = tech;
+    std::replace(out.begin(), out.end(), '_', ' ');
+    return out;
+}
+
 MissionPanel::MissionPanel(const std::string& game_dir, const std::string& language)
     : dir_(game_dir), language_(language), texts_(game_dir, language) {
     font_ = Font(decode_tga(read_file(game_dir + "/data/JohnTestFont1.tga")), kFontCell);
@@ -864,15 +881,13 @@ void MissionPanel::draw_trade(const World& world, const MissionRun& script, std:
                 const Goods& g = trade->goods[i];
                 const int y = 21 + 41 * static_cast<int>(i % kTradeRows);
                 const bool droid = g.type == "scutter_crate" && g.content != kMemauCrate;
-                const std::string name = texts_.interface_text(
-                    droid ? "Scutter"
-                    : g.content == kMemauCrate
-                        ? "Memau"
-                        : [&] {
-                              std::string content = g.content.empty() ? g.type : g.content;
-                              content.erase(std::remove(content.begin(), content.end(), '_'), content.end());
-                              return content;
-                          }());
+                const std::string name =
+                    g.type == "technology_crate"
+                        ? texts_.tech_title(g.content.substr(1))
+                        : texts_.interface_text(droid ? "Scutter"
+                                                : g.content == kMemauCrate
+                                                    ? "Memau"
+                                                    : text_key(g.content.empty() ? g.type : g.content));
                 centred(font_, image, name, 128, y + 5, kYellow);
                 const Image& icon =
                     art(std::string("Interface/Pattern Buffer Icons/") + cargo_icon(g.type) + ".tga.ddt");

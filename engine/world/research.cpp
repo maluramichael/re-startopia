@@ -97,7 +97,25 @@ constexpr std::pair<const char*, const char*> kNames[] = {{"berth", "berths"},
                                                           {"planetscape", "art_planetscape"},
                                                           {"endeavour", "art_endeavour"},
                                                           {"furies", "art_furies"},
-                                                          {"uplanter", "art_uplanter"}};
+                                                          {"uplanter", "art_uplanter"},
+                                                          // Rooms the engine does not have, as the class data
+                                                          // calls them: their plans can be bought and learnt.
+                                                          {"army_surplus", "shop_army"},
+                                                          {"curio_gift_shop", "shop_curio"},
+                                                          {"computer_shop", "shop_pooter"},
+                                                          {"sports_shop", "shop_sport"},
+                                                          {"slugpartment", "slugpartments"},
+                                                          {"holosuite", "suites"},
+                                                          // The bars of the races, in the order of the exe's
+                                                          // furniture classes.
+                                                          {"spoodian_bar", "rough_bar_bar"},
+                                                          {"spoodian_bar_table", "rough_bar_table"},
+                                                          {"hurbish_bar", "beer_bar_bar"},
+                                                          {"hurbish_bar_table", "beer_bar_table"},
+                                                          {"flegicali_bar", "cocktail_bar_bar"},
+                                                          {"flegicali_bar_table", "cocktail_bar_table"},
+                                                          {"slug_bar", "slug_bar_bar"},
+                                                          {"machine_that_goes_ping", "machine_that_pings"}};
 
 // The exe's LAB_EQUIPMENT_VALUE (0x7D9E6C), and the rounds its take lasts (turk.ssm, 30 frames a second).
 struct Bench {
@@ -137,6 +155,18 @@ std::string tech_name(const std::string& type) {
     for (const auto& [engine, tree] : kNames)
         if (type == engine) return tree;
     return type;
+}
+
+// The tech files leave out what cannot be researched and comes with another thing anyway.
+bool in_tree(const std::string& tech) {
+    return std::any_of(std::begin(kTree), std::end(kTree),
+                       [&](const Node& n) { return tech == n.name || (n.also && tech == n.also); });
+}
+
+std::string engine_tech(const std::string& tech) {
+    for (const auto& [engine, tree] : kNames)
+        if (tech == tree) return engine;
+    return tech;
 }
 
 int study_rounds(const std::string& piece) {

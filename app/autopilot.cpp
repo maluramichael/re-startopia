@@ -683,8 +683,9 @@ bool Autopilot::stock_up(const StationPlay& play, const Trade& trade) {
     const World& world = play.world;
     for (size_t i = 0; i < trade.goods.size(); ++i) {
         const Goods& g = trade.goods[i];
+        // Plans of technology are learnt, not analysed: it has no use for them.
         if (!g.stock || world.energy.stored - g.price < kReserve || world.cargo(g.type, g.content) > 0 ||
-            !fresh(world, g.type, g.content))
+            g.type == "technology_crate" || !fresh(world, g.type, g.content))
             continue;
         trade_row(play, i, false);
         return true;

@@ -1239,7 +1239,7 @@ RE_TEST_DATA(mission_2_traders_offer_all_their_goods) {
             if (goods && !type.empty() && type != "\r") {
                 const std::string content = line.substr(comma + 1, next - comma - 1);
                 ++lines;
-                check(MissionRun::of_use(type, content) &&
+                check(MissionRun::of_use(world, type, content) &&
                           world.list_price(type, type == "scutter_crate" ? "1" : content) > 0,
                       std::string(list) + " offers " + type + " " + content);
             }
@@ -1323,11 +1323,72 @@ RE_TEST_DATA(traders_room_plans_are_offered) {
         }
     }
     check(sold.count("viewing gallery") == 1, "a list writes the gallery with a blank");
+    const World world(game_dir + "/app", 2, load_mission(game_dir + "/app", 2));
     for (const std::string& ware : sold)
-        if (!MissionRun::of_use("hard_plan_crate", listed_name(ware))) unknown.insert(ware);
+        if (!MissionRun::of_use(world, "hard_plan_crate", listed_name(ware))) unknown.insert(ware);
     std::string names;
     for (const std::string& ware : unknown) names += " '" + ware + "'";
     check(unknown == kNoRoom, "not offered:" + names);
+}
+
+// Every technology any trader list sells is offered, priced and named as the original has it; the ones in kNoTech are
+// not in the technology tree: an empty one and, in one list of missions/00, names of rooms.
+RE_TEST_DATA(traders_technology_plans_are_offered) {
+    const std::string dir = game_dir + "/app";
+    const std::set<std::string> kNoTech{"",
+                                        "army_surplus",
+                                        "berth",
+                                        "computer_shop",
+                                        "curio_gift_shop",
+                                        "general_store",
+                                        "gunner",
+                                        "holosuite",
+                                        "music_shop",
+                                        "one_star_hotel",
+                                        "port",
+                                        "securitycontrol",
+                                        "slugpartment",
+                                        "sports_shop",
+                                        "three_star_hotel",
+                                        "two_star_hotel",
+                                        "viewing_gallery"};
+    std::set<std::string> sold;
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(dir + "/missions")) {
+        if (entry.path().extension() != ".csv" && entry.path().extension() != ".CSV") continue;
+        const Bytes bytes = read_file(entry.path().string());
+        const std::string text(bytes.begin(), bytes.end());
+        for (size_t at = 0; at < text.size();) {
+            const size_t end = std::min(text.find('\n', at), text.size());
+            const std::string line = text.substr(at, end - at);
+            at = end + 1;
+            if (line.compare(0, 17, "technology_crate,") != 0) continue;
+            sold.insert(script_word(line.substr(17, line.find_first_of(",\r", 17) - 17)));
+        }
+    }
+    const World world(dir, 2, load_mission(dir, 2));
+    Texts texts(dir, "English");
+    std::string unknown, unnamed;
+    std::set<std::string> left_out;
+    for (const std::string& tech : sold) {
+        if (!MissionRun::of_use(world, "technology_crate", "@" + tech)) {
+            left_out.insert(tech);
+            unknown += " '" + tech + "'";
+            continue;
+        }
+        std::string spelled = tech;
+        std::replace(spelled.begin(), spelled.end(), '_', ' ');
+        if (texts.tech_title(tech) == spelled) unnamed += " '" + tech + "'";
+    }
+    check(unnamed.empty(), "without a name in interface.txt:" + unnamed);
+    check(left_out == kNoTech, "not offered:" + unknown);
+    const auto price = [&](const char* tech) { return world.list_price("technology_crate", tech); };
+    check(price("@vendor") == world.list_price("hard_plan_crate", "vendor"), "a room costs what its plan costs");
+    check(price("@gallery") == 10000, "the gallery under the tree's name");
+    check(price("@lab_bench") == world.list_price("furniture_plan_crate", "lab_bench"), "a piece of furniture too");
+    check(price("@scutter_level2") == 1000, "a droid like its crate");
+    check(price("@rough_bar_bar") == world.list_price("furniture_plan_crate", "spoodian_bar"), "a bar of a race");
+    check(price("@slug_bar_bar") > 0 && price("@slug_bar_table") > 0, "not in the tech file, in the tree");
+    check(price("@industrial") == world.list_price("technology_crate", "@ore"), "goods at the price of technology");
 }
 
 // Key 2 goes to the entertainment deck while it is open, and a saved game stays there.
@@ -1532,6 +1593,34 @@ RE_TEST_DATA(mission_3_trades_from_the_cargo_hold) {
     check(stored() == before + 1 && world.portables.size() == floor, "into the hold");
     check(world.cargo(goods[item].type, goods[item].content) == count + 1, "counted");
     check(post.script.sell(world, item) && world.cargo(goods[item].type, goods[item].content) == count, "sold");
+}
+
+// A plan of technology bought from a trader lies in the hold like any crate and teaches what it names.
+RE_TEST_DATA(mission_3_buys_a_technology_from_a_trader) {
+    Post post(game_dir);
+    World& world = post.world;
+    const RoomPlacement at{"cargo_bay", 20, 0, Deck::kSub, 0};
+    world.add_room(at, room_footprint(at));
+    world.energy.stored = 200000;
+    const auto found = [&]() -> int {
+        if (!post.script.trade()) return -1;
+        const std::vector<Goods>& goods = post.script.trade()->goods;
+        for (size_t i = 0; i < goods.size(); ++i)
+            if (goods[i].type == "technology_crate" && goods[i].stock) return static_cast<int>(i);
+        return -1;
+    };
+    check(post.run(3600 * World::kRoundsPerSecond, [&] { return found() >= 0; }), "a trader with a technology");
+    if (found() < 0) return;
+    const size_t item = static_cast<size_t>(found());
+    const std::string content = post.script.trade()->goods[item].content;
+    check(post.script.buy(world, item), "bought " + content);
+    check(world.cargo("technology_crate", content) == 1, "in the hold");
+    PortablePlacement crate;
+    crate.type = "technology_crate", crate.content = content;
+    const std::string lesson = world.lesson(crate);
+    check(!lesson.empty(), "the analyser would take it: " + lesson);
+    world.buffer.assign(1, crate);
+    check(world.unpack(size_t{0}, 12, 8, Deck::kSub, 0) && world.knows(content), "unpacked, it is known");
 }
 
 // A plan that rots before its room stands: the script sends another one the first time, and the second time it is over.

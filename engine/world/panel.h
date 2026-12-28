@@ -34,6 +34,8 @@ public:
     std::string get(const std::string& key);
     // A key of interface.txt: "Winner", "SickBay".
     std::string interface_text(const std::string& key);
+    // The original's name of a technology of the tree ("vendor": Dine-o-Mat).
+    std::string tech_title(const std::string& tech);
 
 private:
     const std::map<std::string, std::string>& file(const std::string& name);

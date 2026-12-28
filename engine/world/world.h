@@ -66,8 +66,10 @@ Fitting against_wall(const RoomPlacement& room, Fitting piece);
 // A door and the piece the room works with at least.
 bool furnished(const RoomPlacement& room);
 
-// The technology tree's name of a room or piece of furniture (research.cpp).
+// The technology tree's name of a room or piece of furniture, and the way back (research.cpp).
 std::string tech_name(const std::string& type);
+std::string engine_tech(const std::string& tech);
+bool in_tree(const std::string& tech);
 // A piece of laboratory furniture: the rounds of one work step there and what it brings a scientist of that skill; 0
 // for everything else.
 int study_rounds(const std::string& piece);

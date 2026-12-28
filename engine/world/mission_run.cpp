@@ -801,9 +801,9 @@ void MissionRun::passed_by(const World& world) {
     post(m);
 }
 
-// ponytail: plans of technology are left out.
-bool MissionRun::of_use(const std::string& type, const std::string& content) {
+bool MissionRun::of_use(const World& world, const std::string& type, const std::string& content) {
     if (type == "hard_plan_crate") return room_known(content);
+    if (type == "technology_crate") return world.list_price(type, content) > 0;
     return type == "scutter_crate" || type == "furniture_plan_crate" || World::goods(type);
 }
 
@@ -845,9 +845,11 @@ void MissionRun::trader(World& world, const Words& w) {
         if (goods && !field[0].empty()) {
             // A scuzzer crate holds a number in the scripts, a name in the lists.
             Goods g{field[0], listed_name(field[1])};
+            // A technology goes by the tree's own name, '@' before it as in the scripts' crates (0x57B4B0).
+            if (g.type == "technology_crate") g.content = "@" + script_word(field[1]);
             if (g.type == "scutter_crate")
                 g.content = g.content == "police_scutter" ? kPoliceScutter : g.content == "memau" ? kMemauCrate : "1";
-            if (of_use(g.type, g.content)) {
+            if (of_use(world, g.type, g.content)) {
                 // "price adjust" moves what it asks and what it pays (the exe, 0x57BDC0).
                 const int list = world.list_price(g.type, g.content), adjust = whole(field[4]);
                 g.offer = list * std::max(0, draw(buys) + adjust) / 100;

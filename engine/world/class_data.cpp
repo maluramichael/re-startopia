@@ -14,12 +14,12 @@
 #include "world/mission.h"
 
 namespace startopia {
-namespace {
-
 std::string script_word(std::string s) {
     for (char& c : s) c = c == ' ' ? '_' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return s;
 }
+
+namespace {
 
 void read_classes(ClassData& data, const std::string& path) {
     for (const TextLine& line : parse_text(read_file(path))) {

@@ -16,6 +16,9 @@ struct ClassValues {
     int vermin_ratio = 0, contagion = 0;
 };
 
+// As the class data and the technology tree are keyed: lower case, '_' for a blank.
+std::string script_word(std::string s);
+
 struct ClassData {
     // "room collector_node", "peep salt_hog", "furn bunk", "disease spaceplague": kind and name in the words of
     // the mission scripts.

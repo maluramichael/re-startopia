@@ -108,7 +108,7 @@ public:
     bool sell(World& world, size_t item);
     // Whether the station has any use for a line of a trader's list: everything with a price but the plans of rooms
     // that cannot be built yet.
-    static bool of_use(const std::string& type, const std::string& content);
+    static bool of_use(const World& world, const std::string& type, const std::string& content);
     // What the trader would pay for the next one, 0: it wants none.
     int offer(size_t item) const;
     void close_trade();

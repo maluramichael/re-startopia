@@ -633,6 +633,20 @@ int World::list_price(const std::string& type, const std::string& content) const
     if (type == "furniture_crate" || type == "furniture_plan_crate")
         return data_.furniture(content).cost_to_buy_furniture;
     if (type == "scutter_crate") return 1000;
+    // A technology costs what the thing it stands for costs (the exe, 0x57F570); 0 for what the tree does not have.
+    if (type == "technology_crate") {
+        const std::string tech = tech_in(type, content);
+        if (!data_.tech.count(tech) && !in_tree(tech)) return 0;
+        for (const std::string& name : {engine_tech(tech), tech}) {
+            const auto room = data_.classes.find("room " + name);
+            if (room != data_.classes.end() && room->second.cost_to_build) return room->second.cost_to_build;
+            const auto piece = data_.classes.find("furn " + name);
+            if (piece != data_.classes.end() && piece->second.cost_to_buy_furniture)
+                return piece->second.cost_to_buy_furniture;
+        }
+        if (tech == "police_scutter" || tech.rfind("scutter_level", 0) == 0) return list_price("scutter_crate", "1");
+        return data_.number("CARGO_BASIC_RRP_0005");
+    }
     // The exe's crate types in their order (CT_INDUSTRIAL is 1), which number the prices; 0 for the others.
     for (const auto& [goods, number] : kGoods)
         if (type == goods) {
