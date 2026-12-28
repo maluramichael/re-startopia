@@ -129,15 +129,17 @@ void World::enter_temple(Peep& p) {
     p.spot = {p.x * kUnit + kUnit / 2, p.y * kUnit + kUnit / 2, p.x * kUnit + kUnit / 2, p.y * kUnit + kUnit / 2};
     p.act = temple_monk(p) ? Peep::kWanders : p.race == kPenitent ? Peep::kKneels : Peep::kVisits;
     if (p.act == Peep::kKneels) {
-        // The first stone that stands and has nobody before it (the exe, 0x47C340).
+        // The first stone that stands and has nobody before it (the exe, 0x47C340). Who finds none waits: only the
+        // twelve on the stones ascend (0x47BFF0).
         int slot = 0;
-        while (slot < kTempleStones - 1 && std::any_of(
-                                               peeps_.begin(), peeps_.end(),
-                                               [&](const Peep& o) {
-                                                   return o.number != p.number && o.act == Peep::kKneels &&
-                                                          o.job == Peep::Job::kUse && o.place == slot;
-                                               }))
+        while (slot < kTempleStones && std::any_of(
+                                           peeps_.begin(), peeps_.end(),
+                                           [&](const Peep& o) {
+                                               return o.number != p.number && o.act == Peep::kKneels &&
+                                                      o.job == Peep::Job::kUse && o.place == slot;
+                                           }))
             ++slot;
+        if (slot == kTempleStones) return void(p.job = Peep::Job::kIdle);
         p.place = slot;
         step_to(p, temple_spot(temple, temple_stone_angle(slot), kKneelRadius));
     }

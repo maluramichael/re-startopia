@@ -790,6 +790,7 @@ Assumed: the disguise a spy arrives in. Missing: what was discovered in earlier 
 - Its state is `World::Temple`: which of the twelve stones stand, how high each still hangs, and how far an ascension is. Everything else is read from the peeps: who kneels, who fetches a stone, who waits for a blessing.
 - Inside the temple a peep is not on the cell grid: `Peep::act` says what it is at, `Peep::spot` from where to where it walks, in 256ths of a cell, `Peep::stride` how far it has got.
 - A penitent is the peep itself with the race `penance_suit`; the script counts it as that race.
+- Only the twelve on the stones ascend (`0x47BFF0`); a further penitent finds no stone and waits for the next temple full.
 - Drawing: the altar and its crystal are part of the static scene, the stones are drawn each picture at their height (`StationScene::shrine`). Stone n is the mesh `temple(n+1)` of `temple/temple.SSM`.
 - Test: `temple_from_the_first_stone_to_the_ascension`, with `STARTOPIA_SHOTS` set it writes `temple.bmp` and `ascension.bmp`.
 

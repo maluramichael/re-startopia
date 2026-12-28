@@ -78,7 +78,7 @@ RE_TEST_DATA(temple_from_the_first_stone_to_the_ascension) {
           "a visitor becomes a penitent");
     std::printf("  %d visitors for the first penitent\n", visitors);
 
-    for (int i = of_race(world, kPenitent); i < kTempleStones; ++i) guest(world, kPenitent, false);
+    for (int i = of_race(world, kPenitent); i <= kTempleStones; ++i) guest(world, kPenitent, false);
     check(until(world, 12000, [&] { return world.temple().state == 2; }), "twelve kneel and the ritual runs");
     for (int i = 0; i < 30; ++i) world.step();
     shot(play, "ascension");
@@ -97,7 +97,7 @@ RE_TEST_DATA(temple_from_the_first_stone_to_the_ascension) {
         check(loaded->world.ascensions() == world.ascensions(), "and goes on alike");
     }
     check(until(world, 600, [&] { return world.ascensions() == 1; }), "the ascension counts");
-    check(of_race(world, kPenitent) <= before - kTempleStones, "the twelve are gone");
+    check(of_race(world, kPenitent) == before - kTempleStones, "the twelve are gone, the thirteenth stays");
     const auto script = [&](const char* name) { return play.script.read(world, name); };
     check(script("temple_count") == 1 && script("residentmonkscount") >= 12 && script("num_ascensions") == 1 &&
               script("penance_suit_count") == of_race(world, kPenitent) && script("num_suited") == world.converted() &&
