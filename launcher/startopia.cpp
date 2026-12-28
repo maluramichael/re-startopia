@@ -131,7 +131,7 @@ void Launcher::declare() {
     model.add_page("autopilot", "Autopilot");
     once("autopilot", Kind::Message, "autopilot_note", "")
         .with_default(
-            "The autopilot plays mission 1, or 2 to 8 if one is chosen under Workshop. In the showcase, + and - "
+            "The autopilot plays mission 1, or 2 to 10 if one is chosen under Workshop. In the showcase, + and - "
             "change the speed and Esc ends it. A video needs ffmpeg in PATH and takes no window.");
     once("autopilot", Kind::Check, "autopilot", "Autopilot plays in this window").as_flag({"-autopilot"});
     once("autopilot", Kind::Check, "showcase", "Showcase: watch the autopilot").as_flag({"-showcase"});
@@ -171,7 +171,9 @@ void Launcher::declare() {
                           {"12", "Mission 5"},
                           {"5", "Mission 6"},
                           {"6", "Mission 7"},
-                          {"7", "Mission 8"}});
+                          {"7", "Mission 8"},
+                          {"8", "Mission 9"},
+                          {"9", "Mission 10"}});
     station.with_default("0")
         .with_help("Or type the number of a folder under missions.")
         .as_switch("-station")
