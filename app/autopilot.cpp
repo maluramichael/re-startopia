@@ -94,8 +94,9 @@ int hands(const StationPlay& play, const std::string& race) {
     // Who fights off the intruders that come through a broken bulkhead.
     if (play.mission == kKingdom) return race == "gor" || race == "kasvagorian" || race == "targ" ? 3 : 0;
     if (play.mission == kPrison) return race == "gor" ? 6 : race == "grey" ? 2 : 0;
-    // Twelve for the ritual, two to spare for those the bombs get.
-    if (play.mission == kConclave) return race == "zedem_monk" ? 14 : 0;
+    // Twelve for the ritual, two to spare for those the bombs get. And the doctor below: a sick monk in a bay without
+    // one stays among the visitors for good and no other comes.
+    if (play.mission == kConclave && race != "grey") return race == "zedem_monk" ? 14 : 0;
     if (play.mission == kLab) return race == "salt_hog" && play.world.count("workshop") ? 4 : 0;
     if (race == "grey") return play.world.count("sick_bay") ? 1 : 0;
     return race == "salt_hog" && play.script.variable("speechcount") >= 12 ? 6 : 0;

@@ -8,8 +8,9 @@
 namespace startopia {
 
 bool Autopilot::arm(const StationPlay& play, const Trade& trade) {
-    // The reserve pays for two segments on each side.
-    constexpr int kPolice = 2, kDroids = 4;
+    // The reserve pays for two segments on each side. A crate that went into a hold stays there, the autopilot takes
+    // nothing out of it: one more police crate than the two police droids it wants.
+    constexpr int kPolice = 3, kDroids = 4;
     const World& world = play.world;
     const int reserve = play.mission == kSiren ? 20000 : 62000;
     for (size_t i = 0; i < trade.goods.size(); ++i) {
