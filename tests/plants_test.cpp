@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -181,5 +182,67 @@ RE_TEST_DATA(plants_in_the_picture) {
         Image picture(kSceneWidth, kSceneHeight);
         draw_scene(ringed.triangles, picture);
         check(write_bmp(std::string(folder) + "/plants.bmp", picture), "write the picture");
+    }
+}
+
+namespace {
+
+// A visitor who wants nothing a room has, only some fun.
+int visitor(World& world, int fun) {
+    Guest guest;
+    guest.race = "salt_hog";
+    guest.needs = {10000, 10000, 10000, 10000, 10000, 10000, fun, 10000, 0};
+    world.add_peep(guest);
+    return world.peeps().back().number;
+}
+
+const Peep& peep_of(const World& world, int number) {
+    for (const Peep& p : world.peeps())
+        if (p.number == number) return p;
+    throw std::runtime_error("the visitor has gone");
+}
+
+}  // namespace
+
+// Flat land is moderate and of medium humidity, which a Salt Hog likes: it rides up, stays and has had its fun.
+RE_TEST_DATA(biodeck_visitors_enjoy_the_climate_they_like) {
+    Station s(game_dir);
+    World& world = s.world;
+    world.land() = Land(world.land().tuning());
+    const int number = visitor(world, 3000);
+    bool there = false;
+    int before = 0, after = 0;
+    for (int round = 0; round < 3000 && !after; ++round) {
+        const Peep was = peep_of(world, number);
+        world.step();
+        const Peep& is = peep_of(world, number);
+        there = there || (is.job == Peep::Job::kRomp && is.deck == Deck::kBio);
+        if (was.job == Peep::Job::kRomp && is.job != Peep::Job::kRomp) before = was.needs[kFun], after = is.needs[kFun];
+    }
+    check(there, "it goes to the bio deck");
+    check(after - before > 3000, "and has its fun there: " + std::to_string(before) + " to " + std::to_string(after));
+    check(world.span(Deck::kBio).has(segment_of(peep_of(world, number).x)), "on an own segment");
+
+    const int hired = visitor(world, 3000);
+    for (int round = 0; round < 3000 && peep_of(world, hired).job != Peep::Job::kRomp; ++round) world.step();
+    world.energy.stored = 100000;
+    check(world.hire(hired) && peep_of(world, hired).job != Peep::Job::kRomp, "hiring ends the visit");
+}
+
+// Hot and wet is little to a Salt Hog: nothing there is worth the ride.
+RE_TEST_DATA(biodeck_without_a_liked_segment_nobody_goes) {
+    Station s(game_dir);
+    World& world = s.world;
+    world.land() = Land(world.land().tuning());
+    const Span own = world.span(Deck::kBio);
+    for (int segment = own.first; segment < own.end(); ++segment) {
+        world.land().brush(Land::Quantity::kTemperature, segment * 16 + 8, 16, 40, 100);
+        world.land().brush(Land::Quantity::kHumidity, segment * 16 + 8, 16, 40, 100);
+    }
+    while (!world.land().settled()) world.land().step();
+    const int number = visitor(world, 5000);
+    for (int round = 0; round < 600; ++round) {
+        world.step();
+        if (peep_of(world, number).job == Peep::Job::kRomp) return check(false, "it goes nowhere on the bio deck");
     }
 }

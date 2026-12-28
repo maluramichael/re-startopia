@@ -263,7 +263,8 @@ bool World::hire(int number) {
     if (!p || p->resident || p->side || p->crime < 0 || p->race == kPenitent || !afford(hire_price(*p))) return false;
     p->resident = true;
     change(*p, data_.mood("MOOD_HIRED", p->race));
-    if (p->job == Peep::Job::kLeave) p->job = Peep::Job::kIdle;
+    // What it did as a visitor ends here: a hired one takes orders.
+    if (p->job == Peep::Job::kLeave || p->job == Peep::Job::kRomp) p->job = Peep::Job::kIdle;
     return true;
 }
 
@@ -708,6 +709,7 @@ void World::choose(Peep& p) {
     }
     const int best = wish(p);
     if (best < 0) {
+        if (!p.resident && seek_romp(p)) return;
         if (p.resident && p.race == "zedem_monk") {
             seek_temple(p);
             return;
@@ -1096,6 +1098,11 @@ bool World::run(Peep& p) {
 
     if (p.job == Peep::Job::kGarden) {
         garden(p);
+        return true;
+    }
+
+    if (p.job == Peep::Job::kRomp) {
+        romp(p);
         return true;
     }
 

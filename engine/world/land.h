@@ -46,10 +46,13 @@ struct LandTuning {
 // The sea level the original starts its water at (the float at 0x00C986F8, -400 in the running game).
 constexpr int kLandWaterLevel = -400;
 
+// Water deeper than this counts as wet: no climate, no dry spot (0x4B3F70, 0x4B55D0).
+constexpr int kLandWetDepth = 50;
+
 // What the original adds up for one segment (0x4B3F70), for the peeps who visit the bio deck.
 struct SegmentLand {
     std::array<int, 9> climate{};  // climate_scores summed over the dry spots
-    int wet = 0;                   // 255 for every spot with water deeper than 50: its tenth sum
+    int wet = 0;                   // 255 for every spot deeper than kLandWetDepth: its tenth sum
     int top_x = 0, top_y = 0;      // the highest spot, the first of them row by row
 };
 

@@ -426,7 +426,7 @@ SegmentLand Land::segment(int segment) const {
         for (int x = segment * 16; x < segment * 16 + 16; ++x) {
             const LandCell& c = at(x, y);
             if (c.height > top) top = c.height, out.top_x = x, out.top_y = y;
-            if (c.water > 50) {
+            if (c.water > kLandWetDepth) {
                 out.wet += 255;
                 continue;
             }

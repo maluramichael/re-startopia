@@ -285,7 +285,8 @@ struct Peep : Talker {
         kGarden,
         kMuster,
         kThrough,
-        kBuildTemple
+        kBuildTemple,
+        kRomp  // a visit to the bio deck
     };
     // What somebody in the Star Temple is at (temple.cpp): a visitor, anybody on the way out, a monk, a penitent.
     enum Act { kVisits, kLeaves, kWanders, kComes, kBlesses, kFetches, kPuts, kPraises, kKneels };
@@ -297,12 +298,12 @@ struct Peep : Talker {
     Job job = Job::kIdle;
     int target = -1;  // the room it walks to or is in; kAttack: the number of its victim; kFlee, kPanic, kGarden: a
                       // cell; kSmash: a room; kMuster: the number of the muster point; kThrough: the
-                      // cell before a broken bulkhead
+                      // cell before a broken bulkhead; kRomp: its spot, -1: none yet
     // Rounds in the room, below 0: until it is out of the recycler. kPanic: the runs it has still in it.
     int busy = 0;
     int since = -1;  // the round it took its place in the room's queue, -1: not there yet
     // The piece it uses, an index into the room's fittings: its bunk, its couch, its cell, the health charts it is
-    // examined or works at. At a recycler or the security control its work place.
+    // examined or works at. At a recycler or the security control its work place. kRomp: the segment.
     int place = -1;
     std::array<int, 3> talent{-1, -1, -1};  // skill, dedication, loyalty, 0 to 5; -1: not drawn yet
     int disease = 0;                        // the script's "infected", 1 to 12; 0: healthy
@@ -953,6 +954,11 @@ private:
     void grow();
     void harvest(const Plant& plant);
     void garden(Peep& p);
+    // biodeck.cpp
+    int romp_segment(const Peep& p) const;  // the segment of the bio deck that draws it, -1: none
+    bool seek_romp(Peep& p);
+    std::array<int, 2> romp_spot(const Peep& p, int segment);
+    void romp(Peep& p);
     // recycler.cpp
     void feed(Room& room, const PortablePlacement& crate);  // it is gone, and waits there as units of a value
     void swing(Room& room);                                 // a round of its doors and its arm
@@ -1198,7 +1204,7 @@ private:
     LevelRandom fall_{kOracleLevelSeed + 4};    // for meteors and who flees, likewise
     LevelRandom study_{kOracleLevelSeed + 5};   // for the laboratories, likewise
     LevelRandom shelve_{kOracleLevelSeed + 6};  // for the shelf a crate gets, likewise
-    LevelRandom sow_{kOracleLevelSeed + 7};     // for the plants, likewise
+    LevelRandom sow_{kOracleLevelSeed + 7};     // for the plants and visits to the bio deck, likewise
     LevelRandom fight_{kOracleLevelSeed + 8};   // for combat, likewise
     std::vector<Plant> plants_;
     int revision_ = 0;
