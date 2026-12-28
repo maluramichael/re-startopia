@@ -18,6 +18,8 @@ constexpr int kRead = 2 * Autopilot::kFramesPerSecond;  // a message stays two s
 constexpr size_t kOrdersAhead = 4;                      // crates in the factory's queue
 // Where it looks from: high up, a quarter turn down, towards the near wall.
 constexpr int kPitch = 256;
+// From there it sees the floor up to this row: a click further out never comes, and it would try for good.
+constexpr int kSeenRows = 28;
 // Rounds in which something was waiting for a click and no click achieved it: it gives up.
 constexpr int kStuck = 600 * World::kRoundsPerSecond;
 constexpr int kPrison = 11;    // the folder of mission 4
@@ -116,10 +118,12 @@ bool factory_pays(const World& world) {
     return world.energy.stored > 30000 && world.energy.stored + stock_value(world) < 100000;
 }
 
-// No plan with a piece that is not researched yet: the hand does not offer it, and the room never gets finished.
+// No plan it would never get finished: with a piece that is not researched yet, which the hand does not offer, or
+// reaching into rows the camera does not see.
 std::optional<RoomPlacement> finishable(const World& world, std::optional<RoomPlacement> plan) {
-    if (plan && std::any_of(plan->fittings.begin(), plan->fittings.end(),
-                            [&](const Fitting& f) { return !world.can_furnish(f.type); }))
+    if (plan && (plan->y + room_footprint(*plan).across > kSeenRows ||
+                 std::any_of(plan->fittings.begin(), plan->fittings.end(),
+                             [&](const Fitting& f) { return !world.can_furnish(f.type); })))
         plan.reset();
     return plan;
 }
