@@ -230,6 +230,7 @@ Vermutet oder vereinfacht:
 
 Vermutet oder vereinfacht:
 - Das Original sucht nur den Rand des Quadrats ab; die Engine nimmt das ganze Quadrat.
+- Ein großes Stück wird nur über sein mittleres Feld gesehen: vermutet, weil ein Möbel im Original wohl nur in der Liste eines Feldes steht.
 - Die Dauer vor einem Stück ist für alle Völker gleich (30 Runden); im Original hängt sie an der Länge der Animation `agree`.
 - Besucher mit Fun unter `CUTOFF_BORED` gehen hin, wie in die anderen Räume.
 - Hinter dem Fenster steht ein festes Sternenbild; das Original lässt die Sterne unendlich weit wirken.

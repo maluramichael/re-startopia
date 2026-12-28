@@ -199,8 +199,14 @@ RE_TEST_DATA(a_passing_peep_stops_to_admire_a_statue_or_art) {
         who.race = "grey";
         who.needs.fill(5000);
         who.at = {{x + 3, 4}};
-        world.add_peep(who);
-        const int number = world.peeps().back().number;
+        // How far a peep looks goes by its number and the round (World::in_sight): a big piece, seen at its middle
+        // cell, takes one that now and then looks three cells far.
+        const auto arrive = [&] {
+            do world.add_peep(who);
+            while (world.peeps().back().number % 8 != 4);
+            return world.peeps().back().number;
+        };
+        int number = arrive();
         // Where it strolls is its own affair, so it is put back nearby until it has stopped.
         int before = 0, beside = -1, admired = 0;
         bool pictured = false;
@@ -212,7 +218,12 @@ RE_TEST_DATA(a_passing_peep_stops_to_admire_a_statue_or_art) {
             before = p.needs[need];
             world.step();
             const Peep* after = world.peep(number);
-            if (!after) break;
+            // It may leave, or set off for the bio deck, before the one chance in ten comes: then the next guest has a
+            // go.
+            if (!after || after->job == Peep::Job::kRomp) {
+                number = arrive();
+                continue;
+            }
             if (after->detour == statue && after->stride > 0)
                 beside = std::max({x + 4 - after->x, after->x - (x + 3 + size.along), 0}) +
                          std::max({4 - after->y, after->y - (3 + size.across), 0});

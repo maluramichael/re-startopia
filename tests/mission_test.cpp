@@ -1254,29 +1254,18 @@ RE_TEST_DATA(mission_2_traders_offer_all_their_goods) {
 RE_TEST_DATA(traders_furniture_plans_can_be_set_down) {
     const std::string dir = game_dir + "/app";
     const std::set<std::string> kNoPiece{"clock",
-                                         "endeavour",
                                          "flegicali_bar",
                                          "flegicali_bar_table",
-                                         "furies",
-                                         "gnmerich",
                                          "hurbish_bar",
                                          "hurbish_bar_table",
-                                         "kategukhat",
                                          "lavalamp",
-                                         "legacy",
                                          "machine_that_goes_ping",
-                                         "matter",
-                                         "monument",
-                                         "mother",
-                                         "planetscape",
                                          "plantpot",
                                          "slug_bar",
                                          "slug_bar_table",
                                          "spoodian_bar",
                                          "spoodian_bar_table",
                                          "teevee",
-                                         "tower",
-                                         "uplanter",
                                          "waiting_chair"};
     std::set<std::string> sold;
     for (const auto& entry : std::filesystem::recursive_directory_iterator(dir + "/missions")) {
