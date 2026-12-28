@@ -34,7 +34,7 @@ Do you remember how StarTopia felt? Play a mission next to the original and tell
 ## Status
 
 <!-- status:start -->
-**Features: 138 of 154 (90 %).** Data 8/9, Graphics 7/10, Interface 22/24, Aliens 15/17, Station 41/45, Economy 5/6, Conflict 5/5, Missions 11/11, Modes 8/9, Game 2/3, Extras 14/15. As of 2026-12-28 20:20, details in [docs/progress.md](docs/progress.md).
+**Features: 139 of 155 (90 %).** Data 8/9, Graphics 7/10, Interface 22/24, Aliens 15/17, Station 42/46, Economy 5/6, Conflict 5/5, Missions 11/11, Modes 8/9, Game 2/3, Extras 14/15. As of 2026-12-28 21:02, details in [docs/progress.md](docs/progress.md).
 
 ![Progress](docs/progress.svg)
 <!-- status:end -->
