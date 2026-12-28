@@ -1118,8 +1118,8 @@ RE_TEST_DATA(mission_2_motel_doors_and_windows) {
 // that the guest has no other bed to choose.
 RE_TEST_DATA(mission_2_two_and_three_star_hotels) {
     const MissionStart start = load_mission(game_dir + "/app", 2);
-    for (const RoomPlacement& hotel : {RoomPlacement{"hotel_two", 2, 4, Deck::kMid, 0},
-                                       RoomPlacement{"hotel_three", 8, 12, Deck::kMid, 0}}) {
+    for (const RoomPlacement& hotel :
+         {RoomPlacement{"hotel_two", 2, 4, Deck::kMid, 0}, RoomPlacement{"hotel_three", 8, 12, Deck::kMid, 0}}) {
         const std::string& type = hotel.type;
         std::printf("  %s\n", type.c_str());
         World world(game_dir + "/app", 2, start);
@@ -1131,9 +1131,9 @@ RE_TEST_DATA(mission_2_two_and_three_star_hotels) {
         }
         world.discover("@" + type);
         const auto goods = world.products();
-        check(std::any_of(goods.begin(), goods.end(),
-                          [&](const Product& g) { return g.content == type && g.price > 0; }),
-              "its plan is for sale");
+        check(
+            std::any_of(goods.begin(), goods.end(), [&](const Product& g) { return g.content == type && g.price > 0; }),
+            "its plan is for sale");
         world.buffer.push_back({"hard_plan_crate", type, 0, 0, Deck::kSub, 0});
         check(world.unpack(world.buffer.size() - 1, hotel.x, hotel.y, Deck::kMid, 0), "and set down");
         const auto built = [&] { return world.count(type) == 1; };

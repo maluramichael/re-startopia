@@ -656,11 +656,10 @@ std::vector<Product> World::products() const {
     if (knows("@scutter_level2")) out.push_back({"scutter_crate", "2", 0});
     if (knows("@police_scutter")) out.push_back({"scutter_crate", kPoliceScutter, 0});
     for (const char* room :
-         {"vendor",          "lavotron",       "berth",     "sick_bay",     "satcom",     "dry_dock",
-          "workshop",        "cargo_bay",      "hotel_one", "hotel_two",    "hotel_three", "shop_general", "shop_music",
-          "love_nest",
-          "charger",         "collector_node", "collector", "port",         "recycler",   "laboratory",
-          "securitycontrol", "brig",           "gunner",    "plaza_bench",  "plaza_lamp"})
+         {"vendor",    "lavotron",       "berth",       "sick_bay",    "satcom",       "dry_dock",   "workshop",
+          "cargo_bay", "hotel_one",      "hotel_two",   "hotel_three", "shop_general", "shop_music", "love_nest",
+          "charger",   "collector_node", "collector",   "port",        "recycler",     "laboratory", "securitycontrol",
+          "brig",      "gunner",         "plaza_bench", "plaza_lamp"})
         if (knows("@" + tech_name(room))) out.push_back({"hard_plan_crate", room, 0});
     for (const char* piece : {"lab_bench", "workstation", "microscope", "health_charts", "dispenser", "medi_bed",
                               "bunk", "love_chair", "litter_bin"})

@@ -276,8 +276,10 @@ Words script_words(const std::string& line) {
 namespace {
 
 // Rooms the scripts call otherwise than the engine does: {script, engine}.
-constexpr const char* kNames[][2] = {{"one_star_hotel", "hotel_one"},     {"two_star_hotel", "hotel_two"},
-                                     {"three_star_hotel", "hotel_three"}, {"general_store", "shop_general"},
+constexpr const char* kNames[][2] = {{"one_star_hotel", "hotel_one"},
+                                     {"two_star_hotel", "hotel_two"},
+                                     {"three_star_hotel", "hotel_three"},
+                                     {"general_store", "shop_general"},
                                      {"music_shop", "shop_music"}};
 
 }  // namespace
