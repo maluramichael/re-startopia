@@ -39,7 +39,7 @@ Do you remember how StarTopia felt? Play a mission next to the original and tell
 ![Progress](docs/progress.svg)
 <!-- status:end -->
 
-Still missing: multiplayer, most sound effects, auction bids, particle effects and lights, and the bars, disco, holodrome and most shops of the entertainment deck.
+Still missing: multiplayer, most sound effects, auction bids, particle effects and lights, and the disco, holodrome and most shops of the entertainment deck.
 
 ## Screenshots
 
