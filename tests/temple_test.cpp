@@ -153,6 +153,32 @@ RE_TEST_DATA(the_opponent_of_mission_8_performs_the_ritual_first) {
     check(play.script.result_key() == "lev07_lose01", "to the opponent's ritual: " + play.script.result_key());
 }
 
+// With nobody hired, visiting monks stay within the script's limit: one per two rooms, never below four. What can
+// flood a station with Zedem faces are the script's agents, who only dress up as monks (docs/loesungsweg.md).
+RE_TEST_DATA(visiting_monks_stay_within_the_limit_of_mission_8) {
+    StationPlay play(game_dir + "/app", 7, false, "English", 3u);
+    World& world = play.world;
+    // The script counts visitors once a port and a collector stand.
+    const int x = world.span(Deck::kSub).first_cell() + 2;
+    for (const RoomPlacement& room :
+         {RoomPlacement{"port", x, 2, Deck::kSub, 0}, RoomPlacement{"collector", x + 8, 2, Deck::kSub, 0}})
+        world.add_room(room, room_footprint(room));
+    int most = 0, over = 0;
+    for (int i = 0; i < 30000; ++i) {
+        world.energy.stored = std::max(world.energy.stored, 100000);
+        world.step(), play.script.step(world);
+        // The script goes on when its messages are read.
+        if (i % 50 == 49 && play.script.shown()) play.script.tick(world);
+        if (i % 100 != 99) continue;
+        const int monks = world.peep_count("zedem_monk");  // agents count as spies, not as what they look like
+        most = std::max(most, monks);
+        over = std::max(over, monks - std::max(4, play.script.variable("zedem_monk_max")));
+    }
+    std::printf("  at most %d monks, limit %d\n", most, play.script.variable("zedem_monk_max"));
+    check(most >= 4, "monks did come");
+    check(over == 0, "no more monks than the script wants");
+}
+
 // The memau of mission 8 eats what lies about. The scripts count it by its name, not as vermin.
 RE_TEST_DATA(a_memau_eats_litter) {
     StationPlay play(game_dir + "/app", 7, false, "English", 3u);
