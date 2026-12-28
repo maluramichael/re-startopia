@@ -1302,6 +1302,31 @@ RE_TEST_DATA(traders_furniture_plans_can_be_set_down) {
     }
 }
 
+// Every room plan any trader list sells is offered, also where the list writes the name with a blank. The ones in
+// kNoRoom the engine does not have.
+RE_TEST_DATA(traders_room_plans_are_offered) {
+    const std::set<std::string> kNoRoom{"army_surplus", "beer_bar", "beer_bar_bar", "casino", "cocktail_bar", "cocktail_bar_bar", "computer_shop", "curio_gift_shop", "disco", "fighting_pit", "fountain", "gyro", "holosuite", "orophux", "rough_bar", "rough_bar_bar", "slugpartment", "sports_shop"};
+    std::set<std::string> sold, unknown;
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(game_dir + "/app/missions")) {
+        if (entry.path().extension() != ".csv" && entry.path().extension() != ".CSV") continue;
+        const Bytes bytes = read_file(entry.path().string());
+        const std::string text(bytes.begin(), bytes.end());
+        for (size_t at = 0; at < text.size();) {
+            const size_t end = std::min(text.find('\n', at), text.size());
+            const std::string line = text.substr(at, end - at);
+            at = end + 1;
+            if (line.compare(0, 16, "hard_plan_crate,") != 0) continue;
+            sold.insert(line.substr(16, line.find_first_of(",\r", 16) - 16));
+        }
+    }
+    check(sold.count("viewing gallery") == 1, "a list writes the gallery with a blank");
+    for (const std::string& ware : sold)
+        if (!MissionRun::of_use("hard_plan_crate", listed_name(ware))) unknown.insert(ware);
+    std::string names;
+    for (const std::string& ware : unknown) names += " '" + ware + "'";
+    check(unknown == kNoRoom, "not offered:" + names);
+}
+
 // Key 2 goes to the entertainment deck while it is open, and a saved game stays there.
 RE_TEST_DATA(mission_2_decks_in_view) {
     StationPlay station(game_dir + "/app", 2);

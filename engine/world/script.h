@@ -17,6 +17,8 @@ Words script_words(const std::string& line);
 // Scripts and trader lists call five rooms by their names in the exe's room table (0x785F89): one_star_hotel,
 // general_store and music_shop. The engine's name for them, also in front of "_count"; any other word as it is.
 std::string engine_name(const std::string& word);
+// The engine's name of a ware in a trader's list.
+std::string listed_name(std::string ware);
 // The key of a room or piece in interface.txt: its script name without the underscores.
 std::string text_key(std::string type);
 

@@ -302,6 +302,12 @@ std::string engine_name(const std::string& word) {
     return word;
 }
 
+// The lists write some names with blanks: the exe reads '_' as a blank and ignores case (0x57C3B0, 0x57B390).
+std::string listed_name(std::string ware) {
+    std::replace(ware.begin(), ware.end(), ' ', '_');
+    return engine_name(lower(ware));
+}
+
 std::vector<ScriptBlock> load_script(const std::string& game_dir, const std::string& file,
                                      const ScriptOptions& options) {
     std::vector<ScriptBlock> out;
