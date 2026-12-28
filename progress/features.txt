@@ -61,6 +61,7 @@ Station | Collector plasma ball and lightning, node ring, blinking lights | stat
 Station | Three decks of sixteen segments | -
 Station | Star Temple: monks, penitents and the ascension ritual | temple_from_the_first_stone_to_the_ascension
 Station | Star Temple comes down out of the wrath of Zedem | the_temple_comes_down_out_of_the_wrath_of_zedem
+Station | Star Temple: a criminal monk who is not hired curses, the police fetch him | a_criminal_monk_who_is_not_hired_curses
 Station | Viewing Gallery with sliding shutters | a_visitor_looks_out_of_the_viewing_gallery,gallery_and_statue_are_for_sale_and_go_where_they_belong
 Station | Statue of Father Zeodorus | mission_8_counts_gallery_and_statues,a_passing_peep_stops_to_admire_a_statue
 Station | Open and close segment doors | world_second_segment_is_used,world_segment_before_the_first_is_used,station_both_segments,station_left_bulkhead,mission_1_is_won

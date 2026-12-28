@@ -202,6 +202,8 @@ Raum 40, nur auf dem Biodeck, 12 × 12 Felder, kostet nichts und lässt sich nic
 | Höchstens 12 Mönche arbeiten im Tempel | belegt: Exe `0x41E690` |
 | Jeder Mönch stellt einen Stein auf, bis so viele stehen wie Mönche angestellt sind (höchstens 12); neue Steine sinken von 650 Einheiten an ihren Platz, 2 je Runde. Sind es mehr Steine als Mönche, verschwindet alle 16 Runden einer, vor dem niemand kniet | belegt: Exe `0x47B940`, `STONE_RISE`, `STONE_RATE` |
 | Besucher (höchstens 4) gehen umher und beten (`MOOD_INC_TEMPLE` je Sekunde). Ein Mönch segnet einen Betenden: nach (15 + (2 − 15) × Können) × 0,75 × 2 Runden `MOOD_BLESSING` | belegt: Exe `0x41E830`, `0x47CB20` |
+| Ein nicht angestellter Mönch mit Straftatwert geht, wenn es ihn zum Verbrechen treibt, in den Tempel arbeiten. Wen er segnet, der bekommt `MOOD_BLESSING_CRIMINAL`, und die Polizei wird gerufen | belegt: Exe `0x428010`, `0x41E690`, `0x47CB20`, `0x433F70`; vermutet: der Scutter holt ihn aus dem Tempel |
+| Von einem Mönch mit Straftatwert wird niemand zum Büßer, auch wenn er angestellt ist | belegt: Exe `0x47CB20` |
 | Danach wird er mit `NO_MIND + Mind × (MAX_MIND − NO_MIND) / 10000` Prozent zum Büßer (`PENITENT_CHANCE_*`, ohne Werte 50 und −50), solange die Station weniger als 23 Mönche hat | belegt: Exe `0x47CB20`, `0x41F320` |
 | Sind 12 Büßer und 12 Steine da, kniet je einer vor einem Stein. Mit allen zwölf läuft das Ritual, die Büßer steigen drehend auf und verblassen (`STONE_FADE_AFTER`), Steine und Büßer sind weg, `num_ascensions` steigt | belegt: Exe `0x439DF0`, `0x47BFF0`, `0x47ADD0` |
 | Skriptwerte: `temple_count`, `residentmonkscount` (angestellte Mönche), `penance_suit_count`, `num_ascensions` | belegt: Exe `0x4F3F50`, `0x4F5230` |
@@ -213,7 +215,6 @@ Vermutet oder vereinfacht:
 - Ist die Mitte belegt, nimmt die Engine den nächsten freien Platz.
 - Büßer tragen im Alienfenster das Porträt eines Zedem.
 - Bilder, Tempo und Takt der Feuerwolke und ihr Licht am Boden sind nach den Aufnahmen nachgebaut, nicht aus der Exe.
-- Fehlt: der Fluch eines fremden Mönchs (`MOOD_BLESSING_CRIMINAL`).
 
 ### Viewing Gallery und Statue des Father Zeodorus
 

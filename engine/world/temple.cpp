@@ -18,7 +18,7 @@ constexpr int kRitualRounds = 18, kGestureRounds = 18;
 // Of a visitor's prayer: who is waiting for a monk, and who has his blessing.
 constexpr int kAwaits = 100, kBlessed = 101;
 
-bool temple_monk(const Peep& p) {
+bool hired_monk(const Peep& p) {
     return p.race == "zedem_monk" && p.resident && !p.side;
 }
 
@@ -77,6 +77,11 @@ bool temple_walks(const Peep& p) {
     return p.stride < rounds_of(p);
 }
 
+// Hired monks, and a visiting one that is at a crime: its blessing is a curse (the exe, 0x428010).
+bool temple_works(const Peep& p) {
+    return p.race == "zedem_monk" && !p.side && (p.resident || p.thieving);
+}
+
 int World::temple_room() const {
     for (size_t i = 0; i < rooms_.size(); ++i)
         if (rooms_[i].at.type == "temple") return static_cast<int>(i);
@@ -84,7 +89,7 @@ int World::temple_room() const {
 }
 
 int World::temple_monks() const {
-    return static_cast<int>(std::count_if(peeps_.begin(), peeps_.end(), temple_monk));
+    return static_cast<int>(std::count_if(peeps_.begin(), peeps_.end(), hired_monk));
 }
 
 int World::temple_visitors() const {
@@ -127,7 +132,7 @@ void World::enter_temple(Peep& p) {
     p.job = Peep::Job::kUse;
     p.busy = 0, p.stride = 0, p.place = 0, p.charge = 0;
     p.spot = {p.x * kUnit + kUnit / 2, p.y * kUnit + kUnit / 2, p.x * kUnit + kUnit / 2, p.y * kUnit + kUnit / 2};
-    p.act = temple_monk(p) ? Peep::kWanders : p.race == kPenitent ? Peep::kKneels : Peep::kVisits;
+    p.act = temple_works(p) ? Peep::kWanders : p.race == kPenitent ? Peep::kKneels : Peep::kVisits;
     if (p.act == Peep::kKneels) {
         // The first stone that stands and has nobody before it (the exe, 0x47C340). Who finds none waits: only the
         // twelve on the stones ascend (0x47BFF0).
@@ -149,6 +154,7 @@ void World::enter_temple(Peep& p) {
 // Back to the cell it came in by.
 void World::leave_temple(Peep& p) {
     p.act = Peep::kLeaves;
+    p.thieving = false;
     step_to(p, {p.x * kUnit + kUnit / 2, p.y * kUnit + kUnit / 2});
 }
 
@@ -159,7 +165,7 @@ bool World::seek_temple(Peep& p) {
     const int temple = temple_room();
     if (temple >= 0) {
         const int there = static_cast<int>(std::count_if(peeps_.begin(), peeps_.end(), [&](const Peep& o) {
-            return temple_monk(o) && o.target == temple && (o.job == Peep::Job::kGo || o.job == Peep::Job::kUse);
+            return temple_works(o) && o.target == temple && (o.job == Peep::Job::kGo || o.job == Peep::Job::kUse);
         }));
         if (there >= kMonksOnDuty) return false;
         p.job = Peep::Job::kGo, p.target = temple, p.place = -1, p.since = -1;
@@ -253,12 +259,13 @@ void World::worship(Peep& p) {
     if (p.act == Peep::kVisits) {
         if (p.place == kBlessed) {
             if (--p.busy > 0) return;
-            bless(p);
+            // Who gave it: no monk, no blessing.
+            if (const Peep* monk = peep(p.charge)) bless(p, *monk);
             return leave_temple(p);
         }
         if (p.place == kAwaits) {
             if (std::none_of(peeps_.begin(), peeps_.end(),
-                             [&](const Peep& o) { return temple_monk(o) && o.charge == p.number; }))
+                             [&](const Peep& o) { return temple_works(o) && o.charge == p.number; }))
                 p.place = 2;  // the monk did not come
             return;
         }
@@ -278,7 +285,7 @@ void World::worship(Peep& p) {
         return;
     }
     // A monk. He looks after himself first.
-    if (!temple_monk(p)) return leave_temple(p);
+    if (!temple_works(p)) return leave_temple(p);
     if (p.act == Peep::kWanders && (round_ + p.number) % kRoundsPerSecond == 0 && (ill(p) || wish(p) >= 0))
         return leave_temple(p);
     if (walking) return;
@@ -336,6 +343,7 @@ void World::worship(Peep& p) {
                 const float quick = static_cast<float>(tuned("MONK_BLESS_TIME_SKILLED", 2));
                 const float skill = static_cast<float>(p.talent[0]) / 5;
                 o->place = kBlessed;
+                o->charge = p.number;
                 o->busy = 2 * std::max(1, static_cast<int>((slow + (quick - slow) * skill) * 0.75f));
             }
             break;
@@ -355,19 +363,23 @@ void World::worship(Peep& p) {
     p.act = Peep::kWanders, p.busy = 0, p.charge = 0, p.place = 0;
 }
 
-// What a blessing does, and whom it wins for Zedem (the exe, 0x47CB20 and 0x41F320). ponytail: the blessing of a
-// criminal monk (MOOD_BLESSING_CRIMINAL) is for the other station's temple, which is not built yet.
-void World::bless(Peep& p) {
+// What a blessing does, and whom it wins for Zedem (the exe, 0x47CB20 and 0x41F320). A criminal monk wins nobody;
+// one who is not hired curses instead, and the police hear of it.
+void World::bless(Peep& p, const Peep& monk) {
+    if (monk.crime && !monk.resident) {
+        change(p, data_.mood("MOOD_BLESSING_CRIMINAL", p.race));
+        return alarm_police(monk);
+    }
     change(p, data_.mood("MOOD_BLESSING", p.race));
     const auto monks =
         std::count_if(peeps_.begin(), peeps_.end(), [](const Peep& o) { return o.race == "zedem_monk" && !o.side; });
-    if (p.crime || p.spy || p.side || p.race == kPenitent || monks >= kMonksMost) return;
+    if (monk.crime || p.spy || p.side || p.race == kPenitent || monks >= kMonksMost) return;
     const int none = tuned("PENITENT_CHANCE_NO_MIND", 50), full = tuned("PENITENT_CHANCE_MAX_MIND", -50);
     if (dice_.next() % 100 >= none + p.needs[kMind] * (full - none) / kNeedMost) return;
     ++converted_;
     p.race = kPenitent;
     p.resident = false;
-    p.money = p.rank = p.disease = p.skin = p.strength = 0;
+    p.money = p.rank = p.disease = p.skin = p.strength = p.crime = 0;
     p.patient = p.thieving = p.wrapper = false;
     p.detour = -1, p.partner = 0;
     const std::vector<int>& born = data_.mood("MOOD_AT_BIRTH", p.race);

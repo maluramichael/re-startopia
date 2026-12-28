@@ -763,6 +763,11 @@ void World::choose(Peep& p) {
     }
     const int best = wish(p);
     if (best < 0) {
+        // A visiting monk that is at a crime goes to work in the temple (the exe, 0x428010 and 0x41E690).
+        if (!p.resident && p.race == "zedem_monk" && temple_room() >= 0) {
+            p.thieving = tempted(p);
+            if (p.thieving && seek_temple(p)) return;
+        }
         if (!p.resident && seek_romp(p)) return;
         if (p.resident && p.race == "zedem_monk") {
             seek_temple(p);
@@ -1069,7 +1074,7 @@ bool World::run(Peep& p) {
                 // The exe, 0x476F60: a criminal may walk out without paying, one chance in 255 for each level of its
                 // crime.
                 if (p.crime > 0 && static_cast<int>(dice_.next() % 255) < p.crime)
-                    shoplifted(p);
+                    alarm_police(p);
                 else if (!p.resident)
                     pay(p, room, visit_price(room));
             }
@@ -1206,7 +1211,7 @@ bool World::run(Peep& p) {
         return true;
     }
     if (room.at.type == "temple") {
-        const bool visits = p.race != kPenitent && !(p.resident && p.race == "zedem_monk");
+        const bool visits = p.race != kPenitent && !temple_works(p);
         const int there = room.working() && (!visits || offers(p.target)) ? approach(p, entrances(room)) : -1;
         if (there > 0) enter_temple(p);
         if (there < 0) p.job = Peep::Job::kIdle;
