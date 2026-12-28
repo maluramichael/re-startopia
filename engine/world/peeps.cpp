@@ -67,9 +67,12 @@ bool siren(const Peep& p) {
 
 // ponytail: the original plays "fix" at the recycler to its end; that is a second.
 constexpr int kRecycleRounds = 6;
-// A peep with a wrapper looks for a bin every so many rounds (the exe, 0x428550); the take that throws it in is
-// about this long.
+// A walking peep looks around every so many rounds (the exe, 0x428550), for a bin if it has a wrapper and for
+// statues; the take that throws it in is about this long.
 constexpr int kLookRounds = 8, kBinRounds = 6;
+// Before a statue it plays "agree" at a tenth of its speed and then once as usual (the exe, 0x4298F0).
+// ponytail: that goes with the length of the race's take, about 26 to 42 rounds; one number here.
+constexpr int kAdmireRounds = 30;
 // Workers at a recycler or a factory.
 constexpr int kWorkPlaces = 4;
 
@@ -392,23 +395,37 @@ std::vector<int> World::queue(const Room& room, size_t length) const {
     return line;
 }
 
-// The exe, 0x428550: a square around it, mostly of 3 x 3 cells and now and then of up to 11 x 11. Only a bin nobody
-// else is at.
-int World::bin_in_sight(const Peep& p) const {
+// The exe, 0x428550: a square around it, mostly of 3 x 3 cells and now and then of up to 11 x 11.
+bool World::in_sight(const Peep& p, const Room& room) const {
     const int drawn = ((p.number + round_) & 0x3F) * 2 + 1, reach = (drawn > 11 ? 3 : drawn) / 2;
+    return room.at.deck == p.deck && std::abs(room.at.x - p.x) <= reach && std::abs(room.at.y - p.y) <= reach;
+}
+
+// Only a bin nobody else is at.
+int World::bin_in_sight(const Peep& p) const {
     for (int i = 0; i < static_cast<int>(rooms_.size()); ++i) {
         const Room& r = rooms_[static_cast<size_t>(i)];
-        if (r.at.type == "litter_bin" && r.at.deck == p.deck && std::abs(r.at.x - p.x) <= reach &&
-            std::abs(r.at.y - p.y) <= reach &&
-            std::none_of(peeps_.begin(), peeps_.end(), [&](const Peep& o) { return o.bin == i; }))
+        if (r.at.type == "litter_bin" && in_sight(p, r) &&
+            std::none_of(peeps_.begin(), peeps_.end(), [&](const Peep& o) { return o.detour == i; }))
             return i;
+    }
+    return -1;
+}
+
+// Each statue in sight is one chance in STATUE_UNLIKELINESS. The dice are only thrown for one.
+// ponytail: the original also stops at its art pieces, the peace tower and the monument; the engine has none of them.
+int World::statue_in_sight(const Peep& p) {
+    const int unlikely = std::max(1, tuned("STATUE_UNLIKELINESS", 10));
+    for (int i = 0; i < static_cast<int>(rooms_.size()); ++i) {
+        const Room& r = rooms_[static_cast<size_t>(i)];
+        if (r.at.type == "father_zeodorus" && in_sight(p, r) && dice_.next() % unlikely == 0) return i;
     }
     return -1;
 }
 
 // The exe, 0x429630.
 void World::bin(Peep& p) {
-    Room& bin = rooms_[static_cast<size_t>(p.bin)];
+    Room& bin = rooms_[static_cast<size_t>(p.detour)];
     const int there = approach(p, beside(bin));
     if (there == 0) return void(p.stride = 0);
     if (there > 0) {
@@ -417,7 +434,20 @@ void World::bin(Peep& p) {
         ++bin.units, bin.value += kJunkValue;
         p.wrapper = false;
     }
-    p.bin = -1;  // done, or there is no way to it
+    p.detour = -1;  // done, or there is no way to it
+}
+
+// The exe, 0x4298F0: it walks to the statue, faces it, takes it in and is the better for it.
+void World::admire(Peep& p) {
+    const Room& statue = rooms_[static_cast<size_t>(p.detour)];
+    const int there = approach(p, beside(statue));
+    if (there == 0) return void(p.stride = 0);
+    if (there > 0) {
+        face(p, statue);
+        if (++p.stride < kAdmireRounds) return;
+        change(p, data_.mood("MOOD_INC_FURN_MONK", p.race));
+    }
+    p.detour = -1;
 }
 
 // Once a second: who is due comes out of the port.
@@ -1063,17 +1093,25 @@ bool World::run(Peep& p) {
         change(p, data_.mood("MOOD_GONE_FOR_A_PISS", p.race));
         drop_litter(p.deck, p.x, p.y);
     }
-    if (p.wrapper && p.bin < 0 && round_ % kLookRounds == 0) p.bin = bin_in_sight(p);
+    if (p.detour < 0 && round_ % kLookRounds == 0) {
+        if (p.wrapper) p.detour = bin_in_sight(p);
+        // Only a civilian with nothing urgent, and not out of a queue.
+        const bool strolls = p.job == Peep::Job::kIdle || p.job == Peep::Job::kGo || p.job == Peep::Job::kLeave;
+        if (p.detour < 0 && strolls && p.since < 0) {
+            p.detour = statue_in_sight(p);
+            if (p.detour >= 0) p.stride = 0;
+        }
+    }
     // The exe, 0x428410: what is left of the meal goes onto the first cell with nothing on it, but not in the first
     // hundred seconds of a mission.
-    if (p.wrapper && p.bin < 0 && round_ >= p.drops_after && round_ > 100 * kRoundsPerSecond &&
+    if (p.wrapper && p.detour < 0 && round_ >= p.drops_after && round_ > 100 * kRoundsPerSecond &&
         !rubbish(p.deck, grid_cell(p.x, p.y)) && free_cell(p.deck, p.x, p.y) &&
         static_cast<int>(litter_.size()) < tuned("LITTER_PER_SEGMENT_DECK", 50) * segment_decks()) {
         p.wrapper = false;
         drop_litter(p.deck, p.x, p.y);
     }
     if (p.job == Peep::Job::kPanic || (p.job == Peep::Job::kSmash && smash(p))) {
-        p.bin = -1;
+        p.detour = -1;
         if (p.job == Peep::Job::kPanic) panic(p);
         return true;
     }
@@ -1082,7 +1120,7 @@ bool World::run(Peep& p) {
     if (p.side && !p.marked[0] && p.noticed != segment_of(p.x)) p.marked[0] = 1, p.noticed = segment_of(p.x);
     flee(p);
     if (p.job == Peep::Job::kFlee) {
-        p.bin = -1;
+        p.detour = -1;
         const Deck to = static_cast<Deck>(p.place);
         if (p.deck != to) {
             if (locked(to) || ride(p, to) < 0) p.job = Peep::Job::kIdle;
@@ -1092,21 +1130,24 @@ bool World::run(Peep& p) {
         return true;
     }
     if (p.job == Peep::Job::kMuster) {
-        p.bin = -1;
+        p.detour = -1;
         if (!march(p)) p.job = Peep::Job::kIdle;
         return true;
     }
     // To a broken bulkhead, where the war takes it through (MissionRun::wage).
     if (p.job == Peep::Job::kThrough) {
-        p.bin = -1;
+        p.detour = -1;
         if (approach(p, {p.target}) < 0) p.job = Peep::Job::kIdle;
         return true;
     }
     // An intruder has no errands here: it stands until it is shot at or given a target.
     if (p.side && p.job == Peep::Job::kIdle) return true;
     if (p.partner && chats(p)) return true;
-    if (p.bin >= 0) {
-        bin(p);
+    if (p.detour >= 0) {
+        if (rooms_[static_cast<size_t>(p.detour)].at.type == "litter_bin")
+            bin(p);
+        else
+            admire(p);
         return true;
     }
     if (p.job == Peep::Job::kIdle) choose(p);

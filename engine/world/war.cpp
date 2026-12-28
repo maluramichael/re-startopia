@@ -128,7 +128,7 @@ void World::hand_over(size_t peep, World& to, int x, int y) {
     p.x = p.from_x = x, p.y = p.from_y = y;
     p.walked = kRoundsPerCell, p.lift = {};
     p.job = Peep::Job::kIdle;
-    p.target = p.place = p.came = p.since = p.bin = p.noticed = -1;
+    p.target = p.place = p.came = p.since = p.detour = p.noticed = -1;
     p.busy = p.stride = p.partner = p.chat = p.idle = p.halted = 0;
     p.patient = p.thieving = false;
     p.marked = {};

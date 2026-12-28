@@ -686,7 +686,7 @@ RE_TEST_DATA(world_litter_bins) {
         // It would stroll off, so it is put back next to the bin until it has seen it.
         const auto binned = [&] {
             Peep& p = *world.peep(number);
-            if (p.wrapper && p.bin < 0) p.x = p.from_x = 7, p.y = p.from_y = 6;
+            if (p.wrapper && p.detour < 0) p.x = p.from_x = 7, p.y = p.from_y = 6;
             return !p.wrapper;
         };
         check(rounds_until(world, binned) >= 0 && world.rooms()[bin].units == i && world.litter().size() == lying,

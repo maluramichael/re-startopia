@@ -326,7 +326,8 @@ struct Peep : Talker {
     int skin = 0, strength = 0;
     bool wrapper = false;  // left of a meal or a shop: it goes into a litter bin or onto the floor
     int drops_after = 0;   // the round up to which it holds on to it
-    int bin = -1;          // the litter bin it takes it to, an index into rooms()
+    // What it turns aside to, an index into rooms(): the litter bin it takes it to, or a statue it admires.
+    int detour = -1;
     // In a sick bay: the piece it walks from, -1: from outside, and the rounds of that walk behind it. With place -1 it
     // walks out.
     int came = -1, stride = 0;
@@ -1111,9 +1112,12 @@ private:
     // Whether a scuzzer may sweep it up: junk, and the dead once they have fallen.
     bool sweepable(const PortablePlacement& p) const;
     bool full(const Room& bin) const;  // a litter bin with enough in it for a scuzzer to come
-    // peeps.cpp: the litter bin it sees from where it is, -1: none; and a round of taking the wrapper there.
+    // peeps.cpp: what a look around finds, a litter bin or a statue, -1: none; and a round of going there.
+    bool in_sight(const Peep& p, const Room& room) const;
     int bin_in_sight(const Peep& p) const;
+    int statue_in_sight(const Peep& p);
     void bin(Peep& p);
+    void admire(Peep& p);
     bool run(Vermin& v);    // false: it has gone
     bool graze(Vermin& v);  // a memau eating; false: nothing to eat now
 

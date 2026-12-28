@@ -138,7 +138,7 @@ static void archive(Archive& a, Blast& b) {
 static void archive(Archive& a, Peep& p) {
     archive(a, static_cast<Talker&>(p));
     a(p.race, p.resident, p.needs, p.money, p.job, p.target, p.busy, p.since, p.place, p.talent, p.disease, p.transport,
-      p.patient, p.cured, p.crime, p.thieving, p.rank, p.learns, p.skin, p.strength, p.wrapper, p.drops_after, p.bin,
+      p.patient, p.cured, p.crime, p.thieving, p.rank, p.learns, p.skin, p.strength, p.wrapper, p.drops_after, p.detour,
       p.came, p.stride, p.spy, p.acts, p.halted, p.own, p.side, p.marked, p.noticed, p.act, p.charge, p.spot);
     if (p.act < Peep::kVisits || p.act > Peep::kKneels) a.fail("somebody at an unknown thing in the temple");
 }

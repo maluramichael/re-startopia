@@ -67,7 +67,7 @@ bool has_room(const Scuzzer& s) {
 }  // namespace
 
 // The exe, 0x414CC0: furniture goes while nobody uses it. A bench or a lamp is no room in the original, so nobody
-// goes there; here one counts that is on its way to the room or has it as the bin to throw a wrapper into.
+// goes there; here one counts that is on its way to the room or turns aside to it, as a bin or a statue.
 bool World::beam_free(size_t room) {
     if (room >= rooms_.size() || buffer.size() >= kBufferSlots) return false;
     const Room& r = rooms_[room];
@@ -76,9 +76,8 @@ bool World::beam_free(size_t room) {
     const auto room_job = [](Peep::Job job) {
         return job == Peep::Job::kGo || job == Peep::Job::kUse || job == Peep::Job::kLeave || job == Peep::Job::kSmash;
     };
-    if (std::any_of(peeps_.begin(), peeps_.end(), [&](const Peep& p) {
-            return (room_job(p.job) && p.target == number) || (p.wrapper && p.bin == number);
-        }))
+    if (std::any_of(peeps_.begin(), peeps_.end(),
+                    [&](const Peep& p) { return (room_job(p.job) && p.target == number) || p.detour == number; }))
         return false;
     if (std::any_of(scuzzers_.begin(), scuzzers_.end(),
                     [&](const Scuzzer& s) { return has_room(s) && s.target == number; }))
@@ -185,7 +184,7 @@ void World::erase_room(size_t room) {
             else
                 p.target -= p.target > gone;
         }
-        p.bin = p.bin == gone ? -1 : p.bin - (p.bin > gone);
+        p.detour = p.detour == gone ? -1 : p.detour - (p.detour > gone);
     }
     for (Room& r : rooms_) r.arm.collector = r.arm.collector == gone ? -1 : r.arm.collector - (r.arm.collector > gone);
     reorder();

@@ -369,7 +369,7 @@ void World::bless(Peep& p) {
     p.resident = false;
     p.money = p.rank = p.disease = p.skin = p.strength = 0;
     p.patient = p.thieving = p.wrapper = false;
-    p.bin = -1, p.partner = 0;
+    p.detour = -1, p.partner = 0;
     const std::vector<int>& born = data_.mood("MOOD_AT_BIRTH", p.race);
     for (size_t i = 0; i < born.size() && i < p.needs.size(); ++i) p.needs[i] = std::min(kNeedMost, born[i]);
 }

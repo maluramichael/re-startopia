@@ -9,6 +9,7 @@
 #include "gfx/bmp.h"
 #include "gfx/layout.h"
 #include "station_play.h"
+#include "world/class_data.h"
 #include "world/station.h"
 #include "world/world.h"
 
@@ -119,4 +120,42 @@ RE_TEST_DATA(a_visitor_looks_out_of_the_viewing_gallery) {
     shot(play, x, "gallery");
     for (int i = 0; i < 400 && looking(); ++i) steps(1);
     check(!looking(), "and then it goes again");
+}
+
+RE_TEST_DATA(a_passing_peep_stops_to_admire_a_statue) {
+    StationPlay play(game_dir + "/app", 7, false, "English", 3u);
+    World& world = play.world;
+    play.set_layout(make_layout(640, 480, 0, true, false));
+    world.lock(Deck::kMid, false);
+    const std::vector<int> row =
+        load_class_data(game_dir + "/app", 7, {}).mood("MOOD_INC_FURN_MONK", "grey");  // its mind
+    check(row.size() == kNeeds && row[kMind] > 0, "the statue's row");
+    const int x = world.span(Deck::kMid).first_cell() + 4;
+    add(world, {"father_zeodorus", x + 4, 4, Deck::kMid, 0});
+    const int statue = static_cast<int>(world.rooms().size()) - 1;
+    Guest who;
+    who.race = "grey";
+    who.needs.fill(9000);
+    who.at = {{x + 3, 4}};
+    world.add_peep(who);
+    const int number = world.peeps().back().number;
+    // Where it strolls is its own affair, so it is put back nearby until it has stopped.
+    int before = 0, beside = -1, admired = 0;
+    bool pictured = false;
+    for (int round = 0; round < 6000 && !admired; ++round) {
+        Peep& p = *world.peep(number);
+        if (p.detour < 0 && (p.deck != Deck::kMid || std::abs(p.x - x - 4) + std::abs(p.y - 4) > 1))
+            p.deck = Deck::kMid, p.x = p.from_x = x + 3, p.y = p.from_y = 4;
+        const int detour = p.detour, stride = p.stride;
+        before = p.needs[kMind];
+        world.step();
+        const Peep* after = world.peep(number);
+        if (!after) break;
+        if (after->detour == statue && after->stride > 0) beside = std::abs(after->x - x - 4) + std::abs(after->y - 4);
+        if (after->detour == statue && after->stride == 6 && !pictured) shot(play, x + 4, "statue"), pictured = true;
+        if (detour == statue && after->detour < 0 && stride > 0) admired = after->needs[kMind] - before;
+    }
+    check(beside == 1, "it stops beside the statue: " + std::to_string(beside));
+    std::printf("  mind up by %d, the row says %d\n", admired, row[kMind]);
+    check(admired > row[kMind] - 20 && admired <= row[kMind], "and is the better for it by the row");
 }

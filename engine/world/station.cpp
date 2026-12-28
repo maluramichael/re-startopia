@@ -1219,6 +1219,7 @@ constexpr float kVerminScale = 0.5f;
 // The diseases with a picture in data/disease: alien spawn, cold and radiation sickness do not show.
 // The take of somebody frightened who stands, told apart by this pointer where it is drawn.
 constexpr const char* kCowers = "loopingcower";
+constexpr const char* kAgrees = "agree";
 constexpr const char* kSkins[kDiseases] = {"ExplodyHead", "BlotchyGreen", "SpacePlague", nullptr,
                                            nullptr,       nullptr,        "SolarFever",  "LunaPsychosis",
                                            "Nymphitus",   "GutWorms",     "DroopEye",    "Hyperactivitus"};
@@ -1433,6 +1434,10 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
             figure.side = p.side;
         }
         if (p.job == Peep::Job::kGarden && p.busy > 0 && !walking) figure.take = "dig";
+        // The exe, 0x4298F0: before a statue, slowly.
+        if (p.detour >= 0 && p.stride > 0 && !walking &&
+            world.rooms()[static_cast<size_t>(p.detour)].at.type == "father_zeodorus")
+            figure.take = kAgrees, figure.since = (p.stride - 1 + fraction) / (10 * World::kRoundsPerSecond);
         const bool shooting = p.job == Peep::Job::kAttack || p.job == Peep::Job::kSmash;
         if (shooting && p.busy > 0 && !walking && shot_take(p.race)) figure.take = shot_take(p.race);
         // Who is in a panic or runs away runs; turakken and gem slugs have no take for that.
@@ -2851,7 +2856,8 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
     const auto put = [&](const Model& model, const std::vector<const Image*>& all, const Transform& at,
                          const char* take, float since) {
         // Not every race can.
-        if (take == kCowers && std::any_of(model.meshes.begin(), model.meshes.end(), [&](const Mesh& mesh) {
+        if ((take == kCowers || take == kAgrees) &&
+            std::any_of(model.meshes.begin(), model.meshes.end(), [&](const Mesh& mesh) {
                 return !mesh.animation.joints.empty() && !has_take(mesh.animation, take);
             }))
             take = "Stand";
