@@ -6,14 +6,14 @@ The automated tests know that a mission can be won. They do not know whether the
 
 ## What you can play today
 
-- **[Release 0.2.0](https://github.com/maluramichael/re-startopia/releases/latest)**, the public download: missions 1 to 5 and tutorial 1. No combat, no computer opponents, and no sound effects or music during a mission.
-- **The current source:** missions 1 to 10, all five tutorials, the sandbox with opponents and combat, music and ambient sound. Still no sound effects. [Build it yourself](building.md), or take `re-startopia-setup` from the newest [build run](https://github.com/maluramichael/re-startopia/actions/workflows/build.yml?query=branch%3Amaster+is%3Asuccess) (GitHub login needed).
+- **[The latest release](https://github.com/maluramichael/re-startopia/releases/latest)**, the public download: missions 1 to 10, all five tutorials, the sandbox with opponents and combat, music and ambient sound. Most sound effects are still missing.
+- **The current source** may be a few steps ahead: [build it yourself](building.md), or take `re-startopia-setup` from the newest [build run](https://github.com/maluramichael/re-startopia/actions/workflows/build.yml?query=branch%3Amaster+is%3Asuccess) (GitHub login needed).
 - Multiplayer cannot be played yet.
 
 ## How it works
 
 1. Install one of the two and point it to your game ([manual](manual.md)).
-2. Pick a mission from the table. To get there without winning the ones before, turn on "Teleporter for testers" on the page Game of the launcher, start the game and press F10: the tab Teleporter goes to every level, from the main menu or out of a mission. (Release 0.2.0 does not have it yet: there, choose the mission under Workshop, "Start in mission", or type its folder number; mission 8 is folder `7`.)
+2. Pick a mission from the table. To get there without winning the ones before, turn on "Teleporter for testers" on the page Game of the launcher, start the game and press F10: the tab Teleporter goes to every level, from the main menu or out of a mission.
 3. Play it next to the original: the real game if you can run it, otherwise the video.
 4. [Open an issue](https://github.com/maluramichael/re-startopia/issues/new/choose) and tell us what differs. "Everything felt right" is a useful report too.
 
@@ -21,7 +21,7 @@ You do not have to finish a mission. Twenty minutes in one mission, looked at cl
 
 ## Missions
 
-The video times are where the original's briefing starts. The videos are other players' recordings of the original game.
+The video times are where the original's briefing starts, links without a time are not looked up yet. The videos are other players' recordings of the original game.
 
 | Mission | Folder | Video |
 |---|---|---|
@@ -33,6 +33,8 @@ The video times are where the original's briefing starts. The videos are other p
 | 6 The Karmarama Commune | `5` | [0:36](https://www.youtube.com/watch?v=h9u9fLWRkSo&t=36s), [part 2](https://www.youtube.com/watch?v=y3-z2strtTA) |
 | 7 The Kasvagorian Kingdom | `6` | parts [1](https://www.youtube.com/watch?v=WWFFVhDcLVc), [2](https://www.youtube.com/watch?v=9SnbBQ3CnzM), [3](https://www.youtube.com/watch?v=k4gRp6f4VLE), [4](https://www.youtube.com/watch?v=fqckC61hz3M) |
 | 8 The Zedem Conclave | `7` | [0:36](https://www.youtube.com/watch?v=8Ef8bOfH1kA&t=36s) |
+| 9 The Polvakian Aristocracy | `8` | [whole mission](https://www.youtube.com/watch?v=yAYIpaBT7Yk) |
+| 10 The Siren Agency | `9` | [whole mission](https://www.youtube.com/watch?v=E6QqGJJeqnY) |
 | Tutorials | main menu | [one video](https://www.youtube.com/watch?v=93nSluEgLDo) |
 
 ## What to look at

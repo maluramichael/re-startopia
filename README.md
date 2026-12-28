@@ -31,8 +31,6 @@ Do you remember how StarTopia felt? Play a mission next to the original and tell
 - **Saves**: named saved games and player profiles.
 - **A launcher** with a control for every setting. No admin rights needed.
 
-The public release is older than this list: 0.2.0 plays missions 1 to 5 and tutorial 1. The rest is in the source, [build it](docs/building.md) to play it.
-
 ## Status
 
 <!-- status:start -->
@@ -41,7 +39,7 @@ The public release is older than this list: 0.2.0 plays missions 1 to 5 and tuto
 ![Progress](docs/progress.svg)
 <!-- status:end -->
 
-Still missing: multiplayer, sound effects, auctions, particle effects and lights, and the bars, holosuite and larger hotels of the entertainment deck.
+Still missing: multiplayer, most sound effects, auction bids, particle effects and lights, and the bars, disco, holodrome and most shops of the entertainment deck.
 
 ## Screenshots
 
