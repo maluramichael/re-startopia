@@ -247,7 +247,16 @@ Vermutet oder vereinfacht:
 | A worn out bar uses the `_FAULTY` row | assumption: from `ROOM_DETERIORATION_START` on; the original draws anew every few minutes above `ROOM_DAMAGE_CUTOFF` whether the bar is faulty |
 | What a guest does at its seat lasts 12 rounds, and who has something urgent does not start for a bar | assumption |
 
-Not built: the pianist droid of the cocktail bar, the particles over the counters, the bars' sounds.
+| Looks and sound of a working bar | Source |
+|---|---|
+| The cocktail bar's pianist droid (`data/droids/piano.SSM`) floats about the room: a new spot every 100 rounds, off and in slowly, turned up to 45 degrees either way. It takes `turnon` and `play`, and `turnoff` and `off` when the bar stops | proven: 0x44EA00, 0x450520, 0x4503A0 |
+| Where the spots are, and that a droid starts anew in the middle after loading | assumption: the original draws them from its common dice and saves the droid |
+| Steam rises over the counter of the rough and the beer bar: three grey puffs a round, faster and larger as they go, gone within 16 rounds. The cocktail bar has none, the original looks for the other two counters only | proven: 0x44F0A0, 0x608E30 |
+| The picture of a puff (`steamy.tga`), that a round is one step of it and its size the width | assumption |
+| A working bar plays `Loop.TFA` of its folder in `sfx/facilities`, from the middle of the room | proven: 0x628060, 0x6B29B0 |
+| How it fades with the distance from the listener | assumption: full up to six cells, gone at sixteen |
+
+Not built: a worn out bar's sparks in place of the steam (0x609190), the droid's spinning in a wrecked bar, the sound of the beer bar's door (room doors do not open yet), the loops of the other rooms.
 
 ## Sandbox, Tutorial, Mehrspieler
 

@@ -76,6 +76,8 @@ struct StationPlay {
     float temple_volume() const { return on_bio_deck() && world.temple().descent > 0 ? 1.0f : 0; }
     float stone_volume() const { return on_bio_deck() && world.stones_moving() ? 1.0f : 0; }
     float shutter_volume() const { return !exterior && world.shutters_moving(deck) ? 1.0f : 0; }
+    // The loop of the working rooms of that type on the deck in view, as loud as the nearest is.
+    float room_loop_volume(const std::string& type) const;
 
     // Pauses, and goes on again. The mission's clock stands still meanwhile and the station takes no input: the pause
     // menu (menu/front_end) lies over it.

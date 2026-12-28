@@ -188,6 +188,10 @@ struct Room {
     bool packed = false;  // planned from a crate: a building site of it goes back into one
     CargoDroid droid;     // cargo hold only
     int shutter = 0;      // viewing gallery only: how far its two shutters have slid, 0: shut (gallery.cpp)
+    // Cocktail bar, for the picture only and not saved: whether its pianist droid plays, the round it began or stopped,
+    // and how many rounds it has played, which is how far its flight has got (bar.cpp).
+    bool playing = false;
+    int switched = -1000, played = 0;
     // Security Column: the number of the peep it has its eye on, 0: none, the round it came out or went back, the round
     // of its last shot.
     int watches = 0, roused = -1000, fired = -1000;
@@ -361,6 +365,16 @@ bool bar_table(const std::string& type);
 int bar_seats(const Room& room);
 bool in_a_hurry(const Peep& p);
 std::array<float, 2> bar_start(const Peep& p);
+// The pianist droid: whether it plays is told to it every round; where it flies, in cells, and how it is turned.
+struct Pianist {
+    std::array<float, 2> at{};
+    int heading = 0;  // 2048 per turn
+};
+void tell_pianist(Room& room, int round);
+Pianist pianist(const Room& room, float fraction);
+// Where the steam rises over the counter of a bar: x and y in cells, z in model units above the floor. None for the
+// cocktail bar, for a bar that does not work and for a room that is no bar.
+std::optional<Vec3> counter_steam(const Room& room);
 // The places before the window of a Viewing Gallery, and where one is, in cells.
 constexpr int kGalleryPlaces = 6;
 std::array<float, 2> gallery_place(const Room& room, int place);

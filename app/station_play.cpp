@@ -12,6 +12,7 @@
 #include "formats/tga.h"
 #include "world/projection.h"
 #include "world/save.h"
+#include "world/soundscape.h"
 
 namespace startopia {
 namespace {
@@ -203,6 +204,7 @@ Frame StationPlay::view(double seconds, bool opening) {
         scene.plant(plant_poses(world, share));
         scene.shrine(world.temple());
         scene.unpack({}), scene.guard({}), scene.analyse({}), scene.treat({}), scene.range({});
+        scene.steam({}, 0);
         scene.sky(sky(world, share));
         std::vector<Figure> walking = figures(world, share, Deck::kBio);
         const std::vector<Beyond> others = beyond();
@@ -228,6 +230,7 @@ Frame StationPlay::view(double seconds, bool opening) {
         std::vector<Occupancy> occupied = occupancies(world, share, deck);
         std::vector<Rise> raised = rises(world, deck);
         SecurityPose guarded = security(world, share, deck);
+        std::vector<Vec3> steams = counter_steams(world, deck);
         for (const Beyond& b : beyond()) {
             add_figures(walking, b, share);
             const float along = static_cast<float>(b.shift) * kCellSize;
@@ -239,6 +242,7 @@ Frame StationPlay::view(double seconds, bool opening) {
             for (SecurityPose::Shot& s : theirs.shots) s.from.x += along, s.to.x += along;
             for (SecurityPose::Blast& blast : theirs.blasts) blast.at.x += along;
             for (SecurityPose::Razed& r : theirs.razed) r.at.x += along;
+            for (Vec3 s : counter_steams(*b.world, deck)) s.x += along, steams.push_back(s);
             append(guarded.cells, theirs.cells);
             append(guarded.fields, theirs.fields);
             append(guarded.shots, theirs.shots);
@@ -256,6 +260,7 @@ Frame StationPlay::view(double seconds, bool opening) {
         scene.occupy(std::move(occupied));
         scene.raise(std::move(raised));
         scene.guard(std::move(guarded));
+        scene.steam(std::move(steams), static_cast<float>(world.round()) + share);
         scene.sky({});
         std::vector<AnalyserPose> lit = analysers(world, share, deck);
         for (AnalyserPose& a : lit) a.name = hand.tech_title(a.name);
@@ -279,6 +284,16 @@ Frame StationPlay::view(double seconds, bool opening) {
         const re::ViewRect at = layout_.place({0, 0, cursor_.w, cursor_.h});
         out.layers.push_back({&cursor_, {mouse_x_, mouse_y_, at.w, at.h}});
     }
+    return out;
+}
+
+float StationPlay::room_loop_volume(const std::string& type) const {
+    float out = 0;
+    if (exterior || on_bio_deck()) return out;
+    for (const Room& room : world.rooms())
+        if (room.at.type == type && room.at.deck == deck && room.working())
+            out = std::max(
+                out, room_volume(camera, room.at.x + room.size.along / 2.0f, room.at.y + room.size.across / 2.0f));
     return out;
 }
 

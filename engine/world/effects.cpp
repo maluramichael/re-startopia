@@ -587,6 +587,35 @@ void Effects::laser(const Camera& camera, const Vec3& from, const Vec3& to, floa
 }
 
 // assumption: the original's picture of an explosion, growing to the reach of the bomb while it fades, over a flash.
+// The exe, 0x44F0A0 and 0x608E30: three grey puffs a round leave the counter, up and a little to one side, faster and
+// faster, a tenth larger and darker every round. assumption: its particle size is the width, and a round is its step.
+void Effects::steam(const Camera& camera, const Vec3& mouth, float round, std::vector<Triangle>& out) const {
+    constexpr int kBorn = 3, kLongest = 18, kFade = 5;
+    constexpr float kRadian = 3.14159265f / 1024;  // of the angle's 2048 units a turn
+    const int now = static_cast<int>(round);
+    for (int born = std::max(0, now - kLongest); born <= now; ++born) {
+        const float age = round - static_cast<float>(born);
+        Random random{static_cast<uint32_t>(born) * 2654435761u + static_cast<uint32_t>(mouth.x + mouth.y)};
+        for (int i = 0; i < kBorn; ++i) {
+            const int grey = 0x4C + random.next(15);
+            // As the original has them: x along the ring, then up (negative) and across.
+            float vx = static_cast<float>(-4 - random.next(7)), up = static_cast<float>(-16 - random.next(7));
+            const float tip = static_cast<float>(random.next(127) - 63) * kRadian,
+                        lean = static_cast<float>(random.next(127) - 63) * kRadian;
+            const float turned = up * std::sin(tip) + vx * std::cos(tip);
+            up = up * std::cos(tip) - vx * std::sin(tip), vx = turned;
+            const float across = -up * std::sin(lean);
+            up *= std::cos(lean);
+            const float left = static_cast<float>(grey) - kFade * age;
+            if (left <= 0) continue;
+            const float steps = age + 0.5f, shade = left / 255;
+            sprite(seen_from(camera, {mouth.x + vx * steps, mouth.y + across * steps,
+                                      mouth.z + up * steps - age * std::max(0.0f, age - 1)}),
+                   12.5f * std::pow(1.1f, age), {shade, shade, shade}, smoke_, out);
+        }
+    }
+}
+
 // The exe, 0x411AE0 and 0x4F9110: while the leaves of a forced bulkhead start to part, four times a round one chance in
 // eight of a burst at the edge of a leaf, later once a round. A spark lives 5 to 19 rounds, falls and bounces off the
 // floor; its red stays full until the end nears while green and blue flicker (0x609C30). assumption: how many a burst

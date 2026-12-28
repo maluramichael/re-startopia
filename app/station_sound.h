@@ -1,5 +1,6 @@
 // The music and ambient sound of a mission that runs: what world/soundscape asks for, read from the game and played.
 #pragma once
+#include <array>
 #include <future>
 #include <map>
 #include <string>
@@ -34,6 +35,7 @@ private:
     Soundscape::Track next_;
     std::map<std::string, Voice> ambient_;
     Voice quake_, meteor_, temple_, stones_, shutters_;
+    std::array<Voice, 3> bars_;
     std::map<std::string, Audio> read_;  // ambient sounds read so far
 };
 

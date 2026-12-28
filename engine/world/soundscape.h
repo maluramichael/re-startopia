@@ -23,6 +23,10 @@ struct SoundGround {
 // assumption: the original takes the distance from the land under the mouse pointer, not the one in the middle.
 std::optional<SoundGround> sound_ground(const Camera& camera, const Land& land);
 
+// How loud the loop of a room is whose middle lies at x, y in cells: 0 to 1, by its distance from the listener, who
+// stands as far before the camera as the camera is high (the exe, 0x5BFA10).
+float room_volume(const Camera& camera, float x, float y);
+
 struct SoundView {
     int deck = 0;                                      // 0 sub deck, 1 middle deck, 2 bio deck
     bool exterior = false;                             // the station is looked at from outside (-outside)

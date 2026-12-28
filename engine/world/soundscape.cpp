@@ -67,15 +67,27 @@ float ground_level(float distance) {
     return distance >= 300 ? 0.2f : std::min(1.0f, (distance - 150) / 150 + 0.2f);
 }
 
+// From the camera to the listener, who is up to EARS_IN_FRONT_OF_NOSE ahead of it, the higher that is (0x5BFA10).
+Vec3 to_ears(const Camera& camera) {
+    const Vec3 eye = camera.position, ray = camera.forward();
+    const float ahead = unit((-eye.z - 500) / 1000) * 3000;
+    return {ray.x * ahead, std::max(0.0f, std::min(8192.0f, eye.y + ray.y * ahead)) - eye.y,
+            std::max(-2000.0f, std::min(0.0f, eye.z + ray.z * ahead)) - eye.z};
+}
+
 }  // namespace
+
+// assumption: the original leaves the falloff to its 3D sound; full up to six cells here, gone at sixteen.
+float room_volume(const Camera& camera, float x, float y) {
+    const Vec3 eye = camera.position, ears = to_ears(camera);
+    const float dx = x * 256 - eye.x - ears.x, dy = y * 256 - eye.y - ears.y, dz = -eye.z - ears.z;
+    return unit((4096 - std::sqrt(dx * dx + dy * dy + dz * dz)) / (4096 - 1536));
+}
 
 std::optional<SoundGround> sound_ground(const Camera& camera, const Land& land) {
     const Vec3 eye = camera.position, ray = camera.forward();
-    // The listener is up to EARS_IN_FRONT_OF_NOSE ahead of the camera, the higher that is (0x5BFA10).
-    const float ahead = unit((-eye.z - 500) / 1000) * 3000;
-    const float ex = ray.x * ahead, ey = std::max(0.0f, std::min(8192.0f, eye.y + ray.y * ahead)) - eye.y,
-                ez = std::max(-2000.0f, std::min(0.0f, eye.z + ray.z * ahead)) - eye.z;
-    const float ears = std::sqrt(ex * ex + ey * ey + ez * ez);
+    const Vec3 to = to_ears(camera);
+    const float ears = std::sqrt(to.x * to.x + to.y * to.y + to.z * to.z);
 
     // Along the ray through the middle of the picture until it is below the land; the deck is a cylinder around the
     // station's axis (world/hand.cpp, pick). ponytail: in steps of an eighth of a cell, no nearer look at the last one.

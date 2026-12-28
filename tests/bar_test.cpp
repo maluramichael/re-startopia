@@ -10,6 +10,7 @@
 
 #include "gfx/bmp.h"
 #include "gfx/layout.h"
+#include "platform/files.h"
 #include "station_play.h"
 #include "world/mission_run.h"
 #include "world/station.h"
@@ -83,12 +84,14 @@ bool at_table(World& world, int number) {
 }
 
 // A picture of the bar, into the folder STARTOPIA_SHOTS names, as the game shows the saved station.
-void shot(StationPlay& play, const std::string& game_dir, const RoomPlacement& room, const std::string& name) {
+void shot(StationPlay& play, const std::string& game_dir, const RoomPlacement& room, const std::string& name,
+          int rounds = 0) {
     const char* folder = std::getenv("STARTOPIA_SHOTS");
     if (!folder) return;
     const auto copy = StationPlay::load(game_dir + "/app", play.save());
     copy->set_layout(make_layout(640, 480, 0, true, false));
     copy->deck = Deck::kMid;
+    step_until(copy->world, rounds, [] { return false; });  // the droid is not saved: it starts anew
     copy->camera.position = {(room.x + 1) * 256.0f, (room.y + 3) * 256.0f + 1500, -1700};
     copy->camera.yaw = 1792, copy->camera.pitch = 300;
     Image picture(kSceneWidth, kSceneHeight);
@@ -176,4 +179,62 @@ RE_TEST_DATA(a_drunk_sleeps_it_off_at_the_table) {
                      }),
           "and wakes up");
     check(world.peep(guest)->needs[kDrunkness] < 500, "once it has slept it off");
+}
+
+RE_TEST_DATA(the_pianist_plays_and_the_counters_steam_while_the_bar_works) {
+    for (const std::string type : {"cocktail_bar", "rough_bar", "beer_bar"}) {
+        StationPlay play(game_dir + "/app", 7, false, "English", 3u);
+        World& world = play.world;
+        world.lock(Deck::kMid, false);
+        world.energy.stored = 200000;
+        const RoomPlacement plan = planned(world, type);
+        world.add_room(plan, room_footprint(plan));
+        const size_t index = world.rooms().size() - 1;
+        const auto droid = [&]() -> std::string {
+            for (const Figure& f : figures(world, 0, Deck::kMid))
+                if (f.model == Figure::kPianist) return f.take;
+            return "";
+        };
+        const bool cocktail = type == "cocktail_bar";
+        play.deck = Deck::kMid;
+        play.camera.position = {(plan.x + 5) * 256.0f, (plan.y + 4) * 256.0f + 1500, -1700};
+        play.camera.yaw = 0, play.camera.pitch = 300;
+        check(step_until(world, 200, [&] { return world.rooms()[index].working(); }), "the " + type + " works");
+        check(counter_steams(world, Deck::kMid).size() == (cocktail ? 0u : 1u), "steam over its counter");
+        if (cocktail) {
+            world.step();
+            check(droid() == "turnon", "the droid starts up");
+            step_until(world, 12, [] { return false; });
+            check(droid() == "play", "and plays");
+            const Pianist before = pianist(world.rooms()[index], 0);
+            step_until(world, 250, [] { return false; });
+            const Pianist after = pianist(world.rooms()[index], 0);
+            check(before.at != after.at, "flying about");
+            check(after.at[0] >= plan.x && after.at[0] <= plan.x + plan.along && after.at[1] >= plan.y &&
+                      after.at[1] <= plan.y + plan.across,
+                  "inside its room");
+        } else {
+            check(droid().empty(), "no droid in the " + type);
+        }
+        check(play.room_loop_volume(type) > 0.5f, "its loop sounds");
+        check(read_file(game_dir + "/app/data/sfx/hi/sfx/facilities/" +
+                        (cocktail              ? "Cocktail Bar"
+                         : type == "rough_bar" ? "Rough Bar"
+                                               : "beer bar") +
+                        "/Loop.TFA")
+                      .size() > 0,
+              "from a file the game has");
+        shot(play, game_dir, plan, type + "_alive", type == "cocktail_bar" ? 250 : 150);
+
+        check(world.switch_room(index), "switched off");
+        check(step_until(world, 100, [&] { return !world.rooms()[index].working(); }), "it stops working");
+        check(counter_steams(world, Deck::kMid).empty(), "no steam");
+        check(play.room_loop_volume(type) == 0, "and no sound");
+        if (cocktail) {
+            check(droid() == "turnoff", "the droid shuts down");
+            const Pianist rest = pianist(world.rooms()[index], 0);
+            step_until(world, 30, [] { return false; });
+            check(droid() == "off" && pianist(world.rooms()[index], 0).at == rest.at, "and rests where it was");
+        }
+    }
 }

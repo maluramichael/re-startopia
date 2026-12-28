@@ -4,6 +4,7 @@
 #include <cmath>
 #include <vector>
 
+#include "world/effects.h"
 #include "world/world.h"
 
 namespace startopia {
@@ -24,6 +25,31 @@ constexpr BarPiece kBarPieces[] = {
     {"rough_bar_table", true, 0, {{0, -0.39f}, {0.39f, 0}, {0, 0.39f}, {-0.39f, 0}}},
     {"beer_bar_table", true, 0, {{-0.31f, -0.31f}, {0.31f, -0.31f}, {0.31f, 0.31f}, {-0.31f, 0.31f}}},
     {"cocktail_bar_table", true, 0, {{0, -0.39f}, {0.39f, 0}, {0, 0.39f}, {-0.39f, 0}}}};
+
+// Where the steam leaves a counter, from the point its model turns about, before it is turned: x and y in cells, the
+// height in model units (the exe, 0x44F0A0). It looks for the rough and the beer bar's counter only.
+struct Tap {
+    const char* type;
+    float x, y, height;
+};
+constexpr Tap kTaps[] = {{"rough_bar_bar", -152 / 256.0f, -24 / 256.0f, 748}, {"beer_bar_bar", -100 / 256.0f, 0, 496}};
+
+// The droid flies from one place of its room to the next in so many rounds (the exe, 0x450520: PIANOBOT_SPEED times
+// ten a round).
+constexpr int kFlight = 100;
+
+// Where its flight number n ends, and how it is turned there: anywhere in the room, up to 45 degrees or so either way
+// (the exe, 0x4503A0). assumption: the original draws this from its common dice; a picture must not use ours.
+Pianist flight_end(const Room& room, int n) {
+    const float along = static_cast<float>(room.size.along), across = static_cast<float>(room.size.across);
+    Pianist out{{room.at.x + along / 2, room.at.y + across / 2}, room.at.quarter_turns * 512};
+    if (n <= 0) return out;  // it starts in the middle
+    Random random{static_cast<uint32_t>(n) * 2654435761u + static_cast<uint32_t>(room.at.x * 64 + room.at.y)};
+    out.at[0] += static_cast<float>(random.next(1023) - 512) / 1024 * along;
+    out.at[1] += static_cast<float>(random.next(1023) - 512) / 1024 * across;
+    out.heading += random.next(511) - 255;
+    return out;
+}
 
 // A need below this ends the visit (the exe, 0x450CC0); the mind and fun do not count.
 constexpr int kUrgent = 3000;
@@ -78,6 +104,32 @@ int bar_seats(const Room& room) {
     const auto pieces = std::count_if(room.at.fittings.begin(), room.at.fittings.end(),
                                       [](const Fitting& f) { return bar_piece(f.type); });
     return static_cast<int>(pieces) * World::kBarSeats;
+}
+
+void tell_pianist(Room& room, int round) {
+    if (room.working() != room.playing) room.playing = !room.playing, room.switched = round;
+    room.played += room.playing;
+}
+
+Pianist pianist(const Room& room, float fraction) {
+    const float flown = static_cast<float>(room.played) + (room.playing ? fraction : 0);
+    const int n = static_cast<int>(flown) / kFlight;
+    // Slow off and slow in.
+    const float way = (1 - std::cos((flown / kFlight - static_cast<float>(n)) * 3.14159265f)) / 2;
+    const Pianist from = flight_end(room, n), to = flight_end(room, n + 1);
+    return {{from.at[0] + (to.at[0] - from.at[0]) * way, from.at[1] + (to.at[1] - from.at[1]) * way},
+            from.heading + static_cast<int>(std::lround(static_cast<float>(to.heading - from.heading) * way))};
+}
+
+std::optional<Vec3> counter_steam(const Room& room) {
+    if (!room.working()) return std::nullopt;
+    for (const Fitting& piece : room.at.fittings)
+        for (const Tap& tap : kTaps) {
+            if (piece.type != tap.type) continue;
+            const std::array<float, 2> from = turned(tap.x, tap.y, piece.quarter_turns), centre = bar_point(piece);
+            return Vec3{centre[0] + from[0], centre[1] + from[1], tap.height};
+        }
+    return std::nullopt;
 }
 
 std::array<float, 2> World::bar_position(const Peep& p) const {

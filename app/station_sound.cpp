@@ -70,6 +70,12 @@ void StationSound::update(const StationPlay& station, double time) {
     loop(temple_, "hi/sfx/facilities/temple/temple.TFA", station.temple_volume());
     loop(stones_, "hi/sfx/facilities/temple/StoneLoop.TFA", station.stone_volume());
     loop(shutters_, "hi/sfx/facilities/viewing gallery/DoorMoving.TFA", station.shutter_volume());
+    // The exe, 0x6B29B0: a room plays its loop as long as it works. Only the bars' are built.
+    constexpr const char* kBarLoops[][2] = {{"rough_bar", "hi/sfx/facilities/Rough Bar/Loop.TFA"},
+                                            {"cocktail_bar", "hi/sfx/facilities/Cocktail Bar/Loop.TFA"},
+                                            {"beer_bar", "hi/sfx/facilities/beer bar/Loop.TFA"}};
+    for (size_t i = 0; i < bars_.size(); ++i)
+        loop(bars_[i], kBarLoops[i][1], station.room_loop_volume(kBarLoops[i][0]));
 
     for (auto& [file, voice] : ambient_)
         if (!voice.playing()) plan_.ended(file);
@@ -97,6 +103,7 @@ void StationSound::leave() {
     reading_ = {};
     ambient_.clear();
     quake_.stop(), meteor_.stop(), temple_.stop(), stones_.stop(), shutters_.stop();
+    for (Voice& bar : bars_) bar.stop();
 }
 
 }  // namespace startopia

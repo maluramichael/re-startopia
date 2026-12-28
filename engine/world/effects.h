@@ -85,6 +85,8 @@ public:
     // 0.
     void treatment(const Camera& camera, const Vec3& droid, const Vec3& foot, float height, float radius, float left,
                    std::vector<Triangle>& out) const;
+    // The puffs that rise from a bar's counter; round: counts on between two.
+    void steam(const Camera& camera, const Vec3& mouth, float round, std::vector<Triangle>& out) const;
     // The energy on its way from the arm to the collector's ball, so many rounds after the shot.
     static constexpr float kShotRounds = 10, kShotTrail = 11;
     void shot(const Camera& camera, const Vec3& from, const Vec3& collector, float age,

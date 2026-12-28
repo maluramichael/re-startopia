@@ -1050,6 +1050,8 @@ struct StationScene::Parts {
     Model prison;
     std::vector<std::vector<const Image*>> prison_pictures;  // per mesh and submesh
     std::vector<MedidroidPose> droids;
+    std::vector<Vec3> steam;
+    float steam_round = 0;
     Mesh droid;
     std::vector<const Image*> droid_pictures;
 
@@ -1096,7 +1098,8 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
                                           {"", "policescutter.SSM", "scut"},
                                           {"gunner/", "gunner.SSM", "gunner body"},
                                           {"", "penance suit.ssm", "body"},  // the others are boxes of its skeleton
-                                          {"memau/", "memau.SSM", ""}};
+                                          {"memau/", "memau.SSM", ""},
+                                          {"droids/", "piano.SSM", "piano"}};  // so are these
     for (int i = 0; i < Figure::kModels; ++i) {
         const auto& [folder, file, only] = kActors[i];
         Model& model = parts_->actors[i] = load_ssm(read_file(parts_->data + folder + file));
@@ -1447,6 +1450,21 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
         arrive(s, figure);
         out.push_back(figure);
     }
+    // The cocktail bar's pianist floats about its room and plays while the bar works.
+    for (const Room& room : world.rooms()) {
+        if (room.at.type != "cocktail_bar" || room.at.deck != deck || !room.built()) continue;
+        const Pianist at = pianist(room, fraction);
+        Figure figure;
+        figure.model = Figure::kPianist, figure.key = "cocktailbar";
+        figure.position = {at.at[0] * kCellSize, at.at[1] * kCellSize, 0};
+        figure.heading = at.heading & 2047;
+        // The takes: turnon 31 pictures, turnoff 46, 30 a second.
+        const float since = (static_cast<float>(world.round() - room.switched) + fraction) / World::kRoundsPerSecond;
+        const bool switching = since < (room.playing ? 31 : 46) / 30.0f;
+        if (switching) figure.since = since;
+        figure.take = room.playing ? (switching ? "turnon" : "play") : (switching ? "turnoff" : "off");
+        out.push_back(figure);
+    }
     // A Security Column sits closed until it has its eye on somebody, comes out, turns after it and shoots.
     for (const Room& room : world.rooms()) {
         if (room.at.type != "gunner" || room.at.deck != deck || !room.built()) continue;
@@ -1721,6 +1739,15 @@ std::vector<RangeRing> range_rings(const World& world, const std::vector<Ghost>&
     return out;
 }
 
+std::vector<Vec3> counter_steams(const World& world, Deck deck) {
+    std::vector<Vec3> out;
+    for (const Room& room : world.rooms())
+        if (room.at.deck == deck)
+            if (const std::optional<Vec3> at = counter_steam(room))
+                out.push_back({at->x * kCellSize, at->y * kCellSize, -at->z});
+    return out;
+}
+
 std::vector<MedidroidPose> medidroids(const World& world, float fraction, Deck deck) {
     std::vector<MedidroidPose> out;
     const auto units = [](const std::array<int, 3>& p) {
@@ -1931,6 +1958,10 @@ std::vector<HoldPose> cargo_holds(const World& world, float fraction, Deck deck)
 
 void StationScene::sort(std::vector<HoldPose> holds) {
     parts_->sorting = std::move(holds);
+}
+
+void StationScene::steam(std::vector<Vec3> mouths, float round) {
+    parts_->steam = std::move(mouths), parts_->steam_round = round;
 }
 
 void StationScene::treat(std::vector<MedidroidPose> medidroids) {
@@ -3127,6 +3158,7 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
         parts_->effects->shot(camera, {then[0].x + then[1].x, then[0].y + then[1].y, then[0].z + then[1].z},
                               *pose.collector, pose.since, out);
     }
+    for (const Vec3& mouth : parts_->steam) parts_->effects->steam(camera, mouth, parts_->steam_round, out);
     for (const Fitting& piece : parts_->charts)
         if (const MedidroidPose* const pose = parts_->droid_of(piece))
             parts_->effects->treatment(camera, pose->at, pose->patient, static_cast<float>(pose->height),

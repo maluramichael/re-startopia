@@ -88,6 +88,7 @@ struct Figure {
         kColumn,  // the Security Column
         kSuit,    // a penitent
         kMemau,
+        kPianist,  // the droid of the cocktail bar
         kModels
     };
     Vec3 position;               // grid coordinates
@@ -185,6 +186,8 @@ struct MedidroidPose {
 };
 // Likewise those of a deck.
 std::vector<MedidroidPose> medidroids(const World& world, float fraction, Deck deck = Deck::kSub);
+// Where the steam rises over the counters of that deck, grid coordinates.
+std::vector<Vec3> counter_steams(const World& world, Deck deck);
 
 // The droid and barrier of a cargo hold as they are drawn at one moment, in the frame of the hold's model.
 struct HoldPose {
@@ -284,6 +287,8 @@ public:
     void unpack(std::vector<CratePose> crates);
     // Likewise the droids of the sick bays.
     void treat(std::vector<MedidroidPose> medidroids);
+    // The steam over the counters of the bars, and the round, which counts on between two.
+    void steam(std::vector<Vec3> mouths, float round);
     // And of the cargo holds; one that is not named here has its droid and barrier where they were built.
     void sort(std::vector<HoldPose> holds);
     // And of the brigs; without it their cells stand open and the fences are off.
