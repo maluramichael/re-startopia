@@ -1,0 +1,179 @@
+// The Rough, Cocktail and Beer Bar: bought, set down, furnished and used by guests who drink at the counter and at a
+// table (docs/mechanik.md, "Bars").
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+#include <re/test.h>
+
+#include "gfx/bmp.h"
+#include "gfx/layout.h"
+#include "station_play.h"
+#include "world/mission_run.h"
+#include "world/station.h"
+#include "world/world.h"
+
+using namespace startopia;
+using re::test::check;
+
+namespace {
+
+struct Sold {
+    const char* type;
+    int room, counter, table;  // what the class data asks for the plans, the counter and the table
+};
+constexpr Sold kBars[] = {
+    {"rough_bar", 6000, 1000, 500}, {"cocktail_bar", 10000, 2000, 1000}, {"beer_bar", 8000, 1500, 750}};
+
+// A bar of ten by eight with its counter in the west and a table in the east, where there is room for one.
+RoomPlacement planned(const World& world, const std::string& type) {
+    const Span span = world.span(Deck::kMid);
+    for (int y = 2; y < 20; ++y)
+        for (int x = span.first_cell() + 1; x < span.end_cell() - 1; ++x) {
+            RoomPlacement room{type, x, y, Deck::kMid, 0};
+            room.along = 10, room.across = 8;
+            if (!world.can_place(room)) continue;
+            room.fittings = {{"door", x + 4, y + 7, 2},
+                             {type + "_bar", x + 3, y + 4, 0},
+                             {type + "_table", x + 8, y + 3, 0},
+                             {"clock", x + 8, y, 0}};
+            return room;
+        }
+    check(false, "somewhere the bar fits");
+    return {};
+}
+
+void add_scuzzers(World& world) {
+    const int x = world.span(Deck::kSub).first_cell() + 6;
+    for (int i = 0; i < 4; ++i) {
+        world.buffer.push_back({"scutter_crate", "1", 0, 0, Deck::kSub, 0});
+        check(world.unpack(world.buffer.size() - 1, x + i, 16, Deck::kSub, 0), "a scuzzer");
+    }
+}
+
+int add_guest(World& world, const char* race) {
+    Guest who;
+    who.race = race;
+    who.needs.fill(kNeedMost);
+    who.needs[kFun] = 100;
+    who.needs[kDrunkness] = 0;
+    who.at = {{world.span(Deck::kSub).first_cell() + 14, 20}};
+    world.add_peep(who);
+    return world.peeps().back().number;
+}
+
+template <class Done>
+bool step_until(World& world, int rounds, Done done) {
+    for (int i = 0; i < rounds && !done(); ++i)
+        world.energy.stored = std::max(world.energy.stored, 100000), world.step();
+    return done();
+}
+
+bool drinking(World& world, int number) {
+    const Peep* p = world.peep(number);
+    return p && p->job == Peep::Job::kUse && world.seated(*p);
+}
+
+bool at_table(World& world, int number) {
+    if (!drinking(world, number)) return false;
+    const Peep& p = *world.peep(number);
+    return bar_table(world.rooms()[static_cast<size_t>(p.target)].at.fittings[static_cast<size_t>(p.place)].type);
+}
+
+// A picture of the bar, into the folder STARTOPIA_SHOTS names, as the game shows the saved station.
+void shot(StationPlay& play, const std::string& game_dir, const RoomPlacement& room, const std::string& name) {
+    const char* folder = std::getenv("STARTOPIA_SHOTS");
+    if (!folder) return;
+    const auto copy = StationPlay::load(game_dir + "/app", play.save());
+    copy->set_layout(make_layout(640, 480, 0, true, false));
+    copy->deck = Deck::kMid;
+    copy->camera.position = {(room.x + 1) * 256.0f, (room.y + 3) * 256.0f + 1500, -1700};
+    copy->camera.yaw = 1792, copy->camera.pitch = 300;
+    Image picture(kSceneWidth, kSceneHeight);
+    draw_scene(copy->view(copy->world.round() / double{World::kRoundsPerSecond} + 0.1, false).triangles, picture);
+    check(write_bmp(std::string(folder) + "/" + name + ".bmp", picture), "write the picture");
+}
+
+}  // namespace
+
+RE_TEST_DATA(bars_are_bought_built_and_serve_their_guests) {
+    for (const Sold& bar : kBars) {
+        const std::string type = bar.type;
+        StationPlay play(game_dir + "/app", 7, false, "English", 3u);
+        World& world = play.world;
+        world.lock(Deck::kMid, false);
+        world.energy.stored = 200000;
+        check(world.list_price("hard_plan_crate", type) == bar.room, "the plans of the " + type);
+        check(world.list_price("furniture_plan_crate", type + "_bar") == bar.counter, "its counter");
+        check(world.list_price("furniture_plan_crate", type + "_table") == bar.table, "and table");
+        check(play.script.read(world, type + "_count") == 0, "none yet");
+        world.discover("@" + type);
+        const auto sold = world.products();
+        check(std::any_of(sold.begin(), sold.end(), [&](const Product& p) { return p.content == type; }),
+              "the factory makes crates of it once it is known");
+
+        const RoomPlacement plan = planned(world, type);
+        RoomPlacement narrow = plan;
+        narrow.along = 5;
+        check(!world.can_place(narrow), "never under six cells a side");
+        add_scuzzers(world);
+        world.buffer.push_back({"hard_plan_crate", type, 0, 0, Deck::kSub, 0});
+        check(world.build(world.buffer.size() - 1, plan), "the " + type + " is set down and furnished");
+        const size_t index = world.rooms().size() - 1;
+        check(step_until(world, 6000, [&] { return world.rooms()[index].built(); }), "the scuzzers build it");
+        check(play.script.read(world, type + "_count") == 1, "the scripts count it");
+
+        const int guest = add_guest(world, "salt_hog");
+        check(step_until(world, 3000, [&] { return drinking(world, guest); }), "a bored salt hog takes a seat");
+        const int money = world.peep(guest)->money;
+        const int fun = world.peep(guest)->needs[kFun], food = world.peep(guest)->needs[kNourishment];
+        step_until(world, 60, [] { return false; });
+        check(drinking(world, guest), "it stays");
+        check(world.peep(guest)->needs[kFun] > fun, "it is fun");
+        check(world.peep(guest)->needs[kNourishment] < food, "but no meal");
+        check(world.peep(guest)->money == money, "it pays when it goes");
+
+        for (const char* race : {"grey", "gor", "zedem_monk", "siren", "targ", "karmarama"}) add_guest(world, race);
+        step_until(world, 400, [] { return false; });
+        {
+            const auto copy = StationPlay::load(game_dir + "/app", play.save());
+            check(copy->script.read(copy->world, type + "_count") == 1, "a saved game keeps the bar");
+            const Peep *was = world.peep(guest), *is = copy->world.peep(guest);
+            check(is && is->job == was->job && is->place == was->place && is->charge == was->charge &&
+                      is->act == was->act && is->spot == was->spot,
+                  "and the guest on its seat");
+        }
+        shot(play, game_dir, plan, type);
+
+        world.peep(guest)->needs[kSleep] = 100;
+        check(step_until(world, 300, [&] { return world.peep(guest)->job != Peep::Job::kUse; }),
+              "tired, it leaves the bar");
+        check(world.peep(guest)->money < money, "and has paid");
+    }
+}
+
+RE_TEST_DATA(a_drunk_sleeps_it_off_at_the_table) {
+    StationPlay play(game_dir + "/app", 7, false, "English", 3u);
+    World& world = play.world;
+    world.lock(Deck::kMid, false);
+    world.energy.stored = 200000;
+    const RoomPlacement room = planned(world, "beer_bar");
+    world.add_room(room, room_footprint(room));
+    const int guest = add_guest(world, "salt_hog");
+    check(step_until(world, 6000, [&] { return at_table(world, guest); }), "sooner or later it sits at the table");
+    // Enough to drink, nothing to go home for.
+    world.peep(guest)->needs.fill(kNeedMost);
+    world.peep(guest)->needs[kDrunkness] = 2000;
+    check(step_until(world, 100, [&] { return world.peep(guest)->act == Peep::kBarAsleep; }), "it passes out");
+    shot(play, game_dir, room, "drunk");
+    check(step_until(world, 3000,
+                     [&] {
+                         world.peep(guest)->needs[kSleep] = world.peep(guest)->needs[kNourishment] =
+                             world.peep(guest)->needs[kToilet] = kNeedMost;
+                         return world.peep(guest)->act != Peep::kBarAsleep;
+                     }),
+          "and wakes up");
+    check(world.peep(guest)->needs[kDrunkness] < 500, "once it has slept it off");
+}

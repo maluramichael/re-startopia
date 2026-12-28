@@ -150,6 +150,10 @@ bool room_scalable(const std::string& type);
 bool room_is_furniture(const std::string& type);
 // The row of the moods files a passing peep gets from admiring this piece, nullptr: nobody stops for it.
 const char* admired_mood(const std::string& type);
+// The Rough, Cocktail or Beer Bar.
+bool bar_room(const std::string& type);
+// The least side of a room of free size, 0: only the mission's ROOM_MIN_SIZE counts.
+int room_least(const std::string& type);
 // The stars of a hotel, 1 for the motel, 0: no hotel.
 int hotel_stars(const std::string& type);
 // Whether it has to stand at one of the two long walls of the hull, its back to it (the exe's flag 8).

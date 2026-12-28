@@ -39,7 +39,7 @@ constexpr Gauge kGauges[] = {{World::kCargoFood, {0x1a, 0x1e, 6, 37}, 246},
 
 // Only the rooms of the engine; the collector, the laboratory and so on have none or one that is not built.
 const Upper* upper_of(const std::string& type) {
-    if (type == "port" || type == "lavotron" || type == "love_nest") return &kPricePanel;
+    if (type == "port" || type == "lavotron" || type == "love_nest" || bar_room(type)) return &kPricePanel;
     if (type == "berth" || hotel_stars(type)) return &kBerthPanel;
     if (type == "vendor") return &kVendorPanel;
     if (type == "sick_bay" || type == "shop_general" || type == "shop_music") return &kShopPanel;

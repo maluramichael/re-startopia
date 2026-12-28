@@ -105,7 +105,7 @@ int offered(const MissionRun& script, const std::string& type, const std::string
 std::optional<RoomPlacement> room_plan(const World& world, const std::string& type, Deck deck, int from_row) {
     if (type == "brig") return deck == Deck::kSub ? brig_plan(world, 5) : std::nullopt;
     RoomPlacement room{type, 0, 0, deck, 0};
-    if (room_scalable(type)) room.along = room.across = 5;
+    if (room_scalable(type)) room.along = room.across = std::max(5, room_least(type));
     if (type == "laboratory") room.along = 8;
     // One that stands at a long wall may have the near one, at row 0.
     for (room.y = room_at_wall(type) ? 0 : std::max(1, from_row); room.y < kSegmentCellsAcross - 1; ++room.y)
@@ -122,7 +122,10 @@ std::optional<RoomPlacement> room_plan(const World& world, const std::string& ty
                     for (int i = 1; i < room.along; ++i)
                         room.fittings.push_back({"lab_bench", room.x + i, room.y + 4, 2});
                     room.fittings.push_back({piece, room.x + 4, room.y + 1, 0});
-                } else if (piece == "love_chair")
+                } else if (bar_room(type))
+                    // ponytail: only the counter; a room of six has no place for a table beside it.
+                    room.fittings.push_back({piece, room.x + 3, room.y + 3, 0});
+                else if (piece == "love_chair")
                     room.fittings.insert(room.fittings.end(), {{piece, room.x + 1, room.y + 3, 0},
                                                                {"love_bench", room.x + 4, room.y + 1, 0}});
                 else if (piece == "bunk")

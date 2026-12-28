@@ -63,6 +63,16 @@ bool sound(const RoomPlacement& room, const std::vector<Fitting>& fittings) {
 std::vector<std::array<int, 2>> fitting_cells(const Fitting& piece, bool floor_only) {
     std::vector<std::array<int, 2>> local{{0, 0}};
     if (piece.type == "bunk" || piece.type == "love_chair") local.push_back({0, 1});
+    // The tables of the bars three by three around their own cell, the counters five by five, the rough bar's four
+    // by three around a corner (the exe, 0x412CF0).
+    const auto block = [&](int west, int north, int east, int south) {
+        local.clear();
+        for (int y = north; y <= south; ++y)
+            for (int x = west; x <= east; ++x) local.push_back({x, y});
+    };
+    if (bar_table(piece.type)) block(-1, -1, 1, 1);
+    if (piece.type == "beer_bar_bar" || piece.type == "cocktail_bar_bar") block(-2, -2, 2, 2);
+    if (piece.type == "rough_bar_bar") block(-2, -1, 1, 1);
     // Two by two cells and the strip in front of its door.
     if (piece.type == "cell") local = {{0, 0}, {1, 0}, {0, 1}, {1, 1}, {0, 2}, {1, 2}};
     if (piece.type == "health_charts") local = {{0, 0}, {-1, 0}, {0, 1}};
@@ -88,8 +98,11 @@ std::vector<std::array<int, 2>> fitting_cells(const Fitting& piece, bool floor_o
 // corner between its first four cells, for every other piece here the middle of its own one.
 std::array<int, 2> fitting_pointer(const Fitting& piece) {
     static constexpr std::array<int, 2> kBehindPivot[4] = {{1, 1}, {0, 1}, {0, 0}, {1, 0}};
-    if (piece.type != "cell") return {piece.x, piece.y};
-    const std::array<int, 2>& step = kBehindPivot[piece.quarter_turns & 3];
+    // The rough bar's counter has its corner before its own cell, the brig's cell behind it.
+    static constexpr std::array<int, 2> kBeforePivot[4] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+    if (piece.type != "cell" && piece.type != "rough_bar_bar") return {piece.x, piece.y};
+    const auto& steps = piece.type == "cell" ? kBehindPivot : kBeforePivot;
+    const std::array<int, 2>& step = steps[piece.quarter_turns & 3];
     return {piece.x + step[0], piece.y + step[1]};
 }
 
@@ -190,6 +203,8 @@ std::vector<std::string> room_furniture(const std::string& room) {
                 "analysis_bin", "clock",     "teevee",      "lavalamp"};
     // The chair is the Siren's, the benches are for her guests.
     if (room == "love_nest") return {"love_chair", "love_bench", "clock", "teevee", "lavalamp"};
+    // A counter and tables, "rough_bar_bar" and "rough_bar_table".
+    if (bar_room(room)) return {room + "_bar", room + "_table", "clock", "teevee", "lavalamp"};
     return {};
 }
 
@@ -258,7 +273,8 @@ bool World::can_place(const RoomPlacement& at) const {
         return false;
     const Footprint f = room_footprint(at);
     if (room_scalable(at.type)) {
-        const int least = data_.number("ROOM_MIN_SIZE"), most = data_.number("ROOM_MAX_SIZE");
+        const int least = std::max(data_.number("ROOM_MIN_SIZE"), room_least(at.type));
+        const int most = data_.number("ROOM_MAX_SIZE");
         if (f.along < least || f.across < least || f.along * f.across > most * most) return false;
     }
     // Inside one segment, a cell from its walls and from the ends of the deck.
@@ -510,9 +526,31 @@ void World::finished(const Room&) {
 
 int World::price(const RoomPlacement& plan, const std::vector<Fitting>& before) const {
     int total = 0;
-    for (const char* type : {"door", "bunk", "cell", "health_charts", "waiting_couch", "dispenser", "medi_bed",
-                             "x_ray_machine", "love_chair", "love_bench", "clock", "teevee", "lavalamp", "analysis_bin",
-                             "lab_bench", "workstation", "microscope", "matter_replicator", "projector"}) {
+    for (const char* type : {"door",
+                             "bunk",
+                             "cell",
+                             "health_charts",
+                             "waiting_couch",
+                             "dispenser",
+                             "medi_bed",
+                             "x_ray_machine",
+                             "love_chair",
+                             "love_bench",
+                             "clock",
+                             "teevee",
+                             "lavalamp",
+                             "analysis_bin",
+                             "lab_bench",
+                             "workstation",
+                             "microscope",
+                             "matter_replicator",
+                             "projector",
+                             "rough_bar_bar",
+                             "rough_bar_table",
+                             "cocktail_bar_bar",
+                             "cocktail_bar_table",
+                             "beer_bar_bar",
+                             "beer_bar_table"}) {
         const auto of = [&](const std::vector<Fitting>& list) {
             return static_cast<int>(
                 std::count_if(list.begin(), list.end(), [&](const Fitting& f) { return f.type == type; }));
@@ -670,14 +708,15 @@ std::vector<Product> World::products() const {
     if (knows("@scutter_level2")) out.push_back({"scutter_crate", "2", 0});
     if (knows("@police_scutter")) out.push_back({"scutter_crate", kPoliceScutter, 0});
     for (const char* room :
-         {"vendor",     "lavotron",       "berth",           "sick_bay",       "satcom",      "dry_dock",
-          "workshop",   "cargo_bay",      "hotel_one",       "hotel_two",      "hotel_three", "shop_general",
-          "shop_music", "love_nest",      "charger",         "collector_node", "collector",   "port",
-          "recycler",   "laboratory",     "securitycontrol", "brig",           "gunner",      "plaza_bench",
-          "plaza_lamp", "viewing_gallery"})
+         {"vendor",     "lavotron",        "berth",           "sick_bay",       "satcom",      "dry_dock",
+          "workshop",   "cargo_bay",       "hotel_one",       "hotel_two",      "hotel_three", "shop_general",
+          "shop_music", "love_nest",       "charger",         "collector_node", "collector",   "port",
+          "recycler",   "laboratory",      "securitycontrol", "brig",           "gunner",      "plaza_bench",
+          "plaza_lamp", "viewing_gallery", "rough_bar",       "cocktail_bar",   "beer_bar"})
         if (knows("@" + tech_name(room))) out.push_back({"hard_plan_crate", room, 0});
     for (const char* piece : {"lab_bench", "workstation", "microscope", "health_charts", "dispenser", "medi_bed",
-                              "bunk", "love_chair", "litter_bin"})
+                              "bunk", "love_chair", "litter_bin", "rough_bar_bar", "rough_bar_table",
+                              "cocktail_bar_bar", "cocktail_bar_table", "beer_bar_bar", "beer_bar_table"})
         if (knows("@" + tech_name(piece))) out.push_back({"furniture_plan_crate", piece, 0});
     for (Product& p : out) {
         const char* percent = p.type == "scutter_crate"     ? "CARGO_BUILD_SCUTTER_PERCENT"

@@ -724,25 +724,39 @@ const char* lab_model(const std::string& piece) {
     return nullptr;
 }
 
+// The bars' models.
+const char* bar_folder(const std::string& room) {
+    return room == "rough_bar" ? "rough bar/" : room == "beer_bar" ? "bbar/" : "plazabar/";
+}
+const char* bar_file(const std::string& room) {
+    return room == "rough_bar" ? "divebar new.SSM" : room == "beer_bar" ? "bbar new.SSM" : "plazabar new.SSM";
+}
+
 // A room of free size is put together cell by cell from the pieces of one model, each made for one cell and the side
 // towards -y. Its floor lies lower than the station's.
 // medidroids: gets the health charts whose droid flies.
 void build_free(Builder& scene, const std::string& data, const RoomPlacement& room, std::vector<Fitting>& medidroids,
                 const FreeParts& parts) {
     const bool sick = room.type == "sick_bay", love = room.type == "love_nest", lab = room.type == "laboratory";
-    const std::string folder = data + (sick   ? "sickbay/"
+    const bool bar = bar_room(room.type);
+    const std::string folder = data + (bar    ? bar_folder(room.type)
+                                       : sick ? "sickbay/"
                                        : love ? "Love/"
                                        : lab  ? "lab/"
                                               : "bunk/"),
-                      file = sick   ? "sickbay double.SSM"
+                      file = bar    ? bar_file(room.type)
+                             : sick ? "sickbay double.SSM"
                              : love ? "love.SSM"
                              : lab  ? "lab new.SSM"
                                     : "bunk double.SSM";
     using Meshes = std::vector<std::string>;
-    const Meshes frame = sick || lab ? Meshes{"frame left", "frame right", "door left", "door right"}
-                         : love      ? Meshes{"frame"}
-                                     : Meshes{"doorframe", "door left", "door right"};
+    const Meshes frame = bar           ? Meshes{"door", "door left", "door right"}
+                         : sick || lab ? Meshes{"frame left", "frame right", "door left", "door right"}
+                         : love        ? Meshes{"frame"}
+                                       : Meshes{"doorframe", "door left", "door right"};
     const Meshes corner = love || lab ? Meshes{"corner in", "corner out"} : Meshes{"corner"};
+    // The bars' walls have one side only.
+    const Meshes wall = bar ? Meshes{"edge"} : Meshes{"wall in", "wall out"};
     const Footprint f = room_footprint(room);
     const auto at = [](int x, int y, int quarter_turns) {
         return Transform{{(x + 0.5f) * kCellSize, (y + 0.5f) * kCellSize, 0}, quarter_turns * 512.0f};
@@ -775,7 +789,16 @@ void build_free(Builder& scene, const std::string& data, const RoomPlacement& ro
             scene.model(folder, file, where, {"chair", "chair/floor"});
         else if (piece.type == "love_bench")
             scene.model(folder, file, where, {"bench", "bench/floor"});
-        else if (const char* own = lab_model(piece.type))
+        else if (bar && !extra) {
+            // Counter and table; the rough bar's counter turns about a corner of its cells.
+            Transform turning = where;
+            const std::array<float, 2> centre = bar_point(piece);
+            turning.offset = {centre[0] * kCellSize, centre[1] * kCellSize, 0};
+            if (bar_table(piece.type))
+                scene.model(folder, file, turning, {"table", "table/floor"});
+            else  // the beer and cocktail bar's counters carry signs and lights
+                scene.model(folder, file, turning, {"bar", "signs", "signs/signs01", "pillers"});
+        } else if (const char* own = lab_model(piece.type))
             scene.model(data + "lab/", own, where);
         else if (extra)
             furnish(scene, data, piece.type, where);
@@ -792,8 +815,7 @@ void build_free(Builder& scene, const std::string& data, const RoomPlacement& ro
                 const bool door = std::any_of(room.fittings.begin(), room.fittings.end(), [&](const Fitting& p) {
                     return p.type == "door" && p.x == x && p.y == y && p.quarter_turns % 4 == side;
                 });
-                if (door ? parts.doors : parts.shell)
-                    scene.model(folder, file, at(x, y, side), door ? frame : Meshes{"wall in", "wall out"});
+                if (door ? parts.doors : parts.shell) scene.model(folder, file, at(x, y, side), door ? frame : wall);
                 // The corner piece is made for north west; it closes the gap where this side meets the one before it.
                 if (parts.shell && edge[(side + 3) % 4]) scene.model(folder, file, at(x, y, side), corner);
             }
@@ -1264,6 +1286,40 @@ int towards(float dx, float dy) {
     return static_cast<int>(std::lround(std::atan2(-dx, dy) * 1024 / kPi)) & 2047;
 }
 
+// The models of the races name some takes of a bar otherwise, and not every race has them all: {take, others}.
+constexpr const char* kOtherTakes[][3] = {{"breathatbar", "breathingatbar", "barbreathing"},
+                                          {"drinkatbar", "drink", "drinkingatbar"},
+                                          {"orderdrink", "breathatbar", "Stand"},
+                                          {"chairbreathing", "sitting", "Stand"},
+                                          {"drinkbeer", "sitting", "Stand"},
+                                          {"talkleft", "chairbreathing", "sitting"},
+                                          {"drunksleep", "drunk", "sitting"}};
+
+// A guest of a bar: from the door to its seat, from one seat to the next, and out again.
+void in_bar(const World& world, const Peep& p, float fraction, Figure& figure) {
+    const std::array<float, 2> from = bar_start(p), to = world.inside(p);
+    const float done = std::min(1.0f, (p.busy + fraction) / static_cast<float>(std::max(1, world.walk_in(p))));
+    figure.position = {(from[0] + (to[0] - from[0]) * done) * kCellSize,
+                       (from[1] + (to[1] - from[1]) * done) * kCellSize, 0};
+    figure.heading = towards(to[0] - from[0], to[1] - from[1]);
+    figure.take = "Walk";
+    const Room& room = world.rooms()[static_cast<size_t>(p.target)];
+    if (done < 1 || p.act == Peep::kBarLeaves || p.place < 0 || p.place >= static_cast<int>(room.at.fittings.size()))
+        return;
+    const Fitting& piece = room.at.fittings[static_cast<size_t>(p.place)];
+    const std::array<float, 2> centre = bar_point(piece);
+    figure.heading = towards(centre[0] - to[0], centre[1] - to[1]);
+    if (bar_table(piece.type))
+        figure.take = p.act == Peep::kBarAsleep   ? "drunksleep"
+                      : p.act == Peep::kBarDrinks ? "drinkbeer"
+                      : p.act == Peep::kBarTalks  ? "talkleft"
+                                                  : "chairbreathing";
+    else
+        figure.take = p.act == Peep::kBarDrinks   ? "drinkatbar"
+                      : p.act == Peep::kBarOrders ? "orderdrink"
+                                                  : "breathatbar";
+}
+
 // Doctor or patient in a sick bay: on the way to a piece, or at it.
 void in_bay(const World& world, const Peep& p, float fraction, Figure& figure) {
     const std::array<float, 2> at = world.inside(p), to = world.bay_spot(p, p.place), from = world.bay_spot(p, p.came);
@@ -1473,6 +1529,8 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
                 figure.position.z -= 20 * up;
                 figure.heading = (figure.heading + static_cast<int>(64 * up)) & 2047;
             }
+        } else if (bar_room(room)) {
+            in_bar(world, p, fraction, figure);
         } else if (room == "securitycontrol" || room == "brig" || room == "love_nest" || room == "viewing_gallery") {
             // To its seat or into the cell, where it stays in sight until the door is shut, and out again.
             const std::array<float, 2> to = world.inside(p);
@@ -2873,6 +2931,16 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
                 return !mesh.animation.joints.empty() && !has_take(mesh.animation, take);
             }))
             take = "Stand";
+        const auto lacks = [&](const char* wanted) {
+            return std::any_of(model.meshes.begin(), model.meshes.end(), [&](const Mesh& mesh) {
+                return !mesh.animation.joints.empty() && !has_take(mesh.animation, wanted);
+            });
+        };
+        for (const auto& others : kOtherTakes)
+            if (std::strcmp(take, others[0]) == 0 && lacks(take)) {
+                take = !lacks(others[1]) ? others[1] : !lacks(others[2]) ? others[2] : "Stand";
+                break;
+            }
         size_t first = 0;
         for (const Mesh& mesh : model.meshes) {
             const std::vector<const Image*> pictures(

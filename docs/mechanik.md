@@ -235,6 +235,20 @@ Vermutet oder vereinfacht:
 - Besucher mit Fun unter `CUTOFF_BORED` gehen hin, wie in die anderen Räume.
 - Hinter dem Fenster steht ein festes Sternenbild; das Original lässt die Sterne unendlich weit wirken.
 
+### Bars
+
+| Rule | Source |
+|---|---|
+| Rough, Cocktail and Beer Bar: rooms 32, 33, 34, entertainment deck, free size from 6 x 6, running costs and prices of `[ROOM Rough Bar]` and so on | proven: room table of the exe, class data |
+| Each has a counter and a table of one race (Spoodian, Flegicali, Hurbish): tables 3 x 3 cells, the counters of the beer and cocktail bar 5 x 5, the rough bar's 4 x 3 around a corner; four seats each | proven: shapes 0x412CF0, seats 0x450050 and 0x4517B0 |
+| A guest takes any free seat. Now and then (one in 32) it goes from the counter to a table or back. It stays until body, soul, love, food, sleep or lavotron is below 3000, then pays once | proven: goal 0x450E00, 0x450CC0 |
+| While seated it gets the row of `MOOD_INC_..._BAR`: fun, but it loses food. At a table a drink is `MOOD_INC_BOOZING` | proven: 0x450E00, moods file |
+| With more than 1000 of drink it passes out at the table and rests (`MOOD_INC_RESTING`) until below 500 | proven: 0x450E00 |
+| A worn out bar uses the `_FAULTY` row | assumption: from `ROOM_DETERIORATION_START` on; the original draws anew every few minutes above `ROOM_DAMAGE_CUTOFF` whether the bar is faulty |
+| What a guest does at its seat lasts 12 rounds, and who has something urgent does not start for a bar | assumption |
+
+Not built: the pianist droid of the cocktail bar, the particles over the counters, the bars' sounds.
+
 ## Sandbox, Tutorial, Mehrspieler
 
 ### Sandbox

@@ -812,6 +812,10 @@ Assumed: the disguise a spy arrives in. Missing: what was discovered in earlier 
 
 `world/gallery.cpp`: the shutters (`Room::shutter`) and a visit (`World::gaze`). Shutters and stars lie beyond the hull, so the station cuts a window into the wall behind a gallery (`cut_window` in `world/station.cpp`). The statue of Father Zeodorus is a piece of furniture like the bench: a room of one cell. Tests: `tests/gallery_test.cpp`.
 
+## Bars
+
+`world/bar.cpp`: seats and the round of a guest (`World::drink`). `Peep::place` is the counter or table, `charge` the seat, `act` what it does there and `spot` where its walk inside the bar started, so saved games need no field of their own. The rules are in `docs/mechanik.md`, "Bars". Tests: `tests/bar_test.cpp`; with `STARTOPIA_SHOTS` set they write pictures.
+
 ## Events
 
 `world/disasters`, with dice of its own (`World::fall_`). The scripts call it with `meteor_shower`, `quake` and `evacuate`; `disasters_*` checks each, and that the sandbox rule "Never" leaves the station whole.

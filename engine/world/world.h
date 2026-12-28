@@ -294,6 +294,8 @@ struct Peep : Talker {
         kBuildTemple,
         kRomp  // a visit to the bio deck
     };
+    // What somebody in a bar is at (bar.cpp), in act: it is at its seat or has yet to walk there.
+    enum InBar { kBarSits, kBarOrders, kBarDrinks, kBarTalks, kBarAsleep, kBarLeaves };
     // What somebody in the Star Temple is at (temple.cpp): a visitor, anybody on the way out, a monk, a penitent.
     enum Act { kVisits, kLeaves, kWanders, kComes, kBlesses, kFetches, kPuts, kPraises, kKneels };
     enum Spy { kNoSpy, kAssassin, kSaboteur };
@@ -352,6 +354,13 @@ constexpr const char* kPenitent = "penance_suit";
 constexpr int kTempleStones = 12, kTempleVisitors = 4;
 // A new temple's altar comes down from the sky within so many rounds (the exe, 0x47AB10 and 0x47B940).
 constexpr int kTempleDescent = 128;
+// The bars (bar.cpp). Where the model of a counter or a table stands, in cells; whether it is a table; how many
+// seats a bar has; whether a need is so low that nobody stays; where the walk to or from a seat has started.
+std::array<float, 2> bar_point(const Fitting& piece);
+bool bar_table(const std::string& type);
+int bar_seats(const Room& room);
+bool in_a_hurry(const Peep& p);
+std::array<float, 2> bar_start(const Peep& p);
 // The places before the window of a Viewing Gallery, and where one is, in cells.
 constexpr int kGalleryPlaces = 6;
 std::array<float, 2> gallery_place(const Room& room, int place);
@@ -814,6 +823,9 @@ public:
     // Where a peep that has gone into its room ends up, in cells, and the rounds it takes to walk there.
     std::array<float, 2> inside(const Peep& p) const;
     int walk_in(const Peep& p) const;
+    // Somebody in a bar that has reached its seat.
+    bool seated(const Peep& p) const;
+    static constexpr int kBarSeats = 4;  // of a counter and of a table
     // Somebody that has just come out of the lift.
     bool appearing(const Walker& w) const { return round_ - w.lift.round < kAppearRounds; }
     // Where a patient or a doctor is at that piece of the sick bay it is in, in cells; -1: outside.
@@ -1017,6 +1029,14 @@ private:
     void take_place(Peep& p);
     bool watching(const Peep& p) const;  // stands before the window, and that is open
     void gaze(Peep& p);
+    // bar.cpp
+    enum class Seat { kAny, kTable, kCounter };
+    std::array<float, 2> bar_position(const Peep& p) const;  // its seat, or the door on the way out
+    bool take_seat(Peep& p, Seat wanted);                    // false: none is free
+    void set_off(Peep& p);                                   // a walk inside the bar starts
+    void enter_bar(Peep& p);
+    void leave_bar(Peep& p);
+    void drink(Peep& p);  // a round of a guest of a bar
     // temple.cpp
     bool stones_ready() const;  // all twelve, and twelve penitents to kneel before them
     int temple_visitors() const;

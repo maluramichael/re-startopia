@@ -77,6 +77,7 @@ struct RoomType {
     int decks;
     int number;  // in that table
     bool at_wall = false;
+    int least = 0;  // a side of one of free size
 };
 constexpr RoomType kRoomTypes[] = {
     {"port", {4, 4}, 1, 1},
@@ -105,6 +106,9 @@ constexpr RoomType kRoomTypes[] = {
     {"shop_general", {4, 3}, 2, 31},
     {"shop_music", {4, 3}, 2, 26},
     {"love_nest", {0, 0}, 2, 39},
+    {"rough_bar", {0, 0}, 2, 32, false, 6},
+    {"cocktail_bar", {0, 0}, 2, 33, false, 6},
+    {"beer_bar", {0, 0}, 2, 34, false, 6},
     // ponytail: in the original these are single pieces of furniture, not rooms; as rooms without a floor of their own
     // they are built, drawn and saved like everything else.
     {"plaza_bench", {3, 1}, 3, 0},  // its shape in the exe (0x412CF0)
@@ -176,6 +180,15 @@ int room_number(const std::string& type) {
 bool room_scalable(const std::string& type) {
     const RoomType* found = room_type(type);
     return found && !found->size.along;
+}
+
+bool bar_room(const std::string& type) {
+    return type == "rough_bar" || type == "cocktail_bar" || type == "beer_bar";
+}
+
+int room_least(const std::string& type) {
+    const RoomType* found = room_type(type);
+    return found ? found->least : 0;
 }
 
 int hotel_stars(const std::string& type) {

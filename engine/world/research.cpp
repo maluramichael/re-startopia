@@ -209,9 +209,26 @@ void World::discover(const std::string& tech) {
 
 void World::give_everything() {
     for (const std::string& room : room_type_names()) discover("@" + tech_name(room));
-    for (const char* piece :
-         {"lab_bench", "workstation", "microscope", "health_charts", "dispenser", "medi_bed", "bunk", "love_chair",
-          "x_ray_machine", "projector", "matter_replicator", "analysis_bin", "scutter_level2", "police_scutter"})
+    for (const char* piece : {"lab_bench",
+                              "workstation",
+                              "microscope",
+                              "health_charts",
+                              "dispenser",
+                              "medi_bed",
+                              "bunk",
+                              "love_chair",
+                              "x_ray_machine",
+                              "projector",
+                              "matter_replicator",
+                              "analysis_bin",
+                              "scutter_level2",
+                              "police_scutter",
+                              "rough_bar_bar",
+                              "rough_bar_table",
+                              "cocktail_bar_bar",
+                              "cocktail_bar_table",
+                              "beer_bar_bar",
+                              "beer_bar_table"})
         discover("@" + tech_name(piece));
     const auto collectors =
         std::count_if(rooms_.begin(), rooms_.end(), [](const Room& r) { return r.at.type == "collector"; });
