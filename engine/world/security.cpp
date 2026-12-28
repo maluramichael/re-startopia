@@ -191,9 +191,9 @@ void World::witness(Peep& p) {
     send_police(p, seen ? kWholeDeck : kHearing);
 }
 
-// The exe, 0x433F70 without its flag for the security control: a police droid within earshot comes, to a hired thief
-// one from anywhere on the deck.
-void World::shoplifted(const Peep& p) {
+// The exe, 0x433F70 without its flag for the security control: a police droid within earshot comes, to a hired
+// offender one from anywhere on the deck.
+void World::alarm_police(const Peep& p) {
     send_police(p, p.resident ? kWholeDeck : kHearing);
 }
 
@@ -260,8 +260,10 @@ void World::police(Scuzzer& s) {
     if (s.job == Job::kArrest || s.job == Job::kEscort) {
         Peep* const victim = peep(s.target);
         const bool led = victim && victim->job == Peep::Job::kGo && brig(rooms_[static_cast<size_t>(victim->target)]);
-        if (!victim || victim->deck != s.deck || (s.job == Job::kEscort ? !led : led || !victim->crime) ||
-            victim->job == Peep::Job::kUse) {
+        // assumption: the temple is open, so a scuzzer that was sent for somebody fetches it out of there.
+        const bool indoors =
+            victim && victim->job == Peep::Job::kUse && rooms_[static_cast<size_t>(victim->target)].at.type != "temple";
+        if (!victim || victim->deck != s.deck || (s.job == Job::kEscort ? !led : led || !victim->crime) || indoors) {
             s.job = Job::kIdle;
             return;
         }

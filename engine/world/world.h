@@ -368,6 +368,7 @@ std::array<int, 2> temple_spot(const Room& temple, float angle, int radius);
 float temple_stone_angle(int stone);
 std::array<float, 2> temple_position(const Peep& p, float more = 0);
 bool temple_walks(const Peep& p);
+bool temple_works(const Peep& p);  // a monk that blesses and puts up stones
 // What a convict has to serve, in steps of so many rounds in its cell each.
 constexpr int kSentence = 50, kSentenceRounds = 8;
 // Rounds in which the door of a cell opens or shuts.
@@ -1022,7 +1023,7 @@ private:
     void enter_temple(Peep& p);
     void leave_temple(Peep& p);
     void worship(Peep& p);
-    void bless(Peep& p);
+    void bless(Peep& p, const Peep& monk);
     void tend_temple();
     Temple temple_;
     int ascensions_ = 0, converted_ = 0;
@@ -1138,7 +1139,7 @@ private:
     bool send_police(const Peep& p, int within);
     // Whether the guards see what it does; if they or a scuzzer nearby do, it is known as a criminal and hunted.
     void witness(Peep& p);
-    void shoplifted(const Peep& p);  // only police droids hear of it
+    void alarm_police(const Peep& p);  // only police droids hear of it
     // {room, piece} of a free cell the peep can walk to, one of them by chance; {-1, -1}: none.
     std::array<int, 2> find_cell(const Peep& p);
     bool cell_taken(int room, int place) const;

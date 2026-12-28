@@ -9,6 +9,7 @@
 #include "gfx/bmp.h"
 #include "gfx/layout.h"
 #include "station_play.h"
+#include "world/class_data.h"
 #include "world/station.h"
 #include "world/world.h"
 
@@ -165,4 +166,71 @@ RE_TEST_DATA(a_memau_eats_litter) {
     check(until(world, 600, [&] { return world.litter().empty(); }), "the litter is gone");
     check(world.vermin().size() == 1 && world.vermin()[0].eaten == 1, "into the memau");
     check(play.script.read(world, "memau_count") == 1 && play.script.read(world, "vermin_count") == 0, "counted");
+}
+
+// A monk who is not the player's and up to no good curses whom he is to bless, and the police come for him. Hired, the
+// same monk blesses, but wins nobody over.
+RE_TEST_DATA(a_criminal_monk_who_is_not_hired_curses) {
+    StationPlay play(game_dir + "/app", 7, false, "English", 3u);
+    World& world = play.world;
+    world.lock(Deck::kBio, false);
+    world.energy.stored = 200000;
+    guest(world, "zedem_monk", true);
+    check(until(world, 6000, [&] { return world.temple_room() >= 0 && !world.temple().descent; }), "a temple");
+    check(world.fire(world.peeps().back().number), "its builder is let go");
+
+    const ClassData data = load_class_data(game_dir + "/app", 7);
+    const auto criminal_monk = [&] {
+        guest(world, "zedem_monk", false);
+        const int number = world.peeps().back().number;
+        world.peep(number)->crime = 600;  // always tempted
+        check(until(world, 6000, [&] { return world.peep(number)->act == Peep::kWanders; }), "goes to work there");
+        return number;
+    };
+    // A visitor prays until a monk has blessed it; the answer is what that did to its needs.
+    const auto blessed = [&] {
+        guest(world, "grey", false, kSoul, 1000);
+        const int number = world.peeps().back().number;
+        std::array<int, kNeeds> moved{};
+        bool done = false;
+        // What happens in the one round in which it turns away from praying is the blessing.
+        for (int i = 0; i < 12000 && !done; ++i) {
+            Peep* p = world.peep(number);
+            const bool there = p && p->job == Peep::Job::kUse && p->act == Peep::kVisits;
+            if (there) p->needs.fill(kNeedMost / 2), p->needs[kMind] = 0;
+            world.step();
+            p = world.peep(number);
+            done = there && p && p->act == Peep::kLeaves;
+            for (size_t n = 0; done && n < moved.size(); ++n) moved[n] = p->needs[n] - (n == kMind ? 0 : kNeedMost / 2);
+        }
+        check(done, "a visitor is blessed");
+        return moved;
+    };
+    const auto is = [&](const std::array<int, kNeeds>& moved, const char* block) {
+        const std::vector<int>& row = data.mood(block, "grey");
+        for (size_t i = 0; i < moved.size() && i < row.size(); ++i) {
+            const int from = i == kMind ? 0 : kNeedMost / 2;
+            if (moved[i] != std::clamp(from + row[i], 0, kNeedMost) - from) return false;
+        }
+        return true;
+    };
+
+    const int stranger = criminal_monk();
+    const Peep& monk = *world.peep(stranger);
+    for (int y = monk.y - 2; y <= monk.y + 2 && world.scuzzers().empty(); ++y)
+        for (int x = monk.x - 3; x <= monk.x + 3 && world.scuzzers().empty(); ++x) {
+            if (!world.free_cell(Deck::kBio, x, y)) continue;
+            world.buffer.push_back({"scutter_crate", kPoliceScutter, 0, 0, Deck::kBio, 0});
+            if (!world.unpack(world.buffer.size() - 1, x, y, Deck::kBio, 0)) world.buffer.pop_back();
+        }
+    check(world.scuzzers().size() == 1, "a security scuzzer by the temple");
+    check(is(blessed(), "MOOD_BLESSING_CRIMINAL"), "cursed");
+    check(until(world, 1200, [&] { return world.peep(stranger) && world.peep(stranger)->job == Peep::Job::kLeave; }),
+          "and the scuzzer fetches him out of the temple, without a brig off the station");
+
+    world.beam_scuzzer(0);
+    const int other = criminal_monk();
+    check(world.hire(other), "the next one is hired");
+    for (int i = 0; i < 8; ++i) check(is(blessed(), "MOOD_BLESSING"), "blessed, not cursed");
+    check(world.converted() == 0, "and nobody becomes a penitent");
 }
