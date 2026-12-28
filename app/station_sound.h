@@ -35,7 +35,7 @@ private:
     Soundscape::Track next_;
     std::map<std::string, Voice> ambient_;
     Voice quake_, meteor_, temple_, stones_, shutters_;
-    std::array<Voice, 3> bars_;
+    std::array<Voice, 4> room_loops_;
     std::map<std::string, Audio> read_;  // ambient sounds read so far
 };
 

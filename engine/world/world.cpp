@@ -187,7 +187,8 @@ bool furnished(const RoomPlacement& room) {
         return std::any_of(room.fittings.begin(), room.fittings.end(),
                            [&](const Fitting& f) { return f.type == type; });
     };
-    return has("door") && !pieces.empty() && has(pieces.front());
+    // A disco needs nothing but its door: the DJ comes with it.
+    return has("door") && (room.type == "disco" || (!pieces.empty() && has(pieces.front())));
 }
 
 std::vector<std::string> room_furniture(const std::string& room) {
@@ -201,6 +202,7 @@ std::vector<std::string> room_furniture(const std::string& room) {
     if (room == "laboratory")
         return {"projector",    "lab_bench", "workstation", "microscope", "matter_replicator",
                 "analysis_bin", "clock",     "teevee",      "lavalamp"};
+    if (room == "disco") return {"clock", "teevee", "lavalamp"};
     // The chair is the Siren's, the benches are for her guests.
     if (room == "love_nest") return {"love_chair", "love_bench", "clock", "teevee", "lavalamp"};
     // A counter and tables, "rough_bar_bar" and "rough_bar_table".
@@ -712,7 +714,7 @@ std::vector<Product> World::products() const {
           "workshop",   "cargo_bay",       "hotel_one",       "hotel_two",      "hotel_three", "shop_general",
           "shop_music", "love_nest",       "charger",         "collector_node", "collector",   "port",
           "recycler",   "laboratory",      "securitycontrol", "brig",           "gunner",      "plaza_bench",
-          "plaza_lamp", "viewing_gallery", "rough_bar",       "cocktail_bar",   "beer_bar"})
+          "plaza_lamp", "viewing_gallery", "rough_bar",       "cocktail_bar",   "beer_bar",    "disco"})
         if (knows("@" + tech_name(room))) out.push_back({"hard_plan_crate", room, 0});
     for (const char* piece : {"lab_bench", "workstation", "microscope", "health_charts", "dispenser", "medi_bed",
                               "bunk", "love_chair", "litter_bin", "rough_bar_bar", "rough_bar_table",
@@ -896,6 +898,8 @@ void World::step() {
         if (rooms_[i].at.type == "cargo_bay" && rooms_[i].built()) sort_cargo(i);
     for (Room& room : rooms_)
         if (room.at.type == "vendor" && room.working()) stock(room);
+    for (Room& room : rooms_)
+        if (room.at.type == "disco") play_disco(room);
     end_auctions();
     arrive();
     tend_temple();

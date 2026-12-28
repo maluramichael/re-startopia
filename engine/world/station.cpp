@@ -738,17 +738,19 @@ const char* bar_file(const std::string& room) {
 void build_free(Builder& scene, const std::string& data, const RoomPlacement& room, std::vector<Fitting>& medidroids,
                 const FreeParts& parts) {
     const bool sick = room.type == "sick_bay", love = room.type == "love_nest", lab = room.type == "laboratory";
-    const bool bar = bar_room(room.type);
-    const std::string folder = data + (bar    ? bar_folder(room.type)
-                                       : sick ? "sickbay/"
-                                       : love ? "Love/"
-                                       : lab  ? "lab/"
-                                              : "bunk/"),
-                      file = bar    ? bar_file(room.type)
-                             : sick ? "sickbay double.SSM"
-                             : love ? "love.SSM"
-                             : lab  ? "lab new.SSM"
-                                    : "bunk double.SSM";
+    const bool bar = bar_room(room.type), disco = room.type == "disco";
+    const std::string folder = data + (bar     ? bar_folder(room.type)
+                                       : disco ? "disco/"
+                                       : sick  ? "sickbay/"
+                                       : love  ? "Love/"
+                                       : lab   ? "lab/"
+                                               : "bunk/"),
+                      file = bar     ? bar_file(room.type)
+                             : disco ? "disco double.SSM"
+                             : sick  ? "sickbay double.SSM"
+                             : love  ? "love.SSM"
+                             : lab   ? "lab new.SSM"
+                                     : "bunk double.SSM";
     using Meshes = std::vector<std::string>;
     const Meshes frame = bar           ? Meshes{"door", "door left", "door right"}
                          : sick || lab ? Meshes{"frame left", "frame right", "door left", "door right"}
@@ -1025,6 +1027,11 @@ struct StationScene::Parts {
     Model gallery;
     std::vector<std::vector<const Image*>> gallery_pictures;  // per mesh and submesh
     std::vector<Occupancy> occupied;
+    std::vector<DiscoPose> discos;
+    Model dj, disco;  // the disco's own model holds the flying lights
+    std::vector<const Image*> dj_pictures;
+    std::vector<std::vector<const Image*>> disco_pictures;  // per mesh and submesh
+    std::vector<size_t> light_meshes;                       // of disco: the body of a light and its lamp
     std::array<Model, 3> hotel;
     std::array<std::vector<std::vector<const Image*>>, 3> hotel_pictures;  // per mesh and submesh
     Model lavotron;
@@ -1154,6 +1161,12 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
         std::fill(parts_->gallery_pictures[m].begin(), parts_->gallery_pictures[m].end(), &stars);
     }
     parts_->window_dark = &load_texture(parts_->textures, parts_->data, parts_->data + "Hotels/", "windowoff.tga");
+    parts_->dj = load_ssm(read_file(parts_->data + "dj.SSM"));
+    pictures(parts_->dj, parts_->data, parts_->dj_pictures);
+    room_parts(parts_->disco, "disco/", "disco double.SSM", parts_->disco_pictures);
+    for (size_t m = 0; m < parts_->disco.meshes.size(); ++m)
+        if (parts_->disco.meshes[m].name == "droidhed" || parts_->disco.meshes[m].name == "droidlite")
+            parts_->light_meshes.push_back(m);
     parts_->cargo = load_ssm(read_file(parts_->data + "Cargo/cargo.SSM"));
     for (const Mesh& mesh : parts_->cargo.meshes) {
         std::vector<const Image*>& own = parts_->cargo_pictures.emplace_back();
@@ -1293,11 +1306,12 @@ constexpr const char* kOtherTakes[][3] = {{"breathatbar", "breathingatbar", "bar
                                           {"chairbreathing", "sitting", "Stand"},
                                           {"drinkbeer", "sitting", "Stand"},
                                           {"talkleft", "chairbreathing", "sitting"},
-                                          {"drunksleep", "drunk", "sitting"}};
+                                          {"drunksleep", "drunk", "sitting"},
+                                          {"dance", "dancexx", "Stand"}};
 
 // A guest of a bar: from the door to its seat, from one seat to the next, and out again.
 void in_bar(const World& world, const Peep& p, float fraction, Figure& figure) {
-    const std::array<float, 2> from = bar_start(p), to = world.inside(p);
+    const std::array<float, 2> from = walk_start(p), to = world.inside(p);
     const float done = std::min(1.0f, (p.busy + fraction) / static_cast<float>(std::max(1, world.walk_in(p))));
     figure.position = {(from[0] + (to[0] - from[0]) * done) * kCellSize,
                        (from[1] + (to[1] - from[1]) * done) * kCellSize, 0};
@@ -1318,6 +1332,24 @@ void in_bar(const World& world, const Peep& p, float fraction, Figure& figure) {
         figure.take = p.act == Peep::kBarDrinks   ? "drinkatbar"
                       : p.act == Peep::kBarOrders ? "orderdrink"
                                                   : "breathatbar";
+}
+
+// A guest of a disco: over the floor to its spot, a dance take once a beat there, and back to the door.
+void on_floor(const World& world, const Peep& p, float fraction, Figure& figure) {
+    const std::array<float, 2> from = walk_start(p), to = world.inside(p);
+    const float done = std::min(1.0f, (p.busy + fraction) / static_cast<float>(std::max(1, world.walk_in(p))));
+    figure.position = {(from[0] + (to[0] - from[0]) * done) * kCellSize,
+                       (from[1] + (to[1] - from[1]) * done) * kCellSize, 0};
+    figure.heading = towards(to[0] - from[0], to[1] - from[1]);
+    figure.take = "Walk";
+    if (done < 1 || p.act == Peep::kGoesOff) return;
+    const Room& room = world.rooms()[static_cast<size_t>(p.target)];
+    figure.heading = p.charge;
+    figure.take = "dance";
+    // PEEP_DANCE_MIXUP: every second one is half a beat behind (the exe, 0x457DD0). A still record holds them.
+    const float behind = (p.number & 1) && world.tuned("PEEP_DANCE_MIXUP", 1) ? 0.5f : 0.0f;
+    const float ahead = room.working() ? room.disco.tempo * room.disco.pitch * fraction : 0;
+    figure.beat = std::fmod(room.disco.beat + ahead + behind, 1.0f);
 }
 
 // Doctor or patient in a sick bay: on the way to a piece, or at it.
@@ -1546,6 +1578,8 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
             }
         } else if (bar_room(room)) {
             in_bar(world, p, fraction, figure);
+        } else if (room == "disco") {
+            on_floor(world, p, fraction, figure);
         } else if (room == "securitycontrol" || room == "brig" || room == "love_nest" || room == "viewing_gallery") {
             // To its seat or into the cell, where it stays in sight until the door is shut, and out again.
             const std::array<float, 2> to = world.inside(p);
@@ -1664,6 +1698,38 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
         figure.disease = shows(b.disease) ? b.disease : 0, figure.strength = 1;
         figure.burst = static_cast<float>(world.round() - b.round) + fraction;
         out.push_back(figure);
+    }
+    return out;
+}
+
+std::vector<DiscoPose> discos(const World& world, float fraction, Deck deck) {
+    static constexpr const char* kDjTakes[] = {"idle0", "idle1", "idle2", "idle3"};
+    std::vector<DiscoPose> out;
+    for (const Room& room : world.rooms()) {
+        const DiscoShow& show = room.disco;
+        if (room.at.type != "disco" || room.at.deck != deck || !room.built() || !show.dice.state) continue;
+        DiscoPose pose;
+        for (size_t i = 0; i < pose.at.size(); ++i) {
+            const DiscoBot& bot = show.bots[i];
+            std::array<float, 3> at{};
+            for (size_t k = 0; k < 3; ++k) at[k] = bot.before[k] + (bot.at[k] - bot.before[k]) * fraction;
+            pose.at[i] = {at[0], at[1], -at[2]};
+            const float heading = bot.heading - bot.turn * (1 - fraction);
+            pose.heading[i] = heading;
+            // assumption: a light leans towards where its droid looks, so that its turns sweep the spot over the floor
+            // as recordings of the original show it; a wall holds the spot.
+            const float angle = heading * kPi / 1024, reach = at[2] * 0.8f;
+            pose.spot[i] = {std::clamp(at[0] - std::sin(angle) * reach, (room.at.x + 1) * 256.0f,
+                                       (room.at.x + room.size.along - 1) * 256.0f),
+                            std::clamp(at[1] + std::cos(angle) * reach, (room.at.y + 1) * 256.0f,
+                                       (room.at.y + room.size.across - 1) * 256.0f),
+                            0};
+        }
+        pose.take = show.take >= 0 && show.take < 4 ? kDjTakes[show.take] : "stand";
+        pose.playing = room.working();
+        pose.floor = {room.at.x, room.at.y, room.size.along, room.size.across};
+        pose.twinkle = world.round() / 2;
+        out.push_back(pose);
     }
     return out;
 }
@@ -1971,6 +2037,10 @@ void StationScene::shrine(const Temple& temple) {
 
 void StationScene::work(std::vector<RecyclerPose> recyclers) {
     parts_->poses = std::move(recyclers);
+}
+
+void StationScene::dance(std::vector<DiscoPose> discos) {
+    parts_->discos = std::move(discos);
 }
 
 void StationScene::occupy(std::vector<Occupancy> rooms) {
@@ -2951,8 +3021,9 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
                 emit(mesh, parts_->prison_pictures[m], at, nullptr, parts_->lamps, posed);
         }
     }
+    // beat: 0 to 1 through a take that is played once a beat, below zero: none.
     const auto put = [&](const Model& model, const std::vector<const Image*>& all, const Transform& at,
-                         const char* take, float since) {
+                         const char* take, float since, float beat = -1) {
         // The names of the bar takes differ from race to race.
         for (const auto& others : kOtherTakes)
             if (std::strcmp(take, others[0]) == 0) {
@@ -2973,14 +3044,30 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
                 emit(mesh, pictures, at, nullptr, parts_->lamps, posed);
             } else {
                 // A take played once rests on its last frame.
-                const double frame = since < 0 ? seconds * mesh.animation.frame_rate
-                                               : std::min<double>(since * mesh.animation.frame_rate,
-                                                                  take_length(mesh.animation, take) - 1.0);
+                const double frame = beat >= 0   ? beat * take_length(mesh.animation, take)
+                                     : since < 0 ? seconds * mesh.animation.frame_rate
+                                                 : std::min<double>(since * mesh.animation.frame_rate,
+                                                                    take_length(mesh.animation, take) - 1.0);
                 const std::vector<Affine> joints = pose(mesh.animation, take_moment(mesh.animation, take, frame));
                 emit(mesh, pictures, at, &joints, parts_->lamps, posed);
             }
         }
     };
+    for (const DiscoPose& disco : parts_->discos) {
+        // The glitter on the floor, turned another way every few rounds (the floor of a free room lies at 64).
+        const Image& sparkles = load_glow(parts_->textures, parts_->data, parts_->data + "disco/", "discosparkles.tga");
+        for (int y = disco.floor.y; disco.playing && y < disco.floor.y + disco.floor.across; ++y)
+            for (int x = disco.floor.x; x < disco.floor.x + disco.floor.along; ++x)
+                for (WorldTriangle t : tile(x, y, 62, (x * 3 + y * 5 + disco.twinkle) & 7, sparkles)) {
+                    t.blend = true;  // added to the floor
+                    posed.push_back(t);
+                }
+        put(parts_->dj, parts_->dj_pictures, {disco.at[0], disco.heading[0]}, disco.take, -1);
+        for (size_t i = 1; i < disco.at.size(); ++i)
+            for (const size_t m : parts_->light_meshes)
+                emit(parts_->disco.meshes[m], parts_->disco_pictures[m], {disco.at[i], disco.heading[i]}, nullptr,
+                     parts_->lamps, posed);
+    }
     for (const Figure& figure : figures) {
         const Transform at{figure.position, static_cast<float>(figure.heading), figure.scale};
         const size_t first = posed.size();
@@ -2990,7 +3077,8 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
                            static_cast<int>(figure.position.y / kCellSize),
                            1,
                            1});
-        put(parts_->actors[figure.model], parts_->actor_pictures[figure.model], at, figure.take, figure.since);
+        put(parts_->actors[figure.model], parts_->actor_pictures[figure.model], at, figure.take, figure.since,
+            figure.beat);
         if (!figure.crate.empty()) {
             const Image& skin =
                 load_texture(parts_->textures, parts_->data, parts_->data + "Cargo/", crate_skin(figure.crate));
@@ -3177,6 +3265,11 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
             parts_->effects->badge(camera, {figure.position.x, figure.position.y, -figure.badge}, figure.side, out);
     }
     for (const AnalyserPose& a : parts_->analysers) parts_->effects->analyser(camera, a, out);
+    // assumption: the colours of the three lights, as recordings of the original show their spots on the floor.
+    constexpr std::array<float, 3> kSpots[] = {{0.55f, 0.05f, 0.05f}, {0.05f, 0.45f, 0.05f}, {0.1f, 0.08f, 0.6f}};
+    for (const DiscoPose& disco : parts_->discos)
+        for (size_t i = 1; disco.playing && i < disco.at.size(); ++i)
+            parts_->effects->spotlight(camera, disco.at[i], disco.spot[i], kSpots[i - 1], out);
     for (const RangeRing& r : parts_->rings) parts_->effects->ring(camera, r, out);
     for (const SecurityPose::Shot& s : parts_->security.shots)
         parts_->effects->laser(camera, s.from, s.to, s.age, s.length, s.side, out);

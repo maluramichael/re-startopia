@@ -816,6 +816,10 @@ Assumed: the disguise a spy arrives in. Missing: what was discovered in earlier 
 
 `world/bar.cpp`: seats and the round of a guest (`World::drink`). `Peep::place` is the counter or table, `charge` the seat, `act` what it does there and `spot` where its walk inside the bar started, so saved games need no field of their own. The rules are in `docs/mechanik.md`, "Bars". What only shows is not saved: the pianist droid (`Room::playing`, `played`) is a `Figure`, the steam over a counter is `Effects::steam`, the loops are started by `app/station_sound`. Tests: `tests/bar_test.cpp`; with `STARTOPIA_SHOTS` set they write pictures.
 
+## Disco
+
+`world/disco.cpp`: the record, the DJ and the lights (`World::play_disco`, state in `Room::disco`) and a guest's round (`World::dance`). The station draws a `DiscoPose` per disco, the lights and their spots come from `Effects::spotlight`. Rules in `docs/mechanik.md`, "Disco". Tests: `tests/disco_test.cpp`.
+
 ## Events
 
 `world/disasters`, with dice of its own (`World::fall_`). The scripts call it with `meteor_shower`, `quake` and `evacuate`; `disasters_*` checks each, and that the sandbox rule "Never" leaves the station whole.

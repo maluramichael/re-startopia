@@ -12,6 +12,7 @@
 #include "gfx/image.h"
 #include "gfx/raster.h"
 #include "world/camera.h"
+#include "world/disco.h"
 #include "world/effects.h"
 #include "world/floor.h"
 #include "world/mission.h"
@@ -97,6 +98,7 @@ struct Figure {
     std::string crate;           // the type of the one carried in its arms, empty: none
     Model model = kScuzzer;
     float since = -1;             // seconds into a take played once; below zero: the take loops on the clock
+    float beat = -1;              // of a dancer: 0 to 1 through its take, below zero: it does not dance
     const char* key = "Scutter";  // of its name in interface.txt
     float scale = 1;
     int disease = 0;     // the one its skin shows, 0: none
@@ -123,6 +125,19 @@ struct Occupancy {
 };
 // Those of a deck, so far into the world's next round (0 to 1).
 std::vector<Occupancy> occupancies(const World& world, float fraction, Deck deck = Deck::kSub);
+
+// The DJ of a disco and its three lights as they are drawn at one moment.
+struct DiscoPose {
+    std::array<Vec3, DiscoShow::kBots> at{};    // grid coordinates, the DJ first
+    std::array<Vec3, DiscoShow::kBots> spot{};  // where each light falls on the floor
+    std::array<float, DiscoShow::kBots> heading{};
+    const char* take = "stand";  // of the DJ's model
+    bool playing = false;        // the lights are on
+    Area floor{};                // the room's cells
+    int twinkle = 0;             // what turns the glitter on the floor
+};
+// Those of a deck, so far into the world's next round (0 to 1).
+std::vector<DiscoPose> discos(const World& world, float fraction, Deck deck = Deck::kSub);
 
 // A tree, bush or water plant of the bio deck as it is drawn at one moment.
 struct PlantPose {
@@ -283,6 +298,8 @@ public:
     void shrine(const Temple& temple);
     // Who is in the motels and lavotrons; one that is not named here is empty and shut.
     void occupy(std::vector<Occupancy> rooms);
+    // The DJs and lights of the discos; none without it.
+    void dance(std::vector<DiscoPose> discos);
     // The crates that move; place() is not given these.
     void unpack(std::vector<CratePose> crates);
     // Likewise the droids of the sick bays.

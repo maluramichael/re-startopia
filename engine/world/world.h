@@ -13,6 +13,7 @@
 
 #include "formats/ssm.h"  // Vec3
 #include "world/class_data.h"
+#include "world/disco.h"
 #include "world/floor.h"
 #include "world/land.h"
 #include "world/mission.h"
@@ -192,6 +193,7 @@ struct Room {
     // and how many rounds it has played, which is how far its flight has got (bar.cpp).
     bool playing = false;
     int switched = -1000, played = 0;
+    DiscoShow disco;  // disco only
     // Security Column: the number of the peep it has its eye on, 0: none, the round it came out or went back, the round
     // of its last shot.
     int watches = 0, roused = -1000, fired = -1000;
@@ -300,6 +302,8 @@ struct Peep : Talker {
     };
     // What somebody in a bar is at (bar.cpp), in act: it is at its seat or has yet to walk there.
     enum InBar { kBarSits, kBarOrders, kBarDrinks, kBarTalks, kBarAsleep, kBarLeaves };
+    // What a guest of a disco is at (disco.cpp), in act.
+    enum OnFloor { kDances, kGoesOff };
     // What somebody in the Star Temple is at (temple.cpp): a visitor, anybody on the way out, a monk, a penitent.
     enum Act { kVisits, kLeaves, kWanders, kComes, kBlesses, kFetches, kPuts, kPraises, kKneels };
     enum Spy { kNoSpy, kAssassin, kSaboteur };
@@ -359,12 +363,13 @@ constexpr int kTempleStones = 12, kTempleVisitors = 4;
 // A new temple's altar comes down from the sky within so many rounds (the exe, 0x47AB10 and 0x47B940).
 constexpr int kTempleDescent = 128;
 // The bars (bar.cpp). Where the model of a counter or a table stands, in cells; whether it is a table; how many
-// seats a bar has; whether a need is so low that nobody stays; where the walk to or from a seat has started.
+// seats a bar has; whether a need is so low that nobody stays.
 std::array<float, 2> bar_point(const Fitting& piece);
 bool bar_table(const std::string& type);
 int bar_seats(const Room& room);
 bool in_a_hurry(const Peep& p);
-std::array<float, 2> bar_start(const Peep& p);
+// Where the walk inside a bar or a disco has started, in cells.
+std::array<float, 2> walk_start(const Peep& p);
 // The pianist droid: whether it plays is told to it every round; where it flies, in cells, and how it is turned.
 struct Pianist {
     std::array<float, 2> at{};
@@ -840,6 +845,8 @@ public:
     // Somebody in a bar that has reached its seat.
     bool seated(const Peep& p) const;
     static constexpr int kBarSeats = 4;  // of a counter and of a table
+    // Somebody in a disco that has reached its spot on the floor.
+    bool dancing(const Peep& p) const;
     // Somebody that has just come out of the lift.
     bool appearing(const Walker& w) const { return round_ - w.lift.round < kAppearRounds; }
     // Where a patient or a doctor is at that piece of the sick bay it is in, in cells; -1: outside.
@@ -1051,6 +1058,16 @@ private:
     void enter_bar(Peep& p);
     void leave_bar(Peep& p);
     void drink(Peep& p);  // a round of a guest of a bar
+    // disco.cpp
+    void play_disco(Room& room);  // a round of a disco: record, DJ and lights
+    void open_disco(Room& room) const;
+    void new_record(DiscoShow& show) const;
+    void wander(Room& room, int which) const;                  // the DJ or a light flies on
+    std::array<float, 2> floor_position(const Peep& p) const;  // its spot, or the door on the way out
+    void enter_disco(Peep& p);
+    void face_dancer(Peep& p);
+    void dance(Peep& p);  // a round of a guest of a disco
+    void feel_dancing(Peep& p);
     // temple.cpp
     bool stones_ready() const;  // all twelve, and twelve penitents to kneel before them
     int temple_visitors() const;
