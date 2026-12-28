@@ -68,9 +68,9 @@ bool siren(const Peep& p) {
 // ponytail: the original plays "fix" at the recycler to its end; that is a second.
 constexpr int kRecycleRounds = 6;
 // A walking peep looks around every so many rounds (the exe, 0x428550), for a bin if it has a wrapper and for
-// statues; the take that throws it in is about this long.
+// statues and art; the take that throws it in is about this long.
 constexpr int kLookRounds = 8, kBinRounds = 6;
-// Before a statue it plays "agree" at a tenth of its speed and then once as usual (the exe, 0x4298F0).
+// Before a piece of art it plays "agree" at a tenth of its speed and then once as usual (the exe, 0x4298F0).
 // ponytail: that goes with the length of the race's take, about 26 to 42 rounds; one number here.
 constexpr int kAdmireRounds = 30;
 // Workers at a recycler or a factory.
@@ -398,7 +398,10 @@ std::vector<int> World::queue(const Room& room, size_t length) const {
 // The exe, 0x428550: a square around it, mostly of 3 x 3 cells and now and then of up to 11 x 11.
 bool World::in_sight(const Peep& p, const Room& room) const {
     const int drawn = ((p.number + round_) & 0x3F) * 2 + 1, reach = (drawn > 11 ? 3 : drawn) / 2;
-    return room.at.deck == p.deck && std::abs(room.at.x - p.x) <= reach && std::abs(room.at.y - p.y) <= reach;
+    // A piece is found at its middle cell.
+    const Footprint size = room_footprint(room.at);
+    return room.at.deck == p.deck && std::abs(room.at.x + size.along / 2 - p.x) <= reach &&
+           std::abs(room.at.y + size.across / 2 - p.y) <= reach;
 }
 
 // Only a bin nobody else is at.
@@ -412,13 +415,12 @@ int World::bin_in_sight(const Peep& p) const {
     return -1;
 }
 
-// Each statue in sight is one chance in STATUE_UNLIKELINESS. The dice are only thrown for one.
-// ponytail: the original also stops at its art pieces, the peace tower and the monument; the engine has none of them.
-int World::statue_in_sight(const Peep& p) {
+// Each statue or work of art in sight is one chance in STATUE_UNLIKELINESS. The dice are only thrown for one.
+int World::admired_in_sight(const Peep& p) {
     const int unlikely = std::max(1, tuned("STATUE_UNLIKELINESS", 10));
     for (int i = 0; i < static_cast<int>(rooms_.size()); ++i) {
         const Room& r = rooms_[static_cast<size_t>(i)];
-        if (r.at.type == "father_zeodorus" && in_sight(p, r) && dice_.next() % unlikely == 0) return i;
+        if (admired_mood(r.at.type) && in_sight(p, r) && dice_.next() % unlikely == 0) return i;
     }
     return -1;
 }
@@ -437,15 +439,15 @@ void World::bin(Peep& p) {
     p.detour = -1;  // done, or there is no way to it
 }
 
-// The exe, 0x4298F0: it walks to the statue, faces it, takes it in and is the better for it.
+// The exe, 0x4298F0: it walks to the piece, faces it, takes it in and is the better for it.
 void World::admire(Peep& p) {
-    const Room& statue = rooms_[static_cast<size_t>(p.detour)];
-    const int there = approach(p, beside(statue));
+    const Room& piece = rooms_[static_cast<size_t>(p.detour)];
+    const int there = approach(p, beside(piece));
     if (there == 0) return void(p.stride = 0);
     if (there > 0) {
-        face(p, statue);
+        face(p, piece);
         if (++p.stride < kAdmireRounds) return;
-        change(p, data_.mood("MOOD_INC_FURN_MONK", p.race));
+        change(p, data_.mood(admired_mood(piece.at.type), p.race));
     }
     p.detour = -1;
 }
@@ -1103,7 +1105,7 @@ bool World::run(Peep& p) {
         // Only a civilian with nothing urgent, and not out of a queue.
         const bool strolls = p.job == Peep::Job::kIdle || p.job == Peep::Job::kGo || p.job == Peep::Job::kLeave;
         if (p.detour < 0 && strolls && p.since < 0) {
-            p.detour = statue_in_sight(p);
+            p.detour = admired_in_sight(p);
             if (p.detour >= 0) p.stride = 0;
         }
     }

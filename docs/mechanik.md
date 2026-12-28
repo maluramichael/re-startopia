@@ -224,12 +224,13 @@ Vermutet oder vereinfacht:
 | Arbeitet sie, gehen die beiden Läden vor dem Fenster auf (4 × `GALLERY_DOOR_RATE` je Runde bis `GALLERY_DOOR_MAX`), sonst schnell wieder zu (32 ×); dabei klingt `DoorMoving.TFA` | belegt: Exe `0x45AA40` |
 | Sechs Plätze am Fenster. Wer kommt, sieht hinaus; `MOOD_INC_GALLERY`, sobald die Läden halb offen sind; nach 14 bis 20 Schritten zu je 8 Runden geht er und zahlt erst dann | belegt: Exe `0x45A910`, `0x45ADA0` |
 | Statue: Möbel von 1 × 1 Feld aus der Kiste des Händlers, 8000 | belegt: Möbeltabelle der Exe, Class Data |
+| Ebenso bestaunt: die neun Kunstwerke (Gnmerich, Kategukhat, Legacy, Matter, Mother, Planetscape, Endeavour, Furies, Uplanter), Peace Tower und Monument, jedes mit seiner Zeile `MOOD_INC_ART_*` oder `MOOD_INC_FURN_*`. Grundflächen 1 × 1, 3 × 1, 3 × 3 (Mother, Furies) und 5 × 5 (Planetscape, Monument); in Sicht ist ein Stück über sein mittleres Feld | belegt: Exe `0x4191A0`, `0x5DF160`, `0x412CF0` |
 | Mission 8 zählt beide (`viewing_gallery_count`, `father_zeodorus_count`) für die Zahl der Zedem-Mönche | belegt: Missionsordner `07` |
-| Wer vorbeigeht, schaut sich alle 8 Runden um (3 × 3 Felder, selten bis 11 × 11); eine Statue in Sicht hält ihn mit Chance 1 zu `STATUE_UNLIKELINESS` auf. Er geht hin, sieht sie an, dann wirkt die Zeile `MOOD_INC_FURN_MONK` seines Volks | belegt: Exe `0x428550`, `0x4298F0` |
+| Wer vorbeigeht, schaut sich alle 8 Runden um (3 × 3 Felder, selten bis 11 × 11); eine Statue oder ein Kunstwerk in Sicht hält ihn mit Chance 1 zu `STATUE_UNLIKELINESS` auf. Er geht hin, sieht sie an, dann wirkt die Zeile des Stücks für sein Volk (Statue: `MOOD_INC_FURN_MONK`) | belegt: Exe `0x428550`, `0x4298F0` |
 
 Vermutet oder vereinfacht:
-- Das Original sucht nur den Rand des Quadrats ab und bleibt auch vor Kunstwerken, Peace Tower und Monument stehen; die Engine nimmt das ganze Quadrat und kennt diese Möbel nicht.
-- Die Dauer vor der Statue ist für alle Völker gleich (30 Runden); im Original hängt sie an der Länge der Animation `agree`.
+- Das Original sucht nur den Rand des Quadrats ab; die Engine nimmt das ganze Quadrat.
+- Die Dauer vor einem Stück ist für alle Völker gleich (30 Runden); im Original hängt sie an der Länge der Animation `agree`.
 - Besucher mit Fun unter `CUTOFF_BORED` gehen hin, wie in die anderen Räume.
 - Hinter dem Fenster steht ein festes Sternenbild; das Original lässt die Sterne unendlich weit wirken.
 

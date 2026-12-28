@@ -601,6 +601,18 @@ const RoomModel& room_model(const std::string& type) {
          "gallery.SSM",
          {"gallery", "riser01", "riser02", "riser03", "below", "door left", "door right"}},
         {"father_zeodorus", "plaza/", "statue monk.SSM", {}},
+        {"tower", "plaza/", "tower.SSM", {}},
+        {"monument", "plaza/", "monument.SSM", {}},
+        // One model holds all the art pieces.
+        {"gnmerich", "plaza/sculpture/", "sculpture.SSM", {"GNMERICH"}},
+        {"kategukhat", "plaza/sculpture/", "sculpture.SSM", {"KATEGUKHAT"}},
+        {"legacy", "plaza/sculpture/", "sculpture.SSM", {"laavins legacy"}},
+        {"matter", "plaza/sculpture/", "sculpture.SSM", {"matterantimatter"}},
+        {"mother", "plaza/sculpture/", "sculpture.SSM", {"mother and child"}},
+        {"planetscape", "plaza/sculpture/", "sculpture.SSM", {"planetscape"}},
+        {"endeavour", "plaza/sculpture/", "sculpture.SSM", {"spirit of endeavour"}},
+        {"furies", "plaza/sculpture/", "sculpture.SSM", {"the furies"}},
+        {"uplanter", "plaza/sculpture/", "sculpture.SSM", {"uplanter"}},
     };
     for (const RoomModel& model : models)
         if (type == model.type) return model;
@@ -1434,9 +1446,9 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
             figure.side = p.side;
         }
         if (p.job == Peep::Job::kGarden && p.busy > 0 && !walking) figure.take = "dig";
-        // The exe, 0x4298F0: before a statue, slowly.
+        // The exe, 0x4298F0: before a work of art, slowly.
         if (p.detour >= 0 && p.stride > 0 && !walking &&
-            world.rooms()[static_cast<size_t>(p.detour)].at.type == "father_zeodorus")
+            admired_mood(world.rooms()[static_cast<size_t>(p.detour)].at.type))
             figure.take = kAgrees, figure.since = (p.stride - 1 + fraction) / (10 * World::kRoundsPerSecond);
         const bool shooting = p.job == Peep::Job::kAttack || p.job == Peep::Job::kSmash;
         if (shooting && p.busy > 0 && !walking && shot_take(p.race)) figure.take = shot_take(p.race);

@@ -11,6 +11,7 @@
 #include <stdexcept>
 
 #include "formats/text.h"
+#include "world/mission.h"
 
 namespace startopia {
 namespace {
@@ -152,18 +153,18 @@ ClassData load_class_data(const std::string& game_dir, int mission,
         else
             read_moods(data, game_dir + path);
     }
-    // The class data calls some of the entertainment deck otherwise than the engine does.
-    for (const auto& [script, file] : {std::pair{"room hotel_one", "room one_star_hotel"},
-                                       {"room hotel_two", "room two_star_hotel"},
-                                       {"room hotel_three", "room three_star_hotel"},
-                                       {"room shop_general", "room general_store"},
-                                       {"room shop_music", "room music_shop"},
-                                       {"room plaza_bench", "furn plaza_bench"},
-                                       {"room plaza_lamp", "furn lamp"},
-                                       {"furn plaza_lamp", "furn lamp"},
-                                       {"room litter_bin", "furn litter_bin"},
-                                       {"room father_zeodorus", "furn father_zeodorus"},
-                                       {"furn lab_bench", "furn bench"}}) {
+    // The class data calls some of the entertainment deck otherwise than the engine does, and free pieces are "furn".
+    std::vector<std::pair<std::string, std::string>> aliases = {{"room hotel_one", "room one_star_hotel"},
+                                                                {"room hotel_two", "room two_star_hotel"},
+                                                                {"room hotel_three", "room three_star_hotel"},
+                                                                {"room shop_general", "room general_store"},
+                                                                {"room shop_music", "room music_shop"},
+                                                                {"room plaza_lamp", "furn lamp"},
+                                                                {"furn plaza_lamp", "furn lamp"},
+                                                                {"furn lab_bench", "furn bench"}};
+    for (const std::string& type : room_type_names())
+        if (room_is_furniture(type) && type != "plaza_lamp") aliases.push_back({"room " + type, "furn " + type});
+    for (const auto& [script, file] : aliases) {
         const auto found = data.classes.find(file);
         if (found == data.classes.end()) continue;
         ClassValues& alias = data.classes[script] = found->second;

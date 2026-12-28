@@ -86,7 +86,18 @@ constexpr std::pair<const char*, const char*> kNames[] = {{"berth", "berths"},
                                                           {"waiting_couch", "waiting_chair"},
                                                           {"matter_replicator", "replicator"},
                                                           {"viewing_gallery", "gallery"},
-                                                          {"father_zeodorus", "plaza_monk"}};
+                                                          {"father_zeodorus", "plaza_monk"},
+                                                          {"tower", "plaza_tower"},
+                                                          {"monument", "plaza_monument"},
+                                                          {"gnmerich", "art_gnmerich"},
+                                                          {"kategukhat", "art_kategukhat"},
+                                                          {"legacy", "art_legacy"},
+                                                          {"matter", "art_matter"},
+                                                          {"mother", "art_mother"},
+                                                          {"planetscape", "art_planetscape"},
+                                                          {"endeavour", "art_endeavour"},
+                                                          {"furies", "art_furies"},
+                                                          {"uplanter", "art_uplanter"}};
 
 // The exe's LAB_EQUIPMENT_VALUE (0x7D9E6C), and the rounds its take lasts (turk.ssm, 30 frames a second).
 struct Bench {

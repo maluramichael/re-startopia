@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <stdexcept>
+#include <utility>
 
 #include "world/script.h"
 
@@ -109,7 +110,33 @@ constexpr RoomType kRoomTypes[] = {
     {"plaza_bench", {3, 1}, 3, 0},  // its shape in the exe (0x412CF0)
     {"plaza_lamp", {1, 1}, 3, 0},
     {"litter_bin", {1, 1}, 3, 0},
-    {"father_zeodorus", {1, 1}, 3, 0}};  // the statue (furniture shape 0x1F)
+    // What peeps admire (kAdmired): the statue, the art pieces, the peace tower and the monument, shapes 0x12-0x22.
+    {"father_zeodorus", {1, 1}, 3, 0},
+    {"gnmerich", {1, 1}, 3, 0},
+    {"kategukhat", {3, 1}, 3, 0},
+    {"legacy", {3, 1}, 3, 0},
+    {"matter", {1, 1}, 3, 0},
+    {"mother", {3, 3}, 3, 0},
+    {"planetscape", {5, 5}, 3, 0},
+    {"endeavour", {3, 1}, 3, 0},
+    {"furies", {3, 3}, 3, 0},
+    {"uplanter", {1, 1}, 3, 0},
+    {"tower", {1, 1}, 3, 0},
+    {"monument", {5, 5}, 3, 0}};
+
+// The exe, 0x4191A0, and the mood table each piece is built with (0x5DF160).
+constexpr std::pair<const char*, const char*> kAdmired[] = {{"father_zeodorus", "MOOD_INC_FURN_MONK"},
+                                                            {"gnmerich", "MOOD_INC_ART_GNMERICH"},
+                                                            {"kategukhat", "MOOD_INC_ART_KATEGUKHAT"},
+                                                            {"legacy", "MOOD_INC_ART_LEGACY"},
+                                                            {"matter", "MOOD_INC_ART_MATTER"},
+                                                            {"mother", "MOOD_INC_ART_MOTHER"},
+                                                            {"planetscape", "MOOD_INC_ART_PLANETSCAPE"},
+                                                            {"endeavour", "MOOD_INC_ART_ENDEAVOUR"},
+                                                            {"furies", "MOOD_INC_ART_FURIES"},
+                                                            {"uplanter", "MOOD_INC_ART_UPLANTER"},
+                                                            {"tower", "MOOD_INC_FURN_TOWER"},
+                                                            {"monument", "MOOD_INC_FURN_MONUMENT"}};
 
 const RoomType* room_type(const std::string& name) {
     for (const RoomType& type : kRoomTypes)
@@ -156,7 +183,13 @@ int hotel_stars(const std::string& type) {
 }
 
 bool room_is_furniture(const std::string& type) {
-    return type == "plaza_bench" || type == "plaza_lamp" || type == "litter_bin" || type == "father_zeodorus";
+    return type == "plaza_bench" || type == "plaza_lamp" || type == "litter_bin" || admired_mood(type);
+}
+
+const char* admired_mood(const std::string& type) {
+    for (const auto& [piece, mood] : kAdmired)
+        if (type == piece) return mood;
+    return nullptr;
 }
 
 bool room_at_wall(const std::string& type) {
