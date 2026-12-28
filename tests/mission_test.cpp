@@ -1305,7 +1305,10 @@ RE_TEST_DATA(traders_furniture_plans_can_be_set_down) {
 // Every room plan any trader list sells is offered, also where the list writes the name with a blank. The ones in
 // kNoRoom the engine does not have.
 RE_TEST_DATA(traders_room_plans_are_offered) {
-    const std::set<std::string> kNoRoom{"army_surplus", "beer_bar", "beer_bar_bar", "casino", "cocktail_bar", "cocktail_bar_bar", "computer_shop", "curio_gift_shop", "disco", "fighting_pit", "fountain", "gyro", "holosuite", "orophux", "rough_bar", "rough_bar_bar", "slugpartment", "sports_shop"};
+    const std::set<std::string> kNoRoom{
+        "army_surplus",  "beer_bar",        "beer_bar_bar", "casino",        "cocktail_bar", "cocktail_bar_bar",
+        "computer_shop", "curio_gift_shop", "disco",        "fighting_pit",  "fountain",     "gyro",
+        "holosuite",     "orophux",         "rough_bar",    "rough_bar_bar", "slugpartment", "sports_shop"};
     std::set<std::string> sold, unknown;
     for (const auto& entry : std::filesystem::recursive_directory_iterator(game_dir + "/app/missions")) {
         if (entry.path().extension() != ".csv" && entry.path().extension() != ".CSV") continue;
