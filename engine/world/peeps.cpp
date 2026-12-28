@@ -22,6 +22,8 @@ constexpr Service kServices[] = {
     {"vendor", kNourishment, "CUTOFF_UNDERNOURISHED", "MOOD_INC_USE_VENDING_MACHINE"},
     {"berth", kSleep, "CUTOFF_TIRED", "MOOD_INC_RESTING"},
     {"hotel_one", kSleep, "CUTOFF_TIRED", "MOOD_INC_HOTEL_ONE"},
+    {"hotel_two", kSleep, "CUTOFF_TIRED", "MOOD_INC_HOTEL_TWO"},
+    {"hotel_three", kSleep, "CUTOFF_TIRED", "MOOD_INC_HOTEL_THREE"},
     {"shop_general", kFun, "CUTOFF_BORED", "MOOD_INC_SHOPPING_GENERAL"},
     {"shop_music", kFun, "CUTOFF_BORED", "MOOD_INC_SHOPPING_MUSIC"},
     {"love_nest", kLove, "CUTOFF_HORNY", "MOOD_INC_LOVING"},
@@ -55,7 +57,7 @@ bool shop(const std::string& room) {
 
 // These are gone into, the dine-o-mat is used from in front of it.
 bool enters(const Room& room) {
-    return room.at.type == "lavotron" || room.at.type == "berth" || room.at.type == "hotel_one" || shop(room.at.type);
+    return room.at.type == "lavotron" || room.at.type == "berth" || hotel_stars(room.at.type) || shop(room.at.type);
 }
 
 bool siren(const Peep& p) {
@@ -119,7 +121,7 @@ bool hidden(const World& world, const Peep& p) {
     if (world.locked_up(p)) return true;
     if (p.job != Peep::Job::kUse) return false;
     const Room& room = world.rooms()[static_cast<size_t>(p.target)];
-    if (room.at.type == "hotel_one") return p.place >= 0;  // behind its window
+    if (hotel_stars(room.at.type)) return p.place >= 0;  // behind its window
     return enters(room) && p.busy >= world.walk_in(p);
 }
 
@@ -157,8 +159,10 @@ std::array<float, 2> World::inside(const Peep& p) const {
         return {piece.x + 0.5f + at[0], piece.y + 0.5f + at[1]};
     }
     std::array<float, 2> middle{0, 0};
-    // The motel's door stands half a cell from its middle towards its front, by the meshes of its model.
-    if (room.at.type == "hotel_one") middle = {0, 0.5f};
+    // Where the hotels' doors stand from their middles, by the meshes of their models: the motel's and the revolving
+    // one of the two star hotel are round booths, the three star's slides in its front wall.
+    constexpr float kDoors[][2] = {{0, 0.5f}, {1, 0.84f}, {0, 1}};
+    if (const int stars = hotel_stars(room.at.type)) middle = {kDoors[stars - 1][0], kDoors[stars - 1][1]};
     for (int q = 0; q < (room.at.quarter_turns & 3); ++q) middle = {-middle[1], middle[0]};
     return {room.at.x + room.size.along / 2.0f + middle[0], room.at.y + room.size.across / 2.0f + middle[1]};
 }
@@ -338,7 +342,7 @@ std::vector<int> World::entrances(const Room& room) const {
 
 // How many can use the room at once: one a bunk or love bench, else what the exe's rooms hold (0x45F850, 0x475B80).
 int World::places_of(const Room& room) const {
-    if (room.at.type == "hotel_one") return 2;
+    if (const int stars = hotel_stars(room.at.type)) return stars == 1 ? 2 : 3;
     if (shop(room.at.type)) return 3;
     if (!room_scalable(room.at.type)) return 1;
     const bool love = room.at.type == "love_nest";
@@ -533,6 +537,8 @@ int World::wish(const Peep& p) const {
             const Room& r = rooms_[static_cast<size_t>(i)];
             // The cutoff is only looked up where there is such a room.
             if (r.at.type != s.room || need >= data_.mood(s.wanted, p.race)[0] || !offers(i)) continue;
+            // Nor to a bed that does nothing for its race, as a gem slug in the motel: it would never leave.
+            if (s.need == kSleep && data_.mood(s.mood, p.race)[kSleep] <= 0) continue;
             const int steps = way_to(from, p.deck, r);
             if (steps < 0) continue;
             // The shortest queue for its size, then the best score: with the usual prices the nearest. A resident pays
@@ -985,7 +991,7 @@ bool World::run(Peep& p) {
         serve(p);
         return true;
     }
-    if (p.job == Peep::Job::kUse && rooms_[static_cast<size_t>(p.target)].at.type == "hotel_one") {
+    if (p.job == Peep::Job::kUse && hotel_stars(rooms_[static_cast<size_t>(p.target)].at.type)) {
         lodge(p);
         return true;
     }
@@ -1286,10 +1292,11 @@ void World::lodge(Peep& p) {
         room.closing = true;
         return;
     }
-    // Any free one of the nine.
-    const int first = static_cast<int>(dice_.next() % kCompartments);
-    for (int i = 0; i < kCompartments && p.place < 0; ++i) {
-        const int number = (first + i) % kCompartments;
+    // Any free one of them.
+    const int count = compartments(room.at.type);
+    const int first = static_cast<int>(dice_.next() % static_cast<uint32_t>(count));
+    for (int i = 0; i < count && p.place < 0; ++i) {
+        const int number = (first + i) % count;
         if (std::none_of(peeps_.begin(), peeps_.end(), [&](const Peep& o) {
                 return o.job == Peep::Job::kUse && o.target == p.target && o.place == number;
             }))

@@ -20,7 +20,7 @@ constexpr int kRoundsPerMinute = 360;
 constexpr const char* kRooms[] = {"port",           "collector",        "berth",           "sick_bay",   "laboratory",
                                   "dry_dock",       "recycler",         "cargo_bay",       "workshop",   "charger",
                                   "vendor",         "satcom",           "securitycontrol", "disco",      "hotel_one",
-                                  "two_star_hotel", "three_star_hotel", "lavotron",        "shop_music", "shop_general",
+                                  "hotel_two",      "hotel_three",      "lavotron",        "shop_music", "shop_general",
                                   "rough_bar",      "cocktail_bar",     "beer_bar",        "casino",     "brig",
                                   "love_nest"};
 constexpr const char* kCrates[] = {"hard_plan_crate", "furniture_plan_crate", "scutter_crate", "technology_crate"};
@@ -446,12 +446,12 @@ void Computer::examine_peep(const World& world) {
     constexpr const char* kFun[] = {"casino", "orophux",   "viewing_gallery", "holosuite",
                                     "disco",  "rough_bar", "beer_bar",        "cocktail_bar"};
     constexpr const char* kBeds[] = {"berth",     "berth",          "berth",          "hotel_one",
-                                     "hotel_one", "two_star_hotel", "two_star_hotel", "three_star_hotel"};
+                                     "hotel_one", "hotel_two",      "hotel_two",      "hotel_three"};
     if (worst == kBody) return want(draw(4) ? "sick_bay" : "vendor");
     if (worst == kNourishment) return want(kFood[draw(4)]);
     if (worst == kToilet) return want("lavotron");
     if (worst == kLove) return want("love_nest");
-    if (worst == kSleep) return want(p.race == "gem_slug" ? "three_star_hotel" : kBeds[draw(8)]);
+    if (worst == kSleep) return want(p.race == "gem_slug" ? "hotel_three" : kBeds[draw(8)]);
     for (int n = peeps / 12; n > 0; --n) want(kFun[draw(8)]);
 }
 

@@ -536,7 +536,9 @@ public:
     static constexpr int kAppearRounds = 16, kVanishRounds = 32;
     // The motel's door (0x4600C0, 0x45FA70): HOTEL_DOOR_OPEN_RATE 0.05 times 4 a round, shut for HOTEL_DOOR_DELAY / 4
     // after closing. A guest takes one of the compartments, each of which has a window.
-    static constexpr int kDoorSteps = 5, kDoorPause = 7, kCompartments = 9;
+    static constexpr int kDoorSteps = 5, kDoorPause = 7;
+    // As many as the hotel's model has windows "roomNN" (0x625450 and its two brothers).
+    static int compartments(const std::string& type) { return hotel_stars(type) > 1 ? 4 : 9; }
     // The exe's defaults: a crate of medical supplies lasts for so many treatments, without one each costs its share.
     static constexpr int kCrateUses = 20, kCrateWorth = 1000;
     // What a piece of junk or litter is worth in the recycler, and how many of them a scuzzer carries (the exe's

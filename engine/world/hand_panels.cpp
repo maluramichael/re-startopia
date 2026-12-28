@@ -40,7 +40,7 @@ constexpr Gauge kGauges[] = {{World::kCargoFood, {0x1a, 0x1e, 6, 37}, 246},
 // Only the rooms of the engine; the collector, the laboratory and so on have none or one that is not built.
 const Upper* upper_of(const std::string& type) {
     if (type == "port" || type == "lavotron" || type == "love_nest") return &kPricePanel;
-    if (type == "berth" || type == "hotel_one") return &kBerthPanel;
+    if (type == "berth" || hotel_stars(type)) return &kBerthPanel;
     if (type == "vendor") return &kVendorPanel;
     if (type == "sick_bay" || type == "shop_general" || type == "shop_music") return &kShopPanel;
     return nullptr;
@@ -87,7 +87,7 @@ std::optional<std::array<Rect, 2>> Hand::price_buttons(const World& world) const
 int Hand::pod(const World& world) const {
     const Room& room = world.rooms()[static_cast<size_t>(room_)];
     const int shown = pod_room_ == room_ ? pod_ : 0;
-    if (room.at.type == "hotel_one") return shown;
+    if (hotel_stars(room.at.type)) return shown;
     // The bunks are fittings of the room; the panel counts them alone.
     int left = shown;
     for (size_t i = 0; i < room.at.fittings.size(); ++i)
@@ -98,9 +98,10 @@ int Hand::pod(const World& world) const {
 void Hand::step_pod(const World& world, int direction) {
     const Room& room = world.rooms()[static_cast<size_t>(room_)];
     if (pod_room_ != room_) pod_ = 0, pod_room_ = room_;
-    if (room.at.type == "hotel_one") {  // on to the next compartment with a guest (the exe, 0x55C430)
-        for (int i = 1; i < World::kCompartments; ++i) {
-            const int next = (pod_ + direction * i + World::kCompartments) % World::kCompartments;
+    if (hotel_stars(room.at.type)) {  // on to the next compartment with a guest (the exe, 0x55C430)
+        const int count = World::compartments(room.at.type);
+        for (int i = 1; i < count; ++i) {
+            const int next = (pod_ + direction * i + count) % count;
             if (!world.sleeper(static_cast<size_t>(room_), next)) continue;
             pod_ = next;
             return;

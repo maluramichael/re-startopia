@@ -10,6 +10,7 @@
 #include "formats/dds.h"
 #include "formats/tga.h"
 #include "world/projection.h"
+#include "world/script.h"
 
 namespace startopia {
 namespace {
@@ -60,12 +61,6 @@ const Image& half(const Image& image) {
 constexpr int kAlienHigh = 250, kCvAt = 214;
 // As fast as the messages: 40 characters a second would be 7.
 constexpr size_t kCharsPerRound = 7;
-
-// The text keys of a room or piece are its script name without the underscores.
-std::string text_key(std::string type) {
-    type.erase(std::remove(type.begin(), type.end(), '_'), type.end());
-    return type;
-}
 
 // The one with that number, nullptr once it has left.
 const Peep* numbered(const World& world, int number) {
@@ -215,7 +210,7 @@ std::vector<std::string> Hand::orders(const World& world) const {
     std::vector<std::string> out;
     for (const char* type :
          {"vendor", "lavotron", "berth", "sick_bay", "laboratory", "securitycontrol", "brig", "gunner", "hotel_one",
-          "shop_general", "shop_music", "love_nest", "plaza_bench", "plaza_lamp", "satcom", "workshop", "cargo_bay"})
+          "hotel_two", "hotel_three", "shop_general", "shop_music", "love_nest", "plaza_bench", "plaza_lamp", "satcom", "workshop", "cargo_bay"})
         // Bench and lamp stand on the engineering deck only when they come out of a crate (tutorial 2).
         if (room_allowed(type, deck_) && !(deck_ == Deck::kSub && std::string(type).rfind("plaza_", 0) == 0) &&
             world.can_order(type))

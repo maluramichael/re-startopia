@@ -15,6 +15,7 @@
 #include "world/hand.h"
 #include "world/land.h"
 #include "world/projection.h"
+#include "world/script.h"
 #include "world/world.h"
 
 namespace startopia {
@@ -532,6 +533,8 @@ const RoomModel& room_model(const std::string& type) {
         {"lavotron", "refresh/", "refresh.SSM", {"refresh door", "refresh", "refresh fan", "refresh vacant", "below"}},
         // Once built its door and windows move: StationScene::view().
         {"hotel_one", "Hotels/", "1star.SSM", {}},
+        {"hotel_two", "Hotels/", "2star.SSM", {"hotel", "below"}},
+        {"hotel_three", "Hotels/", "3star.SSM", {"hotel", "below"}},
         // One model holds all six shops, in the order of their numbers.
         {"shop_music", "shops/", "shops.SSM", {"shop01", "shop door01", "curb", "below"}},
         {"shop_general", "shops/", "shops.SSM", {"shop06", "shop door06", "curb", "below"}},
@@ -751,8 +754,8 @@ RigidRoom build_rigid(Builder& scene, const std::string& data, const RoomPlaceme
         for (int slot = 0; slot < kCargoSlots; ++slot)
             only.push_back(std::to_string(slot / 10) + std::to_string(slot % 10));
     }
-    // Once built the motel's door and windows and the lavotron's lamp move: StationScene::view().
-    if (room.type == "hotel_one" && room.stage >= kStageBuilt) only = {"hotel", "below"};
+    // Once built the hotels' doors and windows and the lavotron's lamp move: StationScene::view().
+    if (hotel_stars(room.type) && room.stage >= kStageBuilt) only = {"hotel", "below"};
     if (room.type == "lavotron" && room.stage >= kStageBuilt)
         only = {"refresh door", "refresh", "refresh fan", "below"};
     if (room.type != "gunner" || room.stage < kStageBuilt) scene.model(folder, model.file, at, only);
@@ -779,12 +782,6 @@ const Image& solid(std::map<std::string, Image>& textures, uint32_t colour, int 
         it->second.translucent = true;
     }
     return it->second;
-}
-
-// The keys of interface.txt are the script's names without the underscores.
-std::string text_key(std::string type) {
-    type.erase(std::remove(type.begin(), type.end(), '_'), type.end());
-    return type;
 }
 
 // The corners around what the pointer is on (the exe, 0x6A6530): the legs of a corner and its height over the floor.
@@ -922,11 +919,14 @@ struct StationScene::Parts {
     Temple shrine;
     Model temple;
     std::vector<std::vector<const Image*>> temple_pictures;  // per mesh and submesh
-    std::vector<Recycler> motels, lavotrons;                 // and the rooms that show who is in
+    std::array<std::vector<Recycler>, 3> hotels;             // by their stars, and the rooms that show who is in
+    std::vector<Recycler> lavotrons;
     std::vector<Occupancy> occupied;
-    Model motel, lavotron;
-    std::vector<std::vector<const Image*>> motel_pictures, lavotron_pictures;  // per mesh and submesh
-    const Image* window_dark = nullptr;  // of a motel's window with nobody behind it
+    std::array<Model, 3> hotel;
+    std::array<std::vector<std::vector<const Image*>>, 3> hotel_pictures;  // per mesh and submesh
+    Model lavotron;
+    std::vector<std::vector<const Image*>> lavotron_pictures;
+    const Image* window_dark = nullptr;  // of a hotel's window with nobody behind it
     Occupancy occupancy_of(const Recycler& r) const {
         for (const Occupancy& o : occupied)
             if (o.x == r.x && o.y == r.y) return o;
@@ -1023,7 +1023,8 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
                                   : &load_texture(parts_->textures, parts_->data, parts_->data + folder, s.texture));
         }
     };
-    room_parts(parts_->motel, "Hotels/", "1star.SSM", parts_->motel_pictures);
+    for (size_t i = 0; i < parts_->hotel.size(); ++i)
+        room_parts(parts_->hotel[i], "Hotels/", std::to_string(i + 1) + "star.SSM", parts_->hotel_pictures[i]);
     room_parts(parts_->lavotron, "refresh/", "refresh.SSM", parts_->lavotron_pictures);
     room_parts(parts_->temple, "temple/", "temple.SSM", parts_->temple_pictures);
     parts_->window_dark = &load_texture(parts_->textures, parts_->data, parts_->data + "Hotels/", "windowoff.tga");
@@ -1377,7 +1378,7 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
             figure.heading = static_cast<int>(std::lround(std::atan2(-dx, dy) * 1024 / kPi)) & 2047;
             if (p.busy < 0) figure.heading = (figure.heading + 1024) & 2047;
             figure.take = done < 1 ? "Walk" : "Stand";
-        } else if (room == "lavotron" || room == "berth" || room == "hotel_one" || room.compare(0, 5, "shop_") == 0 ||
+        } else if (room == "lavotron" || room == "berth" || hotel_stars(room) || room.compare(0, 5, "shop_") == 0 ||
                    machine) {
             // Into the booth or the bunk; once there it is out of sight, as in the original. At the recycler or the
             // factory it stays in sight at the machine, and walks out again.
@@ -1391,9 +1392,9 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
             if (out_again) figure.heading = (figure.heading + 1024) & 2047;
             if (works) figure.heading = ((p.place & 3) * 512) & 2047;
             figure.take = works ? "fix" : "Walk";
-            // The motel's guest waits for the door, before it and behind it.
-            if (room == "hotel_one" && !out_again && (p.busy == 0 || done >= 1)) figure.take = "Stand";
-            if (room == "hotel_one" && p.place == -2 && !out_again) figure.heading = (figure.heading + 1024) & 2047;
+            // A hotel's guest waits for the door, before it and behind it.
+            if (hotel_stars(room) && !out_again && (p.busy == 0 || done >= 1)) figure.take = "Stand";
+            if (hotel_stars(room) && p.place == -2 && !out_again) figure.heading = (figure.heading + 1024) & 2047;
         } else if (room == "sick_bay") {
             in_bay(world, p, fraction, figure);
         } else if (room == "laboratory") {
@@ -1784,14 +1785,14 @@ std::vector<Occupancy> occupancies(const World& world, float fraction, Deck deck
     std::vector<Occupancy> out;
     for (size_t i = 0; i < world.rooms().size(); ++i) {
         const Room& room = world.rooms()[i];
-        const bool motel = room.at.type == "hotel_one";
-        if ((!motel && room.at.type != "lavotron") || room.at.deck != deck || !room.built()) continue;
+        const bool hotel = hotel_stars(room.at.type) > 0;
+        if ((!hotel && room.at.type != "lavotron") || room.at.deck != deck || !room.built()) continue;
         Occupancy o{room.at.x, room.at.y};
         o.door = (room.door - room.door_moved * (1 - fraction)) / World::kDoorSteps;
         for (const Peep& p : world.peeps()) {
             if (p.job != Peep::Job::kUse || p.target != static_cast<int>(i)) continue;
-            if (motel && p.place >= 0) o.lit |= 1 << p.place;
-            if (!motel && p.busy >= world.walk_in(p)) o.lit |= 1;
+            if (hotel && p.place >= 0) o.lit |= 1 << p.place;
+            if (!hotel && p.busy >= world.walk_in(p)) o.lit |= 1;
         }
         out.push_back(o);
     }
@@ -1841,7 +1842,7 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
     parts->recyclers.clear();
     parts->temples.clear();
     parts->holds.clear();
-    parts->motels.clear();
+    for (auto& list : parts->hotels) list.clear();
     parts->lavotrons.clear();
     parts->charts.clear();
     parts->doors.clear();
@@ -2047,8 +2048,9 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
             parts->holds.push_back({room.x, room.y, static_cast<int>(parts->things.size()), at});
         if (built && room.type == "temple")
             parts->temples.push_back({room.x, room.y, static_cast<int>(parts->things.size()), at});
-        if (built && (room.type == "hotel_one" || room.type == "lavotron"))
-            (room.type == "lavotron" ? parts->lavotrons : parts->motels)
+        if (built && (hotel_stars(room.type) || room.type == "lavotron"))
+            (room.type == "lavotron" ? parts->lavotrons
+                                     : parts->hotels[static_cast<size_t>(hotel_stars(room.type) - 1)])
                 .push_back({room.x, room.y, static_cast<int>(parts->things.size()), at});
         for (const StoredCrate& stored : room.cargo) {
             if (stored.waiting) continue;  // the droid has it, or has yet to fetch it
@@ -2577,38 +2579,51 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
             at.offset.z -= static_cast<float>(parts_->shrine.height.at(static_cast<size_t>(stone)));
             room_part(parts_->temple.meshes[m], parts_->temple_pictures[m], at, r.thing);
         }
-    // The exe, 0x625670: the motel's door turns half around while its upper half rises and its lower half sinks, each
-    // by its own height. A window "roomNN" is lit while somebody is in compartment NN.
-    for (const Parts::Recycler& r : parts_->motels) {
-        const Occupancy now = parts_->occupancy_of(r);
-        Vec3 low{1e9f, 1e9f, 1e9f}, high{-1e9f, -1e9f, -1e9f};  // of the upper half
-        for (const Mesh& mesh : parts_->motel.meshes) {
+    // The exe, 0x625670, 0x625D10 and 0x626230: a window "roomNN" is lit while somebody is in compartment NN. The
+    // motel's door turns half around while its upper half rises and its lower half sinks, each by its own height. The
+    // two star hotel's door is a round shell that turns half around its axis, the three star's two leaves slide apart.
+    for (size_t stars = 0; stars < parts_->hotels.size(); ++stars) {
+        const Model& hotel = parts_->hotel[stars];
+        Vec3 low{1e9f, 1e9f, 1e9f}, high{-1e9f, -1e9f, -1e9f};  // of door1
+        for (const Mesh& mesh : hotel.meshes) {
             if (mesh.name != "door1") continue;
             for (const Vec3& p : mesh.points) {
                 low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)};
                 high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)};
             }
         }
-        const Vec3 pivot{(low.x + high.x) / 2, (low.y + high.y) / 2, 0};
-        for (size_t m = 0; m < parts_->motel.meshes.size(); ++m) {
-            const Mesh& mesh = parts_->motel.meshes[m];
-            if (mesh.name == "door1" || mesh.name == "door2") {
-                Transform turned = r.at;
-                turned.turn += now.door * 1024;
-                const Vec3 held = r.at.apply(pivot), moved = turned.rotate(pivot);
-                const float rise = (mesh.name == "door1" ? -1 : 1) * now.door * (high.z - low.z);
-                turned.offset = {held.x - moved.x, held.y - moved.y, r.at.offset.z + rise};
-                const size_t first = posed.size();
-                room_part(mesh, parts_->motel_pictures[m], turned, r.thing);
-                // Its picture counts as see-through like the hull's (DXT3), but the halves are solid: drawn as such
-                // they write their depth, and the platform hides what has sunk into it.
-                for (size_t i = first; i < posed.size(); ++i) posed[i].blend = false;
-            } else if (mesh.name.compare(0, 4, "room") == 0) {
-                const int number = std::atoi(mesh.name.c_str() + 4) - 1;
-                std::vector<const Image*> pictures = parts_->motel_pictures[m];
-                if (number < 0 || !(now.lit >> number & 1))
-                    for (const Image*& picture : pictures) picture = parts_->window_dark;
-                room_part(mesh, pictures, r.at, r.thing);
+        // The axis of the shell lies 125.5 behind its front (0x625C9B).
+        const Vec3 pivot{(low.x + high.x) / 2, stars == 0 ? (low.y + high.y) / 2 : high.y - 125.5f, 0};
+        for (const Parts::Recycler& r : parts_->hotels[stars]) {
+            const Occupancy now = parts_->occupancy_of(r);
+            for (size_t m = 0; m < hotel.meshes.size(); ++m) {
+                const Mesh& mesh = hotel.meshes[m];
+                const std::vector<const Image*>& own = parts_->hotel_pictures[stars][m];
+                // The two star hotel's "door2" is a flat plate that the original does not draw.
+                if (mesh.name == "door1" || (mesh.name == "door2" && stars != 1)) {
+                    const int side = mesh.name == "door1" ? 1 : -1;
+                    Transform moved = r.at;
+                    if (stars == 2) {
+                        const Vec3 slid = r.at.rotate({side * now.door * (high.x - low.x), 0, 0});
+                        moved.offset = {r.at.offset.x + slid.x, r.at.offset.y + slid.y, r.at.offset.z};
+                    } else {
+                        moved.turn += now.door * 1024;
+                        const Vec3 held = r.at.apply(pivot), turned = moved.rotate(pivot);
+                        const float rise = stars == 0 ? -side * now.door * (high.z - low.z) : 0;
+                        moved.offset = {held.x - turned.x, held.y - turned.y, r.at.offset.z + rise};
+                    }
+                    const size_t first = posed.size();
+                    room_part(mesh, own, moved, r.thing);
+                    // Its picture counts as see-through like the hull's (DXT3), but the door is solid: drawn as such
+                    // it writes its depth, and the platform hides what has sunk into it.
+                    for (size_t i = first; i < posed.size(); ++i) posed[i].blend = false;
+                } else if (mesh.name.compare(0, 4, "room") == 0) {
+                    const int number = std::atoi(mesh.name.c_str() + 4) - 1;
+                    std::vector<const Image*> pictures = own;
+                    if (number < 0 || !(now.lit >> number & 1))
+                        for (const Image*& picture : pictures) picture = parts_->window_dark;
+                    room_part(mesh, pictures, r.at, r.thing);
+                }
             }
         }
     }

@@ -217,8 +217,9 @@ it walks all blocks in file order (a turn is four of the original's per round) a
 hold. `set x .. after say ..` hangs a command on a message: it runs when the player removes the message. Traders,
 incoming calls and objectives are messages too. An unknown condition or command throws when the mission is loaded.
 An include is text put in its place, also inside a block; `{file|OPT_X=n}` takes it only when the option is n.
-Scripts and trader lists name rooms as the exe's room table does (`one_star_hotel`, `general_store`, `music_shop`);
-`engine_name` (`world/script`) turns them into the engine's names while reading.
+Scripts and trader lists name rooms as the exe's room table does (`one_star_hotel`, `two_star_hotel`,
+`three_star_hotel`, `general_store`, `music_shop`); `engine_name` (`world/script`) turns them into the engine's names
+while reading, and `text_key` back into the keys of `interface.txt`.
 A name the exe does not register (`0x4F4370`: a counter per race, furniture, room and plant, and a handful of others)
 is a variable of the script and reads 0 until it is set. So does `lab_count` in `AIpeephelp00.txt`: there is no kind
 called "Lab", and in the original too that block hires no Turakken.
@@ -380,6 +381,8 @@ Kisten, Musterspeicher und Räume (`world/world`, `world/hand`).
 
 | Koje | 5 | frei, je Seite ab 3, Fläche höchstens 256 | Technik | `data/bunk/bunk double.SSM` |
 | One-Star-Hotel (Motel) | 21 | 4 x 3 | Vergnügung | `data/Hotels/1star.SSM` |
+| Two Star Hotel (Space Inn) | 22 | 6 x 5 | Vergnügung | `data/Hotels/2star.SSM` |
+| Three Star Hotel (Palace Galactica) | 23 | 8 x 6 | Vergnügung | `data/Hotels/3star.SSM` |
 | Music Shop | 26 | 3 x 4 | Vergnügung | `data/shops/shops.SSM`, Meshes `shop01` |
 | General Store | 31 | 3 x 4 | Vergnügung | ebenda, `shop06` (aus der Reihenfolge der Typen, vermutet) |
 | Love Nest | 39 | frei, ab 3 x 3 | Vergnügung | `data/Love/love.SSM` |
@@ -602,8 +605,9 @@ Tasten 1 und 2, die Deckknöpfe und die Ringe der Karte wechseln das Deck; das S
 | Peeps und Scuzzer wechseln das Deck an einem Lift. Sie sind sofort drüben und kommen mit einer halben Drehung heraus. Auf dem neuen Deck erscheinen sie 16 Runden lang und tun so lange nichts, auf dem alten verschwinden sie 32 Runden lang | Exe `0x4638E0`, `0x423AB0`, `0x5CBA90`, `0x5CC0B0` |
 | Verzerrung der Fahrenden (`station.cpp`, `suck`): nach oben wird die Figur zum Faden in die Länge gezogen, nach unten in den Boden gesaugt, beim Ankommen rückwärts; der verzerrte Teil wird dunkel. Der Ton der Fahrt fehlt | Exe `0x5CC200` |
 | Ein Raum auf dem anderen Deck gilt als um `ROOM_SCORE_DISTANCE_FOR_CHANGE_DECK` Felder weiter entfernt | Tuningdatei; die Bewertung der Räume im Original (`0x433A00`) hat mehr Glieder |
-| Motel: zwei Gäste, `MOOD_INC_HOTEL_ONE` je Sekunde, bis der Schlaf voll ist | Exe `0x45F850`, `0x4600C0` |
-| Tür des Motels: öffnet in 5 Runden, der Gast geht hinein, sie schließt, er nimmt eines von 9 freien Abteilen; nach dem Schließen 7 Runden Pause. Die Hälften drehen sich um 180 Grad, die obere fährt um ihre Höhe hoch, die untere in die Plattform. Fenster `roomNN` leuchtet (`windowon`), solange Abteil NN belegt ist, sonst `windowoff` | Exe `0x45FA70`, `0x4600C0`, `0x625670`; Werte `HOTEL_DOOR_OPEN_RATE`, `HOTEL_DOOR_DELAY` |
+| Hotels: zwei Gäste im Motel, je drei in Space Inn und Palace, `MOOD_INC_HOTEL_ONE`, `_TWO` oder `_THREE` je Sekunde, bis der Schlaf voll ist. Wo die Zeile einer Rasse keinen Schlaf bringt (Gem Slug im Motel), geht niemand von ihr hin; das Original bewertet so ein Haus mit null | Exe `0x45F850`, `0x4600C0`, `0x784C1C`; Moods-Datei |
+| Tür des Space Inn: eine runde Schale, die sich um 180 Grad um ihre Achse dreht. Tür des Palace: zwei Flügel, die um ihre Breite zur Seite fahren. Beide haben 4 Fenster und 4 Abteile. Angenommen: wo der Gast hinläuft (aus den Meshes) | Exe `0x625D10`, `0x626230` |
+| Tür der Hotels (Motel): öffnet in 5 Runden, der Gast geht hinein, sie schließt, er nimmt eines von 9 freien Abteilen; nach dem Schließen 7 Runden Pause. Die Hälften drehen sich um 180 Grad, die obere fährt um ihre Höhe hoch, die untere in die Plattform. Fenster `roomNN` leuchtet (`windowon`), solange Abteil NN belegt ist, sonst `windowoff` | Exe `0x45FA70`, `0x4600C0`, `0x625670`; Werte `HOTEL_DOOR_OPEN_RATE`, `HOTEL_DOOR_DELAY` |
 | Lavotron: die Lampe zeigt `refresh engaged`, solange jemand drin ist, sonst `refresh vacant`. Die Tür bewegt sich nicht | Exe `0x626D70` |
 | Laden: drei Kunden, 80 Runden, dann einmal `MOOD_INC_SHOPPING_*`. Bestand `SHOP_MAX_STOCK_LEVEL_*`; ist er leer, füllt ihn der nächste Kunde für `SHOP_STOCK_RECHARGE_COST_*` aus dem Speicher | Exe `0x475B80`, `0x476F60`, `0x476080`. Bezahlt wird am Ende |
 | Ladendiebstahl: ein Krimineller geht mit der Wahrscheinlichkeit Verbrechen / 255 ohne zu zahlen. Gerufen werden nur Polizeidroiden in Hörweite (bei einem Angestellten auf dem ganzen Deck), die Sicherheitszentrale würfelt nicht | Exe `0x476F60`, `0x433F70` |

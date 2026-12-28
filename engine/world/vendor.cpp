@@ -73,7 +73,7 @@ bool World::wake(int number) {
         const Room& room = rooms_[static_cast<size_t>(p.target)];
         if (room.at.type == "berth") {
             p.job = Peep::Job::kIdle;
-        } else if (room.at.type == "hotel_one") {
+        } else if (hotel_stars(room.at.type)) {
             p.place = -2, p.busy = std::max(1, walk_in(p)) + 1;  // out through the door, as lodge() leaves
         } else {
             return false;

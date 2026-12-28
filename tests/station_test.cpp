@@ -1994,7 +1994,7 @@ RE_TEST_DATA(station_room_panels_feed_and_eject) {
     world.add_peep(who);
     const int traveller = world.peeps().back().number;
     const auto compartment = [&] {
-        for (int i = 0; i < World::kCompartments; ++i)
+        for (int i = 0; i < World::compartments("hotel_one"); ++i)
             if (world.sleeper(motel, i) == traveller) return i;
         return -1;
     };

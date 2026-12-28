@@ -273,9 +273,24 @@ Words script_words(const std::string& line) {
     return out;
 }
 
+namespace {
+
+// Rooms the scripts call otherwise than the engine does: {script, engine}.
+constexpr const char* kNames[][2] = {{"one_star_hotel", "hotel_one"},     {"two_star_hotel", "hotel_two"},
+                                     {"three_star_hotel", "hotel_three"}, {"general_store", "shop_general"},
+                                     {"music_shop", "shop_music"}};
+
+}  // namespace
+
+std::string text_key(std::string type) {
+    if (type == "plaza_lamp") type = "lamp";  // the exe's "furn lamp"
+    for (const auto& [script, engine] : kNames)
+        if (type == engine) type = script;
+    type.erase(std::remove(type.begin(), type.end(), '_'), type.end());
+    return type;
+}
+
 std::string engine_name(const std::string& word) {
-    constexpr const char* kNames[][2] = {
-        {"one_star_hotel", "hotel_one"}, {"general_store", "shop_general"}, {"music_shop", "shop_music"}};
     const std::string low = lower(word);
     for (const auto& [script, engine] : kNames) {
         if (low == script) return engine;

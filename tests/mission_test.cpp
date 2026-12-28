@@ -1089,7 +1089,7 @@ RE_TEST_DATA(mission_2_motel_doors_and_windows) {
     check(now().door == 1 && now().lit == 0, "the guest still outside");
     const auto windows = [&] {
         int lit = 0;
-        for (int i = 0; i < World::kCompartments; ++i) lit += now().lit >> i & 1;
+        for (int i = 0; i < World::compartments("hotel_one"); ++i) lit += now().lit >> i & 1;
         return lit;
     };
     check(step_until(world, 60, [&] { return windows() == 1; }), "a window lights up");
@@ -1114,6 +1114,65 @@ RE_TEST_DATA(mission_2_motel_doors_and_windows) {
     check(step_until(world, 30, [&] { return room.door == 0 && !room.door_held; }), "shut");
 }
 
+// Each plan is bought, set down, built and slept in, is counted, and lasts through a saved game. A world for each, so
+// that the guest has no other bed to choose.
+RE_TEST_DATA(mission_2_two_and_three_star_hotels) {
+    const MissionStart start = load_mission(game_dir + "/app", 2);
+    for (const RoomPlacement& hotel : {RoomPlacement{"hotel_two", 2, 4, Deck::kMid, 0},
+                                       RoomPlacement{"hotel_three", 8, 12, Deck::kMid, 0}}) {
+        const std::string& type = hotel.type;
+        std::printf("  %s\n", type.c_str());
+        World world(game_dir + "/app", 2, start);
+        world.lock(Deck::kMid, false);
+        world.energy.stored = 200000;
+        for (int i = 0; i < 4; ++i) {
+            world.buffer.push_back({"scutter_crate", "1", 0, 0, Deck::kSub, 0});
+            check(world.unpack(world.buffer.size() - 1, 6 + i, 16, Deck::kSub, 0), "a scuzzer");
+        }
+        world.discover("@" + type);
+        const auto goods = world.products();
+        check(std::any_of(goods.begin(), goods.end(),
+                          [&](const Product& g) { return g.content == type && g.price > 0; }),
+              "its plan is for sale");
+        world.buffer.push_back({"hard_plan_crate", type, 0, 0, Deck::kSub, 0});
+        check(world.unpack(world.buffer.size() - 1, hotel.x, hotel.y, Deck::kMid, 0), "and set down");
+        const auto built = [&] { return world.count(type) == 1; };
+        check(step_until(world, 9000, built), "built and counted");
+
+        size_t at = 0;
+        while (at + 1 < world.rooms().size() && world.rooms()[at].at.type != type) ++at;
+        Guest who;
+        who.race = "gem_slug";  // the motel does nothing for its sleep
+        who.needs.fill(kNeedMost);
+        who.needs[kSleep] = 1000;
+        who.at = {{14, 20}};
+        world.add_peep(who);
+        const int number = world.peeps().back().number;
+        const int money = world.peep(number)->money;
+        const auto in = [&] {
+            const Peep* p = world.peep(number);
+            return p && p->job == Peep::Job::kUse && p->target == static_cast<int>(at) && p->place >= 0;
+        };
+        check(step_until(world, 1800, in), "the guest is in");
+        check(world.peep(number)->place < World::compartments(type), "behind one of its windows");
+        const std::vector<Occupancy> shown = occupancies(world, 1, Deck::kMid);
+        check(shown.size() == 1 && shown[0].lit != 0, "which lights up");
+
+        Bytes saved;
+        Archive out(saved);
+        world.archive(out);
+        World loaded(game_dir + "/app", 2, start);
+        Reader reader(saved);
+        Archive back(reader);
+        loaded.archive(back);
+        check(loaded.count(type) == 1 && loaded.sleeper(at, world.peep(number)->place) == number,
+              "a saved game keeps the hotel and its guest");
+
+        check(step_until(world, 1800, [&] { return world.peep(number)->job != Peep::Job::kUse; }), "and out");
+        check(world.peep(number)->needs[kSleep] > 3000 && world.peep(number)->money < money, "rested and paid");
+    }
+}
+
 RE_TEST_DATA(mission_2_lavotron_lamp) {
     World world(game_dir + "/app", 2, fun_deck(game_dir, {{"lavotron", 2, 4, Deck::kMid, 0}}));
     const int number = fun_guest(world, kToilet);
@@ -1130,13 +1189,17 @@ RE_TEST_DATA(mission_2_lavotron_lamp) {
     check(!lit(), "vacant again");
 }
 
-// The names the scripts and trader lists give three rooms are read as the engine's.
+// The names the scripts and trader lists give five rooms are read as the engine's.
 RE_TEST(script_room_names) {
     check(engine_name("One_Star_Hotel") == "hotel_one", "the motel");
     check(engine_name("general_store_count") == "shop_general_count", "a counter");
     check(engine_name("music_shop") == "shop_music", "the music shop");
-    check(engine_name("two_star_hotel") == "two_star_hotel", "a room of its own, number 22 of the exe");
+    check(engine_name("two_star_hotel") == "hotel_two", "the two star hotel");
+    check(engine_name("Three_Star_Hotel_Count") == "hotel_three_count", "the three star hotel's counter");
     check(engine_name("hard_plan_crate") == "hard_plan_crate", "any other word");
+    // interface.txt calls them by the script names.
+    check(text_key("hotel_three") == "threestarhotel" && text_key("shop_general") == "generalstore", "their text keys");
+    check(text_key("plaza_lamp") == "lamp" && text_key("love_nest") == "lovenest", "and the pieces'");
 }
 
 // Mission 5: the opponent sets the plan of its motel down, unpacks it and counts motels.

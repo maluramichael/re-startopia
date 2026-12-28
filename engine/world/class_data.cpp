@@ -154,6 +154,8 @@ ClassData load_class_data(const std::string& game_dir, int mission,
     }
     // The class data calls some of the entertainment deck otherwise than the engine does.
     for (const auto& [script, file] : {std::pair{"room hotel_one", "room one_star_hotel"},
+                                       {"room hotel_two", "room two_star_hotel"},
+                                       {"room hotel_three", "room three_star_hotel"},
                                        {"room shop_general", "room general_store"},
                                        {"room shop_music", "room music_shop"},
                                        {"room plaza_bench", "furn plaza_bench"},

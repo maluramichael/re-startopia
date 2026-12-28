@@ -98,6 +98,8 @@ constexpr RoomType kRoomTypes[] = {
     {"temple", {12, 12}, 4, 40},  // the monks build it, nobody orders it
     // The entertainment deck.
     {"hotel_one", {3, 4}, 2, 21},
+    {"hotel_two", {5, 6}, 2, 22},
+    {"hotel_three", {6, 8}, 2, 23},
     {"shop_general", {4, 3}, 2, 31},
     {"shop_music", {4, 3}, 2, 26},
     {"love_nest", {0, 0}, 2, 39},
@@ -145,6 +147,10 @@ int room_number(const std::string& type) {
 bool room_scalable(const std::string& type) {
     const RoomType* found = room_type(type);
     return found && !found->size.along;
+}
+
+int hotel_stars(const std::string& type) {
+    return type == "hotel_one" ? 1 : type == "hotel_two" ? 2 : type == "hotel_three" ? 3 : 0;
 }
 
 bool room_is_furniture(const std::string& type) {
