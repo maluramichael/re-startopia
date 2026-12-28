@@ -14,6 +14,7 @@
 #include <re/test.h>
 #include <re/viewport.h>
 
+#include "autopilot.h"
 #include "core/bytes.h"
 #include "formats/dds.h"
 #include "gfx/bmp.h"
@@ -205,6 +206,14 @@ RE_TEST_DATA(app_rolls_the_credits) {
     }
     const int late = opening + static_cast<int>(Credits(app, "English").length()) - 3;
     check(run_app("-game \"" + app + "\" -credits " + std::to_string(late) + " -background"), "they end by themselves");
+}
+
+// Messages keep the other watchdog quiet, so a placement is timed by itself.
+RE_TEST(autopilot_times_one_placement) {
+    Attempt attempt;
+    const RoomPlacement berth{"berth", 3, 24}, vendor{"vendor", 3, 24};
+    check(attempt.rounds(berth, 100) == 0 && attempt.rounds(berth, 700) == 600, "the same placement adds up");
+    check(attempt.rounds(vendor, 800) == 0 && attempt.rounds(berth, 900) == 0, "another one starts anew");
 }
 
 // The cases that play a whole mission are left out of the leak check: it measures its own process, not the game it

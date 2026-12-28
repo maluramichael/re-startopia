@@ -15,6 +15,18 @@
 
 namespace startopia {
 
+// The placement the pilot is working at, for the watchdog: every message resets its other measure.
+struct Attempt {
+    std::string type;
+    int x = 0, y = 0, since = 0;
+
+    // The rounds it has been at this placement, with no other one in between.
+    int rounds(const RoomPlacement& plan, int round) {
+        if (plan.type != type || plan.x != x || plan.y != y) type = plan.type, x = plan.x, y = plan.y, since = round;
+        return round - since;
+    }
+};
+
 class Autopilot {
 public:
     // The pictures a second the program runs while the autopilot plays: its clock, whatever the screen does.
@@ -97,6 +109,7 @@ private:
     int reading_ = 0;  // pictures it has been on screen
     CameraInput keys_;
     std::optional<RoomPlacement> plan_;  // the room being placed or furnished
+    Attempt attempt_;                    // at plan_, until its room is there
     int hire_ = -1;                      // number of the peep it wants to hire
     int last_click_round_ = 0;           // the last round with something to do, or nothing to do but wait
     // What was to be seen on the way: rubbish in the second segment, and none of it left.

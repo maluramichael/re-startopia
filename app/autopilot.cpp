@@ -230,7 +230,10 @@ void Autopilot::menu(const FrontEnd& front, const Layout& layout) {
 CameraInput Autopilot::station(const StationPlay& play) {
     if (finished_) return {};
     const World& world = play.world;
-    if (world.round() > kTooLong || world.round() - last_click_round_ > kStuck) {
+    if (plan_ && world.room_at(plan_->deck, plan_->x, plan_->y)) attempt_ = {};
+    const bool placing = plan_ && (play.hand.unpacking() || play.hand.draft());
+    if (world.round() > kTooLong || world.round() - last_click_round_ > kStuck ||
+        (placing && attempt_.rounds(*plan_, world.round()) > kStuck)) {
         const Hand& hand = play.hand;
         failure_ = "stuck in round " + std::to_string(world.round()) + ": speechcount " +
                    std::to_string(play.script.variable("speechcount")) + ", stage " +
