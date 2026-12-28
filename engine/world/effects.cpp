@@ -621,6 +621,43 @@ void Effects::forced(const Camera& camera, float x, int opened, float round, std
     }
 }
 
+// The exe, 0x60D520: sixteen sparks a step start within a small box, fly off level at 40 to 95 units a step while
+// their way turns, are slowed and go dark within sixteen steps. The fire they make up and the light below it are as in
+// recordings of the original. assumption: 24 steps a second and the pictures.
+void Effects::wrath(const Camera& camera, const Vec3& ground, float height, float since, bool lit,
+                    std::vector<Triangle>& out) const {
+    constexpr int kBorn = 16, kLife = 16, kStepsPerRound = 4;  // a round is a sixth of a second
+    const Vec3 top{ground.x, ground.y, ground.z - height};
+    if (lit) {
+        const std::array<float, 3> light{0.16f, 0.18f, 0.13f}, none{0, 0, 0};
+        draw_cone(camera, {top, {0, 0, height}, 120, 650, 24, 0, 0}, light, white_, out, &none);
+        draw_cone(camera, {ground, {0, 0, -4}, 0, 800, 24, 0, 0}, light, white_, out, &none);
+    }
+
+    const float step = since * kStepsPerRound;
+    const int now = static_cast<int>(step);
+    for (int born = std::max(0, now - kLife + 1); born <= now; ++born) {
+        Random random{static_cast<uint32_t>(born + 1) * 2654435761u};
+        const float age = step - static_cast<float>(born), left = std::max(0.0f, 1 - age / kLife);
+        for (int i = 0; i < kBorn; ++i) {
+            const auto about = [&](float half) { return static_cast<float>(random.next(255) - 127) / 127 * half; };
+            Vec3 p{top.x + about(32), top.y + about(32), top.z + about(16)};
+            const float speed = static_cast<float>(40 + 4 * random.next(15));
+            const float way = static_cast<float>(random.next(2047)) * kPi / 1024;
+            Vec3 v{std::cos(way) * speed, std::sin(way) * speed, about(24)};
+            const float turn = static_cast<float>(45 + random.next(63)) * kPi / 1024;
+            for (int k = 0; k < static_cast<int>(age); ++k) {
+                p = p + v;
+                v = {(v.x * std::cos(turn) - v.y * std::sin(turn)) * 0.96f,
+                     (v.x * std::sin(turn) + v.y * std::cos(turn)) * 0.96f, v.z * 0.66f};
+            }
+            p = p + v * (age - std::floor(age));
+            // White at the heart, then yellow and at last red.
+            sprite(seen_from(camera, p), 90, {0.6f * left, 0.45f * left * left, 0.3f * left * left * left}, glow_, out);
+        }
+    }
+}
+
 void Effects::blast(const Camera& camera, const Vec3& place, float age, std::vector<Triangle>& out) const {
     if (age < 0 || age >= kBlastRounds) return;
     const float done = age / kBlastRounds, left = 1 - done;

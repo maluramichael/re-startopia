@@ -104,7 +104,7 @@ static void archive(Archive& a, Room& r) {
     a(r.at, r.size.along, r.size.across, r.running_cost, r.switched_on, r.power, r.priority, r.next_second, r.countdown,
       r.work, r.work_needed, r.wear, r.uses, r.price, r.units, r.value, r.arm, r.medidroids, r.queue, r.labour,
       r.studies, r.found, r.droid, r.watches, r.roused, r.fired, r.door, r.door_moved, r.door_held, r.door_wait,
-      r.closing, r.sample, r.packed, r.marked, r.feeds, r.food);
+      r.closing, r.sample, r.packed, r.marked, r.feeds, r.food, r.shutter);
 }
 
 static void archive(Archive& a, Walker& w) {
@@ -196,7 +196,8 @@ void World::archive(Archive& a) {
         a(p.number, p.type, p.x, p.y, p.heading, p.size, p.before, p.full, p.state, p.harvest);
         if (p.type < 0 || p.type >= kPlantTypes) a.fail("an unknown plant");
     });
-    a(temple_.stones, temple_.removing, temple_.height, temple_.state, temple_.progress, ascensions_, converted_);
+    a(temple_.stones, temple_.removing, temple_.height, temple_.state, temple_.progress, temple_.descent, temple_.wrath,
+      temple_.wrath_height, temple_.wrath_at, ascensions_, converted_);
     land_.archive(a);
     if (!a.loading()) return;
     crate_shows_.clear();  // only for the picture, not in the file

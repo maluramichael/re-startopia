@@ -72,6 +72,10 @@ struct StationPlay {
     // How loud the loop of a quake and that of falling meteors are now, 0: not at all.
     float quake_volume() const { return exterior ? 0 : shake_.strength() / 255; }
     float meteor_volume() const { return on_bio_deck() && !world.rocks(deck, 0).empty() ? 1.0f : 0; }
+    // While a new temple's altar comes down, its stones move, or the shutters of a gallery on the deck in view slide.
+    float temple_volume() const { return on_bio_deck() && world.temple().descent > 0 ? 1.0f : 0; }
+    float stone_volume() const { return on_bio_deck() && world.stones_moving() ? 1.0f : 0; }
+    float shutter_volume() const { return !exterior && world.shutters_moving(deck) ? 1.0f : 0; }
 
     // Pauses, and goes on again. The mission's clock stands still meanwhile and the station takes no input: the pause
     // menu (menu/front_end) lies over it.

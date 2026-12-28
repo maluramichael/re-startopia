@@ -67,6 +67,9 @@ void StationSound::update(const StationPlay& station, double time) {
     };
     loop(quake_, "hi/sfx/system/starquake.TFA", station.quake_volume());
     loop(meteor_, "hi/sfx/system/meteor1.TFA", station.meteor_volume());
+    loop(temple_, "hi/sfx/facilities/temple/temple.TFA", station.temple_volume());
+    loop(stones_, "hi/sfx/facilities/temple/StoneLoop.TFA", station.stone_volume());
+    loop(shutters_, "hi/sfx/facilities/viewing gallery/DoorMoving.TFA", station.shutter_volume());
 
     for (auto& [file, voice] : ambient_)
         if (!voice.playing()) plan_.ended(file);
@@ -93,7 +96,7 @@ void StationSound::leave() {
     plan_.leave(reading || music_.playing(), reading ? next_.from : music_.played());
     reading_ = {};
     ambient_.clear();
-    quake_.stop(), meteor_.stop();
+    quake_.stop(), meteor_.stop(), temple_.stop(), stones_.stop(), shutters_.stop();
 }
 
 }  // namespace startopia

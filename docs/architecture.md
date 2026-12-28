@@ -804,8 +804,13 @@ Assumed: the disguise a spy arrives in. Missing: what was discovered in earlier 
 - Inside the temple a peep is not on the cell grid: `Peep::act` says what it is at, `Peep::spot` from where to where it walks, in 256ths of a cell, `Peep::stride` how far it has got.
 - A penitent is the peep itself with the race `penance_suit`; the script counts it as that race.
 - Only the twelve on the stones ascend (`0x47BFF0`); a further penitent finds no stone and waits for the next temple full.
-- Drawing: the altar and its crystal are part of the static scene, the stones are drawn each picture at their height (`StationScene::shrine`). Stone n is the mesh `temple(n+1)` of `temple/temple.SSM`.
-- Test: `temple_from_the_first_stone_to_the_ascension`, with `STARTOPIA_SHOTS` set it writes `temple.bmp` and `ascension.bmp`.
+- Drawing: altar, crystal and stones are drawn each picture at their height (`StationScene::shrine`), because a new temple comes down out of the sky (`Temple::descent`). Stone n is the mesh `temple(n+1)` of `temple/temple.SSM`.
+- The wrath of Zedem is `Temple::wrath`, counted by the temple itself and drawn by `Effects::wrath`.
+- Tests: `temple_from_the_first_stone_to_the_ascension` and `the_temple_comes_down_out_of_the_wrath_of_zedem`; with `STARTOPIA_SHOTS` set they write pictures.
+
+## Viewing Gallery
+
+`world/gallery.cpp`: the shutters (`Room::shutter`) and a visit (`World::gaze`). The statue of Father Zeodorus is a piece of furniture like the bench: a room of one cell. Tests: `tests/gallery_test.cpp`.
 
 ## Events
 

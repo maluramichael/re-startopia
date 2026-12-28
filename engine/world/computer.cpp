@@ -21,7 +21,7 @@ constexpr const char* kRooms[] = {
     "port",         "collector", "berth",       "sick_bay", "laboratory", "dry_dock",        "recycler",
     "cargo_bay",    "workshop",  "charger",     "vendor",   "satcom",     "securitycontrol", "disco",
     "hotel_one",    "hotel_two", "hotel_three", "lavotron", "shop_music", "shop_general",    "rough_bar",
-    "cocktail_bar", "beer_bar",  "casino",      "brig",     "love_nest"};
+    "cocktail_bar", "beer_bar",  "casino",      "brig",     "love_nest",  "viewing_gallery"};
 constexpr const char* kCrates[] = {"hard_plan_crate", "furniture_plan_crate", "scutter_crate", "technology_crate"};
 constexpr int kScutterCrates = 2;  // its place in kCrates
 // A wish for the factory that is no room: the crate of a security scuzzer.

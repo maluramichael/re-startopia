@@ -118,7 +118,7 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck = Deck
 struct Occupancy {
     int x = 0, y = 0;  // of its room, by which it is found
     int lit = 0;       // bit n: somebody is in compartment n of the motel, bit 0: somebody is in the lavotron
-    float door = 0;    // of the motel, 0 shut to 1 open
+    float door = 0;    // of the motel, 0 shut to 1 open; of a viewing gallery how far its shutters have slid
 };
 // Those of a deck, so far into the world's next round (0 to 1).
 std::vector<Occupancy> occupancies(const World& world, float fraction, Deck deck = Deck::kSub);

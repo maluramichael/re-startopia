@@ -38,16 +38,26 @@ void guest(World& world, const char* race, bool resident, Need need = kSoul, int
 }
 
 // A picture of the temple as the game shows it, into the folder STARTOPIA_SHOTS names.
-void shot(StationPlay& play, const char* name) {
+void shot(const std::string& game_dir, StationPlay& driven, const char* name) {
     const char* folder = std::getenv("STARTOPIA_SHOTS");
     if (!folder) return;
-    const Room& temple = play.world.rooms()[static_cast<size_t>(play.world.temple_room())];
+    // The test steps the world itself; only the run of the game builds the picture anew after that. A loaded copy is
+    // new.
+    const std::unique_ptr<StationPlay> fresh = StationPlay::load(game_dir + "/app", driven.save());
+    StationPlay& play = *fresh;
+    play.set_layout(make_layout(640, 480, 0, true, false));
+    std::array<float, 2> middle = play.world.temple().wrath_at;
+    if (play.world.temple_room() >= 0) {
+        const Room& temple = play.world.rooms()[static_cast<size_t>(play.world.temple_room())];
+        middle = {temple.at.x + 6.0f, temple.at.y + 6.0f};
+    }
     play.deck = Deck::kBio;
     play.camera.use_bio_limits(true);
-    play.camera.position = {(temple.at.x + 6) * 256.0f, (temple.at.y + 6) * 256.0f + 2600, -2600};
+    play.camera.position = {middle[0] * 256, middle[1] * 256 + 2600, -2600};
     play.camera.pitch = 270;
     Image picture(kSceneWidth, kSceneHeight);
-    draw_scene(play.view(0, false).triangles, picture);
+    // Before the first tick of a run the camera would still be the one of the start.
+    draw_scene(play.view(play.world.round() / double{World::kRoundsPerSecond} + 0.1, false).triangles, picture);
     check(write_bmp(std::string(folder) + "/" + name + ".bmp", picture), "write the picture");
 }
 
@@ -66,7 +76,7 @@ RE_TEST_DATA(temple_from_the_first_stone_to_the_ascension) {
     check(world.temple_monks() >= 12, "twelve hired");
     check(until(world, 12000, [&] { return world.temple().stones == 0xFFF; }), "and set up twelve stones");
     for (int i = 0; i < 700; ++i) world.step();  // the last stone has sunk into its place
-    shot(play, "temple");
+    shot(game_dir, play, "temple");
 
     // A visitor who lacks soul prays there, is blessed and, sooner or later, is won over.
     int visitors = 0;
@@ -81,7 +91,7 @@ RE_TEST_DATA(temple_from_the_first_stone_to_the_ascension) {
     for (int i = of_race(world, kPenitent); i <= kTempleStones; ++i) guest(world, kPenitent, false);
     check(until(world, 12000, [&] { return world.temple().state == 2; }), "twelve kneel and the ritual runs");
     for (int i = 0; i < 30; ++i) world.step();
-    shot(play, "ascension");
+    shot(game_dir, play, "ascension");
     const int before = of_race(world, kPenitent);
     {
         const std::unique_ptr<StationPlay> loaded = StationPlay::load(game_dir + "/app", play.save());
@@ -103,6 +113,27 @@ RE_TEST_DATA(temple_from_the_first_stone_to_the_ascension) {
               script("penance_suit_count") == of_race(world, kPenitent) && script("num_suited") == world.converted() &&
               world.converted() > 0,
           "and the mission script reads it all");
+}
+
+// The cloud of fire stands over the place for 150 rounds, and the temple comes down out of it in the last 128.
+RE_TEST_DATA(the_temple_comes_down_out_of_the_wrath_of_zedem) {
+    StationPlay play(game_dir + "/app", 7, false, "English", 3u);
+    World& world = play.world;
+    play.set_layout(make_layout(640, 480, 0, true, false));
+    world.lock(Deck::kBio, false);
+    world.energy.stored = 200000;
+    for (int i = 0; i < 12; ++i) guest(world, "zedem_monk", true);
+    check(until(world, 6000, [&] { return world.temple().wrath > 0; }), "a monk calls down the wrath");
+    check(world.temple_room() < 0, "no temple yet");
+    until(world, 15, [] { return false; });
+    shot(game_dir, play, "wrath");
+    check(until(world, 100, [&] { return world.temple_room() >= 0; }), "then the temple is there");
+    check(world.temple().descent > 1000 && world.temple().wrath > 0, "high up in the fire");
+    until(world, 40, [] { return false; });
+    shot(game_dir, play, "coming_down");
+    check(until(world, 200, [&] { return world.temple().wrath == 0; }), "the fire goes out");
+    check(world.temple().descent == 0, "as the temple has landed");
+    shot(game_dir, play, "landed");
 }
 
 // Mission 8 is lost to whoever is faster. The opponent gets two visitors for each penitent of the player (its script),

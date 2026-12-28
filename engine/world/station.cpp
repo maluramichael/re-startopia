@@ -542,6 +542,11 @@ const RoomModel& room_model(const std::string& type) {
         {"plaza_lamp", "plaza/", "streetlamp.ssm", {}},
         {"litter_bin", "bin/", "bin.SSM", {}},
         {"temple", "temple/", "temple.SSM", {"alter", "crystal"}},
+        {"viewing_gallery",
+         "gallery/",
+         "gallery.SSM",
+         {"gallery", "riser01", "riser02", "riser03", "below", "door left", "door right"}},
+        {"father_zeodorus", "plaza/", "statue monk.SSM", {}},
     };
     for (const RoomModel& model : models)
         if (type == model.type) return model;
@@ -740,6 +745,8 @@ RigidRoom build_rigid(Builder& scene, const std::string& data, const RoomPlaceme
     Transform at;
     at.turn = static_cast<float>(room.quarter_turns * 512);
     at.offset = room_position(room);
+    // The gallery's window is the model's +y, where every other room has its front.
+    if (room.type == "viewing_gallery") at.turn += 1024;
     // The floor is left out under a room that has a pit, and the pit says where the model's origin belongs.
     Vec3 pit_centre{};
     const bool pit = scene.pit(folder, model.file, pit_centre);
@@ -758,7 +765,12 @@ RigidRoom build_rigid(Builder& scene, const std::string& data, const RoomPlaceme
     if (hotel_stars(room.type) && room.stage >= kStageBuilt) only = {"hotel", "below"};
     if (room.type == "lavotron" && room.stage >= kStageBuilt)
         only = {"refresh door", "refresh", "refresh fan", "below"};
-    if (room.type != "gunner" || room.stage < kStageBuilt) scene.model(folder, model.file, at, only);
+    // Once built the gallery's shutters slide: view().
+    if (room.type == "viewing_gallery" && room.stage >= kStageBuilt)
+        only = {"gallery", "riser01", "riser02", "riser03", "below"};
+    // A built column or temple is put together anew for every picture: view().
+    if ((room.type != "gunner" && room.type != "temple") || room.stage < kStageBuilt)
+        scene.model(folder, model.file, at, only);
     if (room.type == "recycler") {
         Transform machine = at;
         machine.offset = at.apply({0, kCellSize, 0});
@@ -921,6 +933,9 @@ struct StationScene::Parts {
     std::vector<std::vector<const Image*>> temple_pictures;  // per mesh and submesh
     std::array<std::vector<Recycler>, 3> hotels;             // by their stars, and the rooms that show who is in
     std::vector<Recycler> lavotrons;
+    std::vector<Recycler> galleries;
+    Model gallery;
+    std::vector<std::vector<const Image*>> gallery_pictures;  // per mesh and submesh
     std::vector<Occupancy> occupied;
     std::array<Model, 3> hotel;
     std::array<std::vector<std::vector<const Image*>>, 3> hotel_pictures;  // per mesh and submesh
@@ -1027,6 +1042,26 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
         room_parts(parts_->hotel[i], "Hotels/", std::to_string(i + 1) + "star.SSM", parts_->hotel_pictures[i]);
     room_parts(parts_->lavotron, "refresh/", "refresh.SSM", parts_->lavotron_pictures);
     room_parts(parts_->temple, "temple/", "temple.SSM", parts_->temple_pictures);
+    room_parts(parts_->gallery, "gallery/", "gallery.SSM", parts_->gallery_pictures);
+    // The model's plane of stars has no picture: here a fixed sprinkle of them. ponytail: the original draws it so
+    // that they seem endlessly far.
+    Image& stars = parts_->textures["stars"] = Image(256, 256);
+    std::fill(stars.px.begin(), stars.px.end(), 0xFF000000);
+    for (uint32_t i = 0, seed = 1; i < 400; ++i) {
+        seed = seed * 214013 + 2531011;
+        const uint32_t light = 80 + (seed >> 3) % 176;
+        stars.px[(seed >> 16) % stars.px.size()] = 0xFF000000 | light << 16 | light << 8 | light;
+    }
+    for (size_t m = 0; m < parts_->gallery.meshes.size(); ++m) {
+        Mesh& mesh = parts_->gallery.meshes[m];
+        if (mesh.name != "stars") continue;
+        for (Submesh& s : mesh.submeshes)
+            for (Vertex& v : s.vertices) {
+                v.u = mesh.points[v.point].x / 2304;
+                v.v = mesh.points[v.point].z / 1792;
+            }
+        std::fill(parts_->gallery_pictures[m].begin(), parts_->gallery_pictures[m].end(), &stars);
+    }
     parts_->window_dark = &load_texture(parts_->textures, parts_->data, parts_->data + "Hotels/", "windowoff.tga");
     parts_->cargo = load_ssm(read_file(parts_->data + "Cargo/cargo.SSM"));
     for (const Mesh& mesh : parts_->cargo.meshes) {
@@ -1367,7 +1402,7 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
                 figure.position.z -= 20 * up;
                 figure.heading = (figure.heading + static_cast<int>(64 * up)) & 2047;
             }
-        } else if (room == "securitycontrol" || room == "brig" || room == "love_nest") {
+        } else if (room == "securitycontrol" || room == "brig" || room == "love_nest" || room == "viewing_gallery") {
             // To its seat or into the cell, where it stays in sight until the door is shut, and out again.
             const std::array<float, 2> to = world.inside(p);
             const int way = std::max(1, world.walk_in(p));
@@ -1378,6 +1413,9 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
             figure.heading = static_cast<int>(std::lround(std::atan2(-dx, dy) * 1024 / kPi)) & 2047;
             if (p.busy < 0) figure.heading = (figure.heading + 1024) & 2047;
             figure.take = done < 1 ? "Walk" : "Stand";
+            // Before the window it looks out.
+            if (room == "viewing_gallery" && done >= 1 && p.busy >= 0)
+                figure.heading = (1024 + world.rooms()[static_cast<size_t>(p.target)].at.quarter_turns * 512) & 2047;
         } else if (room == "lavotron" || room == "berth" || hotel_stars(room) || room.compare(0, 5, "shop_") == 0 ||
                    machine) {
             // Into the booth or the bunk; once there it is out of sight, as in the original. At the recycler or the
@@ -1787,7 +1825,12 @@ std::vector<Occupancy> occupancies(const World& world, float fraction, Deck deck
     for (size_t i = 0; i < world.rooms().size(); ++i) {
         const Room& room = world.rooms()[i];
         const bool hotel = hotel_stars(room.at.type) > 0;
-        if ((!hotel && room.at.type != "lavotron") || room.at.deck != deck || !room.built()) continue;
+        if (room.at.deck != deck || !room.built()) continue;
+        if (room.at.type == "viewing_gallery") {
+            out.push_back({room.at.x, room.at.y, 0, static_cast<float>(room.shutter)});
+            continue;
+        }
+        if (!hotel && room.at.type != "lavotron") continue;
         Occupancy o{room.at.x, room.at.y};
         o.door = (room.door - room.door_moved * (1 - fraction)) / World::kDoorSteps;
         for (const Peep& p : world.peeps()) {
@@ -1845,6 +1888,7 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
     parts->holds.clear();
     for (auto& list : parts->hotels) list.clear();
     parts->lavotrons.clear();
+    parts->galleries.clear();
     parts->charts.clear();
     parts->doors.clear();
     parts->sites.clear();
@@ -1957,8 +2001,7 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
     for (const RoomPlacement& room : rooms) {
         if (room.deck != deck) continue;
         const Footprint f = room_footprint(room);
-        if (room.type != "plaza_bench" && room.type != "plaza_lamp" && room.type != "litter_bin")
-            outlined.push_back({room.x, room.y, f.along, f.across});
+        if (!room_is_furniture(room.type)) outlined.push_back({room.x, room.y, f.along, f.across});
         const size_t first = parts->triangles.size(), moving = parts->moving.size();
         const bool built = room.stage >= kStageBuilt;
         if (!built && room.stage != kStagePlan) {
@@ -2049,6 +2092,8 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
             parts->holds.push_back({room.x, room.y, static_cast<int>(parts->things.size()), at});
         if (built && room.type == "temple")
             parts->temples.push_back({room.x, room.y, static_cast<int>(parts->things.size()), at});
+        if (built && room.type == "viewing_gallery")
+            parts->galleries.push_back({room.x, room.y, static_cast<int>(parts->things.size()), at});
         if (built && (hotel_stars(room.type) || room.type == "lavotron"))
             (room.type == "lavotron" ? parts->lavotrons
                                      : parts->hotels[static_cast<size_t>(hotel_stars(room.type) - 1)])
@@ -2569,10 +2614,16 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
         emit(mesh, pictures, at, nullptr, parts_->lamps, posed);
         for (size_t i = first; i < posed.size(); ++i) posed[i].thing = thing;
     };
-    // A stone hangs that high over its place while it comes down or goes again.
+    // A stone hangs that high over its place while it comes down or goes again, and a new temple's altar and crystal
+    // come down from the sky (the exe, 0x610F00).
     for (const Parts::Recycler& r : parts_->temples)
         for (size_t m = 0; m < parts_->temple.meshes.size(); ++m) {
             const std::string& name = parts_->temple.meshes[m].name;
+            if (name == "alter" || name == "crystal") {
+                Transform at = r.at;
+                at.offset.z -= static_cast<float>(parts_->shrine.descent);
+                room_part(parts_->temple.meshes[m], parts_->temple_pictures[m], at, r.thing);
+            }
             if (name.compare(0, 6, "temple") != 0) continue;
             const int stone = std::stoi(name.substr(6)) - 1;
             if (!(parts_->shrine.stones >> stone & 1)) continue;
@@ -2626,6 +2677,19 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
                     room_part(mesh, pictures, r.at, r.thing);
                 }
             }
+        }
+    }
+    // The two shutters slide apart along the window, the stars stand behind them (the exe, 0x612450).
+    for (const Parts::Recycler& r : parts_->galleries) {
+        const float slid = parts_->occupancy_of(r).door;
+        for (size_t m = 0; m < parts_->gallery.meshes.size(); ++m) {
+            const std::string& name = parts_->gallery.meshes[m].name;
+            const int side = name == "door left" ? 1 : name == "door right" ? -1 : 0;
+            if (!side && name != "stars") continue;
+            Transform at = r.at;
+            const Vec3 aside = r.at.rotate({side * slid, 0, 0});
+            at.offset = {at.offset.x + aside.x, at.offset.y + aside.y, at.offset.z};
+            room_part(parts_->gallery.meshes[m], parts_->gallery_pictures[m], at, r.thing);
         }
     }
     // The exe, 0x627073.
@@ -2945,6 +3009,12 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
     for (const SecurityPose::Blast& b : parts_->security.blasts) parts_->effects->blast(camera, b.at, b.age, out);
     for (const SecurityPose::Forced& f : parts_->security.forced)
         parts_->effects->forced(camera, f.x, f.opened, f.round, out);
+    if (const Temple& t = parts_->shrine; t.wrath > 0 && parts_->deck == Deck::kBio && parts_->land) {
+        const float x = t.wrath_at[0] * kCellSize, y = t.wrath_at[1] * kCellSize;
+        const float part = static_cast<float>(std::fmod(seconds * World::kRoundsPerSecond, 1.0));
+        parts_->effects->wrath(camera, {x, y, -ground_height(*parts_->land, x, y)}, static_cast<float>(t.wrath_height),
+                               static_cast<float>(t.wrath - 1) + part, t.descent > 0, out);
+    }
     for (const SecurityPose::Razed& r : parts_->security.razed)
         parts_->effects->razing(camera, r.at, r.size, r.age, out);
     for (const SkyPose::Thing& b : parts_->sky.burnt)

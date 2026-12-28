@@ -197,7 +197,8 @@ Raum 40, nur auf dem Biodeck, 12 × 12 Felder, kostet nichts und lässt sich nic
 
 | Regel | Stand |
 |---|---|
-| Der erste angestellte Zedem-Mönch ohne Tempel baut ihn in der Mitte des eigenen Biodecks; vorher trifft ihn dort der Zorn Zedems (`ZEDEM_WRATH_LIFETIME` / 4 Runden), der Boden wird entwässert, auf Meereshöhe gebracht und von Pflanzen befreit | belegt: Exe `0x41E690`, `0x41F080` |
+| Der erste angestellte Zedem-Mönch ohne Tempel baut ihn in der Mitte des eigenen Biodecks. Dort trifft ihn der Zorn Zedems: eine Feuerwolke in `ZEDEM_WRATH_HEIGHT` Höhe, `ZEDEM_WRATH_LIFETIME` / 4 Runden lang. Der Boden wird entwässert, auf Meereshöhe gebracht und von Pflanzen befreit, der Tempel sinkt in den letzten 128 Runden aus der Wolke | belegt: Exe `0x41E690`, `0x41F080`, `0x60D520`; Aufnahmen des Originals |
+| Solange der neue Tempel sinkt, klingt `temple.TFA`, solange Steine sich bewegen `StoneLoop.TFA` | belegt: Exe `0x47B940`, `0x47B470` |
 | Höchstens 12 Mönche arbeiten im Tempel | belegt: Exe `0x41E690` |
 | Jeder Mönch stellt einen Stein auf, bis so viele stehen wie Mönche angestellt sind (höchstens 12); neue Steine sinken von 650 Einheiten an ihren Platz, 2 je Runde. Sind es mehr Steine als Mönche, verschwindet alle 16 Runden einer, vor dem niemand kniet | belegt: Exe `0x47B940`, `STONE_RISE`, `STONE_RATE` |
 | Besucher (höchstens 4) gehen umher und beten (`MOOD_INC_TEMPLE` je Sekunde). Ein Mönch segnet einen Betenden: nach (15 + (2 − 15) × Können) × 0,75 × 2 Runden `MOOD_BLESSING` | belegt: Exe `0x41E830`, `0x47CB20` |
@@ -211,7 +212,23 @@ Vermutet oder vereinfacht:
 - Ritual und Geste des Mönchs dauern 3 s; das Original wartet das Ende der Animation ab.
 - Ist die Mitte belegt, nimmt die Engine den nächsten freien Platz.
 - Büßer tragen im Alienfenster das Porträt eines Zedem.
-- Fehlt: der Lichteffekt beim Bau, die Tempelgeräusche, der Fluch eines fremden Mönchs (`MOOD_BLESSING_CRIMINAL`), Viewing Gallery und Statue des Father Zeodorus (beide Skriptwerte zählen 0).
+- Bilder, Tempo und Takt der Feuerwolke und ihr Licht am Boden sind nach den Aufnahmen nachgebaut, nicht aus der Exe.
+- Fehlt: der Fluch eines fremden Mönchs (`MOOD_BLESSING_CRIMINAL`).
+
+### Viewing Gallery und Statue des Father Zeodorus
+
+| Regel | Stand |
+|---|---|
+| Viewing Gallery: Raum 36, 7 × 6 Felder, nur an der Hüllenwand des Unterhaltungsdecks, Bau 10000 (`[ROOM Viewing Gallery]`) | belegt: Raumtabelle der Exe, Class Data |
+| Arbeitet sie, gehen die beiden Läden vor dem Fenster auf (4 × `GALLERY_DOOR_RATE` je Runde bis `GALLERY_DOOR_MAX`), sonst schnell wieder zu (32 ×); dabei klingt `DoorMoving.TFA` | belegt: Exe `0x45AA40` |
+| Sechs Plätze am Fenster. Wer kommt, sieht hinaus; `MOOD_INC_GALLERY`, sobald die Läden halb offen sind; nach 14 bis 20 Schritten zu je 8 Runden geht er und zahlt erst dann | belegt: Exe `0x45A910`, `0x45ADA0` |
+| Statue: Möbel von 1 × 1 Feld aus der Kiste des Händlers, 8000 | belegt: Möbeltabelle der Exe, Class Data |
+| Mission 8 zählt beide (`viewing_gallery_count`, `father_zeodorus_count`) für die Zahl der Zedem-Mönche | belegt: Missionsordner `07` |
+
+Vermutet oder vereinfacht:
+- Besucher mit Fun unter `CUTOFF_BORED` gehen hin, wie in die anderen Räume.
+- Hinter dem Fenster steht ein festes Sternenbild; das Original lässt die Sterne unendlich weit wirken.
+- Fehlt: Gäste, die stehen bleiben und eine Statue bewundern (`MOOD_INC_FURN_MONK`).
 
 ## Sandbox, Tutorial, Mehrspieler
 

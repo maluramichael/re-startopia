@@ -96,6 +96,7 @@ constexpr RoomType kRoomTypes[] = {
     {"cargo_bay", {4, 5}, 1, 10, true},
     {"gunner", {2, 2}, 3, 38},    // the Security Column
     {"temple", {12, 12}, 4, 40},  // the monks build it, nobody orders it
+    {"viewing_gallery", {7, 6}, 2, 36, true},
     // The entertainment deck.
     {"hotel_one", {3, 4}, 2, 21},
     {"hotel_two", {5, 6}, 2, 22},
@@ -107,7 +108,8 @@ constexpr RoomType kRoomTypes[] = {
     // they are built, drawn and saved like everything else.
     {"plaza_bench", {3, 1}, 3, 0},  // its shape in the exe (0x412CF0)
     {"plaza_lamp", {1, 1}, 3, 0},
-    {"litter_bin", {1, 1}, 3, 0}};
+    {"litter_bin", {1, 1}, 3, 0},
+    {"father_zeodorus", {1, 1}, 3, 0}};  // the statue (furniture shape 0x1F)
 
 const RoomType* room_type(const std::string& name) {
     for (const RoomType& type : kRoomTypes)
@@ -154,7 +156,7 @@ int hotel_stars(const std::string& type) {
 }
 
 bool room_is_furniture(const std::string& type) {
-    return type == "plaza_bench" || type == "plaza_lamp" || type == "litter_bin";
+    return type == "plaza_bench" || type == "plaza_lamp" || type == "litter_bin" || type == "father_zeodorus";
 }
 
 bool room_at_wall(const std::string& type) {

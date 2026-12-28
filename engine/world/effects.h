@@ -104,6 +104,10 @@ public:
     void blast(const Camera& camera, const Vec3& place, float age, std::vector<Triangle>& out) const;
     // The sparks off the leaves of a forced bulkhead at x. opened: how far they have slid, round: of the game.
     void forced(const Camera& camera, float x, int opened, float round, std::vector<Triangle>& out) const;
+    // The wrath of Zedem: a cloud of fire spreading so high over the place of the new temple, and its light on the
+    // land, once the temple comes down (lit). since: rounds.
+    void wrath(const Camera& camera, const Vec3& ground, float height, float since, bool lit,
+               std::vector<Triangle>& out) const;
     // What goes off over a worn out room that is torn down, so many rounds ago (kRazingRounds).
     void razing(const Camera& camera, const Vec3& at, float size, float age, std::vector<Triangle>& out) const;
     // A meteor in flight, and what it throws up where it comes down, so many rounds ago (kImpactRounds).

@@ -27,6 +27,7 @@ constexpr Service kServices[] = {
     {"shop_general", kFun, "CUTOFF_BORED", "MOOD_INC_SHOPPING_GENERAL"},
     {"shop_music", kFun, "CUTOFF_BORED", "MOOD_INC_SHOPPING_MUSIC"},
     {"love_nest", kLove, "CUTOFF_HORNY", "MOOD_INC_LOVING"},
+    {"viewing_gallery", kFun, "CUTOFF_BORED", "MOOD_INC_GALLERY"},
     // assumption: the original weighs the temple with the other rooms; here a soul below CUTOFF_BORED seeks it.
     {"temple", kSoul, "CUTOFF_BORED", "MOOD_INC_TEMPLE"},
 };
@@ -128,6 +129,7 @@ bool hidden(const World& world, const Peep& p) {
 std::array<float, 2> World::inside(const Peep& p) const {
     const Room& room = rooms_[static_cast<size_t>(p.target)];
     if (room.at.type == "temple") return temple_position(p);
+    if (room.at.type == "viewing_gallery" && p.place >= 0) return gallery_place(room, p.place);
     if (workplace(room.at.type) && p.place >= 0) {
         // The four sides of the machine, which stands a cell in front of the room's middle (the exe, 0x46A540).
         const auto& front = kOut[(room.at.quarter_turns + 2) & 3];
@@ -344,6 +346,7 @@ std::vector<int> World::entrances(const Room& room) const {
 int World::places_of(const Room& room) const {
     if (const int stars = hotel_stars(room.at.type)) return stars == 1 ? 2 : 3;
     if (shop(room.at.type)) return 3;
+    if (room.at.type == "viewing_gallery") return kGalleryPlaces;
     if (!room_scalable(room.at.type)) return 1;
     const bool love = room.at.type == "love_nest";
     const auto pieces = std::count_if(room.at.fittings.begin(), room.at.fittings.end(),
@@ -509,7 +512,7 @@ void World::feel(Peep& p) {
         // The machine and the shop pay out at the end, the Siren of a love nest works.
         if (room == "love_nest" && p.resident && siren(p))
             change(p, data_.mood("MOOD_INC_WORK", p.race));
-        else if (used && used->need != kNourishment && !shop(room))
+        else if (used && used->need != kNourishment && !shop(room) && (room != "viewing_gallery" || watching(p)))
             change(p, data_.mood(used->mood, p.race));
     }
     if (p.disease) change(p, data_.mood(std::string("MOOD_INC_DISEASE_") + disease_name(p.disease), p.race));
@@ -1011,6 +1014,10 @@ bool World::run(Peep& p) {
             p.job = Peep::Job::kIdle;
         return true;
     }
+    if (p.job == Peep::Job::kUse && rooms_[static_cast<size_t>(p.target)].at.type == "viewing_gallery") {
+        gaze(p);
+        return true;
+    }
     if (p.job == Peep::Job::kUse) {
         const Room& room = rooms_[static_cast<size_t>(p.target)];
         const Service& used = *service(room.at.type);
@@ -1214,7 +1221,8 @@ bool World::run(Peep& p) {
         }
     }
     // Its place in the line. Whoever uses the dine-o-mat stands at the head of it.
-    const size_t spot = static_cast<size_t>(ahead + (users && !enters(room) ? 1 : 0));
+    const bool gallery = room.at.type == "viewing_gallery";  // open to the floor, and several stand in it
+    const size_t spot = static_cast<size_t>(ahead + (users && !enters(room) && !gallery ? 1 : 0));
     std::vector<int> goals = sick_bay ? entrances(room) : queue(room, spot + 1);
     if (!sick_bay && !goals.empty()) goals = {goals[std::min(spot, goals.size() - 1)]};
     const int there = (sick_bay ? room.working() : offers(p.target)) ? approach(p, goals) : -1;
@@ -1234,8 +1242,8 @@ bool World::run(Peep& p) {
     if (p.since < 0) p.since = round_;
     if (!room_scalable(room.at.type)) face(p, room);
     if (spot > 0 || users >= places_of(room)) return true;
-    // A customer of a shop or the dine-o-mat pays when it has what it came for.
-    if (!p.resident && !shop(room.at.type) && room.at.type != "vendor") pay(p, room, visit_price(room));
+    // A customer of a shop or the dine-o-mat pays when it has what it came for, a gallery's when it goes.
+    if (!p.resident && !shop(room.at.type) && room.at.type != "vendor" && !gallery) pay(p, room, visit_price(room));
     if (shop(room.at.type)) {
         if (!room.units) {  // the shelves are filled again (the exe, 0x476080)
             const bool music = room.at.type == "shop_music";
@@ -1253,6 +1261,7 @@ bool World::run(Peep& p) {
         if (room.at.fittings[i].type == (love ? "love_bench" : "bunk") && !taken[i]) p.place = static_cast<int>(i);
     for (size_t i = 0; love && i < room.at.fittings.size() && p.place < 0; ++i)
         if (room.at.fittings[i].type == "love_chair") p.place = static_cast<int>(i);
+    if (gallery) take_place(p);
     ++room.uses;
     use(static_cast<size_t>(p.target));
     return true;

@@ -185,6 +185,7 @@ struct Room {
     std::optional<PortablePlacement> sample;
     bool packed = false;  // planned from a crate: a building site of it goes back into one
     CargoDroid droid;     // cargo hold only
+    int shutter = 0;      // viewing gallery only: how far its two shutters have slid, 0: shut (gallery.cpp)
     // Security Column: the number of the peep it has its eye on, 0: none, the round it came out or went back, the round
     // of its last shot.
     int watches = 0, roused = -1000, fired = -1000;
@@ -346,11 +347,20 @@ constexpr const char* kMemauCrate = "20";
 // The converted, in their penance suits.
 constexpr const char* kPenitent = "penance_suit";
 constexpr int kTempleStones = 12, kTempleVisitors = 4;
+// A new temple's altar comes down from the sky within so many rounds (the exe, 0x47AB10 and 0x47B940).
+constexpr int kTempleDescent = 128;
+// The places before the window of a Viewing Gallery, and where one is, in cells.
+constexpr int kGalleryPlaces = 6;
+std::array<float, 2> gallery_place(const Room& room, int place);
 // The Star Temple's stones and where the ascension is. Stone n stands where the mesh "temple(n+1)" of the model is.
 struct Temple {
     int stones = 0, removing = 0;             // bit n: stone n is there; it is on its way out
     std::array<int, kTempleStones> height{};  // above its place, 0: it stands
     int state = 0, progress = 0;              // 0 waiting, 1 the ritual, 2 the penitents rise, 3 they fade
+    int descent = 0;                          // how high over its place the new temple's altar still is
+    // The cloud of fire over the new temple: rounds it has stood there (0: none) and how high.
+    int wrath = 0, wrath_height = 0;
+    std::array<float, 2> wrath_at{};  // in cells
 };
 // A spot around the middle of the temple in 256ths of a cell, the angle in 1024 a turn from +x towards +y; the angle
 // of a stone; where somebody in the temple is, in cells, and whether it is still walking there.
@@ -695,8 +705,10 @@ public:
     // The script's place_peep: it comes out of the port.
     void add_peep(const Guest& guest);
     const Temple& temple() const { return temple_; }
-    int temple_room() const;   // an index into rooms(), -1: no temple
-    int temple_monks() const;  // hired zedem monks
+    bool stones_moving() const;             // of the temple
+    bool shutters_moving(Deck deck) const;  // of a Viewing Gallery
+    int temple_room() const;                // an index into rooms(), -1: no temple
+    int temple_monks() const;               // hired zedem monks
     int ascensions() const { return ascensions_; }
     int converted() const { return converted_; }  // visitors the temple has made penitents
     // How long a doctor of that skill treats at one of the pieces for the hard cases (dispenser, medi_bed,
@@ -996,6 +1008,11 @@ private:
     int gate(const Room& hold) const;                // the cell a scuzzer hands a crate over from
     bool afford(int cost);
     void appear(Peep p, const std::vector<int>& needs);  // at the port
+    // gallery.cpp
+    void slide_shutters();
+    void take_place(Peep& p);
+    bool watching(const Peep& p) const;  // stands before the window, and that is open
+    void gaze(Peep& p);
     // temple.cpp
     bool stones_ready() const;  // all twelve, and twelve penitents to kneel before them
     int temple_visitors() const;

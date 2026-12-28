@@ -193,8 +193,14 @@ void World::raise_temple(Peep& p) {
         if (there > 0) p.busy = 1;
         return;
     }
-    // The wrath of Zedem: ZEDEM_WRATH_LIFETIME, then the temple stands. ponytail: without the original's light show.
-    if (++p.busy <= tuned("ZEDEM_WRATH_LIFETIME", 600) / 4) return;
+    // The wrath of Zedem: a cloud of fire high over the monk for a quarter of ZEDEM_WRATH_LIFETIME. The temple comes
+    // down out of it in its last kTempleDescent rounds.
+    if (p.busy == 1) {
+        temple_.wrath = 1;
+        temple_.wrath_height = tuned("ZEDEM_WRATH_HEIGHT", 1268);
+        temple_.wrath_at = {grid_x(p.target) + 0.5f, grid_y(p.target) + 0.5f};
+    }
+    if (++p.busy <= tuned("ZEDEM_WRATH_LIFETIME", 600) / 4 - kTempleDescent) return;
     const Footprint size = room_footprint({"temple", 0, 0, Deck::kBio});
     RoomPlacement at{"temple", grid_x(p.target) - size.along / 2, grid_y(p.target) - size.across / 2, Deck::kBio};
     bool free = true;
@@ -210,9 +216,18 @@ void World::raise_temple(Peep& p) {
                   plants_.end());
     land_.level(grid_x(p.target), grid_y(p.target), 10, kLandWaterLevel);
     add_room(at, size);
+    const Temple wrath = temple_;
     temple_ = {};
+    temple_.wrath = wrath.wrath, temple_.wrath_height = wrath.wrath_height, temple_.wrath_at = wrath.wrath_at;
+    temple_.descent = wrath.wrath_height;
     p.target = static_cast<int>(rooms_.size()) - 1;
     enter_temple(p);
+}
+
+bool World::stones_moving() const {
+    for (int n = 0; n < kTempleStones; ++n)
+        if (temple_.stones >> n & 1 && temple_.height[static_cast<size_t>(n)] > 0) return true;
+    return false;
 }
 
 // Visitors pray, penitents kneel and monks work: a round of somebody in the temple.
@@ -361,11 +376,15 @@ void World::bless(Peep& p) {
 
 // A round of the temple itself (the exe, 0x47B940).
 void World::tend_temple() {
+    if (temple_.wrath) ++temple_.wrath;
+    if (temple_.wrath >= tuned("ZEDEM_WRATH_LIFETIME", 600) / 4) temple_.wrath = 0;
     const int room = temple_room();
     if (room < 0) {
-        temple_ = {};
+        if (!temple_.wrath) temple_ = {};
         return;
     }
+    const int fall = (tuned("ZEDEM_WRATH_HEIGHT", 1268) + kTempleDescent - 1) / kTempleDescent;
+    temple_.descent = std::max(0, temple_.descent - fall);
     const int rise = tuned("STONE_RISE", 650), rate = tuned("STONE_RATE", 2);
     bool moving = false;
     for (int i = 0; i < kTempleStones; ++i) {

@@ -57,6 +57,7 @@ add_library(startopia_engine STATIC
   world/sickbay.cpp
   world/station.cpp
   world/temple.cpp
+  world/gallery.cpp
   world/vendor.cpp
   world/world.cpp)
 target_include_directories(startopia_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
