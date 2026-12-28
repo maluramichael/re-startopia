@@ -198,6 +198,7 @@ Effects::Effects(const std::string& data, std::map<std::string, Image>& textures
     plasma_ = &load_texture(textures, data, data, "eplasma.tga");
     shine_ = &load_glow(textures, data, data, "eplasmaenvmap.tga");
     bolt_ = &load_glow(textures, data, data, "litebolt.tga");
+    beams_ = &load_glow(textures, data, data + "specialfx/weapons/", "bolts.tga");
     spark_ = &load_glow(textures, data, data + "specialfx/", "glowbright.tga");
     dot_ = &load_glow(textures, data, data, "border.tga");
     digits_ = &load_glow(textures, data, data + "papalmagnet/", "numbers.tga");
@@ -547,17 +548,42 @@ void Effects::badge(const Camera& camera, const Vec3& middle, int side, std::vec
     sprite(seen_from(camera, middle), 50, {1, 1, 1}, logos_[static_cast<size_t>(side)], out);
 }
 
-// assumption: a red streak that crosses the way in one round; the original's is not read.
-void Effects::laser(const Camera& camera, const Vec3& from, const Vec3& to, float age, float length,
+// The exe, 0x40FA00 and 0x5CFF10: a beam flies LASER_SPEED * 4 (680) units a round; the streak is its step of the
+// round, 0.2 to 1 of it long and LASER_WIDTH (10) to each side, and fades in the last of its kLaserRounds. 0x5F4020:
+// the picture has a strip per colour of a player, given out as the players are made: red, blue, yellow, green.
+// assumption: the counter starts anew with each mission, the original's goes on through a sitting.
+void Effects::laser(const Camera& camera, const Vec3& from, const Vec3& to, float age, float length, int side,
                     std::vector<Triangle>& out) const {
-    if (age < 0 || age >= kLaserRounds) return;
-    constexpr int kDots = 80;
-    for (int i = 0; i <= kDots; ++i) {
-        const float part = static_cast<float>(i) / kDots, old = age - part;
-        const float left = 1 - old / ((kLaserRounds - 1) * length);
-        if (old < 0 || left <= 0) continue;
-        sprite(seen_from(camera, from + (to - from) * part), 16, {left, 0.15f * left, 0.1f * left}, glow_, out);
-    }
+    constexpr float kStep = 680, kHalf = 10;
+    const Vec3 way = to - from;
+    const float steps = std::floor(std::sqrt(dot(way, way)) / kStep) + 1;
+    if (age < 0 || age >= std::min(steps, kLaserRounds)) return;
+    const Vec3 tail = from + way * (age / steps);
+    const Vec3 head = tail + way * (std::min(1.0f, steps - age) * length / steps);
+    const float left = std::min(1.0f, kLaserRounds - age);
+
+    const Vec3 a = seen_from(camera, tail), b = seen_from(camera, head);
+    const Vec3 aside = unit({a.y - b.y, b.x - a.x, 0}) * kHalf;
+    const std::array<float, 3> grey{left, left, left};
+    const float v = static_cast<float>(side) * 0.25f;
+    const ViewCorner c[4] = {{a - aside, 0, v, grey},
+                             {a + aside, 0, v + 0.25f, grey},
+                             {b + aside, 1, v + 0.25f, grey},
+                             {b - aside, 1, v, grey}};
+    for (const auto& [i, j, k] : {std::array<int, 3>{0, 1, 2}, {0, 2, 3}, {0, 2, 1}, {0, 3, 2}})
+        clip_and_project({c[i], c[j], c[k]}, beams_, out, true);
+
+    // The light it throws on the floor. By eye after recordings; LASER_BEAM_LIGHT_SIZE is 600.
+    constexpr float kLight = 300;
+    constexpr std::array<std::array<float, 3>, 4> kColours = {{{1, 0, 0}, {0, 0, 1}, {1, 1, 0}, {0, 1, 0}}};
+    std::array<float, 3> colour = kColours[static_cast<size_t>(side)];
+    for (float& value : colour) value *= 0.25f * left;
+    const ViewCorner lit[4] = {{seen_from(camera, {head.x - kLight, head.y - kLight, -4}), 0, 0, colour},
+                               {seen_from(camera, {head.x - kLight, head.y + kLight, -4}), 0, 1, colour},
+                               {seen_from(camera, {head.x + kLight, head.y + kLight, -4}), 1, 1, colour},
+                               {seen_from(camera, {head.x + kLight, head.y - kLight, -4}), 1, 0, colour}};
+    for (const auto& [i, j, k] : {std::array<int, 3>{0, 1, 2}, {0, 2, 3}, {0, 2, 1}, {0, 3, 2}})
+        clip_and_project({lit[i], lit[j], lit[k]}, glow_, out, true);
 }
 
 // assumption: the original's picture of an explosion, growing to the reach of the bomb while it fades, over a flash.

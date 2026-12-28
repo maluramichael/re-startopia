@@ -99,7 +99,7 @@ public:
     void badge(const Camera& camera, const Vec3& middle, int side, std::vector<Triangle>& out) const;
     // A laser shot so many rounds ago, and an explosion on the floor.
     static constexpr float kLaserRounds = 3, kBlastRounds = 12, kImpactRounds = 6, kRazingRounds = 12;
-    void laser(const Camera& camera, const Vec3& from, const Vec3& to, float age, float length,
+    void laser(const Camera& camera, const Vec3& from, const Vec3& to, float age, float length, int side,
                std::vector<Triangle>& out) const;
     void blast(const Camera& camera, const Vec3& place, float age, std::vector<Triangle>& out) const;
     // The sparks off the leaves of a forced bulkhead at x. opened: how far they have slid, round: of the game.
@@ -123,8 +123,8 @@ private:
     };
 
     std::vector<Vec3> collectors_, nodes_;
-    const Image *plasma_, *shine_, *bolt_, *spark_, *dot_, *digits_, *flame_, *scan_, *glow_, *field_, *haze_, *hum_,
-        *blast_, *white_, *letters_, *words_, *smoke_, *fire_, *glare_, *solid_;
+    const Image *plasma_, *shine_, *bolt_, *beams_, *spark_, *dot_, *digits_, *flame_, *scan_, *glow_, *field_, *haze_,
+        *hum_, *blast_, *white_, *letters_, *words_, *smoke_, *fire_, *glare_, *solid_;
     Font font_;                          // of words_
     std::array<const Image*, 4> logos_;  // by side
     // The base shape of the ball, on the unit sphere and in the original's axes (y down, z across).

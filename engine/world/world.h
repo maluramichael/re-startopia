@@ -362,8 +362,11 @@ bool temple_walks(const Peep& p);
 constexpr int kSentence = 50, kSentenceRounds = 8;
 // Rounds in which the door of a cell opens or shuts.
 constexpr int kCellDoorRounds = 6;
-// The shots of an assassin: one a second.
+// The rounds between two shots of a race without an attack take, and of a Security Column's beam on screen.
 constexpr int kShotRounds = 6;
+// Rounds since the last shot of somebody of that race who has been shooting for busy rounds; 0: fires now, -1: none
+// yet.
+int since_shot(const std::string& race, int busy);
 constexpr int kRankMost = 5;
 // The scripts' numbers of the diseases, 1 to 12: as the moods files name them, and as the class data does.
 constexpr int kDiseases = 12;

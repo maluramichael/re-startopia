@@ -213,6 +213,7 @@ struct SecurityPose {
         Vec3 from, to;
         float age;         // rounds
         float length = 1;  // of its streak: a weak beam is a short one
+        int side = 0;      // whose colour it has; a Security Column is the station's
     };
     struct Blast {
         Vec3 at;

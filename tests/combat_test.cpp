@@ -224,6 +224,33 @@ RE_TEST_DATA(combat_beams_fade_on_their_way) {
     check(world.laser_power(p, 3, 14) > 0.5, "an agent's keeps its strength");
 }
 
+// One shot per run of the race's attack take: a Grekka Targ's is shorter than a Salt Hog's, so it fires faster.
+RE_TEST_DATA(combat_races_fire_at_the_rate_of_their_attack_take) {
+    int rounds[2] = {};
+    const char* const races[2] = {"targ", "salt_hog"};
+    for (int i = 0; i < 2; ++i) {
+        Battle battle(game_dir);
+        World& world = battle.world;
+        battle.add({"lavotron", 2, 12});
+        const size_t lavotron = world.rooms().size() - 1;
+        battle.put(races[i], 8, 14, 1);
+        world.hold(1, 1 << (world.span(Deck::kSub).end() & 15));
+        world.mark_room(lavotron, 1, 1);
+        // From the first hit to the tenth.
+        int hits = 0, first = 0;
+        for (int round = 1; round < 600 && hits < 10; ++round) {
+            const auto before = world.rooms()[lavotron].wear;
+            world.step();
+            if (world.rooms()[lavotron].wear <= before) continue;
+            if (!hits++) first = round;
+            rounds[i] = round - first;
+        }
+        check(hits == 10, std::string(races[i]) + " hits ten times: " + std::to_string(hits));
+    }
+    check(rounds[0] < rounds[1],
+          "targ " + std::to_string(rounds[0]) + " rounds, salt hog " + std::to_string(rounds[1]));
+}
+
 // A running fight goes through a saved game and goes on alike.
 RE_TEST_DATA(combat_saved_game_keeps_the_fight) {
     Battle battle(game_dir), other(game_dir);
@@ -284,7 +311,7 @@ RE_TEST_DATA(combat_clicks_call_fighters) {
     // To the round in which a laser is under way.
     const auto shooting = [&] {
         return std::any_of(world.peeps().begin(), world.peeps().end(), [](const Peep& o) {
-            return o.job == Peep::Job::kAttack && o.busy % kShotRounds == 1 && o.busy > 6;
+            return o.job == Peep::Job::kAttack && o.busy > 6 && since_shot(o.race, o.busy) == 1;
         });
     };
     for (int i = 0; i < 300 && !shooting(); ++i) world.step();

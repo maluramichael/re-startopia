@@ -706,7 +706,7 @@ The scripts' `room_count` is the built rooms of the player without benches, lamp
 | Residents of those four races that see a resident or an agent shot at may join in from `PEEP_FIGHT_PICKUP` (2000) away, the loyal ones likelier | exe `0x433F70`; one chance a shot is assumed |
 | Every laser hit frightens the deck (`PEEP_FIGHT_SCARY_HITBY`) | exe `0x4A9140` |
 
-Drawn by eye after recordings: the bars of the fence, the ball over a convict (green, then red the nearer it is to leaving). Assumed: the laser and the explosion, that a convict cannot be hired, that `scutter_count` leaves the security scuzzers out. It also shoots intruders and whomever the player has set the fighters on (see Combat).
+Drawn by eye after recordings: the bars of the fence, the ball over a convict (green, then red the nearer it is to leaving). Assumed: the explosion, that a convict cannot be hired, that `scutter_count` leaves the security scuzzers out. It also shoots intruders and whomever the player has set the fighters on (see Combat).
 
 ## Combat
 
@@ -726,9 +726,11 @@ Drawn by eye after recordings: the bars of the fence, the ball over a convict (g
 | Whoever is employed carries the logo of its side over the head (`RESIDENT_LOGO_SIZE` 50 is half its side). The player wears the Yegda wings; which of the other logos the second and third side wear is assumed | exe `0x5FF270`; recording of the combat tutorial |
 | No scatter by skill and no strafing: `PEEP_LASER_ACCURACY_*` is in the data but no code reads it, and no code ever sets the strafing goal. `RELOAD_DELAYS` is 0 for every race but the police scuzzer (20), which does not shoot here | exe `0x80AA08`, `0x4A72E0`, `0x4A6CD0` |
 | A fighter comes closer from `PEEP_FIGHTING_TOO_FAR` (2000, seven cells) on, up to `PEEP_FIGHTING_FURTHEST_ACCEPTABLE` (1700) | exe `0x4A7F30` |
+| One shot per run of the race's attack take (`firelazer`, the Kasvagorian's `lazerfire`; 6 rounds a second) and two rounds to aim anew: Targ 3.2 rounds, Kasvagorian and Grey 3.6, Salt Hog 3.8, Karmarama 4. A race without such a take fires once a second (`since_shot`) | exe `0x4A7F30`, `0x4A8840`, `0x4A7A60`, `0x5B96CE`; the race models |
+| A beam flies 680 units a round and is a streak of its step, from `specialfx\weapons\bolts.tga`: one strip per player colour, red, blue, yellow, green as the players are made, so the station's is red. It lights the floor. Assumed: the colours start anew with each mission (the original's counter goes on through a sitting), the size of the light | exe `0x40FA00`, `0x5CFF10`, `0x5F4020`, `0x4D9170`; recording of the combat tutorial |
 | A room a side has been set on is shot until it is worn out. Intruders shoot back when shot; who of the station sees it may join | exe `0x4A8A80`, `0x433F70` |
 
-Assumed or left out: one shot a second; every shot hits (the original scatters them by `PEEP_LASER_ACCURACY_*`); nothing is in the way of a laser (the original tries the line of sight); all walk at one speed; a fighter is taken from a target with fewer calls at once, the original only now and then; fighters do not strafe; a beam does not fade on its way out of reach (`LASER_EFFECTIVENESS_LOSS`). Over a target stands `papalmagnet/32attack.tga` with the number of calls from `numbers.tga` (recording of the combat tutorial, youtube `wvDBc3Zrpe4`); how it pulses there is not built.
+Assumed or left out: every shot hits (the original scatters them by `PEEP_LASER_ACCURACY_*`); all walk at one speed; a fighter is taken from a target with fewer calls at once, the original only now and then; Over a target stands `papalmagnet/32attack.tga` with the number of calls from `numbers.tga` (recording of the combat tutorial, youtube `wvDBc3Zrpe4`); how it pulses there is not built.
 
 ## War
 

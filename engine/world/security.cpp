@@ -367,6 +367,18 @@ void World::plot(Peep& p) {
     p.job = Peep::Job::kPlant, p.target = rooms[static_cast<size_t>(watch_.next()) % rooms.size()];
 }
 
+// The exe, 0x4A7F30, 0x4A8840 and 0x5B96CE: one shot per run of the race's attack take, 6 rounds a second, and two more
+// rounds to aim anew. The takes "firelazer" (gor: "lazerfire") of the models, in frames of 30 a second.
+int since_shot(const std::string& race, int busy) {
+    constexpr std::pair<const char*, int> kFrames[] = {{"salt_hog", 9}, {"grey", 8},       {"gor", 8},
+                                                       {"targ", 6},     {"karmarama", 10}, {"zedem_monk", 4}};
+    int fifths = 5 * kShotRounds;  // of a round from one shot to the next
+    for (const auto& [name, frames] : kFrames)
+        if (race == name) fifths = frames + 10;
+    const int shots = 5 * busy / fifths;
+    return shots ? busy - (shots * fifths + 4) / 5 : -1;
+}
+
 bool World::attack(Peep& p) {
     Peep* const victim = peep(p.target);
     if (!victim || hidden(*this, *victim)) return false;
@@ -389,7 +401,7 @@ bool World::attack(Peep& p) {
     const double kTurn = 1024 / 3.14159265358979;
     if (victim->x != p.x || victim->y != p.y)
         p.heading = static_cast<int>(std::lround(std::atan2(p.x - victim->x, victim->y - p.y) * kTurn)) & 2047;
-    if (++p.busy % kShotRounds) return true;
+    if (since_shot(p.race, ++p.busy) != 0) return true;
     hurt(*victim, laser_power(p, victim->x, victim->y));
     react(*victim, Peep::Job::kAttack, p.number);
     if (p.spy || p.crime > 0) witness(p);
@@ -462,7 +474,7 @@ bool World::smash(Peep& p) {
     const int x = room.at.x + room.size.along / 2, y = room.at.y + room.size.across / 2;
     if (apart(p, x, y) > kRange || !line_of_fire(p.deck, p.x, p.y, x, y)) return approach(p, beside(room)) >= 0;
     face(p, room);
-    if (++p.busy % kShotRounds) return true;
+    if (since_shot(p.race, ++p.busy) != 0) return true;
     hit(room, laser_power(p, x, y));
     return true;
 }
