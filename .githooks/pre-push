@@ -26,6 +26,17 @@ rules="$(cd "$(dirname "$0")" && pwd)/re-history"
 if [ ! -f "$rules" ]; then echo "pre-push: $rules fehlt (aus re-playbook/templates/.githooks/ kopieren)" >&2; exit 1; fi
 refs=$(cat)
 printf '%s\n' "$refs" | sh "$rules" push "$1" || exit 1
+pass_on() {  # to the global hook of the user (git lfs), which this one hides
+  global=$(git config --global --path core.hooksPath)
+  if [ -n "$global" ] && [ -x "$global/pre-push" ]; then
+    if [ -n "$refs" ]; then printf '%s\n' "$refs"; fi | "$global/pre-push" "$@"
+    exit $?
+  fi
+  exit 0
+}
+# A push that only deletes branches carries no code: no progress, no build, no tests (PLY-6229). The local commit of a
+# deleted ref is all zeros.
+if [ -n "$refs" ] && ! printf '%s\n' "$refs" | awk '{print $2}' | grep -qv '^0*$'; then pass_on "$@"; fi
 cd "$(git rev-parse --show-toplevel)" || exit 1
 # check.py needs Visual Studio. Elsewhere (macOS, Linux) tools/check.sh takes the place of
 # check.py: format, clang-tidy over the changed .cpp, the native build and its tests with AddressSanitizer, then
@@ -83,9 +94,4 @@ if [ "${RE_CHECK_SKIP:-0}" != 1 ]; then
     if [ -n "$tree" ]; then mkdir -p .local && echo "$tree" > .local/check-passed.txt; fi
   fi
 fi
-global=$(git config --global --path core.hooksPath)
-if [ -n "$global" ] && [ -x "$global/pre-push" ]; then
-  if [ -n "$refs" ]; then printf '%s\n' "$refs"; fi | "$global/pre-push" "$@"
-  exit $?
-fi
-exit 0
+pass_on "$@"
