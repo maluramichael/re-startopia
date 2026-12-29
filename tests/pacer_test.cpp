@@ -24,7 +24,8 @@ RE_TEST(pacer_holds_sixty_pictures_a_second) {
         int on_time = 0;
         for (int i = 0; i < 20; ++i) {
             const double until = clock_seconds() + Pacer::kPicture - 0.003;
-            while (clock_seconds() < until) {}
+            while (clock_seconds() < until) {
+            }
             const double before = clock_seconds();
             pacer.wait();
             const double slept = clock_seconds() - before;
