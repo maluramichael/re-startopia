@@ -1,3 +1,10 @@
+> [!WARNING]
+> **Brand new and barely tested.** We are pushing hard to get this playable, so expect bugs, crashes and things that feel wrong.
+>
+> **How far can you play?** Probably all ten missions, the five tutorials and the sandbox. Most sound effects are missing, and there is no multiplayer yet.
+>
+> **We need testers and helpers.** [Play a bit and tell us what breaks](https://github.com/maluramichael/re-startopia/blob/master/docs/testing.md), or come and say hi on [Discord](https://malura.de/go/discord?ref=re-startopia).
+
 re-startopia is a new engine for StarTopia (Mucky Foot, 2001). No compiler needed, but you need your own installed copy of StarTopia.
 
 ## New since 0.2.0
