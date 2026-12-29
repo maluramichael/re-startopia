@@ -2,7 +2,7 @@
 
 ## Install
 
-You need your own installed copy of StarTopia and Windows XP or newer. No compiler needed.
+You need your own installed copy of StarTopia and Windows XP or newer. No compiler needed. On Linux there is no download yet, you build it yourself: [linux.md](linux.md).
 
 1. Download `re-startopia-setup.exe` from the [latest release](https://github.com/maluramichael/re-startopia/releases/latest) and run it. Windows may warn about the unsigned file: "More info", then "Run anyway".
 2. The setup looks for a GOG or Steam installation of the game. Otherwise choose the folder that holds `data`, `missions` and `text` with "Browse...".

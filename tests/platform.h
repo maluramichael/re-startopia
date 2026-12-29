@@ -4,6 +4,7 @@
 #include <windows.h>
 #else
 #include <sys/stat.h>
+#include <unistd.h>
 #endif
 
 #include <cstdlib>
@@ -27,6 +28,14 @@ inline std::string temp_folder() {
     const char* temp = std::getenv("TMPDIR");
     re::test::check(temp && *temp, "temp folder");
     return std::string(temp ? temp : ".") + "/";
+#endif
+}
+
+inline std::string process_id() {
+#ifdef _WIN32
+    return std::to_string(GetCurrentProcessId());
+#else
+    return std::to_string(getpid());
 #endif
 }
 

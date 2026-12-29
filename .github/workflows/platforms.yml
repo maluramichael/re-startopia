@@ -1,5 +1,5 @@
-# Does the code build on Linux? No tests and no artifacts. Windows XP is in build.yml. No macOS job: GitHub has too few
-# runners for it, tools/build-mac.sh and the pre-push hook build on a Mac.
+# Does the code build on Linux, and does the launcher work there? No artifacts. Windows XP is in build.yml. No macOS
+# job: GitHub has too few runners for it, tools/build-mac.sh and the pre-push hook build on a Mac.
 # Template: re-playbook/templates/.github/workflows/platforms.yml.
 name: platforms
 
@@ -27,3 +27,8 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libsdl2-dev libgl1-mesa-dev libfreetype-dev libfontconfig1-dev libpng-dev
       - run: cmake -S . -B .local/build-linux -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
       - run: cmake --build .local/build-linux --parallel "$(nproc)" -- -k
+      # The launcher only: the other cases run on Windows. Without game data, so the start of the game is skipped.
+      - run: .local/build-linux/bin/startopia_test /nonexistent launcher_
+        env:
+          SDL_VIDEODRIVER: offscreen
+          SDL_AUDIODRIVER: dummy

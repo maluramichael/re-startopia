@@ -1,7 +1,9 @@
 // The launcher: every switch and every ini key has a control, its command line is what the engine reads, startopia.ini
 // stays the player's file, and the game starts with what was chosen. Windows are invisible (background), the player's
 // ini is never touched.
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 #include <cstdio>
 #include <cstdlib>
@@ -16,6 +18,7 @@
 
 #include "game_check.h"
 #include "options.h"
+#include "platform.h"
 #include "platform/settings.h"
 #include "re/launcher/command.h"
 #include "re/launcher/system.h"
@@ -29,10 +32,8 @@ namespace ui = re::launcher::ui;
 namespace {
 
 std::string temp_file(const std::string& name) {
-    char temp[MAX_PATH];
-    check(GetTempPathA(MAX_PATH, temp) > 0, "temp folder");
-    const std::string path = temp + std::to_string(GetCurrentProcessId()) + "_" + name;
-    DeleteFileA(path.c_str());
+    const std::string path = temp_folder() + process_id() + "_" + name;
+    std::remove(path.c_str());
     return path;
 }
 
@@ -51,10 +52,10 @@ struct Rig {
     explicit Rig(const std::string& stored = std::string(), std::vector<std::string> args = {}) {
         static int count = 0;
         dir = temp_file("rig" + std::to_string(++count));
-        CreateDirectoryA(dir.c_str(), nullptr);
+        make_folder(dir);
         game = stand_in_game(dir);
-        ini = dir + "\\startopia.ini";
-        DeleteFileA(ini.c_str());
+        ini = re::launcher::join_path(dir, "startopia.ini");
+        std::remove(ini.c_str());
         if (!stored.empty()) std::ofstream(ini, std::ios::binary) << stored;
         if (args.empty()) args = {"-data", game};
         args.insert(args.begin(), {"-background", "-ini", ini});
@@ -87,23 +88,18 @@ std::string stored(const std::string& ini, const std::string& key) {
     return value;
 }
 
-// Runs the launcher and says its exit code; the limit is as generous as for the engine (gfx_test.cpp).
-DWORD run_launcher(const std::string& args) {
-    std::string command = std::string("\"") + STARTOPIA_LAUNCHER + "\" " + args;
-    STARTUPINFOA startup = {sizeof(startup)};
-    PROCESS_INFORMATION process = {};
-    if (!CreateProcessA(nullptr, &command[0], nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &process))
-        return STILL_ACTIVE;
-    if (WaitForSingleObject(process.hProcess, 6 * 60 * 1000) != WAIT_OBJECT_0) {
-        TerminateProcess(process.hProcess, 1);
-        WaitForSingleObject(process.hProcess, 5000);
-    }
-    DWORD code = STILL_ACTIVE;
-    GetExitCodeProcess(process.hProcess, &code);
-    CloseHandle(process.hThread);
-    CloseHandle(process.hProcess);
-    std::printf("launcher: exit code %lu\n", code);
-    return code;
+// Runs the launcher and says its exit code, -1 if it did not start or hung; the limit is as generous as for the engine
+// (gfx_test.cpp).
+int run_launcher(const std::vector<std::string>& args) {
+    re::launcher::Run start;
+    start.exe = STARTOPIA_LAUNCHER;
+    start.args = args;
+    start.wait = true;
+    start.inherit_output = true;
+    start.timeout_ms = 6 * 60 * 1000;
+    const re::launcher::RunResult result = re::launcher::run(start);
+    std::printf("launcher: exit code %d %s\n", result.exit_code, result.error.c_str());
+    return result.started && !result.timed_out ? result.exit_code : -1;
 }
 
 }  // namespace
@@ -243,8 +239,8 @@ RE_TEST(launcher_refuses_what_the_engine_would_not_take) {
     rig.launcher.set("borders", "purple");
     check(!rig.launcher.save() && read_text(rig.ini) == before, "Save writes nothing while a value is wrong");
 
-    const std::string missing = rig.game + "\\data\\Avatar\\avatar.SSM";
-    DeleteFileA(missing.c_str());
+    const std::string missing = re::launcher::join_path(rig.game, "data/Avatar/avatar.SSM");
+    std::remove(missing.c_str());
     rig.launcher.recheck();
     check(!rig.launcher.folder_state().ok &&
               rig.launcher.folder_state().text.find("data/Avatar/avatar.SSM") != std::string::npos,
@@ -253,8 +249,8 @@ RE_TEST(launcher_refuses_what_the_engine_would_not_take) {
 
 RE_TEST(launcher_lists_the_languages_of_the_copy) {
     Rig rig;
-    for (const char* folder : {"\\text", "\\text\\English", "\\text\\German"})
-        CreateDirectoryA((rig.game + folder).c_str(), nullptr);
+    for (const char* folder : {"text", "text/English", "text/German"})
+        make_folder(re::launcher::join_path(rig.game, folder));
     rig.launcher.reload();
     const re::launcher::Control* language = rig.launcher.model.find("language");
     check(language->choices.size() == 2 && language->choices[1].value == "German", "the folders of text");
@@ -279,10 +275,16 @@ RE_TEST(launcher_box_shows_every_page) {
 RE_TEST(launcher_saves_what_its_controls_say) {
     const std::string ini = temp_file("launcher_save.ini");
     std::ofstream(ini) << "width=1234\nheight=555\n";
-    check(run_launcher("-ini \"" + ini +
-                       "\" -set window=fullscreen -set ui_scale=3 -set integer_scale=0 -set borders=black "
-                       "-set renderer=gdi -set mouse_capture=0 -set skip_intro=0 -set \"profiles=p q.txt\" -save "
-                       "-quit") == 0,
+    check(run_launcher({"-ini",  ini,
+                        "-set",  "window=fullscreen",
+                        "-set",  "ui_scale=3",
+                        "-set",  "integer_scale=0",
+                        "-set",  "borders=black",
+                        "-set",  "renderer=gdi",
+                        "-set",  "mouse_capture=0",
+                        "-set",  "skip_intro=0",
+                        "-set",  "profiles=p q.txt",
+                        "-save", "-quit"}) == 0,
           "launcher -save");
     const Settings s = load_settings(ini);
     check(s.window == WindowMode::kFullscreen && s.width == 1234 && s.height == 555 && s.ui_scale == 3 &&
@@ -290,9 +292,10 @@ RE_TEST(launcher_saves_what_its_controls_say) {
           "display settings written, a size that is no display mode kept");
     check(stored(ini, "renderer") == "gdi" && stored(ini, "skip_intro") == "0" && stored(ini, "profiles") == "p q.txt",
           "own keys written");
-    check(run_launcher("-ini \"" + ini + "\" -set nonsense=1 -quit") == 2, "an unknown setting");
+    check(run_launcher({"-ini", ini, "-set", "nonsense=1", "-quit"}) == 2, "an unknown setting");
 }
 
+#ifdef _WIN32
 // A GOG or Steam copy, registered in the user's registry below a key of this run (-shops), fills the empty field.
 RE_TEST(launcher_finds_a_shop_copy) {
     const std::string run = std::to_string(GetCurrentProcessId()), key = "Software\\re-startopia-test\\shops-" + run;
@@ -328,21 +331,25 @@ RE_TEST(launcher_finds_a_shop_copy) {
         while (path.size() > key.size() - 1 && RegDeleteKeyA(HKEY_CURRENT_USER, path.c_str()) == ERROR_SUCCESS)
             path.erase(path.find_last_of('\\'));
 }
+#endif
 
 // -play: the launcher starts the game with the chosen settings, which draws one frame and ends.
 // STARTOPIA_SHOTS=<folder> keeps pictures of the launcher's views.
 RE_TEST_DATA(launcher_starts_the_game) {
     const std::string dir = game_dir + "/app", shot = temp_file("launcher_play.bmp"),
                       ini = temp_file("launcher_play.ini");
-    check(run_launcher("-ini \"" + ini + "\" -data \"" + dir +
-                       "\" -set language=German -set renderer=gdi -set resolution=800x600 -set \"shot=" + shot +
-                       "\" -background -play") == 0,
+    check(run_launcher({"-ini", ini, "-data", dir, "-set", "language=German", "-set", "renderer=gdi", "-set",
+                        "resolution=800x600", "-set", "shot=" + shot, "-background", "-play"}) == 0,
           "launcher -play");
     check(read_text(shot).compare(0, 2, "BM") == 0, "the game drew a picture");
     check(stored(ini, "language") == "German", "the choice is kept");
     if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
-        for (const char* tab : {"", "game", "picture", "controls", "autopilot", "workshop"})
-            check(run_launcher("-data \"" + dir + "\" -size 960x640" + (*tab ? std::string(" -tab ") + tab : "") +
-                               " -shot \"" + folder + "/launcher-" + (*tab ? tab : "start") + ".png\" -quit") == 0,
-                  "picture of the launcher");
+        for (const std::string tab : {"", "game", "picture", "controls", "autopilot", "workshop"}) {
+            std::vector<std::string> args = {"-data", dir, "-size", "960x640"};
+            if (!tab.empty()) args.insert(args.end(), {"-tab", tab});
+            args.insert(
+                args.end(),
+                {"-shot", std::string(folder) + "/launcher-" + (tab.empty() ? "start" : tab) + ".png", "-quit"});
+            check(run_launcher(args) == 0, "picture of the launcher");
+        }
 }

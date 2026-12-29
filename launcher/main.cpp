@@ -1,5 +1,5 @@
-// re-startopia-launcher.exe: the launcher of anvil ("Big Box", docs/launcher.md there) with the controls of
-// startopia.h. Play writes what was changed to startopia.ini beside the program and starts startopia.exe from the same
+// re-startopia-launcher (.exe on Windows): the launcher of anvil ("Big Box", docs/launcher.md there) with the controls
+// of startopia.h. Play writes what was changed to startopia.ini beside the program and starts startopia from the same
 // folder. Switches for runs without a mouse: -data, -ini, -set <id>=<value>, -save, -play, -tab <page or number>, -shot
 // <png>, -quit, -background, -dump, -size WxH, -scale N, and -shops <key> (tests): GOG and Steam below this key of the
 // user.

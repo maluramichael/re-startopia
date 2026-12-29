@@ -37,7 +37,7 @@ CMake picks the file, the rest of the code knows only the header.
 | Folders, error message (`platform/files.h`) | `files_win32.cpp` | `files_posix.cpp` |
 | Graphics card (`gfx/renderer.h`) | `d3d9_renderer.cpp` | none (`d3d9_none.cpp`): software |
 
-`core/clock.h` is the clock of both. The launcher is built on both (`re-startopia-launcher`, on macOS with a window by SDL). Setup and the comparison with the original (`tools/oracle`) are Windows only.
+`core/clock.h` is the clock of both. The launcher is built on both (`re-startopia-launcher`, on macOS with a window by SDL). Linux takes the macOS column of this table ([linux.md](linux.md)). Setup and the comparison with the original (`tools/oracle`) are Windows only.
 
 ## What differs
 

@@ -13,6 +13,8 @@
 #include "core/clock.h"
 #include "films.h"
 #include "gfx/renderer.h"
+#include "platform.h"
+#include "platform/files.h"
 #include "platform/window.h"
 
 using namespace startopia;
@@ -66,6 +68,17 @@ RE_TEST(sdl_background_has_no_window) {
     Image shot;
     check(renderer->draw(Image(4, 4), {0, 0, 4, 4}, &shot) && shot.w == 3840, "drawn all the same");
 }
+
+#ifndef __APPLE__
+RE_TEST(linux_user_folder_is_below_xdg_data_home) {
+    const char* before = SDL_getenv("XDG_DATA_HOME");
+    const std::string old = before ? before : "", home = temp_folder() + "xdg/share";
+    SDL_setenv("XDG_DATA_HOME", home.c_str(), 1);
+    const std::string folder = user_folder();
+    SDL_setenv("XDG_DATA_HOME", old.c_str(), 1);
+    check(folder == home + "/re-startopia/" && path_exists(folder), "the player's folder: " + folder);
+}
+#endif
 
 RE_TEST(sdl_typed_letters) {
     check(letters_of("a\xC3\xA4") == std::vector<char>{'a', '\xE4'}, "one byte each");

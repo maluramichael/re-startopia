@@ -2,7 +2,7 @@
 add_library(startopia_setup_check STATIC game_check.cpp)
 target_include_directories(startopia_setup_check PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 if(NOT WIN32)
-  return()  # the Mac needs only the check of the game folder, for the launcher
+  return()  # macOS and Linux need only the check of the game folder, for the launcher
 endif()
 target_link_libraries(startopia_setup_check PUBLIC advapi32)
 

@@ -53,7 +53,7 @@ def main(argv: list[str] | None = None) -> None:
     o = p.parse_args(argv)
     if not machine.WINDOWS:
         if sys.platform != "darwin":
-            sys.exit("tools/build.py builds on Windows and macOS only, Linux: see .github/workflows/platforms.yml")
+            sys.exit("tools/build.py builds on Windows and macOS only, Linux: sh tools/build-linux.sh (docs/linux.md)")
         if o.version:
             sys.exit("--version is for the Windows build only")
         if o.game:

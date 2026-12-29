@@ -89,7 +89,7 @@ The pictures are from the engine itself and show data of the original game.
 2. Point it to your game: an installed copy (it finds GOG and Steam by itself).
 3. Start the launcher and press Play.
 
-It is made for Windows XP and later. It is developed against the English GOG release; other releases are not tested, and it has not been run on XP hardware yet. Windows SmartScreen may warn about the unsigned file: "More info", then "Run anyway". Everything else is in the [manual](docs/manual.md).
+It is made for Windows XP and later; on Linux you [build it yourself](docs/linux.md). It is developed against the English GOG release; other releases are not tested, and it has not been run on XP hardware yet. Windows SmartScreen may warn about the unsigned file: "More info", then "Run anyway". Everything else is in the [manual](docs/manual.md).
 
 ## Documentation
 
@@ -99,7 +99,7 @@ It is made for Windows XP and later. It is developed against the English GOG rel
 | [Building](docs/building.md) | tools, tests, checks, folders |
 | [Testing](docs/testing.md) | how to help: missions, videos of the original, what to look at |
 | [Architecture](docs/architecture.md), [Autopilot](docs/durchspielen.md) | how the engine is built (partly German) |
-| [Installer](docs/installer.md), [macOS](docs/macos.md) | setup and release, development on a Mac |
+| [Installer](docs/installer.md), [macOS](docs/macos.md), [Linux](docs/linux.md) | setup and release, building on a Mac and on Linux |
 | [Missions](docs/levels.md), [Mechanics](docs/mechanik.md), [Solutions](docs/loesungsweg.md) | notes on the original game (partly German) |
 
 ## Contributors

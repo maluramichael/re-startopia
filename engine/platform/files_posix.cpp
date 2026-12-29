@@ -1,7 +1,9 @@
-#include <dirent.h>
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
+#else
+#include <SDL.h>
 #endif
+#include <dirent.h>
 #include <spawn.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -10,6 +12,7 @@
 #include <climits>
 #include <cstdint>
 #include <cstdlib>
+#include <thread>
 
 #include <re/background.h>
 #include <re/ci_path.h>
@@ -39,11 +42,19 @@ bool path_exists(const std::string& path) {
 }
 
 std::string user_folder() {
+#ifndef __APPLE__
+    // $XDG_DATA_HOME or ~/.local/share, made with all folders above it.
+    char* found = SDL_GetPrefPath(nullptr, "re-startopia");
+    const std::string pref = found ? found : "";
+    SDL_free(found);
+    return pref;
+#else
     const char* home = std::getenv("HOME");
     if (!home) return "";
     const std::string folder = std::string(home) + "/Library/Application Support/re-startopia";
     ::mkdir(folder.c_str(), 0755);
     return folder + "/";
+#endif
 }
 
 namespace {
@@ -75,13 +86,23 @@ std::vector<std::string> files_in(const std::string& path) {
 
 bool open_document(const std::string& path) {
     if (re::background_mode("STARTOPIA_BACKGROUND")) return true;
+#ifdef __APPLE__
     std::string program = "/usr/bin/open", file = path;
+#else
+    std::string program = "/usr/bin/xdg-open", file = path;
+#endif
     char* arguments[] = {&program[0], &file[0], nullptr};
     pid_t child = 0;
-    int status = 0;
     if (::posix_spawn(&child, program.c_str(), nullptr, nullptr, arguments, environ) != 0) return false;
+#ifdef __APPLE__
     // It hands the file over and ends at once.
+    int status = 0;
     return ::waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+#else
+    // Without a desktop service xdg-open stays until the viewer is closed: the game must not wait for that.
+    std::thread([child] { ::waitpid(child, nullptr, 0); }).detach();
+    return true;
+#endif
 }
 
 void show_error(const char* text) {

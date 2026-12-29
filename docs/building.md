@@ -13,7 +13,7 @@ uv run --no-project python -I tools/build.py --no-test
 
 `uv run --no-project python -I tools/build.py` without `--no-test` also runs the tests; the programs, the setup and the portable zip end up in `.local/bin`. Without game data the cases that need it are skipped. One test alone: `.local\bin\startopia_test.exe .local\game <part of its name>`.
 
-On macOS `sh tools/build-mac.sh -t` makes a native build for development (clang and SDL2, with the launcher): [macos.md](macos.md).
+On macOS `sh tools/build-mac.sh -t` makes a native build for development (clang and SDL2, with the launcher): [macos.md](macos.md). On Linux `sh tools/build-linux.sh -t` does the same: [linux.md](linux.md).
 
 ## Checks
 

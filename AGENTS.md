@@ -20,6 +20,7 @@ re-startopia is a new engine in C++ for StarTopia (2001). It reads the data file
 | Build and test on Windows | `uv run --no-project python -I tools/build.py` (`--no-test` builds only). In a worktree the game data come from the main work tree |
 | One test | `.local\bin\startopia_test.exe .local\game <part of the name>` |
 | Build and test on the Mac | `sh tools/build-mac.sh -t [filter]`, [docs/macos.md](docs/macos.md) |
+| Build and test on Linux | `sh tools/build-linux.sh -t [filter]`, [docs/linux.md](docs/linux.md) |
 | Format, lint, ASan, leak check | `uv run --no-project python -I tools/check.py [--full] [--all] [--fix]`, also runs in the pre-push hook |
 | No game files or decompiled code | `uv run --no-project python -I tools/check_files.py` |
 | Tests of the tools | `uv run --no-project python -I tools/test_tools.py` (also `test_check_unused_parameters.py`) |

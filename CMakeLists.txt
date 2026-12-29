@@ -1,5 +1,6 @@
 # RE Startopia engine for Windows XP and newer. Build: uv run --no-project python -I tools/build.py
-# macOS: native with clang and SDL2, sh tools/build-mac.sh (docs/macos.md).
+# macOS and Linux: native with clang and SDL2, sh tools/build-mac.sh (docs/macos.md), sh tools/build-linux.sh
+# (docs/linux.md).
 # Visual Studio 2022 with toolset v141_xp (C++17, Windows SDK 7.1A, XP SP3 minimum), 32 bit, static runtime.
 cmake_minimum_required(VERSION 3.20)
 project(startopia VERSION 0.1.0 LANGUAGES CXX)
@@ -54,7 +55,11 @@ FetchContent_MakeAvailable(anvil)
 if(MSVC)
   add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/W4;/WX>")
 else()
-  add_compile_options(-Wall -Wextra -Werror -Wno-missing-field-initializers)
+  add_compile_options(-Wall -Wextra -Wno-missing-field-initializers)
+  # Errors with clang only, which CI and hooks use: gcc has false alarms of its own and would stop a player's build.
+  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    add_compile_options(-Werror)
+  endif()
 endif()
 
 # Errors of MSVC that clang reports only on request.
@@ -63,10 +68,6 @@ include(cmake/ReWarnings.cmake)
 
 add_subdirectory(engine)
 add_subdirectory(app)
-if(WIN32 OR APPLE)
-  add_subdirectory(launcher)
-endif()
-if(WIN32 OR APPLE)  # on the Mac only the check of the game folder
-  add_subdirectory(setup)
-endif()
+add_subdirectory(launcher)
+add_subdirectory(setup)  # outside Windows only the check of the game folder
 add_subdirectory(tests)
