@@ -1,5 +1,6 @@
 #include "startopia.h"
 
+#include <algorithm>
 #include <cstdio>
 
 #include "game_check.h"
@@ -112,10 +113,16 @@ void Launcher::declare() {
         .with_choices({{"blur", "Blurred picture"}, {"black", "Black"}})
         .with_default("blur")
         .as_switch("-borders");
-    kept("picture", Kind::Choice, "renderer", "Renderer")
-        .with_choices({{"auto", "Automatic"}, {"d3d9", "Direct3D 9"}, {"gdi", "Software (GDI)"}})
-        .with_default("auto")
-        .as_switch("-renderer");
+    Control& renderer = kept("picture", Kind::Choice, "renderer", "Renderer")
+                            .with_choices({{"auto", "Automatic"}, {"gdi", "Software (GDI)"}})
+                            .with_default("auto")
+                            .as_switch("-renderer");
+#ifdef _WIN32
+    // Elsewhere the game ends with an error when it is asked for.
+    renderer.choices.push_back({"d3d9", "Direct3D 9"});
+#else
+    (void)renderer;
+#endif
 
     model.add_page("controls", "Controls");
     kept("controls", Kind::Check, "mouse_capture", "Keep the mouse in the window").with_default("1");
@@ -264,7 +271,9 @@ std::optional<std::string> Launcher::read_value(const Control& control, const In
     for (const auto& entry : entries(probe))
         if (entry.first == ref.key && !startopia::set(probe, ref.key, *value)) return std::nullopt;
     if (ref.key == "window" && *value == "window") return std::string("windowed");
-    if (ref.key == "renderer" && *value != "auto" && *value != "d3d9" && *value != "gdi") return std::nullopt;
+    if (ref.key == "renderer" && std::none_of(control.choices.begin(), control.choices.end(),
+                                              [&](const Choice& choice) { return choice.value == *value; }))
+        return std::nullopt;
     return value;
 }
 

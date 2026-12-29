@@ -24,7 +24,7 @@ The first configuration loads anvil (shared code, fixed tag in `CMakeLists.txt`)
 
 ## Launcher
 
-The launcher of Windows and macOS with the same pages ([manual.md](manual.md#launcher)). Play writes `startopia.ini` beside the programs and starts `startopia` from the same folder. "Browse" opens the folder dialog of `zenity` or `kdialog`; without either, type the folder. The renderer "Direct3D 9" is for Windows only, on Linux the game draws in software.
+The launcher of Windows and macOS with the same pages ([manual.md](manual.md#launcher)). Play writes `startopia.ini` beside the programs and starts `startopia` from the same folder. "Browse" opens the folder dialog of `zenity` or `kdialog`; without either, type the folder. On Linux the game draws in software, the renderer "Direct3D 9" is offered on Windows only.
 
 Profiles and saved games lie in `~/.local/share/re-startopia` (`$XDG_DATA_HOME`). The manual opens with `xdg-open`.
 
