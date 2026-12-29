@@ -20,6 +20,7 @@
 #include "core/bytes.h"
 #include "formats/dds.h"
 #include "gfx/bmp.h"
+#include "gfx/raster.h"
 #include "gfx/renderer.h"
 #include "menu/credits.h"
 #include "menu/opening.h"
@@ -50,6 +51,22 @@ size_t differences(const Image& a, const Image& b, uint32_t mask) {
     return n;
 }
 #endif
+
+// A texture drawn flat over a square of size x size pixels, once.
+Image drawn(const Image& texture, int size) {
+    const auto corner = [&](int x, int y) {
+        RasterVertex v;
+        v.x = static_cast<float>(x * size), v.y = static_cast<float>(y * size);
+        v.u = static_cast<float>(x), v.v = static_cast<float>(y);
+        v.light[0] = v.light[1] = v.light[2] = 1;
+        return v;
+    };
+    Image picture(size, size);
+    draw_scene({{{corner(0, 0), corner(1, 0), corner(1, 1)}, &texture},
+                {{corner(0, 0), corner(1, 1), corner(0, 1)}, &texture}},
+               picture);
+    return picture;
+}
 
 // What a failed run printed: the level seed it names at the start and its last lines.
 void print_end(const std::string& output) {
@@ -117,6 +134,32 @@ bool run_app(const std::string& arguments, [[maybe_unused]] int at_most = 5) {  
 }
 
 }  // namespace
+
+// The rasteriser does without std::floor, std::lround and std::log2 per pixel: rounding, wrapping and the mip level
+// stay what those gave.
+RE_TEST(gfx_raster_filters_and_picks_mip_levels) {
+    Image stripes(2, 1);
+    stripes.px = {0xFF000000u, 0xFFFFFFFFu};
+    check(drawn(stripes, 1).at(0, 0) == 0xFF808080u, "127.5 rounds up");
+    const Image four = drawn(stripes, 4);
+    check(four.at(0, 0) == 0xFF404040u && four.at(1, 0) == 0xFF404040u && four.at(2, 0) == 0xFFBFBFBFu &&
+              four.at(3, 0) == 0xFFBFBFBFu,
+          "the filter wraps around both edges");
+
+    // Each level in a grey of its own, 0 for the full texture.
+    const auto grey = [](int side, int level) {
+        Image image(side, side);
+        for (uint32_t& p : image.px) p = 0xFF000000u + 0x202020u * static_cast<uint32_t>(level);
+        return image;
+    };
+    Image texture = grey(256, 0);
+    for (int level = 1; level <= 5; ++level) texture.smaller.push_back(grey(256 >> level, level));
+    // Pixels across the texture and the level: log2 of the texels per pixel less 0.4, rounded.
+    const int cases[][2] = {{256, 0}, {142, 0}, {134, 1}, {128, 1}, {71, 1}, {67, 2}, {32, 3}, {2, 5}};
+    for (const auto& c : cases)
+        check(drawn(texture, c[0]).at(c[0] / 2, c[0] / 3) == 0xFF000000u + 0x202020u * static_cast<uint32_t>(c[1]),
+              "level at " + std::to_string(c[0]) + " pixels");
+}
 
 RE_TEST(gfx_soft_blit) {
     const Image src = pattern(2, 2);
