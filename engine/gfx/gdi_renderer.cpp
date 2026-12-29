@@ -33,8 +33,10 @@ public:
         if (size.w <= 0 || size.h <= 0) return false;
         if (frame_.w != size.w || frame_.h != size.h) frame_ = Image(size.w, size.h);
         blit_nearest(tex, dst, frame_);
-        window_.show(frame_);
         if (shot) *shot = frame_;
+        if (const re::perf::Image* over = next_overlay(frame_.w, frame_.h))
+            re::perf::blend(*over, frame_.px.data(), frame_.w, frame_.h, frame_.w);
+        window_.show(frame_);
         return true;
     }
 

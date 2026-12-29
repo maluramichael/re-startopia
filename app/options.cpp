@@ -107,6 +107,10 @@ Options parse(int argc, const char* const* argv) {
     return o;
 }
 
+bool performance_allowed(const Options& o) {
+    return !o.background && !o.quit && o.shot.empty() && !o.autopilot && o.record.empty();
+}
+
 std::string game_folder(const std::string& given) {
     if (!given.empty()) return given;
     std::string dir = exe_folder();

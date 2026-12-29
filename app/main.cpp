@@ -48,6 +48,7 @@
 #include <re/background.h>
 #include <re/log.h>
 #include <re/mem_limit.h>
+#include <re/perf.h>
 #include <re/viewport.h>
 
 #include "autopilot.h"
@@ -155,6 +156,16 @@ int run(const Options& o) {
     const Tile tile{o.tile[0], o.tile[1], o.tile[2], o.tile[3]};
     Window window("RE Startopia", first.w, first.h, hidden, o.showcase ? &tile : nullptr);
     if (settings.window != WindowMode::kWindowed) window.set_mode(settings.window, settings.width, settings.height);
+    // Unset in every run but a test's: see the F10 menu below.
+    const char* const menu_test = std::getenv("STARTOPIA_MENU_TEST");
+    // Before the renderer, which draws it.
+    re::perf::Display perf;
+    perf.set_allowed(performance_allowed(o) || menu_test);
+    const auto show_performance = [&] {
+        perf.set_level(settings.performance_display);
+        perf.set_corner(settings.performance_corner);
+    };
+    show_performance();
     // Only the graphics card draws the station in the video's full size.
     const std::string& asked = extra["renderer"];
     const auto renderer = make_renderer(filmed                              ? "d3d9"
@@ -162,6 +173,7 @@ int run(const Options& o) {
                                                                             : o.renderer,
                                         window);
     re::log_line("renderer %s", renderer->name());
+    renderer->set_overlay(&perf);
 
     std::unique_ptr<FrontEnd> front;
     std::unique_ptr<InternalMenu> internal;  // behind F10
@@ -620,7 +632,6 @@ int run(const Options& o) {
         if (front && !jumped && station->script.result() == MissionRun::Result::kWon) front->won(running);
     };
     // The F10 menu (menu/internal_menu.h). Unseen it stays shut, as nobody could close it; a test may ask for it.
-    const char* const menu_test = std::getenv("STARTOPIA_MENU_TEST");
     const auto say = [&](const std::string& line) {
         re::log_line("%s", line.c_str());
         if (!menu_test) return;
@@ -656,6 +667,7 @@ int run(const Options& o) {
             lines.emplace_back(key, word);
         }
         if (keeps_ini && !lines.empty() && !save_lines(ini, lines)) re::log_line("cannot write %s", ini.c_str());
+        show_performance();
         if (!resized) {
             save();
             return;
@@ -688,6 +700,15 @@ int run(const Options& o) {
             loading = false;
             leave(false);
         }
+    };
+    // True: Ctrl+F11, the next level of the performance display; the game does not see the key.
+    const auto perf_key = [&](const Input& input) {
+        if (input.kind != Input::Kind::kKey || input.repeat || !perf.key(input.key, input.ctrl)) return false;
+        settings.performance_display = stored.performance_display = perf.level();
+        save();
+        say(std::string("performance display: ") + re::perf::kLevelNames[static_cast<int>(perf.level())]);
+        window.redraw();
+        return true;
     };
     // True: the input was for the F10 menu.
     const auto taken = [&](const Input& input) {
@@ -738,7 +759,8 @@ int run(const Options& o) {
         }
         // The pause menu draws all the time: its title blinks.
         if (in_menu()) {
-            if (!station && (!front || !front->animating())) {
+            // With the performance display on they are drawn all the time, else its numbers stand still.
+            if (!station && perf.level() == re::perf::Level::Off && (!front || !front->animating())) {
                 menu_clock = 0;
                 return false;
             }
@@ -769,7 +791,7 @@ int run(const Options& o) {
             window.run(
                 paint,
                 [&](const Input& input) {
-                    if (!taken(input) && input.kind < Input::Kind::kKey) handle(input);
+                    if (!perf_key(input) && !taken(input) && input.kind < Input::Kind::kKey) handle(input);
                 },
                 idle);
             return 0;

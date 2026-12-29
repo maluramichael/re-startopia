@@ -35,6 +35,7 @@ struct Input {
     int wheel = 0;        // kWheel: notches, away from the player is positive
     int key = 0;          // kKey, kKeyUp, kEscape and the Enter of kChar: the code of the key (keys)
     bool repeat = false;  // the key has been held down and comes again
+    bool ctrl = false;    // kKey: a Ctrl key is held with it
 };
 
 // Pixels of a client area or a display.

@@ -309,7 +309,7 @@ void Window::handle_events() {
                 break;
             case SDL_KEYDOWN:
                 if (const int code = key_code(e.key.keysym.sym); code && code != keys::kEscape && code != keys::kReturn)
-                    send({Input::Kind::kKey, 0, 0, 0, 0, code, e.key.repeat != 0});
+                    send({Input::Kind::kKey, 0, 0, 0, 0, code, e.key.repeat != 0, (e.key.keysym.mod & KMOD_CTRL) != 0});
                 if (e.key.keysym.sym == SDLK_ESCAPE && !e.key.repeat) {
                     if (input_)
                         send({Input::Kind::kEscape, 0, 0, 0, 0, keys::kEscape});

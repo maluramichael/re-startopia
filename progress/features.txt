@@ -166,6 +166,7 @@ Extras | Autopilot through mission 7 | autopilot_wins_mission_7
 Extras | Autopilot through mission 8 | autopilot_wins_mission_8
 Extras | Autopilot through mission 9 | autopilot_wins_mission_9
 Extras | Autopilot through mission 10 | autopilot_wins_mission_10
+Extras | Performance display (frame rate, Ctrl+F11) | display_performance_overlay,display_performance_runs,app_internal_menu_teleports
 Extras | Autopilot to watch in a window | app_showcase_runs_to_the_end
 Extras | Video of an autopilot run | app_records_the_autopilot
 Extras | Installer | setup_installs_and_removes,setup_installation_reaches_the_first_mission

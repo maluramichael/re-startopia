@@ -357,7 +357,8 @@ LRESULT Window::handle(UINT msg, WPARAM wp, LPARAM lp) {
                 else
                     DestroyWindow(hwnd);
             } else if (input_) {
-                input_({Input::Kind::kKey, 0, 0, 0, 0, static_cast<int>(wp), (lp & (1 << 30)) != 0});
+                input_({Input::Kind::kKey, 0, 0, 0, 0, static_cast<int>(wp), (lp & (1 << 30)) != 0,
+                        GetKeyState(VK_CONTROL) < 0});
             }
             return 0;
         case WM_KEYUP:

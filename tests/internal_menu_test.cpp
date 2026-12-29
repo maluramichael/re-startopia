@@ -117,6 +117,20 @@ RE_TEST_DATA(internal_menu_teleports) {
         {"window", "borderless"}, {"width", "1024"}, {"height", "768"}};
     check(menu.take_changes() == expected, "window and size");
 
+    // The performance display is two rows below the renderer.
+    tap(menu, keys::kDown);
+    for (int i = 0; i < 3; ++i) tap(menu, keys::kDown);
+    tap(menu, keys::kDown);
+    check(menu.selected() == "Picture/Performance display=Off", menu.selected());
+    tap(menu, keys::kRight);
+    tap(menu, keys::kDown);
+    check(menu.selected() == "Picture/Corner of the display=Top right", menu.selected());
+    tap(menu, keys::kRight);
+    check(
+        menu.take_changes() == std::vector<std::pair<std::string, std::string>>{{"performance_display", "small"},
+                                                                                {"performance_corner", "bottom_left"}},
+        "the words of the performance display");
+
     // Another key for the menu counts at once, and the menu stays.
     tap(menu, keys::kPageDown);  // Controls
     tap(menu, keys::kDown);
@@ -308,6 +322,36 @@ struct Game {
         key(code, true);
         key(code, false);
     }
+
+    // Ctrl is asked for from the keyboard's state, which posted messages do not change: set in the game's thread.
+    void press_ctrl(int code) {
+        const DWORD game = GetWindowThreadProcessId(window, nullptr), own = GetCurrentThreadId();
+        check(AttachThreadInput(own, game, TRUE) != 0, "the game's keyboard");
+        BYTE state[256] = {};
+        GetKeyboardState(state);
+        state[VK_CONTROL] |= 0x80;
+        SetKeyboardState(state);
+        press(code);
+        wait("performance display: ");
+        state[VK_CONTROL] &= 0x7F;
+        SetKeyboardState(state);
+        AttachThreadInput(own, game, FALSE);
+    }
+
+    // Whether the window shows a frame rate in one of its colours. STARTOPIA_SHOTS=<folder> keeps the picture.
+    bool shows_frame_rate(const std::string& name) const {
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+        const Image shown = window_picture(window);
+        if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
+            check(write_bmp(std::string(folder) + "/" + name + ".bmp", shown), "write " + name);
+        size_t found = 0;
+        for (int y = 0; y < shown.h / 4; ++y)
+            for (int x = shown.w / 2; x < shown.w; ++x) {
+                const uint32_t pixel = shown.at(x, y) & 0xFFFFFF;
+                found += pixel == 0x60E060 || pixel == 0xFFD040 || pixel == 0xFF6060;
+            }
+        return found > 20;
+    }
 };
 
 }  // namespace
@@ -318,6 +362,13 @@ RE_TEST_DATA(app_internal_menu_teleports) {
               "startopia-menu-profiles.txt\"");
     game.wait("menu: ready");
     game.find_window();
+
+    // Ctrl+F11 goes through the levels of the performance display, in the menu.
+    check(!game.shows_frame_rate("game-menu-off"), "off at the start");
+    game.press_ctrl(VK_F11);
+    check(game.shows_frame_rate("game-menu-small"), "small in the menu");
+    game.press_ctrl(VK_F11);
+    check(game.shows_frame_rate("game-menu-detailed"), "detailed in the menu");
 
     game.press(VK_F10);
     game.wait("menu: Picture/");
@@ -333,6 +384,11 @@ RE_TEST_DATA(app_internal_menu_teleports) {
 
     // In the level: it stands still while the menu is open.
     std::this_thread::sleep_for(std::chrono::seconds(2));
+    check(game.shows_frame_rate("game-mission-detailed"), "detailed in a mission");
+    game.press_ctrl(VK_F11);
+    check(!game.shows_frame_rate("game-mission-off"), "off in a mission");
+    game.press_ctrl(VK_F11);
+    check(game.shows_frame_rate("game-mission-small"), "small in a mission");
     game.press(VK_F10);
     const std::string opened = game.wait("menu: open, round ");
     std::this_thread::sleep_for(std::chrono::seconds(2));

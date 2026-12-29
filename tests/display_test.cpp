@@ -1,10 +1,12 @@
 // Any window size: the interface's factor, the hits of the mouse, window modes, startopia.ini, and the pictures at the
 // resolutions the game is meant for. Windows are invisible (background), nothing system-wide happens.
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <re/test.h>
@@ -65,30 +67,93 @@ double black(const Image& picture, int x0, int x1) {
     return static_cast<double>(n) / (static_cast<double>(x1 - x0) * picture.h);
 }
 
+void set_background_variable(const std::string& value) {
+#ifdef _WIN32
+    _putenv_s("STARTOPIA_BACKGROUND", value.c_str());
+#else
+    setenv("STARTOPIA_BACKGROUND", value.c_str(), 1);
+#endif
+}
+
 }  // namespace
 
 // Errors of the command line are thrown by parse, so this is decided without it: the error box shows unless hidden.
 RE_TEST(display_hidden_run) {
-    const auto environment = [](const std::string& value) {
-#ifdef _WIN32
-        _putenv_s("STARTOPIA_BACKGROUND", value.c_str());
-#else
-        setenv("STARTOPIA_BACKGROUND", value.c_str(), 1);
-#endif
-    };
     const char* old = std::getenv("STARTOPIA_BACKGROUND");
     const std::string mode = old ? old : "";
     const auto hidden = [](std::vector<const char*> args) {
         args.insert(args.begin(), "startopia");
         return hidden_run(static_cast<int>(args.size()), args.data());
     };
-    environment("0");
+    set_background_variable("0");
     check(!hidden({"-playintro", "abc"}), "a bad value of a watched run is shown");
     for (const char* hides : {"-background", "-quit", "-shot"})
         check(hidden({"-credits", "abc", hides}), std::string("a bad value stays silent with ") + hides);
-    environment("1");
+    set_background_variable("1");
     check(hidden({"-credits", "abc"}), "a bad value stays silent with the environment variable");
-    environment(mode);
+    set_background_variable(mode);
+}
+
+// The performance display stays out of every run whose pictures are kept or compared.
+RE_TEST(display_performance_runs) {
+    const char* old = std::getenv("STARTOPIA_BACKGROUND");
+    const std::string mode = old ? old : "";
+    set_background_variable("0");
+    const auto allowed = [](std::vector<const char*> args) {
+        args.insert(args.begin(), "startopia");
+        return performance_allowed(parse(static_cast<int>(args.size()), args.data()));
+    };
+    check(allowed({}) && allowed({"-station", "1"}), "a game that is played");
+    const std::vector<std::vector<const char*>> others = {
+        {"-background"}, {"-quit"}, {"-shot", "a.bmp"}, {"-autopilot"}, {"-showcase"}, {"-showcase-record", "a.mp4"}};
+    for (const auto& args : others) check(!allowed(args), std::string("not with ") + args[0]);
+    set_background_variable(mode);
+}
+
+// Every backend lays it over what the window shows and leaves it out of the shot.
+RE_TEST(display_performance_overlay) {
+    constexpr int kW = 640, kH = 480;
+    Window window("test", kW, kH, true);
+    std::vector<std::unique_ptr<Renderer>> renderers;
+    renderers.push_back(make_gdi_renderer(window));
+    if (kHasDirect3d) {
+        std::string why;
+        if (auto d3d9 = make_d3d9_renderer(window, &why))
+            renderers.push_back(std::move(d3d9));
+        else
+            check(std::getenv("CI") != nullptr, "Direct3D 9 device (" + why + ")");
+    }
+    window.pump();
+    Image white(1, 1);
+    white.px[0] = 0xFFFFFFFFu;
+    for (const auto& renderer : renderers) {
+        re::perf::Display perf;
+        renderer->set_overlay(&perf);
+        for (const re::perf::Level level : {re::perf::Level::Off, re::perf::Level::Small, re::perf::Level::Detailed}) {
+            const std::string at = std::string(renderer->name()) + " " + re::perf::kLevelNames[static_cast<int>(level)];
+            perf.set_level(level);
+            Image shot;
+            // Long enough for a frame rate and a curve.
+            for (int i = 0; i < 40; ++i) {
+                check(renderer->draw(white, {0, 0, kW, kH}, &shot), at + ": drawn");
+                std::this_thread::sleep_for(std::chrono::milliseconds(16));
+            }
+            size_t dark = 0;
+            for (const uint32_t pixel : shot.px) dark += pixel != 0xFFFFFFFFu;
+            check(shot.px.size() == kW * kH && dark == 0, at + ": the shot is clean");
+            const re::perf::Image* panel = perf.image(kW, kH);
+            check((panel != nullptr) == (level != re::perf::Level::Off), at + ": a picture to show");
+            check(!panel || perf.stats().fps > 0, at + ": the frames are counted");
+#ifdef _WIN32
+            const Image shown = window_picture(window.hwnd());
+            write(shown, "performance-" + std::string(renderer->name()) + "-" +
+                             re::perf::kLevelNames[static_cast<int>(level)]);
+            // The panel is top right, over the white; without one that stays white.
+            const uint32_t corner = panel ? shown.at(panel->x, panel->y) : shown.at(kW - 5, 5);
+            check(((corner & 0xFFFFFF) != 0xFFFFFF) == (panel != nullptr), at + ": in the window");
+#endif
+        }
+    }
 }
 
 RE_TEST(display_interface_factor) {
@@ -201,9 +266,16 @@ RE_TEST(display_settings_file) {
     Settings s = load_settings(path);
     check(s.window == WindowMode::kBorderless && s.width == 0 && s.height == 1440 && s.integer_scale, "read");
     s.window = WindowMode::kFullscreen, s.width = 2560, s.blur_borders = false;
+    check(s.performance_display == re::perf::Level::Off && s.performance_corner == re::perf::Corner::TopRight,
+          "the performance display is off by default");
+    check(!set(s, "performance_display", "big") && !set(s, "performance_corner", "top"), "bad words");
+    check(set(s, "performance_display", "detailed") && set(s, "performance_corner", "bottom_left"), "set");
     check(save_settings(path, s), "written");
     const Settings back = load_settings(path);
     check(back.window == WindowMode::kFullscreen && back.width == 2560 && !back.blur_borders, "read again");
+    check(back.performance_display == re::perf::Level::Detailed &&
+              back.performance_corner == re::perf::Corner::BottomLeft,
+          "the performance display is read again");
     std::ifstream in(path);
     const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     check(text.find("# mine\n") != std::string::npos && text.find("music=3\n") != std::string::npos,

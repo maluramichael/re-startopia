@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cstdio>
 
+#include <re/launcher/performance.h>
+
 #include "game_check.h"
 #include "platform/files.h"
 #include "platform/settings.h"
@@ -124,6 +126,8 @@ void Launcher::declare() {
     (void)renderer;
 #endif
 
+    add_performance_display(model, "picture", "game", "");
+
     model.add_page("controls", "Controls");
     kept("controls", Kind::Check, "mouse_capture", "Keep the mouse in the window").with_default("1");
     Control& menu_key = kept("controls", Kind::Choice, "menu_key", "Key of the settings menu");
@@ -133,7 +137,8 @@ void Launcher::declare() {
         .with_default(
             "Cursor keys or the mouse at an edge move the camera, Insert, Delete and the wheel change its height, the "
             "middle button or right Ctrl looks around, r turns a blueprint, the right button drops it, Alt+Enter "
-            "switches full screen, Esc pauses, F10 (or the key above) opens the settings.");
+            "switches full screen, Ctrl+F11 the frame rate display, Esc pauses, F10 (or the key above) opens the "
+            "settings.");
 
     model.add_page("autopilot", "Autopilot");
     once("autopilot", Kind::Message, "autopilot_note", "")

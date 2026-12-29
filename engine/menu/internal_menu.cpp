@@ -5,6 +5,8 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include <re/perf.h>
+
 #include "formats/tga.h"
 #include "platform/files.h"
 
@@ -79,7 +81,15 @@ InternalMenu::InternalMenu(const std::string& game_dir, Choices choices,
                {"all", "Everything known, energy full"},
                {"go", "Go there"},
                {"on", "On"},
-               {"off", "Off"}};
+               {"off", "Off"},
+               {re::perf::kLevelKey, "Performance display"},
+               {"small", "Small"},
+               {"detailed", "Detailed"},
+               {re::perf::kCornerKey, "Corner of the display"},
+               {"top_left", "Top left"},
+               {"top_right", "Top right"},
+               {"bottom_left", "Bottom left"},
+               {"bottom_right", "Bottom right"}};
     for (int i = 1; i <= 6; ++i) labels_[kScales[i]] = std::string(kScales[i]) + "x";
     labels_[kScales[0]] = "Automatic";
     set_levels(choices.levels);
@@ -105,6 +115,7 @@ InternalMenu::InternalMenu(const std::string& game_dir, Choices choices,
     toggle("integer_scale", "Picture", 1);
     choice("borders", "Picture", kBorders);
     choice("renderer", "Picture", kRenderers);
+    for (const re::menu::Entry& e : re::perf::menu_entries("Picture", "")) entries_.push_back(e);
     toggle("mouse_capture", "Controls", 1);
     choice("menu_key", "Controls", kKeys, 9);
     choice("language", "Game", language_words_);
@@ -122,6 +133,7 @@ InternalMenu::InternalMenu(const std::string& game_dir, Choices choices,
         menu_.close();
     };
     hooks.hint = [](std::string_view id) -> std::string {
+        if (id == re::perf::kLevelKey) return "Ctrl+F11 switches it too.";
         if (id == "renderer" || id == "skip_intro") return "From the next start on.";
         if (id == "language") return "Only from the main menu.";
         if (id == "go") return "Saved games and campaign progress stay as they are.";

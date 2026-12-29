@@ -3,6 +3,7 @@
 
 #include <d3d9.h>
 
+#include <algorithm>
 #include <cstring>
 #include <map>
 #include <vector>
@@ -26,6 +27,7 @@ public:
 
     ~D3d9Renderer() override {
         release(texture_);
+        release(overlay_texture_);
         for (IDirect3DTexture9*& layer : layers_) release(layer);
         for (auto& entry : textures_) release(entry.second);
         release(device_);
@@ -61,10 +63,10 @@ public:
         if (FAILED(device_->BeginScene())) return false;
         set_states();
         device_->SetTexture(0, texture_);
-        draw_quad(tex, dst);
+        draw_quad(tex.w, tex.h, dst);
         device_->EndScene();
         if (shot && !read_back(*shot)) return false;
-        return SUCCEEDED(device_->Present(nullptr, nullptr, nullptr, nullptr));
+        return present();
     }
 
     bool draw_frame(const Frame& frame, Image* shot) override {
@@ -117,13 +119,13 @@ public:
                     continue;
                 }
                 device_->SetTexture(0, layers_[i]);
-                draw_quad(*layer.image, layer.dst);
+                draw_quad(layer.image->w, layer.image->h, layer.dst);
             }
         }
         device_->EndScene();
         if (!ok) return false;
         if (shot && !read_back(*shot)) return false;
-        return SUCCEEDED(device_->Present(nullptr, nullptr, nullptr, nullptr));
+        return present();
     }
 
     void forget_textures() override {
@@ -138,6 +140,35 @@ private:
         D3DCOLOR color;
         float u, v;
     };
+
+    // Shows the back buffer, the performance display over it: after read_back, so that no shot has it.
+    bool present() {
+        const re::perf::Image* over =
+            next_overlay(static_cast<int>(pp_.BackBufferWidth), static_cast<int>(pp_.BackBufferHeight));
+        if (over && SUCCEEDED(device_->BeginScene())) {
+            draw_overlay(*over);
+            device_->EndScene();
+        }
+        return SUCCEEDED(device_->Present(nullptr, nullptr, nullptr, nullptr));
+    }
+
+    // Without its texture the game goes on without the display.
+    void draw_overlay(const re::perf::Image& over) {
+        if (!overlay_texture_ || overlay_revision_ != over.revision) {
+            Image picture(over.width, over.height);
+            std::copy(over.pixels, over.pixels + picture.px.size(), picture.px.begin());
+            if (!upload(overlay_texture_, picture, D3DFMT_A8R8G8B8)) return;
+            overlay_revision_ = over.revision;
+        }
+        set_states();
+        device_->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+        device_->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);  // straight alpha
+        device_->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+        device_->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+        device_->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
+        device_->SetTexture(0, overlay_texture_);
+        draw_quad(over.width, over.height, {over.x, over.y, over.width * over.scale, over.height * over.scale});
+    }
 
     static bool fail(std::string* why, const char* text) {
         if (why) *why = text;
@@ -184,16 +215,16 @@ private:
         return fill(texture, tex);
     }
 
-    // The bound texture, the size of tex, into dst: a pre-transformed quad, shifted by half a pixel so that pixel
-    // centres sample like blit_nearest.
-    void draw_quad(const Image& tex, const re::ViewRect& dst) {
+    // The bound texture, of width x height texels, into dst: a pre-transformed quad, shifted by half a pixel so that
+    // pixel centres sample like blit_nearest.
+    void draw_quad(int width, int height, const re::ViewRect& dst) {
         struct Quad {
             float x, y, z, rhw, u, v;
         };
         const float x0 = dst.x - 0.5f, y0 = dst.y - 0.5f, x1 = x0 + dst.w, y1 = y0 + dst.h;
         // At fractional scales pixel centres can fall exactly on a texel border. blit_nearest then takes the upper
         // texel; the GPU gets the same by a nudge of 1/256 texel.
-        const float u = 1.0f / (256.0f * tex.w), v = 1.0f / (256.0f * tex.h);
+        const float u = 1.0f / (256.0f * width), v = 1.0f / (256.0f * height);
         const Quad quad[4] = {
             {x0, y0, 0, 1, u, v}, {x1, y0, 0, 1, 1 + u, v}, {x0, y1, 0, 1, u, 1 + v}, {x1, y1, 0, 1, 1 + u, 1 + v}};
         device_->SetFVF(D3DFVF_XYZRHW | D3DFVF_TEX1);
@@ -315,6 +346,8 @@ private:
     IDirect3D9* d3d_ = nullptr;
     IDirect3DDevice9* device_ = nullptr;
     IDirect3DTexture9* texture_ = nullptr;
+    IDirect3DTexture9* overlay_texture_ = nullptr;
+    uint32_t overlay_revision_ = 0;  // of what the texture holds
     std::map<const Image*, IDirect3DTexture9*> textures_;
     std::vector<IDirect3DTexture9*> layers_;  // by place in Frame::layers
     D3DPRESENT_PARAMETERS pp_ = {};

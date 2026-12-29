@@ -192,6 +192,10 @@ What the engine itself writes in the menus stands in one table with a column per
 
 The manual is the `Manual.pdf` of the installation, opened in the system's own program (`open_document`); without the file the button is grey. Hidden runs open nothing.
 
+## Performance display
+
+Frames per second and frame time (anvil `re/perf.h`), off by default, `performance_display=small|detailed` or Ctrl+F11; there is no network game, so no latency. The renderer counts every picture it shows and lays the display over it: Direct3D 9 after the shot is read back, the software renderer after the shot is copied. Shots, videos and comparison pictures never have it, and `performance_allowed` keeps it off in hidden runs and under the autopilot. While it is on, menus that stand still are drawn all the time too.
+
 ## The menu behind F10
 
 `menu/internal_menu` is our own, the original has none: the settings of the launcher as tabs (anvil `re/menu.h`) and, with `cheats=1` in `startopia.ini`, a teleporter. Its list is every folder of `missions/` that has a script (`FrontEnd::levels`). Nothing is carried from one mission to the next, so a jump only asks whether the mission starts as in a new game or with everything known and the energy full (`World::give_everything`). A mission reached by a jump opens nothing in the campaign. While the menu is open the mission is paused; the key that opened or closed it is swallowed until it comes up. F10 is a system key of Windows: the window keeps `WM_SYSKEYDOWN` and `WM_SYSKEYUP` of it, else the window's own menu would take the arrows. Hidden runs have no such menu unless `STARTOPIA_MENU_TEST` is set (`cheats`: with the teleporter), which is how `app_internal_menu_teleports` drives the game with posted messages.
@@ -1009,7 +1013,7 @@ Lage der offenen Schublade und die hellen Bilder sind an einem Video des Tutoria
 
 The mouse is turned back with the same numbers (`Layout::scene_x`, `ui_x`): the floor is picked in design pixels, buttons are hit in interface pixels. The picture edge that scrolls the camera is one design pixel wide at the window's edge.
 
-`Window` has three modes. Borderless covers the monitor; full screen additionally switches the display mode (`ChangeDisplaySettingsEx`, given back on Alt+Tab). Alt+Enter goes between windowed and the configured full mode. The pointer is held in the window while a mission is played (not in the pause menu; in a window only after a click). `startopia.ini` beside the exe holds `window`, `width`, `height`, `ui_scale`, `integer_scale`, `borders`, `mouse_capture`; unknown lines are kept (the launcher keeps `game`, `language`, `renderer`, `profiles` and `skip_intro` there and passes them as switches; the engine reads and writes `language` too), the command line goes before the file, unattended runs do not read it. In background mode no display mode changes, the window stays off every monitor and the mouse is never held.
+`Window` has three modes. Borderless covers the monitor; full screen additionally switches the display mode (`ChangeDisplaySettingsEx`, given back on Alt+Tab). Alt+Enter goes between windowed and the configured full mode. The pointer is held in the window while a mission is played (not in the pause menu; in a window only after a click). `startopia.ini` beside the exe holds `window`, `width`, `height`, `ui_scale`, `integer_scale`, `borders`, `mouse_capture`, `performance_display`, `performance_corner`; unknown lines are kept (the launcher keeps `game`, `language`, `renderer`, `profiles` and `skip_intro` there and passes them as switches; the engine reads and writes `language` too), the command line goes before the file, unattended runs do not read it. In background mode no display mode changes, the window stays off every monitor and the mouse is never held.
 
 Not built: the station map of the original's HUD.
 

@@ -23,6 +23,14 @@ std::string trimmed(const std::string& text) {
     return first == std::string::npos ? "" : text.substr(first, last - first + 1);
 }
 
+// The place of value among the names, else -1.
+template <size_t N>
+int index_of(const char* const (&names)[N], const std::string& value) {
+    for (size_t i = 0; i < N; ++i)
+        if (value == names[i]) return static_cast<int>(i);
+    return -1;
+}
+
 }  // namespace
 
 bool set(Settings& s, const std::string& key, const std::string& value) {
@@ -50,6 +58,18 @@ bool set(Settings& s, const std::string& key, const std::string& value) {
     if (key == "ui_scale") return count(s.ui_scale);
     if (key == "integer_scale") return flag(s.integer_scale);
     if (key == "mouse_capture") return flag(s.mouse_capture);
+    if (key == re::perf::kLevelKey) {
+        const int i = index_of(re::perf::kLevelNames, value);
+        if (i < 0) return false;
+        s.performance_display = static_cast<re::perf::Level>(i);
+        return true;
+    }
+    if (key == re::perf::kCornerKey) {
+        const int i = index_of(re::perf::kCornerNames, value);
+        if (i < 0) return false;
+        s.performance_corner = static_cast<re::perf::Corner>(i);
+        return true;
+    }
     if (key == "borders") {
         if (value != "blur" && value != "black") return false;
         s.blur_borders = value == "blur";
@@ -68,10 +88,15 @@ bool parse_size(const std::string& text, int& width, int& height) {
 }
 
 std::vector<std::pair<std::string, std::string>> entries(const Settings& s) {
-    return {{"window", kModes[static_cast<int>(s.window)]}, {"width", std::to_string(s.width)},
-            {"height", std::to_string(s.height)},           {"ui_scale", std::to_string(s.ui_scale)},
-            {"integer_scale", s.integer_scale ? "1" : "0"}, {"borders", s.blur_borders ? "blur" : "black"},
-            {"mouse_capture", s.mouse_capture ? "1" : "0"}};
+    return {{"window", kModes[static_cast<int>(s.window)]},
+            {"width", std::to_string(s.width)},
+            {"height", std::to_string(s.height)},
+            {"ui_scale", std::to_string(s.ui_scale)},
+            {"integer_scale", s.integer_scale ? "1" : "0"},
+            {"borders", s.blur_borders ? "blur" : "black"},
+            {"mouse_capture", s.mouse_capture ? "1" : "0"},
+            {re::perf::kLevelKey, re::perf::kLevelNames[static_cast<int>(s.performance_display)]},
+            {re::perf::kCornerKey, re::perf::kCornerNames[static_cast<int>(s.performance_corner)]}};
 }
 
 std::vector<std::pair<std::string, std::string>> load_lines(const std::string& path) {

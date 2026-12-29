@@ -5,6 +5,7 @@
 #include <memory>
 #include <string>
 
+#include <re/perf.h>
 #include <re/viewport.h>
 
 #include "gfx/frame.h"
@@ -33,8 +34,20 @@ public:
     }
     // Forgets the textures kept by the address of their picture. Call when a scene goes away.
     virtual void forget_textures() {}
+    // The performance display, to count every picture shown and to lie over it. Never part of a shot. It must
+    // live as long as the renderer.
+    void set_overlay(re::perf::Display* overlay) { overlay_ = overlay; }
+
+protected:
+    // Call once for every picture that is shown; nullptr if nothing is to be drawn over it.
+    const re::perf::Image* next_overlay(int width, int height) {
+        if (!overlay_) return nullptr;
+        overlay_->frame();
+        return overlay_->image(width, height);
+    }
 
 private:
+    re::perf::Display* overlay_ = nullptr;
     virtual Window& window() const = 0;
 };
 

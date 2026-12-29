@@ -30,6 +30,7 @@ Uninstall through "Installed apps" of Windows. Settings, profiles and saved game
 | Esc | pause menu: save, load, options, quit |
 | F10 | settings menu, see below; another F key can be chosen there or in the launcher |
 | Alt+Enter | window or full screen |
+| Ctrl+F11 | frame rate in a corner: small, detailed, off; also in the settings menu and the launcher |
 
 ## Settings menu and teleporter
 

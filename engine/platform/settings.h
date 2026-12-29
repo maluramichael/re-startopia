@@ -5,6 +5,8 @@
 #include <utility>
 #include <vector>
 
+#include <re/perf.h>
+
 namespace startopia {
 
 enum class WindowMode { kWindowed, kBorderless, kFullscreen };
@@ -16,10 +18,13 @@ struct Settings {
     bool integer_scale = true;  // whole factors for the interface where they fit
     bool blur_borders = true;   // beside a 4:3 picture: the picture blurred, else black
     bool mouse_capture = true;  // the pointer stays in the window while a mission is played
+    re::perf::Level performance_display = re::perf::kDefaultLevel;   // frames per second, Ctrl+F11
+    re::perf::Corner performance_corner = re::perf::kDefaultCorner;  // of the window, where it stands
 };
 
 // Sets one setting by its ini key: window (windowed|borderless|fullscreen), width, height, ui_scale, integer_scale,
-// borders (blur|black), mouse_capture. false for an unknown key or a value that does not fit it.
+// borders (blur|black), mouse_capture, performance_display (off|small|detailed), performance_corner. false for an
+// unknown key or a value that does not fit it.
 bool set(Settings& settings, const std::string& key, const std::string& value);
 
 // "1920x1080" into width and height. false if it is not that.

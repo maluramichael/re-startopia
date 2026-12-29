@@ -31,6 +31,10 @@ bool hidden_run(int argc, const char* const* argv);
 // Throws on an unknown argument or a bad value.
 Options parse(int argc, const char* const* argv);
 
+// Whether this run may show the performance display: not where pictures are kept or compared (tests, -shot, the
+// autopilot and its videos).
+bool performance_allowed(const Options& o);
+
 // The given folder, else the folder of the exe (copied into the installation), else the developer layout.
 std::string game_folder(const std::string& given);
 
