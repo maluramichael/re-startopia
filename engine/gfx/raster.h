@@ -1,5 +1,6 @@
 // Software triangles with a depth buffer: the 3D parts of the menus and the station. Same pixels on every machine.
 #pragma once
+#include <algorithm>
 #include <vector>
 
 #include "gfx/image.h"
@@ -28,6 +29,15 @@ struct Triangle {
     bool blend = false;
     bool deep = false;  // with blend: writes its depth all the same, and hides what comes later
 };
+
+inline bool operator==(const RasterVertex& a, const RasterVertex& b) {
+    return a.x == b.x && a.y == b.y && a.depth == b.depth && a.q == b.q && a.u == b.u && a.v == b.v &&
+           std::equal(a.light, a.light + 3, b.light);
+}
+
+inline bool operator==(const Triangle& a, const Triangle& b) {
+    return std::equal(a.v, a.v + 3, b.v) && a.texture == b.texture && a.blend == b.blend && a.deep == b.deep;
+}
 
 // Black picture, then the triangles in order with depth buffer; on solid ones texels that are more than half
 // transparent are left out.

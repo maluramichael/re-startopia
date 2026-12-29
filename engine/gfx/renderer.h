@@ -29,11 +29,11 @@ public:
         const WindowSize size = window().client_size();
         if (size.w <= 0 || size.h <= 0) return false;
         Image picture(size.w, size.h);
-        compose(frame, picture);
+        compose(frame, picture, &scene_);
         return draw(picture, {0, 0, picture.w, picture.h}, shot);
     }
     // Forgets the textures kept by the address of their picture. Call when a scene goes away.
-    virtual void forget_textures() {}
+    virtual void forget_textures() { scene_ = {}; }
     // The performance display, to count every picture shown and to lie over it. Never part of a shot. It must
     // live as long as the renderer.
     void set_overlay(re::perf::Display* overlay) { overlay_ = overlay; }
@@ -48,6 +48,7 @@ protected:
 
 private:
     re::perf::Display* overlay_ = nullptr;
+    SceneCache scene_;  // of the software path
     virtual Window& window() const = 0;
 };
 

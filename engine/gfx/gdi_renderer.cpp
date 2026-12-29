@@ -7,13 +7,10 @@ namespace startopia {
 void blit_nearest(const Image& src, const re::ViewRect& dst, Image& target) {
     std::fill(target.px.begin(), target.px.end(), 0xFF000000u);
     if (dst.w <= 0 || dst.h <= 0) return;
-    for (int y = std::max(dst.y, 0); y < std::min(dst.y + dst.h, target.h); ++y) {
-        const int sy = static_cast<int>((2LL * (y - dst.y) + 1) * src.h / (2LL * dst.h));
-        for (int x = std::max(dst.x, 0); x < std::min(dst.x + dst.w, target.w); ++x) {
-            const int sx = static_cast<int>((2LL * (x - dst.x) + 1) * src.w / (2LL * dst.w));
-            target.at(x, y) = src.at(sx, sy) | 0xFF000000u;
-        }
-    }
+    const std::vector<int> columns = nearest_map(src.w, dst.w), rows = nearest_map(src.h, dst.h);
+    for (int y = std::max(dst.y, 0); y < std::min(dst.y + dst.h, target.h); ++y)
+        for (int x = std::max(dst.x, 0); x < std::min(dst.x + dst.w, target.w); ++x)
+            target.at(x, y) = src.at(columns[x - dst.x], rows[y - dst.y]) | 0xFF000000u;
 }
 
 namespace {

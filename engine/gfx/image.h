@@ -18,4 +18,12 @@ struct Image {
     uint32_t& at(int x, int y) { return px[static_cast<size_t>(y) * w + x]; }
 };
 
+// A row of src pixels stretched to dst: which of them each pixel takes, sampled at its centre. Kept in a table, a
+// 64 bit division per pixel is a function call in 32 bit.
+inline std::vector<int> nearest_map(int src, int dst) {
+    std::vector<int> map(static_cast<size_t>(dst));
+    for (int i = 0; i < dst; ++i) map[i] = static_cast<int>((2LL * i + 1) * src / (2LL * dst));
+    return map;
+}
+
 }  // namespace startopia

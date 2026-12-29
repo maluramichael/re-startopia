@@ -127,6 +127,31 @@ RE_TEST(gfx_soft_blit) {
     check(target.at(3, 2) == src.at(1, 1) && target.at(4, 3) == src.at(1, 1), "bottom right texel doubled");
 }
 
+// A steady frame is rasterised once; a changed corner or a frame that is not steady is rasterised again.
+RE_TEST(gfx_scene_cache) {
+    Image white(1, 1), first(32, 32), second(32, 32), fresh(32, 32);
+    white.px[0] = 0xFFFFFFFFu;
+    Frame frame;
+    frame.steady = true;
+    frame.triangles = {
+        {{{0, 0, 0, 1, 0, 0, {1, 1, 1}}, {32, 0, 0, 1, 0, 0, {1, 1, 1}}, {0, 32, 0, 1, 0, 0, {1, 1, 1}}}, &white}};
+    SceneCache cache;
+    compose(frame, first, &cache);
+    cache.scene.px.assign(cache.scene.px.size(), 0xFF123456u);
+    compose(frame, second, &cache);
+    check(second.at(0, 0) == 0xFF123456u, "the standing scene is taken from the cache");
+
+    frame.triangles[0].v[0].light[0] = 0.5f;
+    compose(frame, second, &cache);
+    compose(frame, fresh);
+    check(second.px == fresh.px && second.px != first.px, "a changed scene is drawn again");
+
+    frame.steady = false;
+    cache.scene.px.assign(cache.scene.px.size(), 0xFF123456u);
+    compose(frame, second, &cache);
+    check(second.px == fresh.px, "a frame that is not steady is always drawn");
+}
+
 #ifdef _WIN32
 RE_TEST(gfx_background_window) {
     const Window window("test", 320, 240, true);

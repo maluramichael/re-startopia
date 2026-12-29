@@ -799,6 +799,7 @@ Frame FrontEnd::frame(const Layout& layout) const {
 
     Frame out;
     out.scale = layout.scale, out.x = layout.x, out.y = layout.y;
+    out.steady = true;  // the avatar's textures are read once
     const float left = -layout.x / layout.scale, top = -layout.y / layout.scale;
     out.triangles = avatar_.scene(take, take_frame, left, top, left + layout.width / layout.scale,
                                   top + layout.height / layout.scale);
