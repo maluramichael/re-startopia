@@ -57,9 +57,12 @@ jobs:
       - name: Tools testen
         shell: pwsh
         run: |
-          foreach ($test in "test_tools", "test_check_unused_parameters") {
-            python -I "tools/$test.py"
-            if ($LASTEXITCODE -ne 0) { throw "tools/$test.py fehlgeschlagen" }
+          $tests = @(Get-ChildItem tools/test_*.py | Sort-Object Name)
+          if (-not $tests) { throw "no tools/test_*.py found" }
+          foreach ($test in $tests) {
+            Write-Host "run: tools/$($test.Name)"
+            python -I "tools/$($test.Name)"
+            if ($LASTEXITCODE -ne 0) { throw "tools/$($test.Name) failed" }
           }
 
       # Format, Lint der geänderten Dateien, Tests mit AddressSanitizer und Leckprüfung.
