@@ -101,6 +101,7 @@
   "gfx_background_window",
   "gfx_d3d9_readback",
   "gfx_soft_blit",
+  "gfx_window_throws_on",
   "internal_menu_every_level_loads",
   "internal_menu_key_is_kept_by_the_window",
   "internal_menu_teleports",
