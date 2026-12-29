@@ -11,13 +11,13 @@ target_link_libraries(startopia_setup_check PUBLIC advapi32)
 # game files. The ids are those of resource.h.
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/payload-$<CONFIG>.rc"
      CONTENT "2000 RCDATA \"$<TARGET_FILE:startopia>\"\n2001 RCDATA \"$<TARGET_FILE:startopia_launcher>\"\n2002 RCDATA \"${PROJECT_SOURCE_DIR}/LICENSE\"\n2003 RCDATA \"${PROJECT_SOURCE_DIR}/NOTICE\"\n2004 RCDATA \"${anvil_SOURCE_DIR}/third_party/archivo/OFL.txt\"\n")
-# Ninja (tools/check.ps1) does not see that rc.exe reads the programs and would keep old ones in the setup; MSBuild
+# Ninja (tools/check.py) does not see that rc.exe reads the programs and would keep old ones in the setup; MSBuild
 # tracks the files by itself.
 if(CMAKE_GENERATOR STREQUAL "Ninja")
   set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/payload-${CMAKE_BUILD_TYPE}.rc" PROPERTIES OBJECT_DEPENDS
     "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/startopia.exe;${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/re-startopia-launcher.exe")
 endif()
-# The .rc already holds the manifest; as a source Ninja (tools/check.ps1) would embed it a second time (CVT1100).
+# The .rc already holds the manifest; as a source Ninja (tools/check.py) would embed it a second time (CVT1100).
 set_source_files_properties(setup.manifest PROPERTIES HEADER_FILE_ONLY ON)
 add_executable(startopia_setup WIN32 setup.cpp setup.rc resource.h setup.manifest winui.cpp
   "${CMAKE_CURRENT_BINARY_DIR}/payload-$<CONFIG>.rc")

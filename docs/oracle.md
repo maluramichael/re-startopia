@@ -6,13 +6,13 @@ Das Original läuft unsichtbar und stumm, nimmt Eingaben aus einer Textdatei und
 
 1. Installation wie gewohnt unter `.local/game/app` (dort wird nie geschrieben).
 2. Aus dem offiziellen Release von dgVoodoo 2 die Dateien `MS/x86/DDraw.dll` und `MS/x86/D3DImm.dll` nach `.local/oracle/wrapper/` legen. Geprüft mit Dateiversion 4.7.1.3000. Ohne diesen Ersatz würde DirectDraw den Bildschirm umschalten, der Lauf bricht dann ab.
-3. Visual Studio mit C++ für x86: `run.ps1` baut Runner und Haken selbst.
+3. Visual Studio mit C++ für x86: `run.py` baut Runner und Haken selbst.
 
 ## Benutzen
 
 ```powershell
-pwsh -File tools/oracle/run.ps1 tools/oracle/scenarios/mission1.txt -Out .local/oracle/runs/a -Seconds 200
-pwsh -File tools/oracle/run.ps1 tools/oracle/scenarios/mission1.txt -Out .local/oracle/runs/b -Seconds 200
+uv run --no-project python -I tools/oracle/run.py tools/oracle/scenarios/mission1.txt --out .local/oracle/runs/a --seconds 200
+uv run --no-project python -I tools/oracle/run.py tools/oracle/scenarios/mission1.txt --out .local/oracle/runs/b --seconds 200
 uv run --no-project python -I tools/oracle_compare.py .local/oracle/runs/a .local/oracle/runs/b --masks tools/oracle/masks.txt
 ```
 
@@ -32,8 +32,8 @@ uv run --no-project python -I tools/oracle_compare.py .local/oracle/runs/a .loca
 `scenarios/camera.txt` fotografiert Mission 1 an festen Kamerapunkten (Tasten bis zum Anschlag). Der Testlauf zeichnet dieselben Punkte nach `<Ordner>/camera`:
 
 ```powershell
-pwsh -File tools/oracle/run.ps1 tools/oracle/scenarios/camera.txt -Out .local/oracle/runs/camera -Seconds 200
-$env:STARTOPIA_SHOTS = "$PWD\.local\shots"; New-Item -ItemType Directory -Force $env:STARTOPIA_SHOTS; pwsh -File tools/build.ps1
+uv run --no-project python -I tools/oracle/run.py tools/oracle/scenarios/camera.txt --out .local/oracle/runs/camera --seconds 200
+$env:STARTOPIA_SHOTS = "$PWD\.local\shots"; New-Item -ItemType Directory -Force $env:STARTOPIA_SHOTS; uv run --no-project python -I tools/build.py
 uv run --no-project python -I tools/oracle_compare.py .local/shots/camera .local/oracle/runs/camera --masks tools/oracle/masks.txt
 ```
 
@@ -83,7 +83,7 @@ Der Haken gibt an den zwei Stellen immer `0x2A3D5` weiter. Bei diesem Wert sind 
 ## Originalfunktion aufrufen
 
 ```powershell
-pwsh -File tools/oracle/run.ps1 tools/oracle/scenarios/call.txt -Seconds 120
+uv run --no-project python -I tools/oracle/run.py tools/oracle/scenarios/call.txt --seconds 120
 ```
 
 Der Haken ruft die Funktion auf dem Thread des Spiels auf, wenn dieser eine Nachricht abholt: Das Spiel kann also nicht dazwischenfunken. Erste Funktion ist der Generator `0x6C0320`. Er nimmt eine Maske in ECX, rechnet `Zustand = Zustand * 214013 + 2531011` (32 Bit) und gibt `(Zustand >> 16) & Maske` zurück, das Schieben mit Vorzeichen. Der Schritt `random <Startwert>,<Maske> <Werte>` setzt den Zustand, ruft bis zu 8-mal auf, stellt den alten Zustand wieder her und scheitert (Exitcode 4), wenn ein Wert abweicht.
@@ -95,7 +95,7 @@ Eine weitere Funktion bekommt ihren eigenen Schritt: Adresse, Aufrufkonvention u
 Zweite Funktion ist die Platzprüfung der Räume `0x46D520` (`__fastcall`: Ausdehnung entlang des Rings in ECX, quer in EDX, dann vier Argumente auf dem Stack: Zelle als `x | y << 8 | Deck << 13`, ob der Raumtyp an eine lange Wand muss, Raumtyp, Spieler von `0x9B4CD4`; 1 heißt: der Raum passt). Der Schritt `space <Typ>,<entlang>,<quer>,<Wand> <Deck>:<x>,<y>=<0|1>;...` fragt bis zu 32 Plätze ab und scheitert, wenn eine Antwort abweicht.
 
 ```powershell
-pwsh -File tools/oracle/run.ps1 tools/oracle/scenarios/space.txt -Seconds 150
+uv run --no-project python -I tools/oracle/run.py tools/oracle/scenarios/space.txt --seconds 150
 ```
 
 Belegt am 20.12.2026: `space.txt` stellt in Mission 1 35 Fragen, das Ergebnis steht unter „Bauplatz" in [architecture.md](architecture.md). Kisten ließen sich so nicht prüfen: Im stummen Lauf setzt das Skript sie nicht ab.

@@ -64,7 +64,7 @@ void print_end(const std::string& output) {
 }
 
 // Runs the program with these arguments and says whether it exited with 0. The limit is generous on purpose:
-// check.ps1 runs at BelowNormal priority, and on a loaded machine starting an exe has taken over 80 s. Under
+// check.py runs at BelowNormal priority, and on a loaded machine starting an exe has taken over 80 s. Under
 // AddressSanitizer a mission takes several times as long; that limit stays under the 30 min of the test frame.
 bool run_app(const std::string& arguments, [[maybe_unused]] int at_most = 5) {  // minutes, Windows only
     std::string command = std::string("\"") + STARTOPIA_APP + "\" " + arguments;

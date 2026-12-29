@@ -17,11 +17,12 @@ re-startopia is a new engine in C++ for StarTopia (2001). It reads the data file
 
 | What | How |
 |---|---|
-| Build and test on Windows | `pwsh -File tools/build.ps1` (`-NoTest` builds only). In a worktree the game data come from the main work tree |
+| Build and test on Windows | `uv run --no-project python -I tools/build.py` (`--no-test` builds only). In a worktree the game data come from the main work tree |
 | One test | `.local\bin\startopia_test.exe .local\game <part of the name>` |
 | Build and test on the Mac | `sh tools/build-mac.sh -t [filter]`, [docs/macos.md](docs/macos.md) |
-| Format, lint, ASan, leak check | `pwsh -File tools/check.ps1 [-Full] [-All] [-Fix]`, also runs in the pre-push hook |
+| Format, lint, ASan, leak check | `uv run --no-project python -I tools/check.py [--full] [--all] [--fix]`, also runs in the pre-push hook |
 | No game files or decompiled code | `uv run --no-project python -I tools/check_files.py` |
+| Tests of the tools | `uv run --no-project python -I tools/test_tools.py` (also `test_check_unused_parameters.py`) |
 | XP imports | `uv run --no-project python -I tools/xp_check.py .local/bin/startopia.exe` (also `re-startopia-launcher.exe`) |
 
 Requirements: [docs/building.md](docs/building.md). Game data lie below `.local/game/` of the main work tree. Tests that need them are skipped without them, so report the number of skipped cases.
@@ -38,10 +39,10 @@ Requirements: [docs/building.md](docs/building.md). Game data lie below `.local/
 | The original as oracle, tick of the game logic | [docs/oracle.md](docs/oracle.md), `tools/oracle/`, `tools/oracle_compare.py` |
 | Surveys | `tools/exe_survey.py`, `tools/data_survey.py`, `tools/function_stats.py` |
 | Structure, formats, invariants | [docs/architecture.md](docs/architecture.md) |
-| Setup, portable zip, release | [docs/installer.md](docs/installer.md), `tools/release.ps1`, text in `tools/release-notes.md` |
+| Setup, portable zip, release | [docs/installer.md](docs/installer.md), `tools/release.py`, text in `tools/release-notes.md` |
 | Progress | keep `progress/features.txt`, `tools/progress.py --record` after a full test run |
 | README gallery | `uv run --no-project --with pillow python -I tools/shots.py`, list in `docs/images/shots.txt` |
-| Icon | `pwsh -File tools/make-icon.ps1` |
+| Icon | `uv run --no-project --with pillow python -I tools/make_icon.py` |
 
 ## Code quality
 

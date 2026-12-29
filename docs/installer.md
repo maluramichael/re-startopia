@@ -17,11 +17,11 @@ Für Tests: `/testroot <ordner>` legt Programm, Startmenü, Desktop und Apps-Ein
 
 ## Portable Zip
 
-`tools/build.ps1` packt `re-startopia-<version>-portable.zip`: ein Ordner mit Engine, Launcher, `LICENSE.txt`, `NOTICE.txt`, `OFL.txt` und `README.txt` (`setup/portable-readme.txt`). Keine Registry, kein Startmenü.
+`tools/build.py` packt `re-startopia-<version>-portable.zip`: ein Ordner mit Engine, Launcher, `LICENSE.txt`, `NOTICE.txt`, `OFL.txt` und `README.txt` (`setup/portable-readme.txt`). Keine Registry, kein Startmenü.
 
 ## Release
 
-`pwsh -File tools/release.ps1 -Version x.y.z` setzt auf `origin/master` das Tag und pusht es. `.github/workflows/build.yml` baut aus diesem Stand und legt das GitHub-Release mit Setup, Zip, `LICENSE` und `NOTICE` an, Text aus `tools/release-notes.md` (vor jedem Release neu schreiben).
+`uv run --no-project python -I tools/release.py x.y.z` setzt auf `origin/master` das Tag und pusht es. `.github/workflows/build.yml` baut aus diesem Stand und legt das GitHub-Release mit Setup, Zip, `LICENSE` und `NOTICE` an, Text aus `tools/release-notes.md` (vor jedem Release neu schreiben).
 
 ## Belegt und nicht belegt
 

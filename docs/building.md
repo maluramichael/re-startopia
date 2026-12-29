@@ -7,17 +7,17 @@ Visual Studio 2022 with the components "MSVC v141 x86/x64" and "C++ Windows XP S
 ## Build
 
 ```
-pwsh -File tools/build.ps1 -NoTest
+uv run --no-project python -I tools/build.py --no-test
 .local\bin\re-startopia-launcher.exe
 ```
 
-`pwsh -File tools/build.ps1` without `-NoTest` also runs the tests; the programs, the setup and the portable zip end up in `.local/bin`. Without game data the cases that need it are skipped. One test alone: `.local\bin\startopia_test.exe .local\game <part of its name>`.
+`uv run --no-project python -I tools/build.py` without `--no-test` also runs the tests; the programs, the setup and the portable zip end up in `.local/bin`. Without game data the cases that need it are skipped. One test alone: `.local\bin\startopia_test.exe .local\game <part of its name>`.
 
 On macOS `sh tools/build-mac.sh -t` makes a native build for development (clang and SDL2, with the launcher): [macos.md](macos.md).
 
 ## Checks
 
-`pwsh -File tools/check.ps1` checks format and lint of what you changed, `-Full` also runs the tests under AddressSanitizer with a leak check. `uv run --no-project python -I tools/check_files.py` refuses game files, programs and decompiled code; GitHub runs it on every pull request.
+`uv run --no-project python -I tools/check.py` checks format and lint of what you changed, `--full` also runs the tests under AddressSanitizer with a leak check. `uv run --no-project python -I tools/check_files.py` refuses game files, programs and decompiled code; GitHub runs it on every pull request.
 
 ## Screenshots of the README
 

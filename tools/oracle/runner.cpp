@@ -562,7 +562,7 @@ int main(int argc, char** argv) {
     if (!SetInformationJobObject(g_job, JobObjectBasicUIRestrictions, &ui, sizeof(ui))) return fail("job UI limits");
 
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
-    const std::string exe = dir + "\\st-oracle.exe";  // see run.ps1
+    const std::string exe = dir + "\\st-oracle.exe";  // see run.py
     std::string cmd = "\"" + exe + "\"";
     std::string desktop = std::string("WinSta0\\") + kDesktop;
     STARTUPINFOA si = {sizeof(si)};

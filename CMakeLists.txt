@@ -1,4 +1,4 @@
-# RE Startopia engine for Windows XP and newer. Build: pwsh -File tools/build.ps1
+# RE Startopia engine for Windows XP and newer. Build: uv run --no-project python -I tools/build.py
 # macOS: native with clang and SDL2, sh tools/build-mac.sh (docs/macos.md).
 # Visual Studio 2022 with toolset v141_xp (C++17, Windows SDK 7.1A, XP SP3 minimum), 32 bit, static runtime.
 cmake_minimum_required(VERSION 3.20)
@@ -7,12 +7,12 @@ if(WIN32)
   enable_language(RC)
 endif()
 
-# RE_CHECK: check builds of tools/check.ps1 (Ninja, v143, ASan or debug heap), 32 bit like the real build.
+# RE_CHECK: check builds of tools/check.py (Ninja, v143, ASan or debug heap), 32 bit like the real build.
 if(WIN32 AND (NOT CMAKE_SIZEOF_VOID_P EQUAL 4 OR (NOT RE_CHECK AND NOT CMAKE_GENERATOR_TOOLSET STREQUAL "v141_xp")))
-  message(FATAL_ERROR "Configure with -A Win32 -T v141_xp only (tools/build.ps1)")
+  message(FATAL_ERROR "Configure with -A Win32 -T v141_xp only (tools/build.py)")
 endif()
 
-# The number in the launcher, the setup and the apps entry (tools/build.ps1 -Version).
+# The number in the launcher, the setup and the apps entry (tools/build.py --version).
 set(STARTOPIA_VERSION "${PROJECT_VERSION}" CACHE STRING "Version of the release")
 
 set(CMAKE_CXX_STANDARD 17)
@@ -23,7 +23,7 @@ if(WIN32)
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
   # /Zc:threadSafeInit-: thread-safe static initialisation needs TLS calls XP does not have.
   add_compile_options(/utf-8 /EHsc /Zc:threadSafeInit- /Zc:__cplusplus)
-  # MSBuild compiles the files of one target one after another without /MP; 4 is the limit of tools/build.ps1. Not for
+  # MSBuild compiles the files of one target one after another without /MP; 4 is the limit of tools/build.py. Not for
   # Ninja: clang-tidy reports the switch as an error.
   if(CMAKE_GENERATOR MATCHES "Visual Studio")
     add_compile_options(/MP4)
