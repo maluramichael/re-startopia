@@ -7,6 +7,7 @@
 #include <windows.h>
 #endif
 
+#include <exception>
 #include <functional>
 #include <memory>
 #include <utility>
@@ -104,6 +105,7 @@ public:
     // With input the mouse pointer of Windows is hidden over the window: the game draws its own.
     // idle runs whenever no message waits and says whether it did something; if not, the loop sleeps until a message
     // comes. A game that draws as fast as the screen takes it does so in idle.
+    // What a callback throws comes out of run(), and of pump() and redraw_now() when they ran it.
     void run(std::function<void()> paint, std::function<void(const Input&)> input = nullptr,
              std::function<bool()> idle = nullptr);
     void close();
@@ -133,11 +135,13 @@ private:
     LRESULT handle(UINT msg, WPARAM wp, LPARAM lp);
     void release_mouse();
     void restore_display();
+    void rethrow();
 
     HWND hwnd_ = nullptr;
     RECT windowed_ = {};  // the window's place while it is not windowed
     bool background_ = false, display_changed_ = false, armed_ = false, confined_ = false;
     int wheel_ = 0;  // parts of a notch not yet reported
+    std::exception_ptr error_;  // thrown inside the window procedure, not yet thrown on
 #else
     struct Sdl;
     void handle_events();

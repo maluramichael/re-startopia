@@ -3,6 +3,7 @@
 #include <SDL.h>
 
 #include <chrono>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -113,6 +114,17 @@ RE_TEST(sdl_window_input) {
         check(paints > 0, "painted");
         check(changes == 1 && window.mode() == WindowMode::kBorderless, "Alt+Enter");
     }
+}
+
+RE_TEST(sdl_window_throws_on) {
+    Window window("test", 640, 480, true);
+    std::string thrown;
+    try {
+        window.run([] { throw std::runtime_error("broken take"); });
+    } catch (const std::runtime_error& e) {
+        thrown = e.what();
+    }
+    check(thrown == "broken take", "out of run()");
 }
 
 // A click leaves the first film, Enter the second; other keys do not.

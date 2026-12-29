@@ -10,6 +10,8 @@
 #include <cstdlib>
 #include <deque>
 #include <fstream>
+#include <functional>
+#include <stdexcept>
 
 #include <re/test.h>
 #include <re/viewport.h>
@@ -130,6 +132,43 @@ RE_TEST(gfx_background_window) {
     const Window window("test", 320, 240, true);
     check(MonitorFromWindow(window.hwnd(), MONITOR_DEFAULTTONULL) == nullptr, "on no monitor");
     check(GetForegroundWindow() != window.hwnd(), "not in front");
+}
+
+// A callback that throws inside the window procedure must not end the process.
+RE_TEST(gfx_window_throws_on) {
+    const auto thrown = [](const std::function<void()>& act) -> std::string {
+        try {
+            act();
+        } catch (const std::runtime_error& e) {
+            return e.what();
+        }
+        return "";
+    };
+    const auto fail = [] { throw std::runtime_error("broken take"); };
+    const auto quit_posted = [] {
+        MSG msg;
+        return PeekMessageA(&msg, nullptr, WM_QUIT, WM_QUIT, PM_REMOVE) != 0;
+    };
+    {
+        Window window("test", 320, 240, true);
+        check(thrown([&] { window.run(fail); }) == "broken take", "paint");
+        PostMessageA(window.hwnd(), WM_CHAR, 'a', 0);
+        check(thrown([&] { window.pump([&](const Input&) { fail(); }); }) == "broken take", "input");
+        check(thrown([&] { window.run([] {}, nullptr, [&]() -> bool { throw std::runtime_error("idle"); }); }) ==
+                  "idle",
+              "idle");
+        bool painting = false;
+        const auto paint = [&] {
+            if (painting) fail();
+        };
+        const auto idle = [&] {
+            painting = true;
+            window.redraw_now();
+            return true;
+        };
+        check(thrown([&] { window.run(paint, nullptr, idle); }) == "broken take", "redraw_now");
+    }
+    check(!quit_posted(), "nothing left that would close the error box");
 }
 
 RE_TEST(gfx_d3d9_readback) {

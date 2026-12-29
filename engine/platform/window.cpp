@@ -119,6 +119,11 @@ void Window::redraw() {
 void Window::redraw_now() {
     redraw();
     UpdateWindow(hwnd_);
+    rethrow();
+}
+
+void Window::rethrow() {
+    if (error_) std::rethrow_exception(std::exchange(error_, nullptr));
 }
 
 bool Window::in_front() const {
@@ -240,18 +245,24 @@ void Window::run(std::function<void()> paint, std::function<void(const Input&)> 
     idle_ = std::move(idle);
     InvalidateRect(hwnd_, nullptr, FALSE);
     MSG msg;
-    while (hwnd_) {
+    while (hwnd_ && !error_) {
         if (PeekMessageA(&msg, nullptr, 0, 0, PM_REMOVE)) {
             if (msg.message == WM_QUIT) break;
             TranslateMessage(&msg);
             DispatchMessageA(&msg);
-        } else if (!idle_ || !idle_()) {
-            WaitMessage();
+        } else {
+            try {
+                if (!idle_ || !idle_()) WaitMessage();
+            } catch (...) {
+                error_ = std::current_exception();
+            }
         }
     }
+    // Also after a throw: with paint_ left, ~Window posts WM_QUIT, which closes the error box of main at once.
     paint_ = nullptr;
     input_ = nullptr;
     idle_ = nullptr;
+    rethrow();
 }
 
 bool Window::is_open() const {
@@ -264,8 +275,10 @@ void Window::pump(std::function<void(const Input&)> input) {
     while (PeekMessageA(&msg, nullptr, 0, 0, PM_REMOVE)) {
         TranslateMessage(&msg);
         DispatchMessageA(&msg);
+        if (error_) break;
     }
     input_ = nullptr;
+    rethrow();
 }
 
 LRESULT CALLBACK Window::proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -281,7 +294,14 @@ LRESULT CALLBACK Window::proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     auto* self = reinterpret_cast<Window*>(GetWindowLongPtrA(hwnd, GWLP_USERDATA));
-    return self && self->hwnd_ ? self->handle(msg, wp, lp) : DefWindowProcA(hwnd, msg, wp, lp);
+    if (!self || !self->hwnd_) return DefWindowProcA(hwnd, msg, wp, lp);
+    // A C++ exception cannot pass the system's frame below this: the process would die without a word.
+    try {
+        return self->handle(msg, wp, lp);
+    } catch (...) {
+        if (!self->error_) self->error_ = std::current_exception();  // the first one is the cause
+        return 0;
+    }
 }
 
 LRESULT Window::handle(UINT msg, WPARAM wp, LPARAM lp) {
