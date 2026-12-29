@@ -6,15 +6,17 @@ An own engine that reads the data of the player's StarTopia installation. No cod
 
 | Path | Content | Depends on |
 | --- | --- | --- |
-| `engine/core` | whole-file reading, bounds-checked readers for bytes and bits, and the clock | nothing |
-| `engine/formats` | one reader per file format, data only, no drawing | `core`, `gfx/image.h` |
-| `engine/gfx` | `Image`, the `Renderer` interface (Direct3D 9, software), what a picture is made of (`frame`), where it goes in the window (`layout`), sprites and bitmap fonts (`canvas`), a triangle rasteriser (`raster`), BMP writer | `formats`, anvil (`re/viewport.h`) |
-| `engine/menu` | the screens from start to mission choice and the display options, as a `Frame` | `formats`, `gfx` |
-| `engine/world` | the simulation (`world`, `scuzzers`, `class_data`, see [Simulation](#simulation)), the start of a mission (`mission`), the first station segment (`station`) and the station from outside (`exterior`) as 3D scenes, the game camera (`camera`) | `formats`, `gfx` |
-| `engine/platform` | the window with its modes, mouse and keyboard, including background mode; `startopia.ini` (`settings`); sound output (a small mixer on waveOut); folders (`files`). Win32 and, for macOS and Linux, SDL ([macos.md](macos.md), [linux.md](linux.md)) | anvil (`re/background.h`, `re/sdl`) |
-| `app` | `startopia.exe`: command line (`options`), wiring, the station while played (`station_play`: camera ticks and game rounds), the films before the menu (`films`), the autopilot of `-autopilot` (`autopilot`), its caption and video for `-showcase` (`showcase`, see [durchspielen.md](durchspielen.md)) | `engine` |
+| `engine/core` | whole-file reading, bounds-checked readers for bytes and bits, and the clock | anvil (`re/ci_path.h`) |
+| `engine/formats` | one reader per file format, data only, no drawing | `core`, `gfx/image.h`, `platform/files.h` |
+| `engine/gfx` | `Image`, the `Renderer` interface (Direct3D 9, software), what a picture is made of (`frame`), where it goes in the window (`layout`), sprites and bitmap fonts (`canvas`), a triangle rasteriser (`raster`), BMP writer | `platform/window.h`, anvil (`re/viewport.h`, `re/perf.h`) |
+| `engine/menu` | the screens from start to mission choice and the display options, as a `Frame` | `core`, `formats`, `gfx`, `platform`, `world`, anvil (`re/menu.h`, `re/log.h`, `re/perf.h`) |
+| `engine/world` | the simulation (`world`, `scuzzers`, `class_data`, see [Simulation](#simulation)), the start of a mission (`mission`), the station with its segments and decks (`station`) and from outside (`exterior`) as 3D scenes, the game camera (`camera`), the player's actions and panels (`hand`, `panel`, `roster`), the mission script (`mission_run`), saved games (`save`) | `core`, `formats`, `gfx`, `platform/files.h`, anvil (`re/ci_path.h`) |
+| `engine/platform` | the window with its modes, mouse and keyboard, including background mode; `startopia.ini` (`settings`); sound output (a small mixer on waveOut, on SDL outside Windows); folders (`files`). Win32 and, for macOS and Linux, SDL ([macos.md](macos.md), [linux.md](linux.md)) | `core`, `formats/tfa.h`, `gfx/image.h`, `gfx/layout.h`, anvil (`re/background.h`, `re/ci_path.h`, `re/perf.h`, `re/sdl`) |
+| `app` | `startopia.exe`: command line (`options`), wiring, the station while played (`station_play`: camera ticks and game rounds), the films before the menu (`films`), the autopilot of `-autopilot` (`autopilot`), its caption and video for `-showcase` (`showcase`, see [durchspielen.md](durchspielen.md)) | `engine`, anvil |
 | `launcher` | `re-startopia-launcher.exe`: the controls of this game (`startopia.cpp`: one per switch and ini key, the game folder, the title picture from the player's loading screen) on the launcher of anvil (core and window "Big Box") | anvil (`re/launcher`), `engine`, `setup/game_check` |
-| `tests` | `startopia_test.exe` on anvil's test frame | `engine` |
+| `tests` | `startopia_test.exe` on anvil's test frame | `engine`, sources of `app`, `launcher`, `setup`, anvil |
+
+`gfx` and `platform` include each other, and so do `formats` and `platform`.
 
 Shared code of the sibling projects comes from [anvil](https://github.com/maluramichael/anvil), fetched by CMake on a fixed tag.
 
@@ -340,7 +342,7 @@ The map of the station comes out left of the energy display with the small butto
 computes it per pixel: sixteen segments clockwise from the top, the sub deck as the outer ring, ellipse and colours from
 the exe (`0x5F4230`, `0x5F4AD0`, `OSD_MAP_*`). The white dot is the camera. A click on a segment of the player's glides
 there with the same height and view; that the camera goes to the middle of it is assumed, and so is the green as the
-player's colour. The rings of the two other decks come with those decks.
+player's colour. The sub deck and the middle deck each have a ring, the ring of the bio deck stays empty.
 
 The HUD at the top left, the corner at the bottom left and the label under the pointer are the original's quads, texel
 for texel, read from its draw calls at 640x480 (`tools/oracle`). The label names what the pointer rests on, after half a
@@ -351,7 +353,7 @@ the interface and while a blueprint is shown there is neither label nor marks.
 
 ## Simulation
 
-`world/world` holds the state of a played mission: rooms, scuzzers, portables, litter, energy, a round counter and per deck an occupancy grid of the whole ring (256 x 32 cells, 16 per segment). It knows no window and no renderer, a test steps it directly. The original runs its logic in rounds, 6 a second (see [oracle.md](oracle.md)); the app catches up with the clock, at most ten rounds per picture, next to the 24 camera ticks. Nothing in a round depends on chance or time, so equal steps give equal states.
+`world/world` holds the state of a played mission: rooms, scuzzers, portables, litter, energy, a round counter and per deck an occupancy grid of the whole ring (256 x 32 cells, 16 per segment). It knows no window and no renderer, a test steps it directly. The original runs its logic in rounds, 6 a second (see [oracle.md](oracle.md)); the app catches up with the clock, at most ten rounds per picture, next to the 24 camera ticks. Chance in a round comes from seeded generators of `World` and nothing depends on the clock, so the same seed and the same steps give the same state.
 
 `world/class_data` reads `missions/00/Class Data In00.txt` (`[ROOM x]`, `[PEEP x]`, `[FURN x]`) and `build changers in00.txt` (name, description, value), then the same files of the mission's folder, which hold what differs. The exe names only `Class Data In`; `Class Data Out.txt` beside it (other recycle values) is not read.
 
@@ -881,7 +883,7 @@ The crate that opens is the mesh `pod1` with joints in `pod2 ani.SSM`, drawn in 
 
 The ball is a pure function of the clock: fitted to two traced pictures, the recomputed corners are off by 0.003 model units. Its size follows the collector's energy (200 at full, the mission starts with three quarters). Lightning and ring live on chance and the original advances them per drawn picture; the engine takes new chances 30 times a second, seeded, so the same moment gives the same picture. The point lights of collector and node belong to the lamps in [Light](#light).
 
-`StationScene` holds the segment and turns it into screen triangles for a camera: it bends the grid around the ring, clips at the near plane and drops back faces. The camera is described in [camera.md](camera.md). Not drawn yet: the interface.
+`StationScene` holds the segment and turns it into screen triangles for a camera: it bends the grid around the ring, clips at the near plane and drops back faces. The camera is described in [camera.md](camera.md).
 
 ### Floor
 
@@ -952,7 +954,7 @@ The ring's radius is 65536 / 2 pi = 10430.
 
 **Nicht gebaut.** Die Prüfung der Segmentbesitzer beim Pinsel. Die Fläche unter Gebäuden (`0x4B4710`).
 
-**Speicherstand.** `Land::archive`, Version 23: Runde, alle Zellen, die Ziele und die Warteschlange.
+**Speicherstand.** `Land::archive`, seit Version 23: Runde, alle Zellen, die Ziele und die Warteschlange.
 
 **Ansicht.** Der Deckknopf des Biodecks zeigt dieselbe Rumpfansicht wie `-outside`, mit der Kamera in der Röhre (Grenzen wie dort, `Camera::use_bio_limits`) und dem Land darin (`Exterior::view` mit `Land`). Je Zelle ein Viereck, Textur nach dem Klima aus `data/soils` (neun Böden, Reihenfolge trocken, mittel, nass mal kalt, mäßig, heiß). Das Original hält dafür eine Tabelle 9 x 64 x 64 (gebaut bei `0x5B36B0`, gelesen bei `0x5AF360`): je Schicht das Produkt einer Kurve der Feuchte mit einer der Temperatur durch 255, danach die neun Anteile einer Zelle zusammen auf 255 gebracht. `climate_scores` rechnet dasselbe und gleicht der Tabelle im Speicher Byte für Byte. Unter Wasser `soils/underwater`, die Wasserfläche mit `water.tga`.
 
@@ -992,7 +994,7 @@ Lage der offenen Schublade und die hellen Bilder sind an einem Video des Tutoria
 
 **Computerspieler (belegt, `0x4CC9F0`).** Bei seinem Blick aufs Biodeck markiert er eine zufällige Pflanze ab Größe 0.15, die noch nicht markiert ist, wenn sein freies Geld höchstens `AI_TREE_CHOPPYNESS` mal deren Zahl ist, und nicht, solange mehr als 25 Kisten im Biodeck liegen. Geschnitten wird sie wie beim Spieler, wenn sie voll ist.
 
-**Speicherstand.** Version 25: die Pflanzen und ihr eigener Würfel.
+**Speicherstand.** Seit Version 25: die Pflanzen und ihr eigener Würfel.
 
 ## Rendering
 
@@ -1013,13 +1015,11 @@ Lage der offenen Schublade und die hellen Bilder sind an einem Video des Tutoria
 
 The mouse is turned back with the same numbers (`Layout::scene_x`, `ui_x`): the floor is picked in design pixels, buttons are hit in interface pixels. The picture edge that scrolls the camera is one design pixel wide at the window's edge.
 
-`Window` has three modes. Borderless covers the monitor; full screen additionally switches the display mode (`ChangeDisplaySettingsEx`, given back on Alt+Tab). Alt+Enter goes between windowed and the configured full mode. The pointer is held in the window while a mission is played (not in the pause menu; in a window only after a click). `startopia.ini` beside the exe holds `window`, `width`, `height`, `ui_scale`, `integer_scale`, `borders`, `mouse_capture`, `performance_display`, `performance_corner`; unknown lines are kept (the launcher keeps `game`, `language`, `renderer`, `profiles` and `skip_intro` there and passes them as switches; the engine reads and writes `language` too), the command line goes before the file, unattended runs do not read it. In background mode no display mode changes, the window stays off every monitor and the mouse is never held.
-
-Not built: the station map of the original's HUD.
+`Window` has three modes. Borderless covers the monitor; full screen additionally switches the display mode (`ChangeDisplaySettingsEx`, given back on Alt+Tab). Alt+Enter goes between windowed and the configured full mode. The pointer is held in the window while a mission is played (not in the pause menu; in a window only after a click). `startopia.ini` beside the exe holds `window`, `width`, `height`, `ui_scale`, `integer_scale`, `borders`, `mouse_capture`, `performance_display`, `performance_corner`; unknown lines are kept (the launcher also keeps `game`, `language`, `renderer`, `profiles`, `skip_intro`, `menu_key` and `cheats` there and passes the first five as switches; the engine reads `language`, `renderer`, `skip_intro`, `menu_key` and `cheats` from the file too), the command line goes before the file, unattended runs do not read it. In background mode no display mode changes, the window stays off every monitor and the mouse is never held.
 
 ## Invariants
 
-- Every switch of `app/options.cpp` and every key of `startopia.ini` has a control in the launcher; `tests/launcher_test.cpp` fails otherwise.
+- Every switch of `app/options.cpp` and every key of `startopia.ini` has a control in the launcher. `tests/launcher_test.cpp` fails when a switch of `app/options.cpp` or a setting of `platform/settings.cpp` (`entries`) has none; the other ini keys are not checked by it.
 - A reader accepts a file only if it consumes it completely and all indices are in range. Errors are exceptions.
 - Everything runs without taking the focus and without sound when `STARTOPIA_BACKGROUND` is set.
 - XP SP3 is the minimum: toolset v141_xp, static runtime, `tools/xp_check.py` checks the imports.
