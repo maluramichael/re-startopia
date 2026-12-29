@@ -17,7 +17,7 @@ On macOS `sh tools/build-mac.sh -t` makes a native build for development (clang 
 
 ## Checks
 
-`uv run --no-project python -I tools/check.py` checks format and lint of what you changed, `--full` also runs the tests under AddressSanitizer with a leak check. `uv run --no-project python -I tools/check_files.py` refuses game files, programs and decompiled code; GitHub runs it on every pull request.
+`uv run --no-project python -I tools/check.py` checks format and lint of what you changed, `--full` also runs the tests under AddressSanitizer with a leak check. `uv run --no-project python -I tools/check_files.py` refuses game files, programs and decompiled code; GitHub runs it on every pull request, the pre-push hook on the commits you push.
 
 ## Screenshots of the README
 
