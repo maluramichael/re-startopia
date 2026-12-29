@@ -102,6 +102,7 @@
   "gallery_and_statue_are_for_sale_and_go_where_they_belong",
   "gfx_background_window",
   "gfx_d3d9_readback",
+  "gfx_scene_cache",
   "gfx_soft_blit",
   "gfx_window_throws_on",
   "internal_menu_every_level_loads",
