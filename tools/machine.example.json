@@ -1,0 +1,4 @@
+{
+	"game_dir": "<folder with the game data, default .local/game>",
+	"screenshots": "<folder for pictures, default ~/.claude/screenshots/re-startopia>"
+}
