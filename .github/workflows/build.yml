@@ -18,6 +18,11 @@ concurrency:
   # On master a running build finishes and only the newest push waits: with many pushes in a row no run ever ended.
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
+env:
+  PROJECT: re-startopia
+  XP_TOOLSET: "true"
+  XP_SKIP: ""
+
 jobs:
   build:
     # windows-2022 hat Visual Studio 2022; windows-latest hat den Generator "Visual Studio 17 2022" nicht mehr.
@@ -36,6 +41,7 @@ jobs:
 
       # Kein Runner-Image bringt v141_xp und das Windows SDK 7.1A mit.
       - name: Toolset v141_xp und SDK 7.1A nachinstallieren
+        if: env.XP_TOOLSET == 'true'
         shell: pwsh
         run: |
           $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
@@ -80,21 +86,21 @@ jobs:
       - name: XP-Prüfung der Exes
         shell: pwsh
         run: |
-          foreach ($exe in "startopia.exe", "re-startopia-launcher.exe", "re-startopia-setup.exe", "startopia_test.exe") {
-            python -I tools/xp_check.py ".local/bin/$exe"
+          foreach ($exe in "startopia.exe", "$env:PROJECT-launcher.exe", "$env:PROJECT-setup.exe", "startopia_test.exe") {
+            python -I tools/xp_check.py --skip "$env:XP_SKIP" ".local/bin/$exe"
             if ($LASTEXITCODE -ne 0) { throw "$exe läuft nicht auf XP" }
           }
 
       - uses: actions/upload-artifact@v7
         with:
-          name: re-startopia-setup
-          path: .local/bin/re-startopia-setup.exe
+          name: ${{ env.PROJECT }}-setup
+          path: .local/bin/${{ env.PROJECT }}-setup.exe
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
         with:
-          name: re-startopia-portable
-          path: .local/bin/re-startopia-*-portable.zip
+          name: ${{ env.PROJECT }}-portable
+          path: .local/bin/${{ env.PROJECT }}-*-portable.zip
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
@@ -112,5 +118,5 @@ jobs:
         run: |
           $version = $env:GITHUB_REF_NAME.TrimStart("v")
           # LICENSE and NOTICE as assets of their own: Apache-2.0 asks for both with every distribution.
-          gh release create $env:GITHUB_REF_NAME ".local/bin/re-startopia-setup.exe" ".local/bin/re-startopia-$version-portable.zip" LICENSE NOTICE --title "re-startopia $version" --notes-file tools/release-notes.md
+          gh release create $env:GITHUB_REF_NAME ".local/bin/$env:PROJECT-setup.exe" ".local/bin/$env:PROJECT-$version-portable.zip" LICENSE NOTICE --title "$env:PROJECT $version" --notes-file tools/release-notes.md
           if ($LASTEXITCODE -ne 0) { throw "gh release create fehlgeschlagen" }
