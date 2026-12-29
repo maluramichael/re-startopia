@@ -69,6 +69,7 @@
 #include "options.h"
 #include "platform/audio.h"
 #include "platform/files.h"
+#include "platform/pacer.h"
 #include "platform/settings.h"
 #include "platform/window.h"
 #include "showcase.h"
@@ -615,6 +616,7 @@ int run(const Options& o) {
     // The station is drawn as fast as the screen takes pictures (Present waits for it): the camera moves 24 times a
     // second, the pictures in between blend it. The menus draw when something changed.
     double menu_clock = 0;  // when the menu last moved on, 0 while it stands still
+    Pacer pacer;            // of the menus and the credits
     // Speech over chime: each has its voice, the last of a kind wins.
     const auto sound_station = [&] {
         for (const std::string& file : station->take_sounds()) {
@@ -750,11 +752,8 @@ int run(const Options& o) {
                 end_credits();
                 return true;
             }
-            const double before = clock_seconds();
+            pacer.wait();
             draw(nullptr);
-            // About 60 pictures a second at most; the software path does not wait for the screen.
-            const double left = 1.0 / 60 - (clock_seconds() - before);
-            if (left > 0) std::this_thread::sleep_for(std::chrono::duration<double>(left));
             return true;
         }
         // The pause menu draws all the time: its title blinks.
@@ -764,13 +763,9 @@ int run(const Options& o) {
                 menu_clock = 0;
                 return false;
             }
+            pacer.wait();
             const double now = clock_seconds();
             if (menu_clock == 0) menu_clock = now;
-            // About 60 pictures a second; the software path does not wait for the screen.
-            if (now - menu_clock < 1.0 / 60) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(1));
-                return true;
-            }
             front->advance(now - menu_clock);
             menu_clock = now;
             draw(nullptr);

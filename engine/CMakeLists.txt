@@ -14,6 +14,7 @@ add_library(startopia_engine STATIC
   gfx/layout.cpp
   gfx/raster.cpp
   platform/audio.cpp
+  platform/pacer.cpp
   menu/backdrop.cpp
   menu/credits.cpp
   menu/front_end.cpp
