@@ -154,9 +154,9 @@ RE_TEST(gfx_window_throws_on) {
         check(thrown([&] { window.run(fail); }) == "broken take", "paint");
         PostMessageA(window.hwnd(), WM_CHAR, 'a', 0);
         check(thrown([&] { window.pump([&](const Input&) { fail(); }); }) == "broken take", "input");
-        check(thrown([&] { window.run([] {}, nullptr, [&]() -> bool { throw std::runtime_error("idle"); }); }) ==
-                  "idle",
-              "idle");
+        check(
+            thrown([&] { window.run([] {}, nullptr, [&]() -> bool { throw std::runtime_error("idle"); }); }) == "idle",
+            "idle");
         bool painting = false;
         const auto paint = [&] {
             if (painting) fail();

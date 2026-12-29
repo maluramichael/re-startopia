@@ -140,7 +140,7 @@ private:
     HWND hwnd_ = nullptr;
     RECT windowed_ = {};  // the window's place while it is not windowed
     bool background_ = false, display_changed_ = false, armed_ = false, confined_ = false;
-    int wheel_ = 0;  // parts of a notch not yet reported
+    int wheel_ = 0;             // parts of a notch not yet reported
     std::exception_ptr error_;  // thrown inside the window procedure, not yet thrown on
 #else
     struct Sdl;
