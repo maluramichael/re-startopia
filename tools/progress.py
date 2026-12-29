@@ -281,8 +281,11 @@ def still_in_source(names: set[str]) -> set[str]:
 def required_cases() -> set[str]:
     """The test cases that the test program has on every system: neither inside an #if nor in a file that
     tests/CMakeLists.txt leaves out on some system."""
-    left_out = [r.replace("\\\\", "\\")
-                for r in re.findall(r'EXCLUDE REGEX "([^"]+)"', read_text(REPO / "tests" / "CMakeLists.txt"))]
+    cmake = read_text(REPO / "tests" / "CMakeLists.txt")
+    left_out = [r.replace("\\\\", "\\") for r in re.findall(r'EXCLUDE REGEX "([^"]+)"', cmake)]
+    # Here the files of one system only are added with target_sources inside if(WIN32)/else().
+    left_out += [f"/{re.escape(name)}$" for names in re.findall(r"target_sources\(\w+ PRIVATE ([^)]+)\)", cmake)
+                 for name in names.split()]
     # An #if, its end, or a case.
     mark = re.compile(rf"^[ \t]*(?:#[ \t]*(if|endif)|(?:{'|'.join(TEST_MACROS)})\(\s*(\w+)\s*\))", re.M)
     names = set()

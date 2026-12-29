@@ -95,6 +95,13 @@ class RecordTest(unittest.TestCase):
         r = self.record(timedelta(hours=1))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
+    def test_files_added_for_one_system_are_not_required(self):
+        (self.repo / "tests/CMakeLists.txt").write_text(
+            "if(WIN32)\nelse()\n  target_sources(game_test PRIVATE window_test.cpp)\nendif()\n", encoding="utf-8")
+        (self.repo / "tests/window_test.cpp").write_text(f"{MACRO}(case_window) {{}}\n", encoding="utf-8")
+        r = self.record(timedelta(hours=1))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
     def test_case_of_another_system_keeps_its_result(self):
         (self.repo / "tests/test_a.cpp").unlink()
         source = self.repo / "tests" / "d3d" / "test_x.cpp"
