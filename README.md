@@ -14,7 +14,7 @@
 You run a run-down space station: build the rooms, hire the aliens, keep them happy, throw out the neighbours.<br>
 Bring your own copy of the game, the engine does the rest.
 
-**[Download](https://github.com/maluramichael/re-startopia/releases/latest)** · [Manual](docs/manual.md) · [Help test](docs/testing.md) · [Build it](docs/building.md) · [Progress](docs/progress.md)
+**[Download](https://github.com/maluramichael/re-startopia/releases/latest)** · [Manual](docs/manual.md) · [Help test](docs/testing.md) · [Build it](docs/building.md) · [Progress](docs/progress.md) · [All our games](https://games.devnetik.de)
 
 </div>
 
@@ -23,11 +23,7 @@ Bring your own copy of the game, the engine does the rest.
 >
 > **How far can you play?** Probably all ten missions, the five tutorials and the sandbox. Most sound effects are missing, and there is no multiplayer yet.
 >
-> **We need testers and helpers.** [Play a bit and tell us what breaks](docs/testing.md), or come and say hi on [Discord](https://malura.de/go/discord?ref=re-startopia).
-
-## Testers wanted
-
-Do you remember how StarTopia felt? Play a mission next to the original and tell us what is off: how fast the scuzzers build, what things cost, how the aliens behave, or the texts and speech in your language. You need your copy of the game, no code. [How to help with testing](docs/testing.md)
+> **Testers and helpers wanted.** Do you remember how StarTopia felt? Play a mission next to the original and tell us what is off: how fast the scuzzers build, what things cost, how the aliens behave, or the texts and speech in your language. You need your copy of the game, no code. [How to help with testing](docs/testing.md), or come and say hi on [Discord](https://malura.de/go/discord?ref=re-startopia).
 
 ## What you get
 
@@ -41,14 +37,30 @@ Do you remember how StarTopia felt? Play a mission next to the original and tell
 ## Status
 
 <!-- status:start -->
-**Features: 139 of 155 (90 %).** Data 8/9, Graphics 7/10, Interface 22/24, Aliens 15/17, Station 42/46, Economy 5/6, Conflict 5/5, Missions 11/11, Modes 8/9, Game 2/3, Extras 14/15. As of 2026-12-28 21:02, details in [docs/progress.md](docs/progress.md).
+**139 of 155 known features tested.** As of 28 Dec 2026, details in [docs/progress.md](docs/progress.md).
 
-![Progress](docs/progress.svg)
+<p align="center">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/progress-dark.svg">
+<img src="docs/progress.svg" alt="139 of 155 known features tested" width="100%">
+</picture>
+</p>
 <!-- status:end -->
 
-The numbers count features with a passing test, not how close the game feels to the original.
+Take these numbers with a grain of salt. "Known" is our own list of what the game can do, and we have surely missed things. "Tested" means an automated test passes, not that it feels like the original. Found something that is not on the list? Tell us.
 
-Also still missing: auction bids, particle effects and lights, and the holodrome and most shops of the entertainment deck.
+Still missing: auction bids, particle effects and lights, and the holodrome and most shops of the entertainment deck.
+
+## Your ideas wanted
+
+This is our own engine, so we can build whatever we want. Tell us what you would love to see, on [Discord](https://malura.de/go/discord?ref=re-startopia) or as an [issue](https://github.com/maluramichael/re-startopia/issues/new/choose). No idea is too weird.
+
+The goal: as close to the original as we can get, with cool extras you can switch on if you like, and everything open to extend. What we are aiming for:
+
+- **Mods**: change and extend the game without touching the engine.
+- **Modern systems**: today's screens, controls and hardware.
+- **Quality of life**: the small things you always missed back then.
+- **Runs everywhere**: from Windows XP up to current Windows, plus Linux and macOS.
 
 ## Screenshots
 
@@ -103,6 +115,10 @@ AI tools are welcome, for code, texts and research. The same rules hold as witho
 <td align="center"><a href="docs/testing.md"><b>You?</b></a><br><sub>testing, code,<br>translation</sub></td>
 </tr>
 </table>
+
+## More games
+
+StarTopia is one of the classics we are rebuilding. You can find all of them on [games.devnetik.de](https://games.devnetik.de).
 
 ## Legal
 

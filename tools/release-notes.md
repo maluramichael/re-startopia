@@ -3,7 +3,9 @@
 >
 > **How far can you play?** Probably all ten missions, the five tutorials and the sandbox. Most sound effects are missing, and there is no multiplayer yet.
 >
-> **We need testers and helpers.** [Play a bit and tell us what breaks](https://github.com/maluramichael/re-startopia/blob/master/docs/testing.md), or come and say hi on [Discord](https://malura.de/go/discord?ref=re-startopia).
+> **Testers and helpers wanted.** Do you remember how StarTopia felt? Play a mission next to the original and tell us what is off: how fast the scuzzers build, what things cost, how the aliens behave, or the texts and speech in your language. You need your copy of the game, no code. [How to help with testing](https://github.com/maluramichael/re-startopia/blob/master/docs/testing.md), or come and say hi on [Discord](https://malura.de/go/discord?ref=re-startopia).
+
+You can find all of the classics we are rebuilding on [games.devnetik.de](https://games.devnetik.de).
 
 re-startopia is a new engine for StarTopia (Mucky Foot, 2001). No compiler needed, but you need your own installed copy of StarTopia.
 
