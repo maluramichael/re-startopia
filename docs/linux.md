@@ -39,7 +39,18 @@ The game folder of the tests is the one that holds `app`: `STARTOPIA_GAME_DIR`, 
 
 Tried on 2026-12-29: the launcher tests with game data on Ubuntu 24.04 (WSL) and on Arch Linux (container, clang 23, sdl2-compat over SDL3). In the Arch container, on a virtual X screen with software OpenGL, the launcher found the data beside it and a click on Play started the game in the main menu with the chosen resolution. gcc 16 on Arch builds too, with warnings, and the launcher tests pass.
 
-Not tried: a real desktop with a graphics card, Wayland, sound output, keyboard and mouse in a mission, the folder dialog, the other test cases.
+On real hardware, the same day: an Arch Linux PC (AMD Ryzen 5 5600G with its Radeon graphics, 3840x2160 screen, clang 23, sdl2-compat over SDL3). The build and the launcher tests with game data pass, the launcher finds `app` beside it and Play starts the game. Everything ran hidden on SDL's offscreen driver, without a window or a sound.
+
+Frame rate of a running mission, as the game logs it, at the start of the mission:
+
+| Mission | 1920x1080 | 3840x2160 |
+|---|---|---|
+| 1 | 19 per second | 12 per second |
+| 7 | 20 per second | 12 per second |
+
+Nearly all of the time is drawing in software (about 50 ms and 80 ms a picture), the graphics card does nothing yet. Putting the picture on a real screen is not in these numbers.
+
+Not tried: a window or fullscreen on a real desktop, Wayland, sound output, keyboard and mouse in a mission, the folder dialog, the test cases outside the launcher on this PC.
 
 ## Open
 
