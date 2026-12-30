@@ -60,6 +60,7 @@ add_library(startopia_engine STATIC
   world/station.cpp
   world/station_mesh.cpp
   world/station_poses.cpp
+  world/station_rooms.cpp
   world/temple.cpp
   world/bar.cpp
   world/gallery.cpp
