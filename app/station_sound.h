@@ -2,6 +2,7 @@
 #pragma once
 #include <array>
 #include <future>
+#include <iterator>
 #include <map>
 #include <string>
 
@@ -14,6 +15,42 @@ namespace startopia {
 // The music's level beside the other sounds, in the missions and in the menus, which have the same stream in the
 // original. Measured in two recordings of it: 0.2 to 0.25 of what the panel's sounds have.
 constexpr float kMusicVolume = 0.25f;
+
+// The room types with a Loop.TFA and its folder in hi/sfx/facilities, played while such a room works (the exe,
+// 0x628060 and 0x6B29B0).
+constexpr const char* kRoomLoops[][2] = {{"beer_bar", "beer bar"},
+                                         {"berth", "berth"},
+                                         {"brig", "brig"},
+                                         {"cargo_bay", "cargo bay"},
+                                         {"charger", "Charger"},
+                                         {"cocktail_bar", "Cocktail Bar"},
+                                         {"collector", "Collector"},
+                                         {"collector_node", "Collector Node"},
+                                         {"disco", "Disco"},
+                                         {"hotel_one", "one star hotel"},
+                                         {"hotel_two", "two star hotel"},
+                                         {"hotel_three", "three star hotel"},
+                                         {"laboratory", "laboratory"},
+                                         {"love_nest", "love nest"},
+                                         {"recycler", "recycler"},
+                                         {"rough_bar", "Rough Bar"},
+                                         {"satcom", "satcom"},
+                                         {"securitycontrol", "SecurityControl"},
+                                         {"shop_general", "General Store"},
+                                         {"shop_music", "Music Shop"},
+                                         {"sick_bay", "sick bay"},
+                                         {"temple", "temple"},
+                                         {"viewing_gallery", "viewing gallery"},
+                                         {"workshop", "workshop"},
+                                         // The engine has no such rooms yet.
+                                         {"army_surplus", "Army Surplus"},
+                                         {"casino", "casino"},
+                                         {"computer_shop", "Computer Shop"},
+                                         {"curio_gift_shop", "Curio Gift Shop"},
+                                         {"holosuite", "holosuite"},
+                                         {"orophux", "orophux"},
+                                         {"slugpartment", "slugpartment"},
+                                         {"sports_shop", "Sports Shop"}};
 
 class StationSound {
 public:
@@ -35,7 +72,7 @@ private:
     Soundscape::Track next_;
     std::map<std::string, Voice> ambient_;
     Voice quake_, meteor_, temple_, stones_, shutters_;
-    std::array<Voice, 4> room_loops_;
+    std::array<Voice, std::size(kRoomLoops)> room_loops_;
     std::map<std::string, Audio> read_;  // ambient sounds read so far
 };
 

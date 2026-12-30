@@ -297,7 +297,7 @@ Frame StationPlay::view(double seconds, bool opening) {
 
 float StationPlay::room_loop_volume(const std::string& type) const {
     float out = 0;
-    if (exterior || on_bio_deck()) return out;
+    if (exterior) return out;
     for (const Room& room : world.rooms())
         if (room.at.type == type && room.at.deck == deck && room.working())
             out = std::max(

@@ -253,10 +253,8 @@ Vermutet oder vereinfacht:
 | Where the spots are, and that a droid starts anew in the middle after loading | assumption: the original draws them from its common dice and saves the droid |
 | Steam rises over the counter of the rough and the beer bar: three grey puffs a round, faster and larger as they go, gone within 16 rounds. The cocktail bar has none, the original looks for the other two counters only | proven: 0x44F0A0, 0x608E30 |
 | The picture of a puff (`steamy.tga`), that a round is one step of it and its size the width | assumption |
-| A working bar plays `Loop.TFA` of its folder in `sfx/facilities`, from the middle of the room | proven: 0x628060, 0x6B29B0 |
-| How it fades with the distance from the listener | assumption: full up to six cells, gone at sixteen |
 
-Not built: a worn out bar's sparks in place of the steam (0x609190), the droid's spinning in a wrecked bar, the sound of the beer bar's door (room doors do not open yet), the loops of the other rooms.
+Not built: a worn out bar's sparks in place of the steam (0x609190), the droid's spinning in a wrecked bar, the sound of the beer bar's door (room doors do not open yet).
 
 ### Disco
 
@@ -271,9 +269,15 @@ Not built: a worn out bar's sparks in place of the steam (0x609190), the droid's
 | The lights throw red, green and blue spots, lean towards where their droid looks and light the glitter floor | assumption: after recordings, the drawing code is not read |
 | Something urgent keeps a guest away or takes it off the floor | assumption, as in the bars |
 
-A working disco plays `sfx/facilities/Disco/Loop.TFA` like the bars their loops (exe `0x6B29B0`).
-
 Not built: a worn record does not sound slower or faster.
+
+### Room loops
+
+| Rule | Source |
+|---|---|
+| Every room type with a `Loop.TFA` in its folder of `sfx/facilities` plays it while it works, from the middle of the room. The table is `kRoomLoops` (`app/station_sound.h`) | proven: 0x628060, 0x6B29B0 |
+| One voice for each type, as loud as the nearest working room of it on the deck in view; none in the outside view | assumption |
+| How it fades with the distance from the listener | assumption: full up to six cells, gone at sixteen |
 
 ## Sandbox, Tutorial, Mehrspieler
 

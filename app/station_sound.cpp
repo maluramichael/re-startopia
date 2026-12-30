@@ -70,13 +70,11 @@ void StationSound::update(const StationPlay& station, double time) {
     loop(temple_, "hi/sfx/facilities/temple/temple.TFA", station.temple_volume());
     loop(stones_, "hi/sfx/facilities/temple/StoneLoop.TFA", station.stone_volume());
     loop(shutters_, "hi/sfx/facilities/viewing gallery/DoorMoving.TFA", station.shutter_volume());
-    // The exe, 0x6B29B0: a room plays its loop as long as it works. Only the bars' and the disco's are built.
-    constexpr const char* kRoomLoops[][2] = {{"rough_bar", "hi/sfx/facilities/Rough Bar/Loop.TFA"},
-                                             {"cocktail_bar", "hi/sfx/facilities/Cocktail Bar/Loop.TFA"},
-                                             {"beer_bar", "hi/sfx/facilities/beer bar/Loop.TFA"},
-                                             {"disco", "hi/sfx/facilities/Disco/Loop.TFA"}};
-    for (size_t i = 0; i < room_loops_.size(); ++i)
-        loop(room_loops_[i], kRoomLoops[i][1], station.room_loop_volume(kRoomLoops[i][0]));
+    for (size_t i = 0; i < room_loops_.size(); ++i) {
+        const auto [room, folder] = kRoomLoops[i];
+        const std::string file = std::string("hi/sfx/facilities/") + folder + "/Loop.TFA";
+        loop(room_loops_[i], file.c_str(), station.room_loop_volume(room));
+    }
 
     for (auto& [file, voice] : ambient_)
         if (!voice.playing()) plan_.ended(file);
