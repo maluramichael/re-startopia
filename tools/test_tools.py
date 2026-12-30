@@ -99,6 +99,8 @@ class Names(unittest.TestCase):
             (Path(folder) / "engine").mkdir()
             (Path(folder) / "engine/a.h").write_text("namespace x {\nstruct Vertex {\n};\n}  // namespace x\n",
                                                      encoding="utf-8")
+            # The definition of a nested type is no second Vertex.
+            (Path(folder) / "engine/c.h").write_text("namespace x {\nstruct Vertex::Part {\n", encoding="utf-8")
             check_names.main(Path(folder))
             (Path(folder) / "engine/b.h").write_text("namespace x {\nclass Vertex : Base {\n", encoding="utf-8")
             with self.assertRaises(SystemExit):

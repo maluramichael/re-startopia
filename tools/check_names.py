@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-TYPE = re.compile(r"(?:struct|class|union|enum(?:\s+class)?)\s+([A-Za-z_]\w*)\s*(?:final\s*)?[:{]", re.ASCII)
+TYPE = re.compile(r"(?:struct|class|union|enum(?:\s+class)?)\s+([A-Za-z_]\w*)\s*(?:final\s*)?(?::(?!:)|\{)", re.ASCII)
 OPEN = re.compile(r"namespace\s+([A-Za-z_][\w:]*)\s*\{", re.ASCII)
 CLOSE = re.compile(r"\}\s*//\s*namespace")
 
