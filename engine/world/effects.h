@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "core/random.h"
 #include "formats/ssm.h"
 #include "gfx/canvas.h"
 #include "gfx/image.h"
@@ -15,15 +16,6 @@
 #include "world/camera.h"
 
 namespace startopia {
-
-// The original's random numbers.
-struct Random {
-    uint32_t state = 0;
-    int next(int mask) {
-        state = state * 214013 + 2531011;
-        return static_cast<int>(state >> 16) & mask;
-    }
-};
 
 // The exe, 0x648EA0: the side of a cone from `from` along `axis`, seen from inside and outside. The picture has its
 // middle at the start and a circle of radius `part` around it at the end, turned by `turned`.

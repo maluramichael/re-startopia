@@ -4,6 +4,8 @@
 #include <cstdint>
 #include <vector>
 
+#include "core/random.h"
+
 namespace startopia {
 
 // The seed the oracle gives every level of the original (docs/oracle.md). A new game takes its seed from the clock.
@@ -16,15 +18,7 @@ struct FloorCell {
     int turn = 0;  // bit 0 mirrors the picture's u, bit 1 its v, bit 2 swaps the two
 };
 
-// The original's generator (0x6C0320), the formula of rand() in Visual C++.
-struct LevelRandom {
-    uint32_t state;
-
-    int next() {
-        state = state * 0x343FD + 0x269EC3;
-        return static_cast<int>(state >> 16 & 0x7FFF);
-    }
-};
+using LevelRandom = Random;
 
 // All cells of the deck, y * kDeckCellsAlong + x.
 std::vector<FloorCell> lay_floor(uint32_t seed);
