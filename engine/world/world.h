@@ -870,6 +870,8 @@ public:
     bool fire(int number);
     // Whether it needs a sick bay: a disease, or a body below CUTOFF_ILLNESS (it is hurt).
     bool ill(const Peep& p) const;
+    // Asked once a second of somebody at work: whether a need or a sick bay comes first.
+    bool called_away(const Peep& p) const;
     // Who is at that piece of a sick bay, as its patient or as its doctor; nullptr if nobody is.
     const Peep* at_piece(int room, int place, bool patient) const;
     // nullptr if nobody with that number is on the station.

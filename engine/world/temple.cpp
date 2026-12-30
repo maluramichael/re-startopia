@@ -286,8 +286,7 @@ void World::worship(Peep& p) {
     }
     // A monk. He looks after himself first.
     if (!temple_works(p)) return leave_temple(p);
-    if (p.act == Peep::kWanders && (round_ + p.number) % kRoundsPerSecond == 0 && (ill(p) || wish(p) >= 0))
-        return leave_temple(p);
+    if (p.act == Peep::kWanders && called_away(p)) return leave_temple(p);
     if (walking) return;
     const auto peep_of = [&](int number) {
         for (Peep& o : peeps_)

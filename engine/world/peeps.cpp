@@ -911,6 +911,16 @@ bool World::ill(const Peep& p) const {
     return p.disease || p.needs[kBody] < data_.mood("CUTOFF_ILLNESS", p.race)[0];
 }
 
+// The same terms as in choose(): the ill without a sick bay to go to would come straight back and start over.
+bool World::called_away(const Peep& p) const {
+    if ((round_ + p.number) % kRoundsPerSecond) return false;
+    if (wish(p) >= 0) return true;
+    if (!ill(p)) return false;
+    Peep patient = p;
+    patient.patient = true;
+    return bay_for(patient) >= 0;
+}
+
 // For a patient the bay with the fewest others to a doctor, for a doctor one with charts to spare; then the nearest.
 int World::bay_for(const Peep& p) const {
     if (std::none_of(rooms_.begin(), rooms_.end(), [](const Room& r) { return r.at.type == "sick_bay"; })) return -1;
@@ -992,7 +1002,7 @@ void World::attend(Peep& p) {
     const std::string& type = pieces[static_cast<size_t>(p.place)].type;
     if (!p.patient) {
         if (at_piece(p.target, p.place, true)) return;
-        if (!p.resident || ((round_ + p.number) % kRoundsPerSecond == 0 && (ill(p) || wish(p) >= 0)))
+        if (!p.resident || called_away(p))
             go_to(p, -1);
         else if (type != "health_charts")
             go_to(p, bay_place(p));
@@ -1076,9 +1086,7 @@ bool World::run(Peep& p) {
          (rooms_[static_cast<size_t>(p.target)].at.type == "love_nest" && p.resident && siren(p)))) {
         ++p.busy;
         // It stays until something else needs it.
-        if (!rooms_[static_cast<size_t>(p.target)].working() || !p.resident ||
-            ((round_ + p.number) % kRoundsPerSecond == 0 && (ill(p) || wish(p) >= 0)))
-            p.job = Peep::Job::kIdle;
+        if (!rooms_[static_cast<size_t>(p.target)].working() || !p.resident || called_away(p)) p.job = Peep::Job::kIdle;
         return true;
     }
     if (p.job == Peep::Job::kUse && bar_room(rooms_[static_cast<size_t>(p.target)].at.type)) {
