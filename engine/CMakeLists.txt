@@ -58,6 +58,7 @@ add_library(startopia_engine STATIC
   world/research.cpp
   world/sickbay.cpp
   world/station.cpp
+  world/station_poses.cpp
   world/temple.cpp
   world/bar.cpp
   world/gallery.cpp
