@@ -375,7 +375,9 @@ void MissionRun::set_foe(World& world, int other, bool foe) {
 
 void MissionRun::resolve(int player) {
     World& own = *seats_[static_cast<size_t>(player)].world;
-    const LockOrder order = *own.lock_order();
+    const std::optional<LockOrder>& held = own.lock_order();
+    if (!held) return;
+    const LockOrder order = *held;
     const int n = order.segment, other = own.neighbour(order.deck, n);
     const long long bit = 1LL << own.bulkhead(order.deck, n);
     own.clear_lock_order();
