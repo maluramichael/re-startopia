@@ -19,6 +19,8 @@ Words script_words(const std::string& line);
 std::string engine_name(const std::string& word);
 // The engine's name of a ware in a trader's list.
 std::string listed_name(std::string ware);
+// The word in ASCII lower case: scripts are read and matched in it.
+std::string lower(std::string s);
 // The key of a room or piece in interface.txt: its script name without the underscores.
 std::string text_key(std::string type);
 

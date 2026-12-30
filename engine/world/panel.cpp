@@ -12,6 +12,7 @@
 #include "formats/text.h"
 #include "formats/tga.h"
 #include "platform/files.h"
+#include "world/script.h"
 #include "world/station.h"
 
 namespace startopia {
@@ -24,11 +25,6 @@ constexpr uint32_t kCyan = 0x30E0C0, kYellow = 0xF8E030, kGreen = 0x30F030, kWhi
 constexpr uint32_t kBar = 0x00FF00, kLabel = 0x31C79F;
 constexpr int kTextLines = 15, kLineHeight = 11, kTextWidth = 196;
 constexpr double kCharsPerSecond = 40;
-
-std::string lower(std::string s) {
-    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return s;
-}
 
 void fill(Image& target, const Rect& r, uint32_t pixel) {
     for (int y = std::max(0, r.y); y < std::min(target.h, r.y + r.h); ++y)

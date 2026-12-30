@@ -10,11 +10,6 @@
 namespace startopia {
 namespace {
 
-std::string lower(std::string s) {
-    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return s;
-}
-
 int number(const Words& w, size_t i) {
     size_t used = 0;
     const std::string& s = w.at(i);
