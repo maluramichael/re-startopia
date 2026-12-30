@@ -14,11 +14,11 @@ std::string lower(std::string s) {
     return s;
 }
 
-namespace {
-
 bool number_word(const std::string& s) {
     return !s.empty() && std::all_of(s.begin(), s.end(), [](unsigned char c) { return std::isdigit(c) != 0; });
 }
+
+namespace {
 
 struct Line {
     std::string file, text;

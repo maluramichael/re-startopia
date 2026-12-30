@@ -21,10 +21,6 @@ constexpr int kTurnsPerRound = 4;         // the script counts 24 turns a second
 constexpr int kShortMessageRounds = 120;  // "say !"
 constexpr size_t kNoBlock = static_cast<size_t>(-1);
 
-bool number_word(const std::string& s) {
-    return !s.empty() && std::all_of(s.begin(), s.end(), [](unsigned char c) { return std::isdigit(c) != 0; });
-}
-
 bool ends_with(const std::string& s, const std::string& end) {
     return s.size() > end.size() && s.compare(s.size() - end.size(), end.size(), end) == 0;
 }

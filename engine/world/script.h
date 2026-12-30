@@ -21,6 +21,8 @@ std::string engine_name(const std::string& word);
 std::string listed_name(std::string ware);
 // The word in ASCII lower case: scripts are read and matched in it.
 std::string lower(std::string s);
+// Only digits: a count or a number word of a script.
+bool number_word(const std::string& s);
 // The key of a room or piece in interface.txt: its script name without the underscores.
 std::string text_key(std::string type);
 
