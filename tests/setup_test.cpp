@@ -12,6 +12,7 @@
 #include <re/test.h>
 
 #include "platform/settings.h"
+#include "shots.h"
 #include "stand_in_game.h"
 
 using namespace startopia;
@@ -106,7 +107,7 @@ RE_TEST(setup_installs_and_removes) {
     check(exists(root + "\\startmenu\\RE Startopia.lnk") && exists(root + "\\desktop\\RE Startopia.lnk"), "shortcuts");
     check(apps_value(root, "InstallLocation") == app && apps_value(root, "GameDir") == game, "apps entry");
     // The window with what it finds: the folders of the installation.
-    if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
+    if (const char* folder = shots_folder())
         check(run(STARTOPIA_SETUP, "/shot \"" + std::string(folder) + "/setup.bmp\"" + test) == 0, "picture");
 
     // As Windows does from the apps list: the installed copy removes itself; the player's settings stay.

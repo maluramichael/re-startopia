@@ -22,6 +22,7 @@
 #include "platform/settings.h"
 #include "re/launcher/command.h"
 #include "re/launcher/system.h"
+#include "shots.h"
 #include "stand_in_game.h"
 #include "startopia.h"
 
@@ -345,7 +346,7 @@ RE_TEST_DATA(launcher_starts_the_game) {
           "launcher -play");
     check(read_text(shot).compare(0, 2, "BM") == 0, "the game drew a picture");
     check(stored(ini, "language") == "German", "the choice is kept");
-    if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
+    if (const char* folder = shots_folder())
         for (const std::string tab : {"", "game", "picture", "controls", "autopilot", "workshop"}) {
             std::vector<std::string> args = {"-data", dir, "-size", "960x640"};
             if (!tab.empty()) args.insert(args.end(), {"-tab", tab});

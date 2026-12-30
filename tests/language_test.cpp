@@ -1,6 +1,5 @@
 // The languages of the installation: every one plays, whatever text files it lacks.
 #include <cstdio>
-#include <cstdlib>
 #include <regex>
 #include <set>
 #include <string>
@@ -9,10 +8,10 @@
 
 #include "core/bytes.h"
 #include "formats/text.h"
-#include "gfx/bmp.h"
 #include "menu/front_end.h"
 #include "menu/own_text.h"
 #include "platform/files.h"
+#include "shots.h"
 #include "station_play.h"
 #include "world/cv.h"
 #include "world/panel.h"
@@ -112,8 +111,7 @@ RE_TEST_DATA(options_language_manual_credits) {
         if (front.language() == "German") check(front.text("General.Yes") != quit, "the menu is in German");
         Image picture;
         front.draw(picture);
-        if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
-            check(write_bmp(std::string(folder) + "/options_" + front.language() + ".bmp", picture), "write");
+        keep_shot("options_" + front.language(), picture, "write");
     }
     check(front.language() == "English" && front.text("General.Yes") == quit, "once round");
     manual();

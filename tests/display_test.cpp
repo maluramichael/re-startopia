@@ -11,7 +11,6 @@
 
 #include <re/test.h>
 
-#include "gfx/bmp.h"
 #include "gfx/layout.h"
 #include "gfx/renderer.h"
 #include "menu/front_end.h"
@@ -19,6 +18,7 @@
 #include "platform.h"
 #include "platform/settings.h"
 #include "platform/window.h"
+#include "shots.h"
 #include "station_play.h"
 
 using namespace startopia;
@@ -55,8 +55,7 @@ Image drawn(Renderer* renderer, const Frame& frame, const Size& size) {
 }
 
 void write(const Image& picture, const std::string& name) {
-    if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
-        check(write_bmp(std::string(folder) + "/" + name + ".bmp", picture), "write " + name);
+    keep_shot(name, picture, "write " + name);
 }
 
 // How much of a rectangle stayed black, 0 to 1.
@@ -376,7 +375,7 @@ RE_TEST_DATA(display_resolutions) {
     check(station.world.buffer.size() == 3, "three crates in the buffer");
 
     for (const Size& size : kSizes) {
-        if (size.h != 1080 && !std::getenv("STARTOPIA_SHOTS")) continue;
+        if (size.h != 1080 && !shots_folder()) continue;
         const std::string at = name_of(size);
         Window window("test", size.w, size.h, true);
         std::string why;

@@ -12,10 +12,10 @@
 
 #include <re/test.h>
 
-#include "gfx/bmp.h"
 #include "menu/front_end.h"
 #include "platform.h"
 #include "platform/files.h"
+#include "shots.h"
 #include "station_play.h"
 #include "world/hand.h"
 #include "world/mission_run.h"
@@ -280,8 +280,7 @@ public:
         const std::optional<std::array<int, 5>> look = script.take_camera();
         if (look) camera_.glide_to(*look);
         for (int i = 0; i < 300; ++i) camera_.tick({});
-        const char* folder = std::getenv("STARTOPIA_SHOTS");
-        if (!folder) return;
+        if (!shots_folder()) return;
         scene_.place(hand_.rooms(world), world.portables, world.litter(), world.span(Deck::kSub));
         scene_.guard(security(world, 0));
         Frame frame;
@@ -291,7 +290,7 @@ public:
         panel.draw(world, script, frame.layers);
         Image picture(layout_.width, layout_.height);
         compose(frame, picture);
-        check(write_bmp(std::string(folder) + "/" + name + ".bmp", picture), "write " + name);
+        keep_shot(name, picture, "write " + name);
     }
 
     // The README's wide view of the running station (tools/shots.py), without a message window.
@@ -316,8 +315,7 @@ public:
 private:
     void view(const World& world, MissionRun& script, MissionPanel& panel, const Camera& camera,
               const std::string& name) {
-        const char* folder = std::getenv("STARTOPIA_SHOTS");
-        if (!folder) return;
+        if (!shots_folder()) return;
         scene_.place(hand_.rooms(world), world.portables, world.litter(), world.span(Deck::kSub));
         scene_.guard(security(world, 0));
         Frame frame;
@@ -327,7 +325,7 @@ private:
         panel.draw(world, script, frame.layers);
         Image picture(layout_.width, layout_.height);
         compose(frame, picture);
-        check(write_bmp(std::string(folder) + "/" + name + ".bmp", picture), "write " + name);
+        keep_shot(name, picture, "write " + name);
     }
 
     StationScene scene_;
@@ -576,8 +574,7 @@ RE_TEST_DATA(mission_panel_moves_the_camera) {
     const auto shot = [&](const char* name) {
         Image out(kSceneWidth, kSceneHeight);
         compose(station.view(*station.clock, true), out);
-        if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
-            check(write_bmp(std::string(folder) + "/" + name + ".bmp", out), "write");
+        keep_shot(name, out, "write");
         return out;
     };
     const auto at = [&](const Rect& r, int down = 0) { station.point(r.x + r.w / 2, r.y + r.h / 2 + down); };
@@ -646,8 +643,7 @@ RE_TEST_DATA(mission_crate_window_opens_the_crate) {
     const auto shot = [&](const char* name) {
         Image out(kSceneWidth, kSceneHeight);
         compose(station.view(*station.clock, true), out);
-        if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
-            check(write_bmp(std::string(folder) + "/" + name + ".bmp", out), "write");
+        keep_shot(name, out, "write");
     };
     run(2);
     World& world = station.world;

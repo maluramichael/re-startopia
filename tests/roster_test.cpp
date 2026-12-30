@@ -7,8 +7,8 @@
 
 #include <re/test.h>
 
-#include "gfx/bmp.h"
 #include "gfx/raster.h"
+#include "shots.h"
 #include "station_play.h"
 #include "world/projection.h"
 
@@ -55,8 +55,7 @@ struct Player {
         while (station.script.shown()) station.script.tick(station.world);
         Image out(kSceneWidth, kSceneHeight);
         compose(station.view(*station.clock, true), out);
-        if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
-            check(write_bmp(std::string(folder) + "/" + name + ".bmp", out), "write");
+        keep_shot(name, out, "write");
         return out;
     }
 };

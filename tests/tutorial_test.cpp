@@ -2,15 +2,14 @@
 // gets them. With STARTOPIA_SHOTS each new panel leaves a picture.
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
 #include <optional>
 #include <set>
 #include <string>
 
 #include <re/test.h>
 
-#include "gfx/bmp.h"
 #include "gfx/raster.h"
+#include "shots.h"
 #include "station_play.h"
 
 using namespace startopia;
@@ -66,11 +65,10 @@ struct Play {
     }
 
     void shot(const std::string& name) {
-        const char* folder = std::getenv("STARTOPIA_SHOTS");
-        if (!folder) return;
+        if (!shots_folder()) return;
         Image out(kSceneWidth, kSceneHeight);
         compose(station.view(*station.clock, true), out);
-        check(write_bmp(std::string(folder) + "/" + name + ".bmp", out), "write");
+        keep_shot(name, out, "write");
     }
 
     const PortablePlacement* crate(const std::string& type) {

@@ -1,7 +1,6 @@
 // The brig, its guards and what they are for: convicts, bombs and assassins, with the game's own numbers. With
 // STARTOPIA_SHOTS the moments leave a picture.
 #include <algorithm>
-#include <cstdlib>
 #include <memory>
 #include <optional>
 #include <string>
@@ -9,8 +8,8 @@
 
 #include <re/test.h>
 
-#include "gfx/bmp.h"
 #include "gfx/frame.h"
+#include "shots.h"
 #include "world/mission_run.h"
 #include "world/save.h"
 #include "world/station.h"
@@ -82,8 +81,7 @@ struct Prison {
     // Seen from above and in front of a cell of the floor.
     void picture(const std::string& name, float x, float y, float height = 1500, int pitch = 330,
                  const std::vector<Ghost>& ghosts = {}) {
-        const char* folder = std::getenv("STARTOPIA_SHOTS");
-        if (!folder) return;
+        if (!shots_folder()) return;
         if (!scene) scene = std::make_unique<StationScene>(dir, start);
         std::vector<RoomPlacement> rooms;
         for (const Room& r : world.rooms()) rooms.push_back(r.at);
@@ -97,7 +95,7 @@ struct Prison {
         frame.triangles = scene->view(camera, world.round() / 6.0, true, ghosts, figures(world, 0));
         Image out(kSceneWidth, kSceneHeight);
         compose(frame, out);
-        check(write_bmp(std::string(folder) + "/" + name + ".bmp", out), "write " + name);
+        keep_shot(name, out, "write " + name);
     }
 
     const std::string dir;
