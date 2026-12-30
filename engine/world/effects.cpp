@@ -148,6 +148,37 @@ std::array<std::array<int, 3>, kSparkRounds + 1> spark_colours() {
     return out;
 }
 
+// What leaves a bar's counter, three a round (the exe, 0x608E30 and 0x609190 alike): up, a little to one side, and
+// faster and faster along the ring. Each lives so many rounds and grows by `growth` a round; look(random, age) gives
+// its colour. assumption: the original's particle size is the width, and a round is its step.
+template <class Look>
+void rise_from_counter(const Camera& camera, const Vec3& mouth, float round, int rounds, float growth, const Look& look,
+                       const Image* picture, std::vector<Triangle>& out) {
+    constexpr int kBorn = 3;
+    constexpr float kRadian = kPi / 1024;  // of the angle's 2048 units a turn
+    const int now = static_cast<int>(round);
+    for (int born = std::max(0, now - rounds + 1); born <= now; ++born) {
+        const float age = round - static_cast<float>(born);
+        Random random{static_cast<uint32_t>(born) * 2654435761u + static_cast<uint32_t>(mouth.x + mouth.y)};
+        for (int i = 0; i < kBorn; ++i) {
+            const std::array<float, 3> colour = look(random, age);
+            // As the original has them: x along the ring, then up (negative) and across.
+            float vx = static_cast<float>(-4 - random.next(7)), up = static_cast<float>(-16 - random.next(7));
+            const float tip = static_cast<float>(random.next(127) - 63) * kRadian,
+                        lean = static_cast<float>(random.next(127) - 63) * kRadian;
+            const float turned = up * std::sin(tip) + vx * std::cos(tip);
+            up = up * std::cos(tip) - vx * std::sin(tip), vx = turned;
+            const float across = -up * std::sin(lean);
+            up *= std::cos(lean);
+            if (colour == std::array<float, 3>{}) continue;
+            const float steps = age + 0.5f, drift = age * std::max(0.0f, age - 1);
+            sprite(seen_from(camera,
+                             {mouth.x + vx * steps - drift, mouth.y + across * steps, mouth.z + up * steps}),
+                   12.5f * std::pow(growth, age), colour, picture, out);
+        }
+    }
+}
+
 }  // namespace
 
 void draw_cone(const Camera& camera, const Cone& cone, const std::array<float, 3>& colour, const Image* picture,
@@ -596,34 +627,15 @@ void Effects::laser(const Camera& camera, const Vec3& from, const Vec3& to, floa
         clip_and_project({lit[i], lit[j], lit[k]}, glow_, out, true);
 }
 
-// assumption: the original's picture of an explosion, growing to the reach of the bomb while it fades, over a flash.
-// The exe, 0x44F0A0 and 0x608E30: three grey puffs a round leave the counter, up and a little to one side, faster and
-// faster, a tenth larger and darker every round. assumption: its particle size is the width, and a round is its step.
+// The exe, 0x44F0A0 and 0x608E30: grey, darker every round.
 void Effects::steam(const Camera& camera, const Vec3& mouth, float round, std::vector<Triangle>& out) const {
-    constexpr int kBorn = 3, kLongest = 18, kFade = 5;
-    constexpr float kRadian = 3.14159265f / 1024;  // of the angle's 2048 units a turn
-    const int now = static_cast<int>(round);
-    for (int born = std::max(0, now - kLongest); born <= now; ++born) {
-        const float age = round - static_cast<float>(born);
-        Random random{static_cast<uint32_t>(born) * 2654435761u + static_cast<uint32_t>(mouth.x + mouth.y)};
-        for (int i = 0; i < kBorn; ++i) {
-            const int grey = 0x4C + random.next(15);
-            // As the original has them: x along the ring, then up (negative) and across.
-            float vx = static_cast<float>(-4 - random.next(7)), up = static_cast<float>(-16 - random.next(7));
-            const float tip = static_cast<float>(random.next(127) - 63) * kRadian,
-                        lean = static_cast<float>(random.next(127) - 63) * kRadian;
-            const float turned = up * std::sin(tip) + vx * std::cos(tip);
-            up = up * std::cos(tip) - vx * std::sin(tip), vx = turned;
-            const float across = -up * std::sin(lean);
-            up *= std::cos(lean);
-            const float left = static_cast<float>(grey) - kFade * age;
-            if (left <= 0) continue;
-            const float steps = age + 0.5f, shade = left / 255;
-            sprite(seen_from(camera, {mouth.x + vx * steps, mouth.y + across * steps,
-                                      mouth.z + up * steps - age * std::max(0.0f, age - 1)}),
-                   12.5f * std::pow(1.1f, age), {shade, shade, shade}, smoke_, out);
-        }
-    }
+    static constexpr int kLongest = 19, kFade = 5;
+    const auto grey = [](Random& random, float age) {
+        const int first = 0x4C + random.next(15);
+        const float shade = std::max(0.0f, static_cast<float>(first) - kFade * age) / 255;
+        return std::array<float, 3>{shade, shade, shade};
+    };
+    rise_from_counter(camera, mouth, round, kLongest, 1.1f, grey, smoke_, out);
 }
 
 // The exe, 0x411AE0 and 0x4F9110: while the leaves of a forced bulkhead start to part, four times a round one chance in
@@ -697,6 +709,7 @@ void Effects::wrath(const Camera& camera, const Vec3& ground, float height, floa
     }
 }
 
+// assumption: the original's picture of an explosion, growing to the reach of the bomb while it fades, over a flash.
 void Effects::blast(const Camera& camera, const Vec3& place, float age, std::vector<Triangle>& out) const {
     if (age < 0 || age >= kBlastRounds) return;
     const float done = age / kBlastRounds, left = 1 - done;
