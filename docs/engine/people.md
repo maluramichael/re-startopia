@@ -35,7 +35,7 @@ Tasten 1 und 2, die Deckknöpfe und die Ringe der Karte wechseln das Deck; das S
 | Regel | Beleg |
 | --- | --- |
 | Peeps und Scuzzer wechseln das Deck an einem Lift. Sie sind sofort drüben und kommen mit einer halben Drehung heraus. Auf dem neuen Deck erscheinen sie 16 Runden lang und tun so lange nichts, auf dem alten verschwinden sie 32 Runden lang | Exe `0x4638E0`, `0x423AB0`, `0x5CBA90`, `0x5CC0B0` |
-| Verzerrung der Fahrenden (`station.cpp`, `suck`): nach oben wird die Figur zum Faden in die Länge gezogen, nach unten in den Boden gesaugt, beim Ankommen rückwärts; der verzerrte Teil wird dunkel. Der Ton der Fahrt fehlt | Exe `0x5CC200` |
+| Verzerrung der Fahrenden (`station_mesh.cpp`, `suck`): nach oben wird die Figur zum Faden in die Länge gezogen, nach unten in den Boden gesaugt, beim Ankommen rückwärts; der verzerrte Teil wird dunkel. Der Ton der Fahrt fehlt | Exe `0x5CC200` |
 | Ein Raum auf dem anderen Deck gilt als um `ROOM_SCORE_DISTANCE_FOR_CHANGE_DECK` Felder weiter entfernt | Tuningdatei; die Bewertung der Räume im Original (`0x433A00`) hat mehr Glieder |
 | Hotels: zwei Gäste im Motel, je drei in Space Inn und Palace, `MOOD_INC_HOTEL_ONE`, `_TWO` oder `_THREE` je Sekunde, bis der Schlaf voll ist. Wo die Zeile einer Rasse keinen Schlaf bringt (Gem Slug im Motel), geht niemand von ihr hin; das Original bewertet so ein Haus mit null | Exe `0x45F850`, `0x4600C0`, `0x784C1C`; Moods-Datei |
 | Tür des Space Inn: eine runde Schale, die sich um 180 Grad um ihre Achse dreht. Tür des Palace: zwei Flügel, die um ihre Breite zur Seite fahren. Beide haben 4 Fenster und 4 Abteile. Angenommen: wo der Gast hinläuft (aus den Meshes) | Exe `0x625D10`, `0x626230` |
