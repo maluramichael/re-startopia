@@ -1,7 +1,12 @@
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
+#include <map>
+#include <optional>
 #include <string>
 
 #include <re/test.h>
@@ -2080,4 +2085,330 @@ RE_TEST_DATA(station_furniture_stands_free_and_refuses) {
     world.buffer.push_back({"junk", "", 0, 0, Deck::kSub, 0});
     check(!click(6.5f, 21.5f) && world.rooms().size() == rooms + 1, "no place in the buffer");
     check(told() == Keys{"general_Patternbufferfull"} && panel.noted() == "Your pattern buffer is full.", "full");
+}
+
+namespace {
+
+// What StationScene::view makes of a scene, every triangle in its order: a picture can hide that two have changed
+// places, this cannot.
+struct Digest {
+    size_t triangles = 0;
+    uint64_t hash = 0xCBF29CE484222325u;  // FNV-1a
+
+    void add(uint32_t bits) {
+        for (int shift = 0; shift < 32; shift += 8) hash = (hash ^ (bits >> shift & 255)) * 0x100000001B3u;
+    }
+    void add(float value) {
+        uint32_t bits;
+        static_assert(sizeof bits == sizeof value);
+        std::memcpy(&bits, &value, sizeof bits);
+        add(bits);
+    }
+};
+
+Digest digest(const std::vector<Triangle>& triangles) {
+    Digest out;
+    out.triangles = triangles.size();
+    std::map<const Image*, uint32_t> textures;  // numbered as they come, an address is another one in every run
+    for (const Triangle& t : triangles) {
+        for (const RasterVertex& v : t.v) {
+            for (const float value : {v.x, v.y, v.depth, v.q, v.u, v.v}) out.add(value);
+            for (const float light : v.light) out.add(light);
+        }
+        out.add(textures.emplace(t.texture, static_cast<uint32_t>(textures.size())).first->second);
+        out.add(static_cast<uint32_t>(t.blend) | static_cast<uint32_t>(t.deep) << 1);
+    }
+    return out;
+}
+
+// A world, its scene and a camera. Nothing in it reads the clock: the time is that of the world's round.
+struct Staged {
+    static constexpr float kShare = 0.6f;  // of the next round that has passed
+
+    World world;
+    StationScene scene;
+    Deck deck;
+    Camera camera;
+
+    Staged(const std::string& dir, int mission, const MissionStart& start, Deck shown = Deck::kSub)
+        : world(dir, mission, start), scene(dir, start), deck(shown) {
+        world.lock(deck, false);
+        world.energy.stored = 100000;
+    }
+    void add(const RoomPlacement& room) { world.add_room(room, room_footprint(room)); }
+    void step(int rounds) {
+        for (int i = 0; i < rounds; ++i) world.step();
+    }
+    double seconds() const { return (world.round() + kShare) / double{World::kRoundsPerSecond}; }
+    // Looks down on a cell from so far off, with everything that happens in the world handed to the scene.
+    void look_at(float x, float y, float far_off) {
+        camera.position = {x * kCellSize, y * kCellSize + 0.7f * far_off, -far_off};
+        camera.pitch = 300;
+        std::vector<RoomPlacement> rooms;
+        for (const Room& room : world.rooms()) rooms.push_back(room.at);
+        scene.place(rooms, world.portables, world.litter(), world.span(deck), false, deck, world.span(deck));
+        scene.work(recyclers(world, kShare));
+        scene.treat(medidroids(world, kShare, deck));
+        scene.sort(cargo_holds(world, kShare, deck));
+        scene.unpack(crate_poses(world, kShare, deck));
+        scene.occupy(occupancies(world, kShare, deck));
+        scene.dance(discos(world, kShare, deck));
+        scene.raise(rises(world, deck));
+        scene.guard(security(world, kShare, deck));
+        scene.steam(counter_steams(world, deck), static_cast<float>(world.round()) + kShare);
+    }
+    Digest seen(const std::vector<Ghost>& ghosts = {}, Aim* aim = nullptr) const {
+        return digest(
+            scene.view(camera, seconds(), true, ghosts, figures(world, kShare, deck), world.price_tags(), aim));
+    }
+};
+
+Digest rooms_and_scuzzers(const std::string& dir) {
+    Staged s(dir, 1, load_mission(dir, 1));
+    s.add({"port", 8, 7, Deck::kSub, 0});
+    s.add({"berth", 1, 6, Deck::kSub, 0, 5, 5, {{"door", 3, 6, 0}, {"bunk", 1, 9, 2}, {"bunk", 2, 9, 2}}});
+    s.world.buffer.push_back({"scutter_crate", "1", 0, 0, Deck::kSub, 0});
+    check(s.world.unpack(s.world.buffer.size() - 1, 8, 12, Deck::kSub, 0), "a scuzzer");
+    s.world.drop_litter(Deck::kSub, 8, 14);
+    s.step(300);
+    s.look_at(8, 12, 2300);
+    // The pointer rests on the port, with the green corners around it.
+    Aim aim{410, 140, true, std::nullopt};
+    const Digest out = s.seen({}, &aim);
+    check(aim.thing.has_value(), "the pointer finds the port");
+    return out;
+}
+
+Digest blueprints(const std::string& dir) {
+    Staged s(dir, 1, load_mission(dir, 1));
+    s.look_at(8, 8, 2300);
+    const RoomPlacement port{"port", 8, 7, Deck::kSub, 0};
+    RoomPlacement berth{"berth", 1, 5, Deck::kSub, 0, 5, 5};
+    Ghost red{8, 7, 4, 4, false, Ghost::kPlan, port, {{8, 10}, {9, 10}}};
+    red.arrows = 2 | 4;
+    const Ghost confirmed{1, 5, 5, 5, true, Ghost::kConfirmed, berth};
+    berth.fittings = {{"bunk", 3, 5, 0}};
+    return s.seen({red, confirmed, {3, 5, 1, 2, true, Ghost::kPiece, berth}});
+}
+
+// One site before the work and one in each third of it, and a berth, whose furniture stays a blueprint.
+Digest building_sites(const std::string& dir) {
+    Staged s(dir, 1, load_mission(dir, 1));
+    std::vector<RoomPlacement> rooms{
+        {"port", 1, 2, Deck::kSub, 0},
+        {"port", 6, 2, Deck::kSub, 0},
+        {"port", 11, 2, Deck::kSub, 0},
+        {"port", 1, 7, Deck::kSub, 0},
+        {"berth", 6, 7, Deck::kSub, 0, 5, 5, {{"door", 8, 7, 0}, {"bunk", 6, 10, 2}, {"bunk", 7, 10, 2}}}};
+    for (RoomPlacement& room : rooms) room.stage = 0;
+    s.look_at(8, 7, 2500);
+    s.scene.place(rooms, {}, {});
+    s.scene.raise({{1, 2, 0}, {6, 2, 0.16f}, {11, 2, 0.5f}, {1, 7, 0.85f}, {6, 7, 0.5f}});
+    return s.seen();
+}
+
+Digest open_crate(const std::string& dir) {
+    Staged s(dir, 1, load_mission(dir, 1));
+    s.world.add_portable({"hard_plan_crate", "port", 8, 10, Deck::kSub, 0});
+    s.step(60);
+    s.world.hold_open(&s.world.portables.back());
+    s.step(6);
+    check(s.world.crate_shows().size() == 1, "the crate is open");
+    s.look_at(8, 10, 900);
+    return s.seen();
+}
+
+Digest beamed_in(const std::string& dir) {
+    Staged s(dir, 1, load_mission(dir, 1));
+    s.step(60);
+    s.world.add_portable({"hard_plan_crate", "port", 8, 10, Deck::kSub, 0});
+    s.step(4);
+    s.look_at(8, 10, 900);
+    return s.seen();
+}
+
+// Every plant on the land, one withering and one to be harvested, a temple with half its stones that comes down in the
+// wrath of Zedem, and meteors.
+Digest bio_deck(const std::string& dir) {
+    Staged s(dir, 1, load_mission(dir, 1), Deck::kBio);
+    s.scene.ground(&s.world.land());
+    s.add({"temple", 2, 14, Deck::kBio, 0});
+    const auto on_land = [&](float x, float y) {
+        return Vec3{x * kCellSize, y * kCellSize, -ground_height(s.world.land(), x * kCellSize, y * kCellSize)};
+    };
+    s.look_at(8, 16, 4000);
+    std::vector<PlantPose> plants;
+    for (int type = 0; type < kPlantTypes; ++type) {
+        const int column = type % 7, row = type / 7;
+        PlantPose p;
+        p.at = on_land(1.5f + 2 * column, 4.5f + 3 * row);
+        p.type = type, p.size = 0.7f, p.heading = 300 * type, p.grown = 0.4f;
+        p.state = type == 4 ? 1.5f : 0.0f, p.harvest = type == 8;
+        plants.push_back(p);
+    }
+    s.scene.plant(plants);
+    Temple temple;
+    temple.stones = 0x3F, temple.height[5] = 200, temple.descent = 300;
+    temple.wrath = 100, temple.wrath_height = 900, temple.wrath_at = {8, 20};
+    s.scene.shrine(temple);
+    Vec3 falling = on_land(12, 10);
+    falling.z -= 1500;
+    s.scene.sky({{{falling, 20, 5}}, {{on_land(4, 12), 2.5f, 6}}, {{on_land(10, 13), 6, 7}}});
+    return s.seen();
+}
+
+void add_guests(World& world) {
+    for (const char* race : {"salt_hog", "grey", "gor", "siren", "targ", "karmarama"}) {
+        Guest who;
+        who.race = race;
+        who.needs.fill(kNeedMost);
+        who.needs[kFun] = 100, who.needs[kDrunkness] = 0;
+        who.at = {{world.span(Deck::kSub).first_cell() + 14, 20}};
+        world.add_peep(who);
+    }
+}
+
+// The cocktail bar with its pianist, the rough bar with the steam over its counter, and their guests.
+Digest bars(const std::string& dir) {
+    Staged s(dir, 7, load_mission(dir, 7), Deck::kMid);
+    const int x = s.world.span(Deck::kMid).first_cell() + 3;
+    int y = 4;
+    for (const std::string type : {"cocktail_bar", "rough_bar"}) {
+        s.add({type,
+               x,
+               y,
+               Deck::kMid,
+               0,
+               10,
+               8,
+               {{"door", x + 4, y + 7, 2}, {type + "_bar", x + 3, y + 4, 0}, {type + "_table", x + 8, y + 3, 0}}});
+        y += 10;
+    }
+    add_guests(s.world);
+    const auto seated = [&] {
+        const auto& peeps = s.world.peeps();
+        return std::any_of(peeps.begin(), peeps.end(),
+                           [&](const Peep& p) { return p.job == Peep::Job::kUse && s.world.seated(p); });
+    };
+    for (int i = 0; i < 3000 && !seated(); ++i) s.step(1);
+    check(seated() && counter_steams(s.world, Deck::kMid).size() == 1, "a guest drinks, a counter steams");
+    s.look_at(static_cast<float>(x) + 5, 12, 3000);
+    return s.seen();
+}
+
+Digest disco(const std::string& dir) {
+    Staged s(dir, 7, load_mission(dir, 7), Deck::kMid);
+    const int x = s.world.span(Deck::kMid).first_cell() + 4;
+    s.add({"disco", x, 8, Deck::kMid, 0, 8, 8, {{"door", x + 3, 15, 2}}});
+    add_guests(s.world);
+    const auto dancing = [&] {
+        const auto& peeps = s.world.peeps();
+        return std::any_of(peeps.begin(), peeps.end(),
+                           [&](const Peep& p) { return p.job == Peep::Job::kUse && s.world.dancing(p); });
+    };
+    for (int i = 0; i < 3000 && !dancing(); ++i) s.step(1);
+    check(dancing() && discos(s.world, 0, Deck::kMid).at(0).playing, "somebody dances under the lights");
+    s.look_at(static_cast<float>(x) + 4, 12, 2300);
+    return s.seen();
+}
+
+// The rooms with parts that move and the light effects, each in a pose of its own: no game has them all at one moment.
+Digest every_pose(const std::string& dir) {
+    Staged s(dir, 1, load_mission(dir, 1));
+    s.look_at(14, 14, 4500);
+    const std::vector<RoomPlacement> rooms{
+        {"cargo_bay", 4, 0, Deck::kSub, 0},
+        {"hotel_one", 9, 3, Deck::kSub, 0},
+        {"hotel_two", 13, 3, Deck::kSub, 0},
+        {"hotel_three", 18, 3, Deck::kSub, 0},
+        {"viewing_gallery", 24, 0, Deck::kSub, 0},
+        {"lavotron", 1, 8, Deck::kSub, 0},
+        {"sick_bay", 4, 8, Deck::kSub, 0, 5, 5, {{"door", 6, 12, 2}, {"health_charts", 6, 9, 0}}},
+        {"brig", 10, 11, Deck::kSub, 0, 6, 6, {{"cell", 11, 12, 0}, {"cell", 13, 12, 0}}},
+        {"recycler", 1, 15, Deck::kSub, 0},
+        {"collector", 19, 14, Deck::kSub, 1}};
+    // Two segments, the bulkhead between them half open.
+    s.scene.place(rooms, {}, {}, Span{0, 2, 1, 900});
+    s.scene.occupy({{9, 3, 1, 0.3f}, {13, 3, 2, 0.5f}, {18, 3, 5, 0.7f}, {1, 8, 1, 0}, {24, 0, 0, 440}});
+    HoldPose hold;
+    hold.x = 4, hold.y = 0, hold.droid = {46, -200, -100}, hold.turn = 300, hold.barrier = 200, hold.reach = 40;
+    hold.carried = "junk_crate", hold.handed = "scutter_crate";
+    s.scene.sort({hold});
+    MedidroidPose droid;
+    droid.x = 6, droid.y = 9, droid.at = {1650, 2500, -300}, droid.left = 150;
+    droid.patient = {1650, 2800, 0}, droid.height = 300, droid.radius = 60;
+    s.scene.treat({droid});
+    RecyclerPose arm;
+    arm.x = 1, arm.y = 15, arm.units = 200, arm.doors = {63, 30, 0, 0}, arm.angles = arm.aimed = {300, 100, 50};
+    arm.glow = 0.9f, arm.collector = room_position(rooms.back()), arm.since = 5;
+    s.scene.work({arm});
+    SecurityPose police;
+    police.cells = {{rooms[7].fittings[0], 0.4f, ""}, {rooms[7].fittings[1], 0, "mugshot03"}};
+    police.fields = {{10, 11, 6, 6}};
+    police.shots = {{{2000, 4800, -200}, {3000, 4900, -200}, 1.5f, 0.8f, 1}};
+    police.blasts = {{{3000, 4900, 0}, 4}};
+    police.razed = {{{4600, 5000, 0}, 500, 5}};
+    police.forced = {{0, 400, 20.6f}};
+    s.scene.guard(police);
+    AnalyserPose analyser;
+    analyser.x = 17, analyser.y = 12, analyser.bright = 1, analyser.round = 40, analyser.since = 5;
+    analyser.until = 40, analyser.name = "PORT", analyser.found = 0.5f;
+    s.scene.analyse({analyser});
+    s.scene.range({{{2300, 4700, 0}, 900, {0.2f, 0.9f, 0.2f}}});
+
+    std::vector<Figure> all;
+    for (int model = 0; model < Figure::kModels; ++model) {
+        const int column = model % 9, row = model / 9;
+        Figure f;
+        f.model = static_cast<Figure::Model>(model);
+        f.position = {(9.5f + 1.2f * column) * kCellSize, (19.5f + 2 * row) * kCellSize, 0};
+        f.heading = 200 * model;
+        all.push_back(f);
+    }
+    all[Figure::kScuzzer].crate = "scutter_crate";
+    all[Figure::kSaltHog].disease = 3, all[Figure::kSaltHog].strength = 0.8f;
+    all[Figure::kGrey].burst = 4;
+    all[Figure::kTarg].suck = 400, all[Figure::kTarg].ride = Figure::kArrivesDown;
+    all[Figure::kZedem].marked = 400, all[Figure::kZedem].restless = 0.5f;
+    all[Figure::kGor].badge = 400, all[Figure::kGor].side = 1;
+    all[Figure::kSiren].since = 0.4f;
+    all[Figure::kTurakken].beat = 0.3f;
+    all[Figure::kPianist].take = "play";
+    all[Figure::kColumn].take = "fire", all[Figure::kColumn].since = 0.2f;
+    return digest(s.scene.view(s.camera, 137.92, true, {}, all, {{-500, 6.5f, 14, 820}, {500, 9.5f, 14, 815}}));
+}
+
+}  // namespace
+
+// For a change that must not move a triangle: tools/same_shots.py compares the file of before and after. No digest is
+// kept here, another compiler rounds in another way.
+RE_TEST_DATA(station_scene_digest) {
+    constexpr struct {
+        const char* name;
+        Digest (*make)(const std::string& dir);
+    } kScenes[] = {{"rooms_and_scuzzers", rooms_and_scuzzers},
+                   {"blueprints", blueprints},
+                   {"building_sites", building_sites},
+                   {"open_crate", open_crate},
+                   {"beamed_in", beamed_in},
+                   {"bio_deck", bio_deck},
+                   {"bars", bars},
+                   {"disco", disco},
+                   {"every_pose", every_pose}};
+    std::string lines;
+    for (const auto& scene : kScenes) {
+        const Digest first = scene.make(game_dir + "/app"), again = scene.make(game_dir + "/app");
+        check(first.triangles > 1000, std::string(scene.name) + " has triangles");
+        check(first.triangles == again.triangles && first.hash == again.hash,
+              std::string(scene.name) + " is the same twice");
+        char line[100];
+        std::snprintf(line, sizeof line, "%-20s %7u %016llx\n", scene.name, static_cast<unsigned>(first.triangles),
+                      static_cast<unsigned long long>(first.hash));
+        lines += line;
+    }
+    if (const char* folder = shots_folder()) {
+        std::ofstream file(std::string(folder) + "/scene_digest.txt", std::ios::binary);
+        file << lines;
+        check(file.good(), "write scene_digest.txt");
+    }
 }
