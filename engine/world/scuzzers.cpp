@@ -543,6 +543,20 @@ void World::use(size_t room) {
     wear = std::min(kWearMost, wear + data_.number("FURNITURE_DETERIORATION_RATE"));
 }
 
+// The exe, 0x46F860.
+void World::draw_fault(Room& room) {
+    if (room.fault_wait > 0) {
+        --room.fault_wait;
+    } else if (!room.working()) {
+        room.faulty = false, room.fault_wait = 20;
+    } else {
+        // In percent. No mission file names it, 50 is the exe's own.
+        const auto cutoff = static_cast<int>(tuned_real("ROOM_DAMAGE_CUTOFF", 50) * 655.36f);
+        room.faulty = room.wear >= cutoff && fault_.next() < room.wear / 2;
+        room.fault_wait = 600 + fault_.next(0x3FF);
+    }
+}
+
 void World::drop_litter(Deck deck, int x, int y) {
     if (!span(deck).has(segment_of(x)) || y < 0 || y >= kDeep || room_at(deck, x, y)) return;
     litter_.push_back({++numbers_, deck, x, y});

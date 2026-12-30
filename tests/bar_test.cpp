@@ -179,6 +179,32 @@ RE_TEST_DATA(a_drunk_sleeps_it_off_at_the_table) {
     check(world.peep(guest)->needs[kDrunkness] < 500, "once it has slept it off");
 }
 
+// The class data gives 2 of the mind a second in a sound bar and takes 5 in a faulty one.
+RE_TEST_DATA(a_faulty_bar_spoils_the_mood) {
+    StationPlay play(game_dir + "/app", 7, false, "English", 3u);
+    World& world = play.world;
+    world.lock(Deck::kMid, false);
+    const RoomPlacement plan = planned(world, "beer_bar");
+    world.add_room(plan, room_footprint(plan));
+    const size_t index = world.rooms().size() - 1;
+    const int guest = add_guest(world, "salt_hog");
+    int sound = 0;
+    for (const bool faulty : {false, true}) {
+        while (faulty && world.rooms()[index].wear < 60000) world.use(index);
+        const auto content = [&] {
+            Peep& p = *world.peep(guest);
+            p.needs.fill(kNeedMost), p.needs[kFun] = 100, p.needs[kDrunkness] = 0;
+            return drinking(world, guest) && world.rooms()[index].faulty == faulty;
+        };
+        check(step_until(world, 6000, content), faulty ? "it drinks in a faulty bar" : "it drinks in a sound bar");
+        world.peep(guest)->needs[kMind] = 5000;
+        step_until(world, World::kRoundsPerSecond, [] { return false; });
+        const int mind = world.peep(guest)->needs[kMind];
+        if (faulty) check(mind == sound - 7, "the mind goes to " + std::to_string(mind));
+        sound = mind;
+    }
+}
+
 RE_TEST_DATA(the_pianist_plays_and_the_counters_steam_while_the_bar_works) {
     for (const std::string type : {"cocktail_bar", "rough_bar", "beer_bar"}) {
         StationPlay play(game_dir + "/app", 7, false, "English", 3u);

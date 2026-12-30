@@ -84,6 +84,7 @@ Station | Criminals steal in shops | mission_2_criminals_shoplift
 Station | Motel door and windows, the lamp of the lavotron | mission_2_motel_doors_and_windows,mission_2_lavotron_lamp
 Station | Two and three star hotels with their doors and windows | mission_2_two_and_three_star_hotels
 Station | Rough, Cocktail and Beer Bar with counter, tables and drunk guests | bars_are_bought_built_and_serve_their_guests,a_drunk_sleeps_it_off_at_the_table
+Station | Worn rooms are faulty now and then: bad drinks, food poisoning | world_worn_rooms_are_faulty_now_and_then,a_faulty_bar_spoils_the_mood
 Station | Bars come alive: pianist droid, steam over the counters, their sounds | the_pianist_plays_and_the_counters_steam_while_the_bar_works
 Station | Disco with dancing guests, flying DJ, lights and beat | a_disco_is_bought_built_and_danced_in
 Station | Every working room plays its loop sound | every_room_loop_of_the_game_is_in_the_table,a_room_loop_sounds_only_while_its_room_works

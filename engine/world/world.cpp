@@ -956,6 +956,7 @@ void World::run(Room& room) {
         }
     }
     room.power = std::max(0, std::min(255, room.power + (fed ? kPowerRate : -kPowerRate)));
+    draw_fault(room);
     if (room.at.type == "recycler") swing(room);
     if (room.at.type == "cocktail_bar") tell_pianist(room, round_);
 }

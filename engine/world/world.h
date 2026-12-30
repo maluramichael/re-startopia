@@ -159,6 +159,8 @@ struct Room {
     int next_second = 0, countdown = 0;  // energy node only: when it takes energy from the store
     int work = 0, work_needed = 0;       // what the scuzzers have built of it, and what that takes
     int wear = 0;                        // 0 to 65535, comes with use
+    bool faulty = false;                 // worn enough to serve badly, drawn anew every few minutes
+    int fault_wait = 0;                  // rounds until that is drawn again
     int uses = 0;                        // how often a peep or scuzzer has used it
     int price = -1;                      // what a visitor pays, set in its window; -1: the usual one of its type
     // Recycler and litter bin: the rubbish that waits in it, and the energy it is worth. Sick bay: treatments its
@@ -1024,6 +1026,7 @@ private:
     };  // from one cell to all others of its deck
 
     void run(Room& room);
+    void draw_fault(Room& room);
     // plants.cpp
     void grow();
     void harvest(const Plant& plant);
@@ -1311,6 +1314,7 @@ private:
     LevelRandom shelve_{kOracleLevelSeed + 6};  // for the shelf a crate gets, likewise
     LevelRandom sow_{kOracleLevelSeed + 7};     // for the plants and visits to the bio deck, likewise
     LevelRandom fight_{kOracleLevelSeed + 8};   // for combat, likewise
+    LevelRandom fault_{kOracleLevelSeed + 9};   // for faulty rooms, likewise
     std::vector<Plant> plants_;
     int revision_ = 0;
     std::vector<int> served_;  // indices into rooms_, in the order they get energy

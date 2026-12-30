@@ -57,6 +57,7 @@ bool World::eat(Peep& p, Room& room) {
     }
     if (best < 0) return false;
     --room.food[static_cast<size_t>(best)];
+    if (room.faulty) change(p, data_.mood("MOOD_INC_FOOD_POISONING", p.race));
     change(p, data_.mood(kSources[best].mood, p.race));
     return true;
 }

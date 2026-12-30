@@ -563,10 +563,8 @@ void World::feel(Peep& p) {
             change(p, data_.mood("MOOD_INC_WORK", p.race));
         else if (bar_room(room)) {
             if (seated(p)) {
-                // A damaged bar pours worse.
-                const bool damaged =
-                    rooms_[static_cast<size_t>(p.target)].wear > data_.number("ROOM_DETERIORATION_START");
-                change(p, data_.mood(damaged ? std::string(used->mood) + "_FAULTY" : used->mood, p.race));
+                const bool faulty = rooms_[static_cast<size_t>(p.target)].faulty;
+                change(p, data_.mood(faulty ? std::string(used->mood) + "_FAULTY" : used->mood, p.race));
                 if (p.act == Peep::kBarAsleep) change(p, data_.mood("MOOD_INC_RESTING", p.race));
             }
         } else if (room == "disco") {

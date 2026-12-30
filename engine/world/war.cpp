@@ -160,8 +160,8 @@ void World::cede(Deck deck, int n, World& to) {
         to.add_room(at, old.size);
         Room& room = to.rooms_.back();
         room.at.stage = old.at.stage, room.work = old.work, room.work_needed = old.work_needed;
-        room.wear = old.wear, room.uses = old.uses, room.price = old.price, room.units = old.units,
-        room.value = old.value;
+        room.wear = old.wear, room.faulty = old.faulty, room.fault_wait = old.fault_wait, room.uses = old.uses,
+        room.price = old.price, room.units = old.units, room.value = old.value;
         room.studies = old.studies, room.found = old.found, room.sample = old.sample, room.packed = old.packed;
         if (old.at.type == "collector" || old.at.type == "collector_node")
             room.switched_on = old.switched_on, room.power = old.power;

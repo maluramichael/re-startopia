@@ -110,9 +110,9 @@ static void archive(Archive& a, DiscoShow& s) {
 
 static void archive(Archive& a, Room& r) {
     a(r.at, r.size.along, r.size.across, r.running_cost, r.switched_on, r.power, r.priority, r.next_second, r.countdown,
-      r.work, r.work_needed, r.wear, r.uses, r.price, r.units, r.value, r.arm, r.medidroids, r.queue, r.labour,
-      r.studies, r.found, r.droid, r.watches, r.roused, r.fired, r.door, r.door_moved, r.door_held, r.door_wait,
-      r.closing, r.sample, r.packed, r.marked, r.feeds, r.food, r.shutter, r.disco);
+      r.work, r.work_needed, r.wear, r.faulty, r.fault_wait, r.uses, r.price, r.units, r.value, r.arm, r.medidroids,
+      r.queue, r.labour, r.studies, r.found, r.droid, r.watches, r.roused, r.fired, r.door, r.door_moved, r.door_held,
+      r.door_wait, r.closing, r.sample, r.packed, r.marked, r.feeds, r.food, r.shutter, r.disco);
 }
 
 static void archive(Archive& a, Walker& w) {
@@ -193,7 +193,7 @@ void World::archive(Archive& a) {
     a.list(price_tags_, [&](PriceTag& t) { a(t.amount, t.x, t.y, t.round, t.lift, t.deck); });
     a(revision_, served_, round_, offered_, holders_);
     for (Span& s : spans_) a(s.first, s.count, s.moving, s.opened, s.broken, s.forced);
-    a(sow_.state, fight_.state, muster_numbers_, held_);
+    a(sow_.state, fight_.state, fault_.state, muster_numbers_, held_);
     a(war_.feud, war_.breached, war_.out, war_.possible, collector_lost_, unlocked_);
     bool locking = lock_.has_value();
     LockOrder order = lock_.value_or(LockOrder{});

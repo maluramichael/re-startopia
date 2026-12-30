@@ -419,6 +419,50 @@ RE_TEST(world_scuzzers_repair_wear) {
     check(rounds > 400 && rounds < 460, "repaired after " + std::to_string(rounds));
 }
 
+RE_TEST(world_worn_rooms_are_faulty_now_and_then) {
+    World world(made_up_game(), 1, two_rooms(1000));
+    const auto wear_to = [&](int wear) {
+        while (world.rooms()[0].wear < wear) world.use(0);
+    };
+    wear_to(32766);
+    check(rounds_until(world, [&] { return world.rooms()[0].faulty; }, 50000) < 0, "never below half the wear");
+
+    wear_to(40000);
+    int faults = 0, repaired = 0, held = 0, shortest = 1 << 30;
+    for (int i = 0; i < 50000; ++i) {
+        const bool before = world.rooms()[0].faulty;
+        world.step(), ++held;
+        const bool now = world.rooms()[0].faulty;
+        if (before == now) continue;
+        if (faults) shortest = std::min(shortest, held);
+        ++(now ? faults : repaired), held = 0;
+    }
+    check(faults > 5 && repaired > 5, "above it comes and goes, " + std::to_string(faults) + " times");
+    check(shortest > 600, "and stays for " + std::to_string(shortest) + " rounds or more");
+    check(!world.rooms()[1].faulty, "the unworn one beside it works");
+
+    check(rounds_until(world, [&] { return world.rooms()[0].faulty; }, 50000) >= 0, "faulty again");
+    Bytes file;
+    Archive out(file);
+    world.archive(out);
+    World loaded(made_up_game(), 1, two_rooms(1000));
+    Reader reader(file);
+    Archive in(reader);
+    loaded.archive(in);
+    check(loaded.rooms()[0].faulty, "saved");
+    bool alike = true;
+    for (int i = 0; i < 20000; ++i) {
+        world.step(), loaded.step();
+        alike = alike && world.rooms()[0].faulty == loaded.rooms()[0].faulty;
+    }
+    check(alike, "and the draws go on the same");
+
+    check(rounds_until(world, [&] { return world.rooms()[0].faulty; }, 50000) >= 0, "faulty once more");
+    wear_to(kWearMost);
+    check(rounds_until(world, [&] { return !world.rooms()[0].faulty; }) >= 0 && !world.rooms()[0].working(),
+          "a room that has stopped working is not faulty");
+}
+
 RE_TEST(world_scuzzers_clean_litter) {
     MissionStart start = two_rooms(1000);
     World world(made_up_game(), 1, start);
