@@ -1127,9 +1127,11 @@ private:
     void count_use(Deck deck, int cell);
     void finished(const Room& room);
     void reorder();
+    // Whether a doctor is at one of its pieces: somebody else, a Grey does not treat itself.
+    bool has_doctor(int room, const Peep& patient) const;
     // Sick bay: the best one for a patient or a doctor (-1: none), a free piece for it there (-1: none), and a
     // round in it.
-    int bay_for(const Peep& p) const;
+    int bay_for(const Peep& p, bool patient) const;
     int bay_place(const Peep& p) const;
     // One for the hard cases without anybody at it, the first behind that place; -1: none.
     int free_piece(int room, int after) const;

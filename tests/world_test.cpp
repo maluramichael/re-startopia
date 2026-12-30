@@ -1437,6 +1437,68 @@ RE_TEST_DATA(world_illness_and_cure) {
     check(world.cured(0) == 2 && treated >= 3, "treatments: " + std::to_string(treated));
 }
 
+// Nobody lies in a sick bay for good because no doctor comes (the exe, 0x478F20 and 0x4796E0): without one there is no
+// place for a patient, and who waits on a couch when the last one goes gets up again. Untreated it leaves or dies.
+RE_TEST_DATA(world_patient_without_a_doctor) {
+    const std::string dir = game_dir + "/app";
+    const RoomPlacement bay{
+        "sick_bay", 4, 3, Deck::kSub,
+        0,          5, 5, {{"door", 6, 7, 2}, {"health_charts", 6, 4, 0}, {"waiting_couch", 4, 5, 0}}};
+    const auto patient = [](int body, int mind) {
+        Guest guest{"zedem_monk", false};
+        guest.needs.fill(9000);
+        guest.needs[kBody] = body, guest.needs[kMind] = mind;
+        guest.disease = 3;
+        return guest;
+    };
+    const auto lying = [](const World& world) {
+        return std::count_if(world.peeps().begin(), world.peeps().end(), [](const Peep& p) { return p.patient; });
+    };
+    for (const bool fed_up : {false, true}) {
+        World world(dir, 1, load_mission(dir, 1));
+        world.add_room(bay, room_footprint(bay));
+        world.add_peep(patient(fed_up ? 9000 : 6000, fed_up ? 1 : 9000));
+        bool lay = false, sets_off = false;
+        int seconds = 0;
+        for (; !world.peeps().empty() && seconds < 2000; ++seconds) {
+            steps(world, World::kRoundsPerSecond);
+            lay = lay || lying(world);
+            for (const Peep& p : world.peeps()) sets_off = sets_off || p.job == Peep::Job::kLeave;
+        }
+        check(!lay && world.peeps().empty(), "no doctor, no patient: gone after " + std::to_string(seconds) + " s");
+        // This station has no port, so who sets off to leave dies here as well.
+        check(world.deaths(0) == 1 && (sets_off || !fed_up), fed_up ? "fed up it sets off to leave" : "it dies");
+    }
+
+    World world(dir, 1, load_mission(dir, 1));
+    world.add_room(bay, room_footprint(bay));
+    world.add_peep({"grey", true, {0, 0, 0}});
+    const int bay_number = static_cast<int>(world.rooms().size()) - 1;
+    for (int round = 0; round < 3000 && !world.at_piece(bay_number, 1, false); ++round) steps(world, 1);
+    for (int i = 0; i < 2; ++i) world.add_peep(patient(9000, 9000));
+    for (int round = 0; round < 3000 && !world.at_piece(bay_number, 2, true); ++round) steps(world, 1);
+    const Peep* const waits = world.at_piece(bay_number, 2, true);
+    check(waits, "one waits on the couch");
+    if (!waits) return;
+    world.peep(1)->needs[kBody] = 0;  // the doctor dies
+    steps(world, 60);
+    check(!world.peep(1) && world.peeps().size() == 2 && !lying(world), "both get up and go");
+
+    // A new doctor, and it comes back.
+    world.add_peep({"grey", true, {3, 0, 0}});
+    for (int round = 0; round < 6000 && world.cured() < 2; ++round) steps(world, 1);
+    check(world.cured() == 2, "with a doctor again both are cured: " + std::to_string(world.cured()));
+
+    // The only doctor falls ill: it is not its own, and works on.
+    World alone(dir, 1, load_mission(dir, 1));
+    alone.add_room(bay, room_footprint(bay));
+    alone.add_peep({"grey", true, {0, 0, 0}});
+    for (int round = 0; round < 3000 && !alone.at_piece(bay_number, 1, false); ++round) steps(alone, 1);
+    alone.peep(1)->disease = 3;
+    steps(alone, 5 * World::kRoundsPerSecond);
+    check(alone.at_piece(bay_number, 1, false) && !lying(alone), "an ill Grey does not treat itself");
+}
+
 // The droid of the health charts: it waits above them, comes down to the doctor, treats the patient over its head and
 // is home again before the patient may go.
 RE_TEST_DATA(world_medidroid_flies) {

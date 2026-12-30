@@ -109,7 +109,7 @@ Aliens | Promote residents | world_promotion,roster_lists_hires_and_promotes
 Aliens | Races with their own jobs and climate | -
 Aliens | Needs and mood | -
 Aliens | Pathfinding between decks | mission_2_entertainment_deck
-Aliens | Patients, doctors and the diagnosis in the sick bay | mission_2_is_won,mission_2_is_lost_by_neglect,world_medidroid_flies,world_treatment_is_paid,station_the_medidroid_treats
+Aliens | Patients, doctors and the diagnosis in the sick bay | mission_2_is_won,mission_2_is_lost_by_neglect,world_medidroid_flies,world_patient_without_a_doctor,world_treatment_is_paid,station_the_medidroid_treats
 Aliens | Treatment furniture, contagion and what diseases look like | world_hard_cases_need_furniture,world_diseases_are_contagious,world_patients_explode,station_sick_bay_with_all_its_furniture
 Aliens | Visitors that arrive ill | world_visitors_arrive_ill
 Aliens | Crime, arrest and prison | security_brig_holds_one_convict_a_cell,security_sentence_and_after,security_without_cells,security_saved_and_changed
