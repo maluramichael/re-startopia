@@ -298,8 +298,8 @@ void StationScene::sort(std::vector<HoldPose> holds) {
     parts_->sorting = std::move(holds);
 }
 
-void StationScene::steam(std::vector<Vec3> mouths, float round) {
-    parts_->steam = std::move(mouths), parts_->steam_round = round;
+void StationScene::steam(std::vector<CounterSteam> counters, float round) {
+    parts_->steam = std::move(counters), parts_->steam_round = round;
 }
 
 void StationScene::treat(std::vector<MedidroidPose> medidroids) {
@@ -1228,7 +1228,12 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
         parts_->effects->shot(camera, {then[0].x + then[1].x, then[0].y + then[1].y, then[0].z + then[1].z},
                               *pose.collector, pose.since, out);
     }
-    for (const Vec3& mouth : parts_->steam) parts_->effects->steam(camera, mouth, parts_->steam_round, out);
+    for (const CounterSteam& counter : parts_->steam) {
+        if (counter.faulty)
+            parts_->effects->sparks(camera, counter.at, parts_->steam_round, out);
+        else
+            parts_->effects->steam(camera, counter.at, parts_->steam_round, out);
+    }
     for (const Fitting& piece : parts_->charts)
         if (const MedidroidPose* const pose = parts_->droid_of(piece))
             parts_->effects->treatment(camera, pose->at, pose->patient, static_cast<float>(pose->height),

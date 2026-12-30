@@ -575,12 +575,12 @@ std::vector<RangeRing> range_rings(const World& world, const std::vector<Ghost>&
     return out;
 }
 
-std::vector<Vec3> counter_steams(const World& world, Deck deck) {
-    std::vector<Vec3> out;
+std::vector<CounterSteam> counter_steams(const World& world, Deck deck) {
+    std::vector<CounterSteam> out;
     for (const Room& room : world.rooms())
         if (room.at.deck == deck)
             if (const std::optional<Vec3> at = counter_steam(room))
-                out.push_back({at->x * kCellSize, at->y * kCellSize, -at->z});
+                out.push_back({{at->x * kCellSize, at->y * kCellSize, -at->z}, room.faulty});
     return out;
 }
 

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <stdexcept>
 
 #include "core/bytes.h"
 #include "formats/tga.h"
@@ -172,11 +173,25 @@ void rise_from_counter(const Camera& camera, const Vec3& mouth, float round, int
             up *= std::cos(lean);
             if (colour == std::array<float, 3>{}) continue;
             const float steps = age + 0.5f, drift = age * std::max(0.0f, age - 1);
-            sprite(seen_from(camera,
-                             {mouth.x + vx * steps - drift, mouth.y + across * steps, mouth.z + up * steps}),
+            sprite(seen_from(camera, {mouth.x + vx * steps - drift, mouth.y + across * steps, mouth.z + up * steps}),
                    12.5f * std::pow(growth, age), colour, picture, out);
         }
     }
+}
+
+// The exe, 0x609190: born in a pale blue, then every ninth colour of the game's palette of flames, 256 colours of three
+// bytes from white over yellow and red to black.
+template <size_t Rounds>
+std::array<std::array<float, 3>, Rounds> counter_spark_colours(const std::string& path) {
+    constexpr size_t kColours = 256, kStep = 9;
+    static_assert(Rounds * kStep < kColours);
+    const Bytes palette = read_file(path);
+    if (palette.size() < kColours * 3) throw std::runtime_error(path + ": too short for a palette");
+    std::array<std::array<float, 3>, Rounds> out{{{127 / 255.0f, 1, 1}}};
+    for (size_t lived = 1; lived < Rounds; ++lived)
+        for (size_t i = 0; i < 3; ++i)
+            out[lived][i] = static_cast<float>(palette[(kColours - 1 - kStep * (Rounds - lived)) * 3 + i]) / 255;
+    return out;
 }
 
 }  // namespace
@@ -271,6 +286,8 @@ Effects::Effects(const std::string& data, std::map<std::string, Image>& textures
     smoke_ = &load_glow(textures, data, data + "specialfx/", "steamy.tga");
     fire_ = &load_glow(textures, data, data + "specialfx/", "flameball.tga");
     glare_ = &load_glow(textures, data, data + "specialfx/", "fatglare2.tga");
+
+    spark_colours_ = counter_spark_colours<kSparkLife>(data + "flame.pal");
 
     // An icosahedron with its poles on z, every face cut into four, twice.
     const float height = 1 / std::sqrt(5.0f), radius = 2 * height;
@@ -636,6 +653,20 @@ void Effects::steam(const Camera& camera, const Vec3& mouth, float round, std::v
         return std::array<float, 3>{shade, shade, shade};
     };
     rise_from_counter(camera, mouth, round, kLongest, 1.1f, grey, smoke_, out);
+}
+
+// The exe, 0x44F0A0 and 0x609190. assumption: the same picture as the steam, laid on in the same way.
+void Effects::sparks(const Camera& camera, const Vec3& mouth, float round, std::vector<Triangle>& out) const {
+    const auto glowing = [this](Random&, float age) {
+        const auto lived = static_cast<size_t>(age);
+        const std::array<float, 3>&now = spark_colours_[lived],
+                                &next = spark_colours_[std::min(lived + 1, spark_colours_.size() - 1)];
+        const float part = age - static_cast<float>(lived);
+        std::array<float, 3> colour{};
+        for (size_t i = 0; i < 3; ++i) colour[i] = now[i] + (next[i] - now[i]) * part;
+        return colour;
+    };
+    rise_from_counter(camera, mouth, round, kSparkLife, 1.08f, glowing, smoke_, out);
 }
 
 // The exe, 0x411AE0 and 0x4F9110: while the leaves of a forced bulkhead start to part, four times a round one chance in

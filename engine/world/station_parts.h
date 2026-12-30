@@ -115,7 +115,7 @@ struct StationScene::Parts {
     Model prison;
     std::vector<std::vector<const Image*>> prison_pictures;  // per mesh and submesh
     std::vector<MedidroidPose> droids;
-    std::vector<Vec3> steam;
+    std::vector<CounterSteam> steam;
     float steam_round = 0;
     Mesh droid;
     std::vector<const Image*> droid_pictures;

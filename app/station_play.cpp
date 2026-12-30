@@ -219,7 +219,7 @@ Frame StationPlay::view(double seconds, bool opening) {
         std::vector<DiscoPose> dancing = discos(world, share, deck);
         std::vector<Rise> raised = rises(world, deck);
         SecurityPose guarded = security(world, share, deck);
-        std::vector<Vec3> steams = counter_steams(world, deck);
+        std::vector<CounterSteam> steams = counter_steams(world, deck);
         for (const Beyond& b : beyond()) {
             add_figures(walking, b, share);
             const float along = static_cast<float>(b.shift) * kCellSize;
@@ -237,7 +237,7 @@ Frame StationPlay::view(double seconds, bool opening) {
             for (SecurityPose::Shot& s : theirs.shots) s.from.x += along, s.to.x += along;
             for (SecurityPose::Blast& blast : theirs.blasts) blast.at.x += along;
             for (SecurityPose::Razed& r : theirs.razed) r.at.x += along;
-            for (Vec3 s : counter_steams(*b.world, deck)) s.x += along, steams.push_back(s);
+            for (CounterSteam s : counter_steams(*b.world, deck)) s.at.x += along, steams.push_back(s);
             append(guarded.cells, theirs.cells);
             append(guarded.fields, theirs.fields);
             append(guarded.shots, theirs.shots);

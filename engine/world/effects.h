@@ -83,6 +83,8 @@ public:
                    std::vector<Triangle>& out) const;
     // The puffs that rise from a bar's counter; round: counts on between two.
     void steam(const Camera& camera, const Vec3& mouth, float round, std::vector<Triangle>& out) const;
+    // What flies from it in their place while the bar is faulty.
+    void sparks(const Camera& camera, const Vec3& mouth, float round, std::vector<Triangle>& out) const;
     // The energy on its way from the arm to the collector's ball, so many rounds after the shot.
     static constexpr float kShotRounds = 10, kShotTrail = 11;
     void shot(const Camera& camera, const Vec3& from, const Vec3& collector, float age,
@@ -127,6 +129,9 @@ private:
     std::vector<Vec3> collectors_, nodes_;
     const Image *plasma_, *shine_, *bolt_, *beams_, *spark_, *dot_, *digits_, *flame_, *scan_, *glow_, *field_, *haze_,
         *hum_, *blast_, *white_, *letters_, *words_, *smoke_, *fire_, *glare_, *solid_;
+    // The colours of a spark, 0 to 1, by the rounds it has lived.
+    static constexpr int kSparkLife = 28;
+    std::array<std::array<float, 3>, kSparkLife> spark_colours_{};
     Font font_;                          // of words_
     std::array<const Image*, 4> logos_;  // by side
     // The base shape of the ball, on the unit sphere and in the original's axes (y down, z across).

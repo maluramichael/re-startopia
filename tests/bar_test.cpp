@@ -1,6 +1,8 @@
 // The Rough, Cocktail and Beer Bar: bought, set down, furnished and used by guests who drink at the counter and at a
 // table (docs/mechanik.md, "Bars").
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -202,6 +204,48 @@ RE_TEST_DATA(a_faulty_bar_spoils_the_mood) {
         const int mind = world.peep(guest)->needs[kMind];
         if (faulty) check(mind == sound - 7, "the mind goes to " + std::to_string(mind));
         sound = mind;
+    }
+}
+
+// The red and the blue light that what rises over the counters adds to a picture.
+std::array<float, 2> counter_light(StationPlay& play, const std::vector<CounterSteam>& counters) {
+    std::array<float, 2> light{};
+    for (const bool shown : {true, false}) {
+        play.scene.steam(shown ? counters : std::vector<CounterSteam>{}, 1000);
+        for (const Triangle& t : play.scene.view(play.camera, 1, true, {}, {}))
+            for (const RasterVertex& v : t.v)
+                light[0] += shown ? v.light[0] : -v.light[0], light[1] += shown ? v.light[2] : -v.light[2];
+    }
+    return light;
+}
+
+RE_TEST_DATA(a_faulty_bar_sparks_in_place_of_the_steam) {
+    for (const std::string type : {"rough_bar", "beer_bar"}) {
+        StationPlay play(game_dir + "/app", 7, false, "English", 3u);
+        World& world = play.world;
+        world.lock(Deck::kMid, false);
+        world.energy.stored = 200000;
+        const RoomPlacement plan = planned(world, type);
+        world.add_room(plan, room_footprint(plan));
+        const size_t index = world.rooms().size() - 1;
+        play.deck = Deck::kMid;
+        play.camera.position = {(plan.x + 5) * 256.0f, (plan.y + 4) * 256.0f + 1500, -1700};
+        play.camera.yaw = 0, play.camera.pitch = 300;
+        check(step_until(world, 200, [&] { return world.rooms()[index].working(); }), "the " + type + " works");
+        play.view(world.round() / double{World::kRoundsPerSecond}, false);
+
+        const std::vector<CounterSteam> sound = counter_steams(world, Deck::kMid);
+        check(sound.size() == 1 && !sound[0].faulty, "steam while it is sound");
+        const std::array<float, 2> grey = counter_light(play, sound);
+        check(grey[0] > 0 && std::abs(grey[0] - grey[1]) < 0.01f * grey[0], "the steam is grey");
+
+        while (world.rooms()[index].wear < 60000) world.use(index);
+        check(step_until(world, 6000, [&] { return world.rooms()[index].faulty; }), "worn, it is faulty");
+        const std::vector<CounterSteam> worn = counter_steams(world, Deck::kMid);
+        check(worn.size() == 1 && worn[0].faulty, "sparks in its place");
+        const std::array<float, 2> fire = counter_light(play, worn);
+        check(fire[1] > 0 && fire[0] > 2 * fire[1], "they glow red");
+        shot(play, game_dir, plan, type + "_faulty", 40);
     }
 }
 
