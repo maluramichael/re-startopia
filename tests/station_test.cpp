@@ -189,6 +189,14 @@ RE_TEST_DATA(station_mission_1) {
     keep_shot("station", first, "write station");
 }
 
+// Printed from Random::next(mask) before it moved to core/random.h, so no game data is needed here.
+RE_TEST(random_masked_draws_like_before) {
+    Random wide{1};
+    for (const int value : {41, 51235, 6334, 59268}) check(wide.next(0xFFFF) == value, "16 bits");
+    Random narrow{1};
+    for (const int value : {41, 35, 190, 132}) check(narrow.next(0xFF) == value, "8 bits");
+}
+
 // Read from the running original (memory of mission 1) with two level seeds, so no game data is needed here.
 RE_TEST(station_floor_like_the_original) {
     // The start of rand() in Visual C++, as the original's generator gives it (tools/oracle/scenarios/call.txt).
