@@ -576,7 +576,8 @@ bool Autopilot::tend(const StationPlay& play) {
     for (int y = 6; y < kLandRows - 6; y += 4)
         for (int x = world.span(Deck::kBio).first_cell() + 2; x < world.span(Deck::kBio).end_cell(); x += 4) {
             const LandCell& cell = world.land().at(x, y);
-            if (cell.water > 22 || (cell.temperature >= kHot && cell.humidity >= kWet)) continue;
+            if (cell.water > 22 || (cell.temperature >= kHot && cell.humidity >= kWet) || !brushable(world, x, y))
+                continue;
             const int tool = cell.humidity < kWet ? 2 : 3;
             // The widest brush, and the tool: buttons 5 to 8 and 0 to 3 of the drawer.
             const BioBrush& brush = play.panel.brush();
@@ -584,15 +585,9 @@ bool Autopilot::tend(const StationPlay& play) {
             if (brush.tool != static_cast<BioBrush::Tool>(tool))
                 return click(play, play.panel.brush_button(tool)), true;
             const float height = kLandRise * cell.height;
-            // Not on a crate: that would beam it up.
             const auto spot = [&](const Vec3& at) {
                 return std::abs(cell_of(at.x) - x) < 2 && std::abs(cell_of(at.y) - y) < 2 &&
-                       std::none_of(
-                           world.portables.begin(), world.portables.end(),
-                           [&](const PortablePlacement& p) {
-                               return p.deck == Deck::kBio && std::abs(p.x - cell_of(at.x)) < 3 &&
-                                      std::abs(p.y - cell_of(at.y)) < 3;
-                           });
+                       clear_of_crates(world, cell_of(at.x), cell_of(at.y));
             };
             click_floor(play, height, x + 0.5f, y + 0.5f, spot);
             return true;

@@ -9,6 +9,7 @@
 
 #include <re/test.h>
 
+#include "autopilot_parts.h"
 #include "gfx/bmp.h"
 #include "gfx/layout.h"
 #include "station_play.h"
@@ -106,6 +107,38 @@ RE_TEST_DATA(plants_karmarama_to_crate) {
     check(crate < world.portables.size(), "it lies on the bio deck");
     check(world.beam_in(crate), "beamed aboard");
     check(script.read(world, goods + "_count") > before, "the script counts it");
+}
+
+// Weak, but with no sick bay to go to: the gardener digs on instead of giving up every second, else the bio deck of
+// mission 6 runs out of plants.
+RE_TEST_DATA(plants_weak_karmarama_gardens_on) {
+    Station s(game_dir);
+    World& world = s.world;
+    Guest gardener;
+    gardener.race = "karmarama";
+    gardener.resident = true;
+    gardener.talent = {0, 0, 0};  // the longest dig
+    gardener.needs.fill(kNeedMost);
+    gardener.needs[kBody] = 5000;
+    gardener.needs[kDrunkness] = 0;
+    world.add_peep(gardener);
+    check(world.ill(world.peeps().at(0)), "it needs a sick bay");
+    for (int i = 0; i < 6000 && world.plants().empty(); ++i) world.step();
+    check(!world.plants().empty(), "it has planted");
+}
+
+// The autopilot sets no brush down on a crate. A spot with crates all around is left out, else it waits there for good
+// and harvests nothing.
+RE_TEST_DATA(autopilot_leaves_out_a_spot_among_crates) {
+    Station s(game_dir);
+    World& world = s.world;
+    const int x = world.span(Deck::kBio).first_cell() + 6, y = 14;
+    world.add_portable({"damaged_goods_crate", "", x - 2, y - 2, Deck::kBio});
+    check(brushable(world, x, y) && !clear_of_crates(world, x, y), "beside one crate there is room");
+    world.add_portable({"damaged_goods_crate", "", x + 2, y + 2, Deck::kSub});
+    check(brushable(world, x, y), "crates of another deck do not count");
+    world.add_portable({"damaged_goods_crate", "", x + 1, y + 1, Deck::kBio});
+    check(!brushable(world, x, y), "among several there is none");
 }
 
 // Every kind has meshes in trees.SSM or weeds.SSM under the name the scene asks for.
