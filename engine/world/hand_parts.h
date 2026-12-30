@@ -1,6 +1,7 @@
-// What hand.cpp and hand_windows.cpp both need. Internal to Hand.
+// What the files of Hand share. Internal to Hand.
 #pragma once
 
+#include <cmath>
 #include <iterator>
 
 #include "world/hand.h"
@@ -21,6 +22,10 @@ inline constexpr Category kCategories[] = {{"32cargo_hardplan", "BuildHardplan",
                                            {"32cargo_scuzzer", "BuildDroids", "CargobayScuzzerplan"},
                                            {"32cargo_luxury_item", "BuildCargo", "CargobayCargo"}};
 inline constexpr int kCategoryCount = static_cast<int>(std::size(kCategories)), kCategoryHigh = 32;
+
+inline int cell_of(float v) {
+    return static_cast<int>(std::floor(v / kCellSize));
+}
 
 // The one with that number, nullptr once it has left.
 const Peep* numbered(const World& world, int number);

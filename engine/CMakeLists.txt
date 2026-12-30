@@ -37,6 +37,7 @@ add_library(startopia_engine STATIC
   world/land.cpp
   world/hand.cpp
   world/hand_panels.cpp
+  world/hand_plan.cpp
   world/hand_windows.cpp
   world/projection.cpp
   world/mission.cpp
