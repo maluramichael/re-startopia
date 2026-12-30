@@ -1,6 +1,5 @@
 // The plants of the bio deck and the Karmaramas who plant them (docs/engine/biodeck.md, "Pflanzen und Ernte").
 #include <algorithm>
-#include <cstdlib>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -10,8 +9,8 @@
 #include <re/test.h>
 
 #include "autopilot_parts.h"
-#include "gfx/bmp.h"
 #include "gfx/layout.h"
+#include "shots.h"
 #include "station_play.h"
 #include "world/hand.h"
 #include "world/land.h"
@@ -211,10 +210,10 @@ RE_TEST_DATA(plants_in_the_picture) {
     check(loaded->world.plants().size() == world.plants().size() &&
               std::equal(world.plants().begin(), world.plants().end(), loaded->world.plants().begin(), same),
           "a saved game keeps them");
-    if (const char* folder = std::getenv("STARTOPIA_SHOTS")) {
+    if (shots_folder()) {
         Image picture(kSceneWidth, kSceneHeight);
         draw_scene(ringed.triangles, picture);
-        check(write_bmp(std::string(folder) + "/plants.bmp", picture), "write the picture");
+        keep_shot("plants", picture);
     }
 }
 

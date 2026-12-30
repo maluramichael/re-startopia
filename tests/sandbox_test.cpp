@@ -1,12 +1,11 @@
 // The sandbox: every rule of its settings page changes something a game can see (docs/mechanik-modi.md, "Sandbox").
 #include <algorithm>
-#include <cstdlib>
 #include <set>
 #include <string>
 
 #include <re/test.h>
 
-#include "gfx/bmp.h"
+#include "shots.h"
 #include "station_play.h"
 #include "world/class_data.h"
 #include "world/computer.h"
@@ -231,13 +230,13 @@ RE_TEST_DATA(sandbox_rules_are_saved) {
                                                        play.script.opponents()[0]->station().energy.stored,
           "the computer player as well");
     // STARTOPIA_SHOTS=<folder> writes the picture of the running game.
-    if (const char* folder = std::getenv("STARTOPIA_SHOTS")) {
+    if (shots_folder()) {
         again->set_layout(Layout());
         while (again->script.shown()) again->script.tick(again->world);  // the messages of the start, read
         const Frame frame = again->view(60, true);
         Image picture(kScreenWidth, kScreenHeight);
         compose(frame, picture);
-        check(write_bmp(std::string(folder) + "/running.bmp", picture), "write the picture");
+        keep_shot("running", picture);
     }
     check(again->script.option("opt_winenergy") == 600000 && again->start.collector_holds == 50000 &&
               again->sandbox.choice == chosen.choice && again->sandbox.on == chosen.on,

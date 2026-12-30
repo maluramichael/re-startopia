@@ -2,15 +2,14 @@
 // table (docs/mechanik.md, "Bars").
 #include <algorithm>
 #include <cstdio>
-#include <cstdlib>
 #include <string>
 #include <vector>
 
 #include <re/test.h>
 
-#include "gfx/bmp.h"
 #include "gfx/layout.h"
 #include "platform/files.h"
+#include "shots.h"
 #include "station_play.h"
 #include "world/mission_run.h"
 #include "world/station.h"
@@ -86,8 +85,7 @@ bool at_table(World& world, int number) {
 // A picture of the bar, into the folder STARTOPIA_SHOTS names, as the game shows the saved station.
 void shot(StationPlay& play, const std::string& game_dir, const RoomPlacement& room, const std::string& name,
           int rounds = 0) {
-    const char* folder = std::getenv("STARTOPIA_SHOTS");
-    if (!folder) return;
+    if (!shots_folder()) return;
     const auto copy = StationPlay::load(game_dir + "/app", play.save());
     copy->set_layout(make_layout(640, 480, 0, true, false));
     copy->deck = Deck::kMid;
@@ -96,7 +94,7 @@ void shot(StationPlay& play, const std::string& game_dir, const RoomPlacement& r
     copy->camera.yaw = 1792, copy->camera.pitch = 300;
     Image picture(kSceneWidth, kSceneHeight);
     draw_scene(copy->view(copy->world.round() / double{World::kRoundsPerSecond} + 0.1, false).triangles, picture);
-    check(write_bmp(std::string(folder) + "/" + name + ".bmp", picture), "write the picture");
+    keep_shot(name, picture);
 }
 
 }  // namespace

@@ -11,12 +11,12 @@
 
 #include <re/test.h>
 
-#include "gfx/bmp.h"
 #include "menu/front_end.h"
 #include "menu/internal_menu.h"
 #include "menu/own_text.h"
 #include "platform.h"
 #include "platform/files.h"
+#include "shots.h"
 #include "station_play.h"
 #include "world/sandbox.h"
 
@@ -151,8 +151,7 @@ RE_TEST_DATA(internal_menu_teleports) {
     check(clicked.has_value(), "Go there answers a click");
 
     // The pictures for whoever looks: STARTOPIA_SHOTS=<folder>.
-    const char* folder = std::getenv("STARTOPIA_SHOTS");
-    if (!folder) return;
+    if (!shots_folder()) return;
     FrontEnd front(dir, "English", "");
     StationPlay play(dir, 2, false, "English", 1u);
     const auto shot = [&](Frame frame, const std::string& name) {
@@ -167,7 +166,7 @@ RE_TEST_DATA(internal_menu_teleports) {
         shown.draw(frame);
         Image image(1280, 960);
         compose(frame, image);
-        check(write_bmp(std::string(folder) + "/" + name + ".bmp", image), "write " + name);
+        keep_shot(name, image, "write " + name);
     };
     const Layout menus = make_layout(1280, 960, 0, true, true);
     front.move(menus.scene_x(1100), menus.scene_y(700));
@@ -342,8 +341,7 @@ struct Game {
     bool shows_frame_rate(const std::string& name) const {
         std::this_thread::sleep_for(std::chrono::seconds(1));
         const Image shown = window_picture(window);
-        if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
-            check(write_bmp(std::string(folder) + "/" + name + ".bmp", shown), "write " + name);
+        keep_shot(name, shown, "write " + name);
         size_t found = 0;
         for (int y = 0; y < shown.h / 4; ++y)
             for (int x = shown.w / 2; x < shown.w; ++x) {

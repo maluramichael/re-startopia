@@ -14,8 +14,8 @@
 
 #include "core/archive.h"
 #include "core/bytes.h"
-#include "gfx/bmp.h"
 #include "gfx/layout.h"
+#include "shots.h"
 #include "station_play.h"
 #include "world/bio_brush.h"
 #include "world/class_data.h"
@@ -381,10 +381,8 @@ RE_TEST_DATA(land_bio_deck_picture) {
     Image pit(kSceneWidth, kSceneHeight);
     draw_scene(hull.view(camera, 0, &world.land()), pit);
     check(differing(land, pit) > 300, "the land the brush made is seen");
-    if (const char* folder = std::getenv("STARTOPIA_SHOTS")) {
-        check(write_bmp(std::string(folder) + "/biodeck.bmp", land), "write bio deck");
-        check(write_bmp(std::string(folder) + "/biodeck-pit.bmp", pit), "write bio deck");
-    }
+    keep_shot("biodeck", land, "write bio deck");
+    keep_shot("biodeck-pit", pit, "write bio deck");
 }
 
 // A crater of the lowest height lies just above the hull's floor plates, and their flat middles stick out of the bent
@@ -411,10 +409,10 @@ RE_TEST_DATA(land_bio_deck_crater_without_hull_floor) {
     check(floors(hull.view(camera, 0)) > 0, "without land the floor is there");
     const std::vector<Triangle> seen = hull.view(camera, 0, &land);
     check(floors(seen) == 0, "no floor plate where the land is drawn");
-    if (const char* folder = std::getenv("STARTOPIA_SHOTS")) {
+    if (shots_folder()) {
         Image picture(kSceneWidth, kSceneHeight);
         draw_scene(seen, picture);
-        check(write_bmp(std::string(folder) + "/biodeck-crater.bmp", picture), "write the crater");
+        keep_shot("biodeck-crater", picture, "write the crater");
     }
 }
 

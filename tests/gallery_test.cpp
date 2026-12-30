@@ -8,8 +8,8 @@
 
 #include <re/test.h>
 
-#include "gfx/bmp.h"
 #include "gfx/layout.h"
+#include "shots.h"
 #include "station_play.h"
 #include "world/class_data.h"
 #include "world/mission_run.h"
@@ -27,8 +27,7 @@ void add(World& world, const RoomPlacement& room) {
 
 // A picture of the mid deck around a cell, into the folder STARTOPIA_SHOTS names.
 void shot(StationPlay& play, int x, const char* name) {
-    const char* folder = std::getenv("STARTOPIA_SHOTS");
-    if (!folder) return;
+    if (!shots_folder()) return;
     play.deck = Deck::kMid;
     // From the side, where the floor inside shows.
     play.camera.position = {(x - 3) * 256.0f, 3 * 256.0f + 1700, -1500};
@@ -36,7 +35,7 @@ void shot(StationPlay& play, int x, const char* name) {
     Image picture(kSceneWidth, kSceneHeight);
     // As the game shows it in this round; before the first tick of the run the camera would still be the old one.
     draw_scene(play.view(play.world.round() / double{World::kRoundsPerSecond} + 0.1, false).triangles, picture);
-    check(write_bmp(std::string(folder) + "/" + name + ".bmp", picture), "write the picture");
+    keep_shot(name, picture);
 }
 
 }  // namespace

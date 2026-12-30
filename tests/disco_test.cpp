@@ -1,13 +1,12 @@
 // The disco: bought, set down and danced in, with its DJ, its lights and its beat (docs/mechanik.md, "Disco").
 #include <algorithm>
 #include <cstdio>
-#include <cstdlib>
 #include <string>
 
 #include <re/test.h>
 
-#include "gfx/bmp.h"
 #include "gfx/layout.h"
+#include "shots.h"
 #include "station_play.h"
 #include "world/mission_run.h"
 #include "world/station.h"
@@ -66,8 +65,7 @@ bool on_the_floor(World& world, int number) {
 
 // Pictures into the folder STARTOPIA_SHOTS names, as the game shows the saved station: ten within a second.
 void shots(StationPlay& play, const std::string& game_dir, const RoomPlacement& room) {
-    const char* folder = std::getenv("STARTOPIA_SHOTS");
-    if (!folder) return;
+    if (!shots_folder()) return;
     const auto copy = StationPlay::load(game_dir + "/app", play.save());
     copy->set_layout(make_layout(640, 480, 0, true, false));
     copy->deck = Deck::kMid;
@@ -78,8 +76,7 @@ void shots(StationPlay& play, const std::string& game_dir, const RoomPlacement& 
         if (frame == 5) copy->world.step();
         Image picture(kSceneWidth, kSceneHeight);
         draw_scene(copy->view(seconds + 0.001, false).triangles, picture);
-        check(write_bmp(std::string(folder) + "/disco_" + std::to_string(frame) + ".bmp", picture),
-              "write the picture");
+        keep_shot("disco_" + std::to_string(frame), picture);
     }
 }
 

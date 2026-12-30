@@ -13,6 +13,7 @@
 #include "menu/front_end.h"
 #include "platform.h"
 #include "platform/window.h"
+#include "shots.h"
 #include "station_play.h"
 #include "world/exterior.h"
 #include "world/floor.h"
@@ -73,8 +74,7 @@ void same_on_the_card(const std::vector<Triangle>& triangles, const Image& soft,
     const double percent = 100.0 * off / soft.px.size();
     check(drawn.px.size() == soft.px.size() && percent < 3,
           std::to_string(percent) + " percent of the Direct3D 9 pixels differ from the software picture");
-    if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
-        check(write_bmp(std::string(folder) + "/" + name + ".bmp", drawn), std::string("write ") + name);
+    keep_shot(name, drawn, std::string("write ") + name);
 }
 
 }  // namespace
@@ -186,8 +186,7 @@ RE_TEST_DATA(station_mission_1) {
     check(lit(first, 90, 400, 560, 478, 100, 100, 93), "the floor is lit like the original's");
     check(lit(first, 2, 115, 140, 300, 50, 45, 37), "the side wall is lit like the original's");
     check(lit(first, 190, 20, 290, 150, 11, 11, 12), "the end wall is lit like the original's");
-    if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
-        check(write_bmp(std::string(folder) + "/station.bmp", first), "write station");
+    keep_shot("station", first, "write station");
 }
 
 // Read from the running original (memory of mission 1) with two level seeds, so no game data is needed here.
@@ -242,7 +241,7 @@ RE_TEST_DATA(station_interface) {
 // are held until a limit stops the camera, so both stand at the same places; "edge" stops in between and depends on
 // the clock.
 RE_TEST_DATA(station_camera_points) {
-    const char* folder = std::getenv("STARTOPIA_SHOTS");
+    const char* folder = shots_folder();
     if (!folder) return;
     const std::string dir = game_dir + "/app", shots = std::string(folder) + "/camera";
     make_folder(shots);
@@ -268,7 +267,7 @@ RE_TEST_DATA(station_camera_points) {
         if (aim.thing) panel.draw_label(aim.thing->keys, 320, 240, frame.layers);
         frame.layers.push_back({&pointer, {320, 240, pointer.w, pointer.h}});
         compose(frame, picture);
-        check(write_bmp(shots + "/" + name + ".bmp", picture), std::string("write ") + name);
+        keep_shot("camera/" + std::string(name), picture, std::string("write ") + name);
     };
     shot("start", nullptr, 0);
     CameraInput notch;
@@ -305,8 +304,7 @@ RE_TEST_DATA(station_from_the_menu) {
     check(start.px != later.px, "another camera, another picture");
     const size_t black = static_cast<size_t>(std::count(later.px.begin(), later.px.end(), 0xFF000000u));
     check(black < later.px.size() / 10, "cam_pos looks into the segment");
-    if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
-        check(write_bmp(std::string(folder) + "/station-campos.bmp", later), "write station-campos");
+    keep_shot("station-campos", later, "write station-campos");
 
     // Direct3D 9 against software, the same scene and camera.
     same_on_the_card(scene.view(camera), later, "d3d9-campos");
@@ -360,12 +358,10 @@ RE_TEST_DATA(station_exterior) {
     draw_scene(outside.view(camera, 149.75 / kSpaceDegreesPerSecond), far_end);
     check(lit(far_end, 290, 68, 350, 92, 27, 10, 15), "the ring from the far end");
     check(lit(far_end, 310, 0, 334, 22, 21, 13, 16), "the hub from the far end");
-    if (const char* folder = std::getenv("STARTOPIA_SHOTS")) {
-        check(write_bmp(std::string(folder) + "/exterior.bmp", first), "write exterior");
-        check(write_bmp(std::string(folder) + "/exterior-on.bmp", on), "write exterior");
-        check(write_bmp(std::string(folder) + "/exterior-off.bmp", off), "write exterior");
-        check(write_bmp(std::string(folder) + "/exterior-far.bmp", far_end), "write exterior");
-    }
+    keep_shot("exterior", first, "write exterior");
+    keep_shot("exterior-on", on, "write exterior");
+    keep_shot("exterior-off", off, "write exterior");
+    keep_shot("exterior-far", far_end, "write exterior");
 }
 
 // Along the ring from the first segment into the second: the bulkhead shut, half open and open.
@@ -390,12 +386,12 @@ RE_TEST_DATA(station_both_segments) {
     const Image shut = draw(view(1, kBulkheadOpen)), closed = draw(view(2, 0)), ajar = draw(view(2, 900));
     const std::vector<Triangle> both = view(2, kBulkheadOpen);
     const Image open = draw(both);
-    if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
+    if (shots_folder())
         for (const auto& [name, image] : {std::pair<const char*, const Image*>{"shut", &shut},
                                           {"closed", &closed},
                                           {"ajar", &ajar},
                                           {"open", &open}})
-            check(write_bmp(std::string(folder) + "/both_segments_" + name + ".bmp", *image), name);
+            keep_shot(std::string("both_segments_") + name, *image, name);
 
     // Values of these pictures, seen to be right; the original has not been compared from here.
     for (const Image* image : {&shut, &closed})
@@ -433,9 +429,7 @@ RE_TEST_DATA(station_the_recyclers_arm) {
         Image out(kSceneWidth, kSceneHeight);
         const std::vector<Triangle> view = scene.view(camera, 100);
         draw_scene(view, out);
-        if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
-            check(write_bmp(std::string(folder) + "/recycler_" + std::to_string(number++) + "_" + name + ".bmp", out),
-                  name);
+        keep_shot("recycler_" + std::to_string(number++) + "_" + name, out, name);
         if (std::string(name) == "aimed") same_on_the_card(view, out, "the recycler's arm");
         return out;
     };
@@ -501,8 +495,7 @@ RE_TEST_DATA(station_the_medidroid_treats) {
         const std::vector<Triangle> view = scene.view(camera, 100, false, {}, figures(world, 0));
         Image out(kSceneWidth, kSceneHeight);
         draw_scene(view, out);
-        if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
-            check(write_bmp(std::string(folder) + "/medidroid_" + name + ".bmp", out), name);
+        keep_shot(std::string("medidroid_") + name, out, name);
         if (std::string(name) == "3_blue") same_on_the_card(view, out, "the droid's light");
         return out;
     };
@@ -587,14 +580,12 @@ RE_TEST_DATA(station_crates_look_like_what_they_hold) {
         red += r > 200 && g < 120, yellow += r > 200 && g > 200;
     }
     check(red > 100 && yellow > 100, "paid in red, earned in yellow");
-    if (const char* folder = std::getenv("STARTOPIA_SHOTS")) {
-        check(write_bmp(std::string(folder) + "/crate_landing.bmp", lit), "write");
+    if (shots_folder()) {
+        keep_shot("crate_landing", lit, "write");
         for (const int tenths : {15, 30, 45, 60})
-            check(write_bmp(std::string(folder) + "/crate_landing_" + std::to_string(tenths) + ".bmp",
-                            look(landed, 10 + tenths / 10.0)),
-                  "write");
-        check(write_bmp(std::string(folder) + "/crate_prices.bmp", prices), "write");
-        check(write_bmp(std::string(folder) + "/crates.bmp", look(all)), "write");
+            keep_shot("crate_landing_" + std::to_string(tenths), look(landed, 10 + tenths / 10.0), "write");
+        keep_shot("crate_prices", prices, "write");
+        keep_shot("crates", look(all), "write");
     }
 }
 
@@ -616,8 +607,7 @@ RE_TEST_DATA(station_crate_is_beamed_in_and_opens) {
         scene.unpack(crate_poses(world, static_cast<float>(std::max(0.0, into))));
         Image out(kSceneWidth, kSceneHeight);
         draw_scene(scene.view(camera, seconds, true), out);
-        if (const char* folder = std::getenv("STARTOPIA_SHOTS"); folder && name)
-            check(write_bmp(std::string(folder) + "/" + name + ".bmp", out), std::string("write ") + name);
+        if (name) keep_shot(name, out, std::string("write ") + name);
         return out;
     };
     const auto cyan = [](const Image& picture) {
@@ -758,8 +748,7 @@ RE_TEST_DATA(station_blueprint_shows_the_room) {
     const Camera camera;
     const std::vector<Triangle> empty = scene.view(camera, 0, false);
     const auto near_picture = [&](const Ghost& ghost, const char* name) {
-        const char* folder = std::getenv("STARTOPIA_SHOTS");
-        if (!folder) return;
+        if (!shots_folder()) return;
         Camera close;
         close.position = {(ghost.x + ghost.along / 2.0f) * kCellSize, (ghost.y + ghost.across) * kCellSize + 1100,
                           -1300};
@@ -768,7 +757,7 @@ RE_TEST_DATA(station_blueprint_shows_the_room) {
         frame.triangles = scene.view(close, 0, false, {ghost});
         Image out(kSceneWidth, kSceneHeight);
         compose(frame, out);
-        check(write_bmp(std::string(folder) + "/" + name + ".bmp", out), "write the picture");
+        keep_shot(name, out);
     };
     const auto drawn = [&](const Ghost& ghost, double seconds = 0) {
         Frame frame;
@@ -778,8 +767,7 @@ RE_TEST_DATA(station_blueprint_shows_the_room) {
     const auto picture = [&](const Frame& frame, const char* name) {
         Image out(kSceneWidth, kSceneHeight);
         compose(frame, out);
-        const char* folder = std::getenv("STARTOPIA_SHOTS");
-        if (folder && name) check(write_bmp(std::string(folder) + "/" + name + ".bmp", out), "write the picture");
+        if (name) keep_shot(name, out);
         return out;
     };
     // What the pixel over a point of the floor has of red and blue.
@@ -959,10 +947,10 @@ RE_TEST_DATA(station_blueprint_arrows) {
     const auto find = [&](const Ghost& ghost, bool cone, const char* name) {
         Frame frame;
         frame.triangles = scene.view(camera, 0, false, {ghost});
-        if (const char* folder = std::getenv("STARTOPIA_SHOTS"); folder && name) {
+        if (shots_folder() && name) {
             Image out(kSceneWidth, kSceneHeight);
             compose(frame, out);
-            check(write_bmp(std::string(folder) + "/" + name + ".bmp", out), "write the picture");
+            keep_shot(name, out);
         }
         Spot spot;
         for (const Triangle& t : frame.triangles) {
@@ -1036,15 +1024,13 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
         hand.draw(world, frame.layers);
         Image picture(kSceneWidth, kSceneHeight);
         compose(frame, picture);
-        if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
-            check(write_bmp(std::string(folder) + "/" + name + ".bmp", picture), std::string("write ") + name);
+        keep_shot(name, picture, std::string("write ") + name);
         return frame.triangles;
     };
 
     // Close to a cell, without the panels.
     const auto closeup = [&](const std::string& name, int x, int y) {
-        const char* folder = std::getenv("STARTOPIA_SHOTS");
-        if (!folder) return;
+        if (!shots_folder()) return;
         Camera close;
         close.position = {(x + 0.5f) * kCellSize, (y + 0.5f) * kCellSize + 900, -800};
         close.pitch = 230;
@@ -1052,7 +1038,7 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
         frame.triangles = scene.view(close, 0, true, {}, figures(world, 0));
         Image picture(kSceneWidth, kSceneHeight);
         compose(frame, picture);
-        check(write_bmp(std::string(folder) + "/" + name + ".bmp", picture), "write " + name);
+        keep_shot(name, picture, "write " + name);
     };
 
     // The scuzzers build what was placed; pictures of the port and the berth before they start and in each third.
@@ -1480,10 +1466,10 @@ RE_TEST_DATA(station_sick_bay_with_all_its_furniture) {
         scene.treat(medidroids(world, 0));
         Frame frame;
         frame.triangles = scene.view(camera, world.round() / 6.0, true, {}, figures(world, 0));
-        if (const char* folder = std::getenv("STARTOPIA_SHOTS")) {
+        if (shots_folder()) {
             Image picture(kSceneWidth, kSceneHeight);
             compose(frame, picture);
-            check(write_bmp(std::string(folder) + "/" + name + ".bmp", picture), "write " + name);
+            keep_shot(name, picture, "write " + name);
         }
         return frame.triangles.size();
     };
@@ -1594,10 +1580,10 @@ RE_TEST_DATA(station_beams_bodies_scuzzers_and_furniture) {
         Frame frame;
         frame.triangles = scene.view(camera, 1, true, hand.ghosts(camera, world), figures(world, 0));
         hand.draw(world, frame.layers);
-        if (const char* folder = std::getenv("STARTOPIA_SHOTS")) {
+        if (shots_folder()) {
             Image picture(kSceneWidth, kSceneHeight);
             compose(frame, picture);
-            check(write_bmp(std::string(folder) + "/" + name + ".bmp", picture), std::string("write ") + name);
+            keep_shot(name, picture, std::string("write ") + name);
         }
         return frame.triangles.size();
     };
@@ -1695,10 +1681,10 @@ RE_TEST_DATA(station_room_window_switches_off_and_demolishes) {
         Frame frame;
         frame.triangles = scene.view(camera, seconds, true, hand.ghosts(camera, world), figures(world, 0));
         hand.draw(world, frame.layers);
-        if (const char* folder = std::getenv("STARTOPIA_SHOTS")) {
+        if (shots_folder()) {
             Image picture(kSceneWidth, kSceneHeight);
             compose(frame, picture);
-            check(write_bmp(std::string(folder) + "/" + name + ".bmp", picture), std::string("write ") + name);
+            keep_shot(name, picture, std::string("write ") + name);
         }
     };
     const auto room = [&](const char* type) -> const Room* {
@@ -1830,10 +1816,10 @@ RE_TEST_DATA(station_room_window_sets_the_price) {
         Frame frame;
         frame.triangles = scene.view(camera, 1, true, hand.ghosts(camera, world), figures(world, 0));
         hand.draw(world, frame.layers);
-        if (const char* folder = std::getenv("STARTOPIA_SHOTS")) {
+        if (shots_folder()) {
             Image picture(kSceneWidth, kSceneHeight);
             compose(frame, picture);
-            check(write_bmp(std::string(folder) + "/" + name + ".bmp", picture), std::string("write ") + name);
+            keep_shot(name, picture, std::string("write ") + name);
         }
     };
 
@@ -1909,10 +1895,10 @@ RE_TEST_DATA(station_room_panels_feed_and_eject) {
         Frame frame;
         frame.triangles = scene.view(camera, 1, true, hand.ghosts(camera, world), figures(world, 0));
         hand.draw(world, frame.layers);
-        if (const char* folder = std::getenv("STARTOPIA_SHOTS")) {
+        if (shots_folder()) {
             Image picture(kSceneWidth, kSceneHeight);
             compose(frame, picture);
-            check(write_bmp(std::string(folder) + "/" + name + ".bmp", picture), std::string("write ") + name);
+            keep_shot(name, picture, std::string("write ") + name);
         }
     };
 

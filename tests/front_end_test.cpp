@@ -13,6 +13,7 @@
 #include "menu/front_end.h"
 #include "platform.h"
 #include "platform/files.h"
+#include "shots.h"
 #include "world/sandbox.h"
 
 using namespace startopia;
@@ -31,8 +32,7 @@ void checkpoints(const FrontEnd& front, const char* name, const std::vector<Poin
     Image image;
     front.draw(image);
     // STARTOPIA_SHOTS=<folder> writes every checked picture, to lay it beside the oracle's (tools/oracle_compare.py).
-    if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
-        check(write_bmp(std::string(folder) + "/" + name + ".bmp", image), std::string("write ") + name);
+    keep_shot(name, image, std::string("write ") + name);
     for (const Point& p : points) {
         const uint32_t got = image.at(p.x, p.y);
         bool nearby = true;
@@ -139,7 +139,7 @@ namespace {
 // Plays the animation out in steps of 10 ms; with STARTOPIA_SHOTS every step is written to <folder>/anim, named
 // <name>_<milliseconds>.bmp, to lay beside the oracle's pictures. Returns the seconds it took.
 double play_out(FrontEnd& front, const char* name) {
-    const char* folder = std::getenv("STARTOPIA_SHOTS");
+    const char* folder = shots_folder();
     double t = 0;
     for (; front.animating() && t < 10; t += 0.01) {
         if (folder) {
@@ -158,7 +158,7 @@ double play_out(FrontEnd& front, const char* name) {
 }  // namespace
 
 RE_TEST_DATA(front_end_animation) {
-    if (const char* folder = std::getenv("STARTOPIA_SHOTS")) {
+    if (const char* folder = shots_folder()) {
         const std::string dir = std::string(folder) + "/anim";
         std::filesystem::create_directories(dir);
     }

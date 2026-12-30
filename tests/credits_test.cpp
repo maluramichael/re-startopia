@@ -1,17 +1,16 @@
 // The credits without a window: their lines, their films and their end.
 #include <algorithm>
-#include <cstdlib>
 #include <string>
 #include <vector>
 
 #include <re/test.h>
 
 #include "formats/tfa.h"
-#include "gfx/bmp.h"
 #include "gfx/frame.h"
 #include "menu/credits.h"
 #include "menu/front_end.h"
 #include "menu/opening.h"
+#include "shots.h"
 
 using namespace startopia;
 using re::test::check;
@@ -51,8 +50,7 @@ RE_TEST_DATA(credits_run_to_the_end) {
     for (int t = 0; t < length; ++t, ++pictures) {
         credits.draw(t, picture);
         with_text += written(picture) > 50;
-        if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
-            if (t == 65) check(write_bmp(std::string(folder) + "/credits.bmp", picture), "write credits");
+        if (t == 65) keep_shot("credits", picture, "write credits");
     }
     check(with_text * 10 > pictures * 8, "text for nearly all of the time");
     check(credits.films() == 5, "all five films were shown: " + std::to_string(credits.films()));
@@ -113,8 +111,7 @@ RE_TEST_DATA(credits_opening_picture) {
     check(black(picture(0)) && black(picture(opening.length())), "black at both ends");
     const Image speech = picture(opening.speech() + 24);
     check(green(picture(8)) < green(speech) / 4, "the dome is dim, Arona close by is not");
-    if (const char* folder = std::getenv("STARTOPIA_SHOTS"))
-        check(write_bmp(std::string(folder) + "/credits-opening.bmp", speech), "write the opening");
+    keep_shot("credits-opening", speech, "write the opening");
 }
 
 RE_TEST(the_last_mission_ends_the_campaign) {

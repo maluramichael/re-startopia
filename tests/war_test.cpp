@@ -8,8 +8,8 @@
 #include <re/test.h>
 
 #include "core/archive.h"
-#include "gfx/bmp.h"
 #include "platform.h"
+#include "shots.h"
 #include "station_play.h"
 #include "world/mission_run.h"
 #include "world/world.h"
@@ -418,19 +418,18 @@ RE_TEST_DATA(war_the_switch_and_the_bulkhead_buttons) {
             }
         return false;
     };
-    const char* const folder = std::getenv("STARTOPIA_SHOTS");
     const auto shot = [&](const char* name) {
-        if (!folder) return;
+        if (!shots_folder()) return;
         for (int i = 0; i < 20 && script.shown(); ++i) script.tick(world);
         // Without its clock running the scene is only built anew for another deck.
         play.deck = Deck::kMid, play.view(0, false), play.deck = Deck::kSub;
         Image out(1280, 960);
         compose(play.view(world.round() / 6.0, false), out);
-        check(write_bmp(std::string(folder) + "/" + name + ".bmp", out), name);
+        keep_shot(name, out, name);
     };
     // Along the segment at the bulkhead into the opponent's part.
     const auto door = [&](const char* name) {
-        if (!folder) return;
+        if (!shots_folder()) return;
         const Camera before = play.camera;
         play.camera.position = {world.span(Deck::kSub).end_cell() * kCellSize - 1700.0f, 16.0f * kCellSize, -650};
         play.camera.yaw = 1536, play.camera.pitch = 120;

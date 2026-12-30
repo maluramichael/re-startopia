@@ -7,8 +7,8 @@
 
 #include <re/test.h>
 
-#include "gfx/bmp.h"
 #include "gfx/frame.h"
+#include "shots.h"
 #include "station_play.h"
 #include "world/save.h"
 #include "world/world.h"
@@ -295,8 +295,7 @@ RE_TEST_DATA(combat_clicks_call_fighters) {
     play.cancel();
     check(world.peep(intruder)->marked[0] == 1, "one fewer");
 
-    const char* folder = std::getenv("STARTOPIA_SHOTS");
-    if (!folder) return;
+    if (!shots_folder()) return;
     // The fighters the station sends, their reticle and a muster point, while the shots fly.
     for (int i = 0; i < 4; ++i) {
         Guest gor;
@@ -317,5 +316,5 @@ RE_TEST_DATA(combat_clicks_call_fighters) {
     for (int i = 0; i < 300 && !shooting(); ++i) world.step();
     Image out(1280, 960);
     compose(play.view(world.round() / 6.0, false), out);
-    check(write_bmp(std::string(folder) + "/combat.bmp", out), "a picture");
+    keep_shot("combat", out, "a picture");
 }

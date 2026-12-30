@@ -2,12 +2,11 @@
 // twelve penitents on twelve stones ascend (docs/mechanik.md, "Star Temple").
 #include <algorithm>
 #include <cstdio>
-#include <cstdlib>
 
 #include <re/test.h>
 
-#include "gfx/bmp.h"
 #include "gfx/layout.h"
+#include "shots.h"
 #include "station_play.h"
 #include "world/class_data.h"
 #include "world/station.h"
@@ -40,8 +39,7 @@ void guest(World& world, const char* race, bool resident, Need need = kSoul, int
 
 // A picture of the temple as the game shows it, into the folder STARTOPIA_SHOTS names.
 void shot(const std::string& game_dir, StationPlay& driven, const char* name) {
-    const char* folder = std::getenv("STARTOPIA_SHOTS");
-    if (!folder) return;
+    if (!shots_folder()) return;
     // The test steps the world itself; only the run of the game builds the picture anew after that. A loaded copy is
     // new.
     const std::unique_ptr<StationPlay> fresh = StationPlay::load(game_dir + "/app", driven.save());
@@ -59,7 +57,7 @@ void shot(const std::string& game_dir, StationPlay& driven, const char* name) {
     Image picture(kSceneWidth, kSceneHeight);
     // Before the first tick of a run the camera would still be the one of the start.
     draw_scene(play.view(play.world.round() / double{World::kRoundsPerSecond} + 0.1, false).triangles, picture);
-    check(write_bmp(std::string(folder) + "/" + name + ".bmp", picture), "write the picture");
+    keep_shot(name, picture);
 }
 
 }  // namespace
