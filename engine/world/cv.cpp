@@ -8,9 +8,9 @@
 #include <fstream>
 
 #include "core/bytes.h"
+#include "core/random.h"
 #include "formats/text.h"
 #include "platform/files.h"
-#include "world/effects.h"
 
 namespace startopia {
 namespace {

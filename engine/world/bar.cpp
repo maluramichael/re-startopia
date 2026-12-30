@@ -4,7 +4,7 @@
 #include <cmath>
 #include <vector>
 
-#include "world/effects.h"
+#include "core/random.h"
 #include "world/world.h"
 
 namespace startopia {

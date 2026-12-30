@@ -9,9 +9,9 @@
 #include <re/log.h>
 
 #include "core/bytes.h"
+#include "core/random.h"
 #include "formats/text.h"
 #include "formats/tga.h"
-#include "world/effects.h"
 
 namespace startopia {
 namespace {
