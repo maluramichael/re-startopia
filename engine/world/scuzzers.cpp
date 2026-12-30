@@ -341,7 +341,7 @@ void World::work(Scuzzer& s) {
             room.work = std::min(room.work + kWorkPerRound, room.work_needed);
             const int stage = room.built() ? kStageBuilt : room.work * kStageBuilt / room.work_needed;
             if (stage != room.at.stage) room.at.stage = stage, ++revision_;
-            if (room.built()) finished(room), s.job = Scuzzer::Job::kIdle;
+            if (room.built()) reorder(), s.job = Scuzzer::Job::kIdle;
             return;
         }
         case Scuzzer::Job::kRepair: {

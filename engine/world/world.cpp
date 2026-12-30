@@ -522,10 +522,6 @@ void World::add_site(const RoomPlacement& at, bool packed) {
     reorder();
 }
 
-void World::finished(const Room&) {
-    reorder();
-}
-
 int World::price(const RoomPlacement& plan, const std::vector<Fitting>& before) const {
     int total = 0;
     for (const char* type : {"door",

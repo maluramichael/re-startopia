@@ -1125,7 +1125,6 @@ private:
     // A serving of the best food in stock for the peep's race. false: there is none.
     bool eat(Peep& p, Room& room);
     void count_use(Deck deck, int cell);
-    void finished(const Room& room);
     void reorder();
     // Whether a doctor is at one of its pieces: somebody else, a Grey does not treat itself.
     bool has_doctor(int room, const Peep& patient) const;
