@@ -3,6 +3,7 @@
   "a_criminal_monk_who_is_not_hired_curses",
   "a_disco_is_bought_built_and_danced_in",
   "a_drunk_sleeps_it_off_at_the_table",
+  "a_faulty_bar_spoils_the_mood",
   "a_memau_eats_litter",
   "a_passing_peep_stops_to_admire_a_statue_or_art",
   "a_room_loop_sounds_only_while_its_room_works",
@@ -329,7 +330,8 @@
   "world_the_tuning_can_ask_for_all_decks_first",
   "world_treatment_is_paid",
   "world_vermin_grow_from_litter",
-  "world_visitors_arrive_ill"
+  "world_visitors_arrive_ill",
+  "world_worn_rooms_are_faulty_now_and_then"
  ],
  "progress": {
   "ddt": [
