@@ -1,5 +1,5 @@
 // The rules of a sandbox game: the rows of the original's settings page, and what the mission script reads of them
-// (docs/mechanik.md, "Sandbox").
+// (docs/mechanik-modi.md, "Sandbox").
 #pragma once
 #include <array>
 #include <cstdint>

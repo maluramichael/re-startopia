@@ -1,4 +1,4 @@
-// What the player beams up as it stands (docs/architecture.md, "Beaming"): scuzzers, furniture and the dead. The
+// What the player beams up as it stands (docs/engine/simulation.md, "Beaming"): scuzzers, furniture and the dead. The
 // original asks every object whether it may (its virtual slot 0x70); a living peep never may.
 #include <algorithm>
 #include <utility>

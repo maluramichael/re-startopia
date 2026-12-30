@@ -39,9 +39,9 @@ uv run --no-project python -I tools/oracle_compare.py .local/shots/camera .local
 
 - Stand 19.12.2026: `start`, `wheel`, `right`, `left`, `highest`, `far`, `near` und `lowest` liegen bei 0,00 bis 0,67 % abweichenden Pixeln. Die Bilder des Laufs ohne Gegenstück (Menüs, `edge`) meldet der Vergleich als `missing`.
 - Der Test stellt das ganze Bild zusammen wie das Spiel, mit Oberfläche, Mauszeiger in der Mitte, Beschriftung und Marken. Maskiert ist nur, was in anderer Phase ist: das Banner, die Plasmakugel mit ihren Blitzen und der Ring am Knoten.
-- Der Boden wird Pixel für Pixel verglichen: Die Engine legt und dreht die Kacheln wie das Original (`world/floor.cpp`, [architecture.md](architecture.md#floor)). `oracle_compare.py` kann ein Rechteck weiterhin als `blocks` über Mittelwerte vergleichen.
+- Der Boden wird Pixel für Pixel verglichen: Die Engine legt und dreht die Kacheln wie das Original (`world/floor.cpp`, [engine/station.md](engine/station.md#floor)). `oracle_compare.py` kann ein Rechteck weiterhin als `blocks` über Mittelwerte vergleichen.
 
-`trace <name>` schreibt alle Direct3D-7-Aufrufe eines Bildes als Text (Lichter, Zustände, Matrizen, Ecken mit Farbe und Texturkoordinaten). Jede benutzte Textur liegt einmal als `<Datei>.<Adresse>.raw` daneben (Kopfzeile `Breite Höhe FourCC Bits`, dann die Bytes der Oberfläche), so lässt sich ihr Name über den Vergleich mit den DDS-Dateien bestimmen. Daher stammen die Lichtregeln und die Effekte in [architecture.md](architecture.md) und die Startposition in [camera.md](camera.md).
+`trace <name>` schreibt alle Direct3D-7-Aufrufe eines Bildes als Text (Lichter, Zustände, Matrizen, Ecken mit Farbe und Texturkoordinaten). Jede benutzte Textur liegt einmal als `<Datei>.<Adresse>.raw` daneben (Kopfzeile `Breite Höhe FourCC Bits`, dann die Bytes der Oberfläche), so lässt sich ihr Name über den Vergleich mit den DDS-Dateien bestimmen. Daher stammen die Lichtregeln und die Effekte in [engine/station.md](engine/station.md) und die Startposition in [camera.md](camera.md).
 
 Station von außen: Mission 1 sperrt das Biodeck. In einer **Kopie** der Installation die Zeile `disallow decks bio_deck` aus `missions/01/mish01.txt` streichen, dann führt im Szenario `click 64 45` (Knopf "Jump to Biodeck") dorthin. Zurück und hoch gehalten, zeigt die Kamera die Station von außen. Die Kopie aus der sauberen Installation ziehen, nicht aus der des Orakels: deren Profil fragt nach dem Überschreiben.
 
@@ -76,7 +76,7 @@ Das Original dreht beim Laden jede Bodenkachel und streut Verzierungen ein, mit 
 
 - Startwert ist `GetTickCount()` beim Start eines neuen Spiels (`0x4AC900`), `0x4BB9A0` setzt ihn an zwei Stellen (`0x4BBB45`, `0x4BBC87`) und baut danach den Boden (`0x4B7570`).
 - `0x4B7570` füllt 2 x 8192 Zellen (zwei Decks) mit je einem Zufallsbyte und streut dann je Deck `rand % 1000` und `rand % 200` Verzierungen (`deck00` plus `rand % 19`) auf zufällige Zellen. Die beiden Zahlen 1000 und 200 sind in Mission 1 abgelesen.
-- Die unteren drei Bit des Zufallsbytes bestimmen Drehung und Spiegelung der Kachel (`0x642A80`). Reihenfolge der Würfe: [architecture.md](architecture.md#floor).
+- Die unteren drei Bit des Zufallsbytes bestimmen Drehung und Spiegelung der Kachel (`0x642A80`). Reihenfolge der Würfe: [engine/station.md](engine/station.md#floor).
 
 Der Haken gibt an den zwei Stellen immer `0x2A3D5` weiter. Bei diesem Wert sind beide Verzierungszahlen in Mission 1 null: Es bleiben gedrehte Grundkacheln. Andere Aufrufer von `0x6C0300` bleiben unberührt, und bei einer anderen Exe lädt der Haken nicht.
 
@@ -98,7 +98,7 @@ Zweite Funktion ist die Platzprüfung der Räume `0x46D520` (`__fastcall`: Ausde
 uv run --no-project python -I tools/oracle/run.py tools/oracle/scenarios/space.txt --seconds 150
 ```
 
-Belegt am 20.12.2026: `space.txt` stellt in Mission 1 35 Fragen, das Ergebnis steht unter „Bauplatz" in [architecture.md](architecture.md). Kisten ließen sich so nicht prüfen: Im stummen Lauf setzt das Skript sie nicht ab.
+Belegt am 20.12.2026: `space.txt` stellt in Mission 1 35 Fragen, das Ergebnis steht unter „Bauplatz" in [engine/simulation.md](engine/simulation.md). Kisten ließen sich so nicht prüfen: Im stummen Lauf setzt das Skript sie nicht ab.
 
 Dritte Funktion ist der Abriss `0x523750` (`__fastcall`: Spieler von `0x9B4CD4` in ECX, der Raum in EDX, auf dem Stack, ob er abgenutzt ist). Der Schritt `demolish <Deck>:<x>,<y> <0|1>` reißt den Raum ab, der auf der Zelle steht. So zeigt `scenarios/demolish.txt` in Mission 1 die Explosion eines abgenutzten Raums, ohne ihn erst zu verschleißen.
 

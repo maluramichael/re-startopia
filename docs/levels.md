@@ -85,7 +85,7 @@ Weniger als zwei Scuzzer oder abgerissene Grundbauten: einmal Ersatz (berichtet)
 - Störungen: Spione, Bomben, Morde (berichtet).
 - Ordner 12. Die Station beginnt mit Baukisten für Collector, Port, Energieknoten, Koje, Dine-o-Mat, Lavotron und Recharger, das Labor kommt kurz danach als Technologiekiste (Skript). Gewonnen bei 20 Entdeckungen, jede gezählte bringt 10000 Energie (Skript).
 - Turakken kommen, solange es mehr Laborplätze als Forscher gibt. Arona Daal handelt erst, wenn ein Projektor steht, und dann etwa alle 3000 Skripttakte (Skript). Ab der siebten Entdeckung kommen Spione (Skript).
-- In der Engine spielbar: der Autopilot gewinnt mit einem Labor, fünf Werkbänken, Fabrik und Aronas Angebot nach rund 22000 Runden (etwa eine Stunde). Wie geforscht wird, steht in `architecture.md`, Abschnitt Research.
+- In der Engine spielbar: der Autopilot gewinnt mit einem Labor, fünf Werkbänken, Fabrik und Aronas Angebot nach rund 22000 Runden (etwa eine Stunde). Wie geforscht wird, steht in `engine/rooms.md`, Abschnitt Research.
 
 ### 6: The Karmarama Commune (Landwirtschaft, erster Gegner)
 
@@ -99,7 +99,7 @@ Weniger als zwei Scuzzer oder abgerissene Grundbauten: einmal Ersatz (berichtet)
 - Start zwischen zwei Besetzern, leere Segmente dazwischen, 15000 Energie je Schott (berichtet).
 - Nachbarsegment sichern, Security Control, Scuzzer und Fabrik (berichtet).
 - Fällt der letzte Energiesammler eines Besetzers, scheidet er aus (berichtet).
-- Kein Skript startet einen Angriff: der Computer-Verwalter entscheidet selbst (`architecture.md`, Abschnitt War).
+- Kein Skript startet einen Angriff: der Computer-Verwalter entscheidet selbst (`engine/fighting.md`, Abschnitt War).
 - In der Engine spielbar: der Autopilot kauft bei Arona zwei Security Scuzzer, öffnet je zwei leere Segmente, erklärt den Krieg, bricht die Schotte auf und übernimmt die beiden Segmente mit den Energiesammlern, nach rund 3000 Runden. Kämpfen muss er dafür nicht: ins Nachbarsegment sieht man noch nicht, und der Computer baut dort keine Security Columns.
 
 ### 8: The Zedem Conclave (Heiligtum, Wettlauf)
@@ -146,4 +146,4 @@ Weniger als zwei Scuzzer oder abgerissene Grundbauten: einmal Ersatz (berichtet)
 | `33` | Biodeck: Höhe, Wasser, Feuchte, Temperatur |
 | `34` | Kampf und Eroberung |
 
-Playable are `30` to `34`. In `34` stehen acht eigene Kämpfer gegen sieben Attentäter (Spione mit Skriptrasse `spy`, per Linksklick als Ziel zu setzen), danach erklärt der Spieler den beiden Computergegnern im Management-Fenster den Krieg und erobert nacheinander ihre Segmente; wer beide Sicherheits-Scuzzer verliert, gewinnt ebenfalls. `33` läuft ganz auf dem Biodeck (`disallow decks` für die beiden anderen), seine Panels 71, 73, 76, 77 und 79 warten auf die Knöpfe der Schublade ([architecture.md](architecture.md#land-des-biodecks)). In `30` wird die Blaupause des Collectors hingelegt, wieder aufgenommen, hingelegt und mit Accept bestätigt (Panels 18, 19, 20, 22). Panel 21 sieht nur, wer schon vorher bestätigt.
+Playable are `30` to `34`. In `34` stehen acht eigene Kämpfer gegen sieben Attentäter (Spione mit Skriptrasse `spy`, per Linksklick als Ziel zu setzen), danach erklärt der Spieler den beiden Computergegnern im Management-Fenster den Krieg und erobert nacheinander ihre Segmente; wer beide Sicherheits-Scuzzer verliert, gewinnt ebenfalls. `33` läuft ganz auf dem Biodeck (`disallow decks` für die beiden anderen), seine Panels 71, 73, 76, 77 und 79 warten auf die Knöpfe der Schublade ([engine/biodeck.md](engine/biodeck.md#land-des-biodecks)). In `30` wird die Blaupause des Collectors hingelegt, wieder aufgenommen, hingelegt und mit Accept bestätigt (Panels 18, 19, 20, 22). Panel 21 sieht nur, wer schon vorher bestätigt.

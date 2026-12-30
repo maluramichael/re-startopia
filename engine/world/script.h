@@ -1,5 +1,5 @@
 // The mission script: missions/NN/mishNN.txt with its includes, as blocks "if conditions then commands end"
-// (docs/architecture.md, "Mission script"). This is the text only, read and checked; world/mission_run plays it.
+// (docs/engine/missions.md, "Mission script"). This is the text only, read and checked; world/mission_run plays it.
 #pragma once
 #include <memory>
 #include <string>

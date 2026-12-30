@@ -1,4 +1,4 @@
-// Crime and what is done about it (docs/architecture.md, "Security"): security scuzzers patrol, arrest and defuse,
+// Crime and what is done about it (docs/engine/fighting.md, "Security"): security scuzzers patrol, arrest and defuse,
 // prisoners serve their sentence in the cells of a brig, guards at the security control keep watch, and spies kill
 // residents or lay bombs.
 #include <algorithm>

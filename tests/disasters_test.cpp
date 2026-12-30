@@ -1,4 +1,4 @@
-// Meteor showers, starquakes and spies: what they do to a station (docs/architecture.md, "Events"), once called
+// Meteor showers, starquakes and spies: what they do to a station (docs/engine/missions.md, "Events"), once called
 // directly and once by the scripts of a sandbox game with its rules.
 #include <algorithm>
 #include <array>

@@ -1,4 +1,4 @@
-// Trees, bushes and water plants of the bio deck and the Karmaramas who put them there (docs/architecture.md,
+// Trees, bushes and water plants of the bio deck and the Karmaramas who put them there (docs/engine/biodeck.md,
 // "Pflanzen und Ernte").
 #include <algorithm>
 #include <cstdio>

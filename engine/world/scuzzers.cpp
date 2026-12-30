@@ -1,4 +1,4 @@
-// What the scuzzers do in a round (docs/architecture.md, "Scuzzers"). A scuzzer takes the job that comes first in
+// What the scuzzers do in a round (docs/engine/simulation.md, "Scuzzers"). A scuzzer takes the job that comes first in
 // this order: charge itself, carry a crate, build, repair, dump its rubbish, then sweep up (rubbish and the dead),
 // empty a litter bin or stow cargo; among equals the nearest one.
 #include <algorithm>

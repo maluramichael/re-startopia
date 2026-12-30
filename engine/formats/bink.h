@@ -1,5 +1,5 @@
 // The game's films (.bik): Bink video, revision i, with Bink audio of the RDFT kind. Layout and coding are described
-// in docs/architecture.md.
+// in docs/engine/formats.md.
 #pragma once
 #include <array>
 #include <cstdint>

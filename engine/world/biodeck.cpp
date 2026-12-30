@@ -1,5 +1,5 @@
 // Visitors on the bio deck: which segment draws them, where they stay there and what that does to their mood
-// (docs/architecture.md, "Visits to the bio deck").
+// (docs/engine/biodeck.md, "Visits to the bio deck").
 #include <algorithm>
 #include <array>
 

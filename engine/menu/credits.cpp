@@ -28,7 +28,7 @@ constexpr float kWrap = 1.4f / 0.005f;             // pixels of the font in a ro
 constexpr float kShadow = 1.01f, kShadowDown = 2;  // CREDITS_SHADOW_SCALE
 constexpr uint32_t kColour = 0xE6FF40;
 // The camera over the plane. Focal length: CAMERA_LENS. Tilt and height are fitted to a recording of the original
-// (docs/architecture.md, Credits).
+// (docs/engine/menus.md, Credits).
 constexpr float kFocal = 554, kTiltSin = 0.6438f, kTiltCos = 0.7652f, kAbove = 736;
 constexpr int kCell = 42, kStars = 500;
 constexpr int kReveal = 12;  // pictures in which a film is uncovered, and covered at its end

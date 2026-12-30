@@ -40,7 +40,7 @@ Requirements: [docs/building.md](docs/building.md). Game data lie below `.local/
 | Plan, epic and cards | [docs/plan.md](docs/plan.md) |
 | The original as oracle, tick of the game logic | [docs/oracle.md](docs/oracle.md), `tools/oracle/`, `tools/oracle_compare.py` |
 | Surveys | `tools/exe_survey.py`, `tools/data_survey.py`, `tools/function_stats.py` |
-| Structure, formats, invariants | [docs/architecture.md](docs/architecture.md) |
+| Structure, formats, invariants | [docs/architecture.md](docs/architecture.md), [docs/engine/](docs/engine/) |
 | Setup, portable zip, release | [docs/installer.md](docs/installer.md), `tools/release.py`, text in `tools/release-notes.md` |
 | Progress | keep `progress/features.txt`, `tools/progress.py --record` after a full test run |
 | README gallery | `uv run --no-project --with pillow python -I tools/shots.py`, list in `docs/images/shots.txt` |

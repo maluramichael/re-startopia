@@ -1,4 +1,4 @@
-// What makes ill and spreads (docs/architecture.md, "Contagion and vermin"): chats, in which a disease passes on, how
+// What makes ill and spreads (docs/engine/people.md, "Contagion and vermin"): chats, in which a disease passes on, how
 // a disease shows on the skin, the vermin that come out of rubbish, and the patients that burst.
 #include <algorithm>
 #include <cctype>

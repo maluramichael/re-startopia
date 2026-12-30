@@ -1,4 +1,4 @@
-// The plants of the bio deck and the Karmaramas who plant them (docs/architecture.md, "Pflanzen und Ernte").
+// The plants of the bio deck and the Karmaramas who plant them (docs/engine/biodeck.md, "Pflanzen und Ernte").
 #include <algorithm>
 #include <cstdlib>
 #include <memory>

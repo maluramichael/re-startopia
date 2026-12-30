@@ -1,5 +1,5 @@
 // The land brush of the bio deck as the panel's drawer has it set: what it changes and how wide it is (the exe,
-// 0x532EA0 and 0x521C10, docs/architecture.md, "Bio deck land").
+// 0x532EA0 and 0x521C10, docs/engine/biodeck.md, "Bio deck land").
 #pragma once
 #include <cstdint>
 #include <optional>

@@ -1,4 +1,4 @@
-// The technology tree and what the laboratories do with it (docs/architecture.md, "Research").
+// The technology tree and what the laboratories do with it (docs/engine/rooms.md, "Research").
 #include <algorithm>
 
 #include "world/world.h"

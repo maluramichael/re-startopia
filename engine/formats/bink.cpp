@@ -14,7 +14,7 @@ namespace {
     throw std::runtime_error("film: " + what);
 }
 
-// The tables of this file are the format's own data, see docs/architecture.md for where they come from.
+// The tables of this file are the format's own data, see docs/engine/formats.md for where they come from.
 // The places of a block, each as its row and column.
 constexpr const char* kZigzag =
     "0001101102031213040514150607161724253435262736372021303140415051"

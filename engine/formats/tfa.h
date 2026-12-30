@@ -1,5 +1,5 @@
 // The game's compressed sounds (.tfa): 16-bit PCM, predicted from the last two samples and stored as small
-// deltas. Layout and codes are described in docs/architecture.md.
+// deltas. Layout and codes are described in docs/engine/formats.md.
 #pragma once
 #include "core/bytes.h"
 

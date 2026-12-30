@@ -1,5 +1,5 @@
 // Plays a mission script against the World: conditions and commands once a round, the messages of VAL and the others,
-// traders, and the end of the mission (docs/architecture.md, "Mission script"). No window, no sound: the application
+// traders, and the end of the mission (docs/engine/missions.md, "Mission script"). No window, no sound: the application
 // shows the messages and reads their keys from the mission's texts.
 #pragma once
 #include <array>

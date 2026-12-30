@@ -59,7 +59,7 @@ struct Transform {
 };
 
 // The hull and the lifts bring their lamps in their models. Those of the two rooms of mission 1 are not in any file:
-// height, colour and range read from the running original (docs/architecture.md).
+// height, colour and range read from the running original (docs/engine/station.md).
 Lamp room_lamp(const RoomPlacement& room) {
     const Vec3 at = room_position(room);
     if (room.type == "collector") return {{at.x, at.y, -512}, {0.8f, 0.8f, 0.8f}, 3000};

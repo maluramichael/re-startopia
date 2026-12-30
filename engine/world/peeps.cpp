@@ -1,4 +1,4 @@
-// What visitors and residents do in a round (docs/architecture.md, "Peeps"): they arrive through the port, their needs
+// What visitors and residents do in a round (docs/engine/people.md, "Peeps"): they arrive through the port, their needs
 // change by the second, they walk to the room that serves the lowest one, queue, use it, and visitors leave again.
 #include <algorithm>
 #include <cmath>

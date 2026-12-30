@@ -18,7 +18,7 @@ Sources, both read before the code was written:
   and differences, and the numbers in its tables, were learned from them.
 
 The tables are data of the format, not work of FFmpeg: the game's own
-binkw32.dll holds them as well. docs/architecture.md says part by part what
+binkw32.dll holds them as well. docs/engine/formats.md says part by part what
 came from where. Bink is a format of RAD Game Tools; this project is not
 connected with them.
 

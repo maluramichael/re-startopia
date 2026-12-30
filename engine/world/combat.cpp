@@ -1,4 +1,5 @@
-// Combat (docs/architecture.md, "Combat"): what the fighters of a side are set on, muster points, and who goes where.
+// Combat (docs/engine/fighting.md, "Combat"): what the fighters of a side are set on, muster points, and who goes
+// where.
 #include <algorithm>
 #include <cmath>
 

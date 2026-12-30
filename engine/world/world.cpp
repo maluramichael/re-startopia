@@ -14,7 +14,7 @@ bool same_cell(const PortablePlacement& a, const PortablePlacement& b) {
     return a.deck == b.deck && a.x == b.x && a.y == b.y;
 }
 
-// Numbers of the exe (docs/architecture.md, "Energy").
+// Numbers of the exe (docs/engine/simulation.md, "Energy").
 constexpr int kDrainPerRound = 40;  // COLLECTOR_DRAIN 240 a second, taken from what is stored beyond that
 constexpr int kPowerRate = 8;       // ROOM_POWER_RATE
 constexpr int kCollectorStrength = 16, kNodeStrength = 4;  // ENERGY_COLLECTOR(_NODE)_STRENGTH

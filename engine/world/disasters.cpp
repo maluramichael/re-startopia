@@ -1,5 +1,5 @@
-// Meteor showers, starquakes and the evacuation of a deck (docs/architecture.md, "Events"): the script calls them, here
-// they do their damage. They have dice of their own (World::fall_).
+// Meteor showers, starquakes and the evacuation of a deck (docs/engine/missions.md, "Events"): the script calls them,
+// here they do their damage. They have dice of their own (World::fall_).
 #include <algorithm>
 #include <cmath>
 #include <cstdio>

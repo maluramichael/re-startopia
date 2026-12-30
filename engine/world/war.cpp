@@ -1,4 +1,4 @@
-// War between the players (docs/architecture.md, "War"): the locks at the bulkheads and what a security scuzzer does
+// War between the players (docs/engine/fighting.md, "War"): the locks at the bulkheads and what a security scuzzer does
 // there, a segment that changes hands, peace, elimination and the intruders that come through a broken bulkhead.
 #include <algorithm>
 

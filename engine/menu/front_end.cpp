@@ -113,7 +113,7 @@ std::vector<std::pair<std::string, std::string>> saved_files(const std::string& 
     return out;
 }
 
-// Timing of the original's animations, measured from its pictures (docs/architecture.md, Front end).
+// Timing of the original's animations, measured from its pictures (docs/engine/menus.md, Front end).
 // The buttons fade 0.07 s each way, the ship plays at half the file's 30 frames a second, the opening takes 0.85 s with
 // the buttons in its last quarter second.
 constexpr double kFade = 0.07, kIntro = 0.85, kIntroButtons = 0.25, kArmSpeed = 0.5;

@@ -1,5 +1,5 @@
 // Music and ambient sound while a mission is played, as the original picks them (Sound::UpdateMusic 0x4FE820). Which
-// files sound, from where and how loud; it opens and plays nothing, that is app/station_sound. docs/architecture.md.
+// files sound, from where and how loud; it opens and plays nothing, that is app/station_sound. docs/engine/sound.md.
 #pragma once
 #include <array>
 #include <cstdint>

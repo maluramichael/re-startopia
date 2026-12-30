@@ -1,6 +1,6 @@
 // The land of the bio deck: one height, temperature, humidity and water depth for every spot of the deck. The original
 // builds it when a level starts (Map::GenerateTerrain, 0x4B3890), lets the player's brushes shape it (0x4B5180,
-// 0x4B3150, 0x4B3300) and moves its water every round (0x4B4810, 0x4B4380). docs/architecture.md, "Bio deck land".
+// 0x4B3150, 0x4B3300) and moves its water every round (0x4B4810, 0x4B4380). docs/engine/biodeck.md, "Bio deck land".
 #pragma once
 #include <array>
 #include <cstdint>

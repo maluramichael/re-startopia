@@ -1,4 +1,4 @@
-// Goods that spoil, and the cargo hold that stops it (docs/architecture.md, "Cargo hold").
+// Goods that spoil, and the cargo hold that stops it (docs/engine/simulation.md, "Cargo hold").
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>

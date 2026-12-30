@@ -1,5 +1,5 @@
 // What the bio deck shows and what lies outside: the hull of all sixteen segments, the bio doors between them, the hub
-// in the middle of the ring and space around it (docs/architecture.md, Exterior).
+// in the middle of the ring and space around it (docs/engine/station.md, Exterior).
 #pragma once
 #include <memory>
 #include <string>

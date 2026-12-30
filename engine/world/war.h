@@ -1,6 +1,6 @@
 // War between the players of a mission: who is set against whom, the bulkheads that have been broken open and what a
-// security scuzzer is to do at a lock (docs/architecture.md, "War"). Players are numbered from 0, the human first; the
-// holders' and scripts' numbers are these plus one.
+// security scuzzer is to do at a lock (docs/engine/fighting.md, "War"). Players are numbered from 0, the human first;
+// the holders' and scripts' numbers are these plus one.
 #pragma once
 #include <array>
 

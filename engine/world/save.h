@@ -1,5 +1,5 @@
 // Saved games: the file around the state of a running mission. What belongs to the state is listed in save.cpp, one
-// function per type for both directions (docs/architecture.md, "Saved games").
+// function per type for both directions (docs/engine/menus.md, "Saved games").
 #pragma once
 #include <cstdint>
 

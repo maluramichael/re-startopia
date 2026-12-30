@@ -1,4 +1,4 @@
-// The sandbox: every rule of its settings page changes something a game can see (docs/mechanik.md, "Sandbox").
+// The sandbox: every rule of its settings page changes something a game can see (docs/mechanik-modi.md, "Sandbox").
 #include <algorithm>
 #include <cstdlib>
 #include <set>

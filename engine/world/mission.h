@@ -106,7 +106,7 @@ struct RoomPlacement {
     std::vector<StoredCrate> cargo;  // of a cargo hold
 };
 
-// Energy that came or went somewhere: the number that rises over the place (docs/architecture.md, "Interface").
+// Energy that came or went somewhere: the number that rises over the place (docs/engine/interface.md, "Interface").
 struct PriceTag {
     int amount = 0;      // what the station got, below zero: what it paid
     float x = 0, y = 0;  // cells of the sub deck

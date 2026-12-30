@@ -1,5 +1,5 @@
 // The land of the bio deck: made from a level seed like the original makes it, shaped by the brushes, saved and loaded
-// (docs/architecture.md, "Bio deck land").
+// (docs/engine/biodeck.md, "Bio deck land").
 #include <algorithm>
 #include <array>
 #include <cstdio>

@@ -1,5 +1,5 @@
 // The sub deck's light effects that have no model: the energy collector's plasma ball with its lightning, and the ring
-// over the collector node. Shapes, numbers and blending are read from the running original (docs/architecture.md);
+// over the collector node. Shapes, numbers and blending are read from the running original (docs/engine/station.md);
 // what the original leaves to chance is here the same for the same moment.
 #pragma once
 #include <array>

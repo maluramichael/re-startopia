@@ -1,6 +1,6 @@
 // The station while a mission is played, without window or renderer. It runs in rounds, six a second whatever the
 // frame rate (docs/oracle.md), every round the rooms settle their energy and the scuzzers do their work
-// (docs/architecture.md, "Energy" and "Scuzzers").
+// (docs/engine/simulation.md, "Energy" and "Scuzzers").
 #pragma once
 #include <algorithm>
 #include <array>
@@ -95,7 +95,7 @@ struct Product {
     int price = 0;
 };
 
-// The recycler's energy and the arm on top of it that shoots it at a collector (docs/architecture.md, "Recycler").
+// The recycler's energy and the arm on top of it that shoots it at a collector (docs/engine/people.md, "Recycler").
 struct Arm {
     enum class State { kRest, kAim, kReturn, kCool };
     struct Door {
@@ -602,7 +602,7 @@ public:
     // A finished room that is switched on. Throws if its type has no class data or its cells are not free.
     void add_room(const RoomPlacement& at, Footprint size);
 
-    // Whether the player may build there (docs/architecture.md, "Building").
+    // Whether the player may build there (docs/engine/simulation.md, "Building").
     bool can_place(const RoomPlacement& at) const;
     // A floor cell of the segment with no room, lift or crate on it: a crate can be put down there.
     bool free_cell(Deck deck, int x, int y) const;

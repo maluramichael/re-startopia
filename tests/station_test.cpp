@@ -319,7 +319,7 @@ RE_TEST_DATA(station_exterior) {
     const Exterior outside(dir, load_mission(dir, 1));
     Camera camera;
     camera.go_outside();
-    // Space, the planet and the sun as in the original's picture (docs/architecture.md, Exterior).
+    // Space, the planet and the sun as in the original's picture (docs/engine/station.md, Exterior).
     constexpr double kAsPictured = 100.67 / kSpaceDegreesPerSecond;
     Image first(kSceneWidth, kSceneHeight), second(kSceneWidth, kSceneHeight), turned(kSceneWidth, kSceneHeight);
     draw_scene(outside.view(camera, kAsPictured), first);

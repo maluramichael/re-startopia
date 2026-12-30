@@ -1,4 +1,4 @@
-// The health charts of a sick bay (docs/architecture.md, "Sick bay and diseases"): their droid flies to the doctor and
+// The health charts of a sick bay (docs/engine/people.md, "Sick bay and diseases"): their droid flies to the doctor and
 // to the patient, and what the treatment costs whom.
 #include <algorithm>
 #include <cmath>

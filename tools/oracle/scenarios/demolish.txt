@@ -1,4 +1,4 @@
-# What the original shows over a room that is torn down (docs/architecture.md, "Demolish"): mission 1, the energy
+# What the original shows over a room that is torn down (docs/engine/simulation.md, "Demolish"): mission 1, the energy
 # collector (cells 2..9 x 13..18 of the lower deck) torn down as a worn out room, then a picture about every round.
 # Same way into the mission as mission1.txt.
 shot loading

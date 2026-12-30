@@ -1,7 +1,7 @@
 // The management window behind the button with the alien: all residents or all visitors of the station with their
 // talents, price or rank and mood, to be sorted and filtered, its droids, and an overview of moods and income
-// (docs/architecture.md, "Interface"). A click on a row chooses that alien; its panel (world/hand.h) hires, fires and
-// promotes it.
+// (docs/engine/interface.md, "Interface"). A click on a row chooses that alien; its panel (world/hand.h) hires, fires
+// and promotes it.
 #pragma once
 #include <array>
 #include <map>

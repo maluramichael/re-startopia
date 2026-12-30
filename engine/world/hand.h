@@ -1,7 +1,7 @@
 // What the player does with crates, rooms and aliens in the station view: the pointer over the floor, the pattern
 // buffer at the right edge, the blueprint of a plan crate or of the build menu, the build window and the alien panel
-// (docs/architecture.md, "Building" and "Interface"). The pointer is given twice: in design pixels of the scene, for
-// what lies on the floor, and in interface pixels for the panels.
+// (docs/engine/simulation.md, "Building", and docs/engine/interface.md). The pointer is given twice: in design pixels
+// of the scene, for what lies on the floor, and in interface pixels for the panels.
 #pragma once
 #include <map>
 #include <optional>

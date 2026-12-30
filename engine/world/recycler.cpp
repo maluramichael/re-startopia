@@ -1,4 +1,4 @@
-// The recycler (docs/architecture.md, "Recycler"): what it takes, and the arm that shoots the energy at a collector.
+// The recycler (docs/engine/people.md, "Recycler"): what it takes, and the arm that shoots the energy at a collector.
 #include <algorithm>
 #include <cmath>
 

@@ -1,5 +1,5 @@
 // The thinking of a computer administrator after the original's ComputerPlayer (0x4C6D00) and its CThought classes
-// (docs/architecture.md, "Computer administrators"). It plays on its own World and answers its own traders.
+// (docs/engine/missions.md, "Computer administrators"). It plays on its own World and answers its own traders.
 #pragma once
 #include <array>
 #include <string>
