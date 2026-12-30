@@ -376,7 +376,7 @@ bool Hand::open_door(const World& world, int x, int edge) {
                                       : x < own.first_cell() + edge ? std::optional<int>(own.first - 1)
                                                                     : std::nullopt;
     if (!behind || world.locks(deck_, *behind).empty()) return false;
-    door_ = *behind;
+    door_ = behind;
     return true;
 }
 
@@ -397,7 +397,7 @@ std::vector<std::pair<Rect, Lock>> Hand::door_buttons(const World& world) const 
     std::vector<std::pair<Rect, Lock>> out;
     if (!door_) return out;
     const std::vector<Lock> locks = world.locks(deck_, *door_);
-    Rect at = *door_button();
+    Rect at = door_button().value_or(Rect{});
     const int wide = at.w * static_cast<int>(locks.size());
     at.x = (ui_.ui_width - wide) / 2;
     for (const Lock lock : locks) out.push_back({at, lock}), at.x += at.w;
