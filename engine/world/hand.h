@@ -19,11 +19,6 @@
 
 namespace startopia {
 
-// Where the ray through a pixel meets the floor, or a level so far above it: grid coordinates, nothing if it does not.
-std::optional<Vec3> pick(const Camera& camera, int x, int y, float height = 0);
-// pick() the other way round: the design pixel a point of the grid (z: minus its height) shows at. Nothing behind.
-std::optional<std::array<int, 2>> screen_of(const Camera& camera, const Vec3& grid);
-
 // Where the window of a room stands, bottom right.
 Rect panel_at(int ui_width, int ui_height);
 

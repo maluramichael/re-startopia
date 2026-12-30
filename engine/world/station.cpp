@@ -12,7 +12,6 @@
 #include "formats/pose.h"
 #include "world/effects.h"
 #include "world/exterior.h"
-#include "world/hand.h"
 #include "world/land.h"
 #include "world/projection.h"
 #include "world/script.h"

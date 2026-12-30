@@ -10,6 +10,7 @@
 #include "gfx/frame.h"
 #include "shots.h"
 #include "station_play.h"
+#include "world/projection.h"
 #include "world/save.h"
 #include "world/world.h"
 

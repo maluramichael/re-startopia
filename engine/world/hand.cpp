@@ -75,31 +75,6 @@ int cell_of(float v) {
 
 }  // namespace
 
-std::optional<Vec3> pick(const Camera& camera, int x, int y, float height) {
-    const Vec3 right = camera.right(), down = camera.down(), forward = camera.forward(), eye = camera.position;
-    // The reverse of the projection, which puts the middle of the picture half a pixel on (world/projection.cpp).
-    const float sx = (x - kSceneWidth / 2.0f) / Camera::kFocal, sy = (y - kSceneHeight / 2.0f) / Camera::kFocal;
-    const Vec3 ray{forward.x + right.x * sx + down.x * sy, forward.y + right.y * sx + down.y * sy,
-                   forward.z + right.z * sx + down.z * sy};
-    // A level of the deck is a cylinder around the station's axis, and the eye is inside it.
-    const float centre = eye.z + kRingRadius, radius = kRingRadius - height;
-    const float a = ray.x * ray.x + ray.z * ray.z, b = 2 * ray.z * centre, c = centre * centre - radius * radius;
-    if (c >= 0 || a <= 0) return std::nullopt;
-    const float t = (-b + std::sqrt(b * b - 4 * a * c)) / (2 * a);
-    const float angle = std::atan2(t * ray.x, centre + t * ray.z);
-    return Vec3{eye.x + angle * kRingRadius, eye.y + t * ray.y, -height};
-}
-
-std::optional<std::array<int, 2>> screen_of(const Camera& camera, const Vec3& grid) {
-    const Vec3 eye = camera.position;
-    const float angle = (grid.x - eye.x) / kRingRadius, radius = kRingRadius + grid.z;
-    const Vec3 to{radius * std::sin(angle), grid.y - eye.y, radius * std::cos(angle) - (eye.z + kRingRadius)};
-    const float depth = dot(to, camera.forward());
-    if (depth <= 1) return std::nullopt;
-    return std::array<int, 2>{static_cast<int>(kSceneWidth / 2.0f + Camera::kFocal * dot(to, camera.right()) / depth),
-                              static_cast<int>(kSceneHeight / 2.0f + Camera::kFocal * dot(to, camera.down()) / depth)};
-}
-
 Hand::Hand(const std::string& game_dir, const std::string& language)
     : dir_(game_dir + "/data/"), texts_(game_dir, language), applications_(game_dir, language) {
     font_ = Font(decode_tga(read_file(dir_ + "JohnTestFont1.tga")), kFontCell);

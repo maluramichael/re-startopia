@@ -11,6 +11,7 @@
 #include "gfx/raster.h"
 #include "shots.h"
 #include "station_play.h"
+#include "world/projection.h"
 
 using namespace startopia;
 using re::test::check;

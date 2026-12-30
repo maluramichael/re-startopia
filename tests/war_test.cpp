@@ -12,6 +12,7 @@
 #include "shots.h"
 #include "station_play.h"
 #include "world/mission_run.h"
+#include "world/projection.h"
 #include "world/world.h"
 
 namespace {

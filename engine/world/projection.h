@@ -3,6 +3,7 @@
 #pragma once
 #include <array>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -41,6 +42,11 @@ struct ViewCorner {
 
 // Cuts off what is behind the camera, drops back faces and appends the rest.
 void clip_and_project(const ViewCorner (&c)[3], const Image* picture, std::vector<Triangle>& out, bool blend = false);
+
+// Where the ray through a pixel meets the floor, or a level so far above it: grid coordinates, nothing if it does not.
+std::optional<Vec3> pick(const Camera& camera, int x, int y, float height = 0);
+// pick() the other way round: the design pixel a point of the grid (z: minus its height) shows at. Nothing behind.
+std::optional<std::array<int, 2>> screen_of(const Camera& camera, const Vec3& grid);
 
 // Beside the model, else one of the textures all models share in data/. Read once.
 const Image& load_texture(std::map<std::string, Image>& textures, const std::string& data, const std::string& folder,

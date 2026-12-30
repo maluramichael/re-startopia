@@ -19,6 +19,7 @@
 #include "station_play.h"
 #include "world/hand.h"
 #include "world/mission_run.h"
+#include "world/projection.h"
 #include "world/save.h"
 
 using namespace startopia;
