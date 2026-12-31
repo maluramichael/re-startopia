@@ -183,6 +183,7 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
     room_parts(parts_->casino, "casino/", "casino.SSM", parts_->casino_pictures);
     constexpr std::array<const char*, 4> kPockets{nullptr, "casino06.tga", "casino07.tga", "casino08.tga"};
     constexpr std::array<const char*, 3> kStakes{nullptr, "casino06 light.tga", "casino07 light.tga"};
+    parts_->watery = &load_glow(parts_->textures, parts_->data, parts_->data + "specialfx/", "watery.tga");
     const std::string casino = parts_->data + "casino/";
     for (size_t i = 1; i < kPockets.size(); ++i)
         parts_->casino_lights.pocket[i] = &load_texture(parts_->textures, parts_->data, casino, kPockets[i]);
@@ -310,6 +311,10 @@ void StationScene::sort(std::vector<HoldPose> holds) {
 
 void StationScene::steam(std::vector<CounterSteam> counters, float round) {
     parts_->steam = std::move(counters), parts_->steam_round = round;
+}
+
+void StationScene::pour(std::vector<FountainPose> fountains) {
+    parts_->water = std::move(fountains);
 }
 
 void StationScene::treat(std::vector<MedidroidPose> medidroids) {
@@ -1294,6 +1299,7 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
         else
             parts_->effects->steam(camera, counter.at, parts_->steam_round, out);
     }
+    for (const FountainPose& pose : parts_->water) draw_fountain(camera, pose, *parts_->watery, out);
     for (const Fitting& piece : parts_->charts)
         if (const MedidroidPose* const pose = parts_->droid_of(piece))
             parts_->effects->treatment(camera, pose->at, pose->patient, static_cast<float>(pose->height),

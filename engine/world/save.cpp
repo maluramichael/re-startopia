@@ -147,12 +147,18 @@ static void archive(Archive& a, Casino& c) {
         a.fail("a casino out of its game");
 }
 
+static void archive(Archive& a, Fountain& f) {
+    a(f.level, f.before);
+    for (const int level : {f.level, f.before})
+        if (level < 0 || level > Fountain::kFull) a.fail("a fountain with an impossible level of water");
+}
+
 static void archive(Archive& a, Room& r) {
     a(r.at, r.size.along, r.size.across, r.running_cost, r.switched_on, r.power, r.priority, r.next_second, r.countdown,
       r.work, r.work_needed, r.wear, r.faulty, r.fault_wait, r.uses, r.price, r.units, r.value, r.arm, r.medidroids,
       r.queue, r.labour, r.studies, r.found, r.droid, r.watches, r.roused, r.fired, r.door, r.door_moved, r.door_held,
       r.door_wait, r.closing, r.sample, r.packed, r.marked, r.feeds, r.food, r.shutter, r.disco, r.holo, r.orophux,
-      r.casino);
+      r.casino, r.fountain);
 }
 
 static void archive(Archive& a, Walker& w) {

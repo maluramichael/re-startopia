@@ -354,6 +354,19 @@ The exe calls it the Roulesse wheel (room 0x23, 9 by 8 cells).
 | The loop of the wheel gets louder and higher with its speed | proven: 0x454090. That its pitch is the speed of playback is an assumption |
 | The way of a guest through the front door and between the desks, that a loser comes back to the same casino, and how far away the sounds are heard | assumption |
 
+### Plaza Fountain
+
+| Rule | Source |
+|---|---|
+| Room 41, entertainment deck, 8 x 8, costs of `[ROOM Fountain]`; comes with the technology `plaza_lamp` or as a plan from a trader | proven: room table of the exe, class data, trader lists |
+| The water has a level that rises by 8 a round up to 248 while the room works and falls by 8 when not | proven: 0x45A090 |
+| Eight places, two to each quarter, on the benches between the four jets; each looks inwards along an axis. A guest takes a free one, looked for from a random one on | proven: 0x459BE0, 0x45A0D0 |
+| A guest stands for one cycle of its take, sits down, sits for one cycle and 97 rounds more, to the end of the cycle, gets up and stands for one cycle | proven: 0x45A290 |
+| `MOOD_INC_FOUNTAIN` comes once, at the end. Nobody pays, although the files have a price of 10 for room 41 | proven: 0x45A290 |
+| It does not matter to who sits there already whether there is power | proven: 0x45A290 |
+| Each jet is a dome of up to 35 nested cones over a pool, 768 units from the middle and 145 over the floor, all in `watery.tga`, added to what is behind; the pool's waves run outwards, those of the dome towards the mouth | proven: 0x624910, 0x6250F0, 0x648A20 |
+| The way of a guest along the edge of the room and in at the end of a bench; that a gem slug, whose model cannot sit, stands there for as long; that the room has no panel for a price | assumption |
+
 ### Room loops
 
 | Rule | Source |

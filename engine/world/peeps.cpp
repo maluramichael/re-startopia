@@ -33,6 +33,7 @@ constexpr Service kServices[] = {
     {"orophux", kFun, "CUTOFF_BORED", "MOOD_INC_OROPHUXING"},
     {"orophux", kLove, "CUTOFF_HORNY", "MOOD_INC_OROPHUXING"},
     {"casino", kFun, "CUTOFF_BORED", "MOOD_INC_GAMBLE_WIN"},
+    {"fountain", kFun, "CUTOFF_BORED", "MOOD_INC_FOUNTAIN"},
     // Drinking is fun; by the missions' rows it takes nourishment rather than gives it.
     {"rough_bar", kFun, "CUTOFF_BORED", "MOOD_INC_ROUGH_BAR"},
     {"cocktail_bar", kFun, "CUTOFF_BORED", "MOOD_INC_COCKTAIL_BAR"},
@@ -152,6 +153,7 @@ std::array<float, 2> World::inside(const Peep& p) const {
     if (room.at.type == "viewing_gallery" && p.place >= 0) return gallery_place(room, p.place);
     if (room.at.type == "orophux" && p.place >= 0) return orophux_way(room, {p.x + 0.5f, p.y + 0.5f}, p.place, 1);
     if (room.at.type == "casino" && p.place >= 0) return casino_place(room, p.place);
+    if (room.at.type == "fountain" && p.place >= 0) return fountain_place(room, p.place);
     if (workplace(room.at.type) && p.place >= 0) {
         // The four sides of the machine, which stands a cell in front of the room's middle (the exe, 0x46A540).
         const auto& front = kOut[(room.at.quarter_turns + 2) & 3];
@@ -223,6 +225,9 @@ int World::walk_in(const Peep& p) const {
     if (type == "casino" && p.place >= 0)
         return static_cast<int>(
             std::lround(kRoundsPerCell * casino_way_length(room, {p.x + 0.5f, p.y + 0.5f}, p.place)));
+    if (type == "fountain" && p.place >= 0)
+        return static_cast<int>(
+            std::lround(kRoundsPerCell * fountain_way_length(room, {p.x + 0.5f, p.y + 0.5f}, p.place)));
     const bool moves = bar_room(type) || type == "disco";
     const std::array<float, 2> from = moves ? walk_start(p) : std::array<float, 2>{p.x + 0.5f, p.y + 0.5f};
     return kRoundsPerCell * static_cast<int>(std::lround(std::abs(to[0] - from[0]) + std::abs(to[1] - from[1])));
@@ -382,6 +387,7 @@ int World::places_of(const Room& room) const {
     if (room.at.type == "viewing_gallery") return kGalleryPlaces;
     if (room.at.type == "orophux") return Orophux::kPlaces;
     if (room.at.type == "casino") return Casino::kPlaces;
+    if (room.at.type == "fountain") return Fountain::kPlaces;
     if (!room_scalable(room.at.type)) return 1;
     if (bar_room(room.at.type)) return bar_seats(room);
     // A dancer a cell of the floor (the exe, 0x4574F0); what stands there takes its cells.
@@ -591,7 +597,8 @@ void World::feel(Peep& p) {
         if (workplace(room) || room == "satcom" || room == "securitycontrol" || room == "laboratory" ||
             (room == "sick_bay" && !p.patient && at_piece(p.target, p.place, true)))
             change(p, data_.mood("MOOD_INC_WORK", p.race));
-        // The machine, the shop, the HoloSuite and the casino pay out at the end, the Siren of a love nest works.
+        // The machine, the shop, the HoloSuite, the casino and the fountain pay out at the end, the Siren of a love
+        // nest works.
         if (room == "love_nest" && p.resident && siren(p))
             change(p, data_.mood("MOOD_INC_WORK", p.race));
         else if (bar_room(room)) {
@@ -606,7 +613,7 @@ void World::feel(Peep& p) {
             // On board it feels the ride once, orophux.cpp.
             if (p.act == Peep::kWaitsBelow && p.busy >= walk_in(p)) change(p, data_.mood("MOOD_INC_IDLE", p.race));
         } else if (used && used->need != kNourishment && !shop(room) && room != "holosuite" && room != "casino" &&
-                   (room != "viewing_gallery" || watching(p))) {
+                   room != "fountain" && (room != "viewing_gallery" || watching(p))) {
             change(p, data_.mood(used->mood, p.race));
         }
     }
@@ -639,8 +646,8 @@ int World::wish(const Peep& p) const {
             if (r.at.type != s.room || need >= data_.mood(s.wanted, p.race)[0] || !offers(i)) continue;
             // Nor to a bed that does nothing for its race, as a gem slug in the motel: it would never leave.
             // Nor a monk to an Orophux, who has no fun with it, nor anybody but a gem slug to a Slugpartment.
-            const bool picky =
-                s.need == kSleep || r.at.type == "orophux" || r.at.type == "slugpartment" || r.at.type == "casino";
+            const bool picky = s.need == kSleep || r.at.type == "orophux" || r.at.type == "slugpartment" ||
+                               r.at.type == "casino" || r.at.type == "fountain";
             if (picky && data_.mood(s.mood, p.race)[s.need] <= 0) continue;
             const int steps = way_to(from, p.deck, r);
             if (steps < 0) continue;
@@ -1160,6 +1167,10 @@ bool World::run(Peep& p) {
         gamble(p);
         return true;
     }
+    if (p.job == Peep::Job::kUse && rooms_[static_cast<size_t>(p.target)].at.type == "fountain") {
+        enjoy_fountain(p);
+        return true;
+    }
     if (p.job == Peep::Job::kUse) {
         const Room& room = rooms_[static_cast<size_t>(p.target)];
         const Service& used = *service(room.at.type);
@@ -1374,9 +1385,10 @@ bool World::run(Peep& p) {
         }
     }
     // Its place in the line. Whoever uses the dine-o-mat stands at the head of it.
-    const bool orophux = room.at.type == "orophux", casino = room.at.type == "casino";
+    const bool orophux = room.at.type == "orophux", casino = room.at.type == "casino",
+               fountain = room.at.type == "fountain";
     // Open to the floor, and several stand in it.
-    const bool gallery = room.at.type == "viewing_gallery" || orophux || casino;
+    const bool gallery = room.at.type == "viewing_gallery" || orophux || casino || fountain;
     const bool bar = bar_room(room.at.type), disco = room.at.type == "disco";
     const size_t spot = static_cast<size_t>(ahead + (users && !enters(room) && !gallery && !bar && !disco ? 1 : 0));
     std::vector<int> goals = sick_bay ? entrances(room) : queue(room, spot + 1);
@@ -1401,7 +1413,7 @@ bool World::run(Peep& p) {
     if (!room_scalable(room.at.type)) face(p, room);
     if (spot > 0 || users >= places_of(room)) return true;
     // A customer of a shop or the dine-o-mat pays when it has what it came for, that of a gallery, a bar, a disco, a
-    // HoloSuite or an Orophux when it goes, a gambler for each game.
+    // HoloSuite or an Orophux when it goes, a gambler for each game, at a fountain nobody.
     const bool later = gallery || bar || disco || room.at.type == "holosuite";
     if (!p.resident && !shop(room.at.type) && room.at.type != "vendor" && !later) pay(p, room, visit_price(room));
     if (shop(room.at.type)) {
@@ -1425,6 +1437,8 @@ bool World::run(Peep& p) {
         enter_orophux(p);
     else if (casino)
         enter_casino(p);
+    else if (fountain)
+        enter_fountain(p);
     else if (gallery)
         take_place(p);
     if (bar) enter_bar(p);

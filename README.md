@@ -49,7 +49,7 @@ Bring your own copy of the game, the engine does the rest.
 
 Take these numbers with a grain of salt. "Known" is our own list of what the game can do, and we have surely missed things. "Tested" means an automated test passes, not that it feels like the original. Found something that is not on the list? Tell us.
 
-Still missing: auction bids, particle effects and lights, and the holodrome and most shops of the entertainment deck.
+Still missing: auction bids, particle effects and lights, and most shops of the entertainment deck.
 
 ## Your ideas wanted
 

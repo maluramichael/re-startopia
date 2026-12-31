@@ -244,6 +244,27 @@ static void at_wheel(const World& world, const Peep& p, float fraction, Figure& 
     figure.since = (static_cast<float>(p.stride) + fraction) / World::kRoundsPerSecond;
 }
 
+// To its place at a fountain, onto the bench and up again, and out.
+static void on_bench(const World& world, const Peep& p, float fraction, Figure& figure) {
+    const Room& room = world.rooms()[static_cast<size_t>(p.target)];
+    const std::array<float, 2> from{p.x + 0.5f, p.y + 0.5f};
+    const float way = static_cast<float>(std::max(1, world.walk_in(p)));
+    const float done = std::min(1.0f, std::abs(static_cast<float>(p.busy) + fraction) / way);
+    const std::array<float, 2> at = fountain_way(room, from, p.place, done);
+    std::array<float, 2> looks = fountain_view(room, p.place);
+    if (p.busy < 0) looks = fountain_way(room, from, p.place, done - 0.02f);
+    if (p.busy >= 0 && done < 0.98f) looks = fountain_way(room, from, p.place, done + 0.02f);
+    figure.position = {at[0] * kCellSize, at[1] * kCellSize, 0};
+    figure.heading = towards(looks[0] - at[0], looks[1] - at[1]);
+    figure.take = done < 1 ? "Walk" : "Stand";
+    const BenchTakes& takes = bench_takes(p.race);
+    if (done < 1 || p.busy < 0 || !takes.sits || p.act == Peep::kArrives || p.act == Peep::kLingers) return;
+    figure.take = p.act == Peep::kSitsDown ? "tositting" : p.act == Peep::kSits ? "sitting" : "sittostand";
+    float frame = (static_cast<float>(p.stride) + fraction) * World::kFramesPerRound;
+    if (p.act == Peep::kSits) frame = std::fmod(frame, static_cast<float>(takes.sits));
+    figure.since = frame / (World::kFramesPerRound * World::kRoundsPerSecond);
+}
+
 std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
     std::vector<Figure> out;
     // Where it is between the cell it comes from and the one it walks to; true while under way.
@@ -429,6 +450,8 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
             to_orophux(world, p, fraction, figure);
         } else if (room == "casino") {
             at_wheel(world, p, fraction, figure);
+        } else if (room == "fountain") {
+            on_bench(world, p, fraction, figure);
         } else if (room == "securitycontrol" || room == "brig" || room == "love_nest" || room == "viewing_gallery") {
             // To its seat or into the cell, where it stays in sight until the door is shut, and out again.
             const std::array<float, 2> to = world.inside(p);

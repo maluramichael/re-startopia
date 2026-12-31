@@ -16,6 +16,7 @@
 #include "world/class_data.h"
 #include "world/disco.h"
 #include "world/floor.h"
+#include "world/fountain.h"
 #include "world/holosuite.h"
 #include "world/land.h"
 #include "world/mission.h"
@@ -198,10 +199,11 @@ struct Room {
     // and how many rounds it has played, which is how far its flight has got (bar.cpp).
     bool playing = false;
     int switched = -1000, played = 0;
-    DiscoShow disco;  // disco only
-    HoloShow holo;    // HoloSuite only
-    Orophux orophux;  // Orophux only
-    Casino casino;    // casino only
+    DiscoShow disco;    // disco only
+    HoloShow holo;      // HoloSuite only
+    Orophux orophux;    // Orophux only
+    Casino casino;      // casino only
+    Fountain fountain;  // fountain only
     // Security Column: the number of the peep it has its eye on, 0: none, the round it came out or went back, the round
     // of its last shot.
     int watches = 0, roused = -1000, fired = -1000;
@@ -316,6 +318,8 @@ struct Peep : Talker {
     enum WithOrophux { kWaitsBelow, kAboard, kHasRidden };
     // What a guest of the casino is at (casino.cpp), in act. kTriesAgain: on its way out, only to come back.
     enum AtRoulesse { kStepsUp, kPresses, kBets, kWins, kLoses, kTriesAgain };
+    // What a guest of a fountain does one after the other (fountain.cpp), in act.
+    enum AtFountain { kArrives, kSitsDown, kSits, kGetsUp, kLingers };
     // What somebody in the Star Temple is at (temple.cpp): a visitor, anybody on the way out, a monk, a penitent.
     enum Act { kVisits, kLeaves, kWanders, kComes, kBlesses, kFetches, kPuts, kPraises, kKneels };
     enum Spy { kNoSpy, kAssassin, kSaboteur };
@@ -1080,6 +1084,9 @@ private:
     void gamble(Peep& p);  // a round of a guest
     void settle(Peep& p, const Room& room, int amount);
     void settle_bet(Peep& p, Room& room);
+    // fountain.cpp
+    void enter_fountain(Peep& p);
+    void enjoy_fountain(Peep& p);  // a round of a guest
     // bar.cpp
     enum class Seat { kAny, kTable, kCounter };
     std::array<float, 2> bar_position(const Peep& p) const;  // its seat, or the door on the way out

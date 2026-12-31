@@ -28,7 +28,7 @@ The campaign is complete, the game is not.
 
 - Multiplayer.
 - Most sound effects. You hear speech, music, ambient sound, the panels and a few events, but not the aliens, the scuzzers or the weapons.
-- On the entertainment deck: the disco, the holodrome, the casino games, the fountain and most kinds of shops.
+- On the entertainment deck: most kinds of shops.
 - Auctions: you can offer goods, nobody bids yet.
 - Particle effects, lights and the tech tree window of the laboratory.
 - What you research in one mission is not remembered in the next.

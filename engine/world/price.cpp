@@ -9,6 +9,7 @@ namespace startopia {
 
 // ROOM_ENERGY_USE_COST_* by the number of the type; no file of the game names the sick bay's, the exe has 200.
 int World::usual_price(const Room& room) const {
+    if (room.at.type == "fountain") return 0;  // the files have a 10, but nobody is asked for it (0x45A290)
     char name[32];
     std::snprintf(name, sizeof(name), "ROOM_ENERGY_USE_COST_%04d", room_number(room.at.type));
     return tuned(name, room.at.type == "sick_bay" ? 200 : 0);

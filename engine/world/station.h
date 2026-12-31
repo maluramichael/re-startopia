@@ -249,6 +249,14 @@ struct CounterSteam {
     bool faulty = false;
 };
 std::vector<CounterSteam> counter_steams(const World& world, Deck deck);
+// The water of a fountain at one moment (station_fountain.cpp).
+struct FountainPose {
+    Vec3 foot;        // the middle of its room, grid coordinates
+    float level = 0;  // up to Fountain::kFull
+    float round = 0;  // counts on between two
+};
+// Those of a deck that have any, so far into the world's next round (0 to 1).
+std::vector<FountainPose> fountains(const World& world, float fraction, Deck deck);
 
 // The droid and barrier of a cargo hold as they are drawn at one moment, in the frame of the hold's model.
 struct HoldPose {
@@ -355,6 +363,7 @@ public:
     void treat(std::vector<MedidroidPose> medidroids);
     // The steam or sparks over the counters of the bars, and the round, which counts on between two.
     void steam(std::vector<CounterSteam> counters, float round);
+    void pour(std::vector<FountainPose> fountains);
     // And of the cargo holds; one that is not named here has its droid and barrier where they were built.
     void sort(std::vector<HoldPose> holds);
     // And of the brigs; without it their cells stand open and the fences are off.

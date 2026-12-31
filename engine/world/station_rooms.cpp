@@ -73,6 +73,8 @@ const RoomModel& room_model(const std::string& type) {
         {"orophux", "orophux/", "orphuxenclosure.SSM", {}},
         // Once built its wheel turns: StationScene::view().
         {"casino", "casino/", "casino.SSM", {}},
+        // Its water is an effect: StationScene::view().
+        {"fountain", "plaza/", "fountain.SSM", {}},
         {"plaza_bench", "plaza/", "bench.ssm", {}},
         {"plaza_lamp", "plaza/", "streetlamp.ssm", {}},
         {"litter_bin", "bin/", "bin.SSM", {}},

@@ -140,6 +140,8 @@ struct StationScene::Parts {
     std::vector<std::vector<const Image*>> prison_pictures;  // per mesh and submesh
     std::vector<MedidroidPose> droids;
     std::vector<CounterSteam> steam;
+    std::vector<FountainPose> water;
+    const Image* watery = nullptr;
     float steam_round = 0;
     Mesh droid;
     std::vector<const Image*> droid_pictures;
@@ -165,6 +167,9 @@ void draw_orophux(const Model& model, const std::vector<std::vector<const Image*
 void draw_casino(const CasinoPose& pose, const Mesh& ball, const std::vector<const Image*>& ball_pictures,
                  const CasinoPictures& pictures, const Transform& room, const std::vector<Lamp>& lamps,
                  std::vector<WorldTriangle>& out);
+
+// The water alone, laid over what is there.
+void draw_fountain(const Camera& camera, const FountainPose& pose, const Image& picture, std::vector<Triangle>& out);
 
 // Turns the figure whose triangles begin at first into a hologram.
 void hologram(std::vector<WorldTriangle>& posed, size_t first, float round, const Image& grid);
