@@ -51,7 +51,6 @@ Image drawn(const Image& texture, int size) {
     return picture;
 }
 
-
 }  // namespace
 
 // The rasteriser does without std::floor, std::lround and std::log2 per pixel: rounding, wrapping and the mip level
