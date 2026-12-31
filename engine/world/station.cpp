@@ -369,6 +369,358 @@ void StationScene::slide(int bulkhead, const std::array<int, 2>& forced) {
     parts_->slid = {static_cast<float>(bulkhead), static_cast<float>(forced[0]), static_cast<float>(forced[1])};
 }
 
+namespace {
+
+// The inside of a segment is one model, centred on the middle of the floor, with the long wall on the -y side and the
+// end wall with its two doors on the +x side. The other two walls are the same ones turned around.
+constexpr float kSegmentLength = kSegmentCellsAlong * kCellSize, kAcross = kSegmentCellsAcross * kCellSize;
+const char* const kHullFile = "hull with lock.SSM";
+
+std::array<Transform, 2> hull_halves(int segment) {
+    const Vec3 middle{(segment + 0.5f) * kSegmentLength, kAcross / 2, 0};
+    return {{{middle, 0}, {middle, 1024}}};
+}
+
+// The platforms of the two lifts, one against each long wall.
+std::array<Transform, 2> lift_platforms(int segment) {
+    const float x = segment * kSegmentLength;
+    return {{{{x + 512, 256, 0}, 0}, {{x + 3584, 7936, 0}, 1024}}};
+}
+
+}  // namespace
+
+// What place() builds the standing picture with, and what it learns about the floor from the rooms on the way.
+struct StationScene::Placing {
+    Placing(Parts& all, Deck shown, const Span& segments)
+        : parts(all),
+          deck(shown),
+          data(all.data),
+          hull(data + (shown == Deck::kMid ? "hull2/" : "hull double height/")),
+          scene(data, all.textures, all.models, all.lamps, all.triangles, all.moving, all.blinking),
+          low(segments.first_cell()),
+          high(segments.end_cell()),
+          wide(high - low),
+          covered(static_cast<size_t>(wide) * kSegmentCellsAcross),
+          under(covered.size(), -1) {}
+
+    Parts& parts;
+    const Deck deck;
+    const std::string& data;
+    const std::string hull;
+    Builder scene;
+    std::vector<Vec3> collectors, nodes;
+    const int low, high, wide;  // the cells of the floor along the ring
+    std::vector<bool> covered;  // a cell of the floor under a room that has its own
+    // The building site whose work takes away the floor of a cell, -1: none.
+    std::vector<int> under;
+    // What gets a red line around it: every room and the lifts.
+    std::vector<Area> outlined;
+
+    // What has been built since these sizes belongs to the thing.
+    void tag(Thing thing, std::vector<WorldTriangle>& list, size_t first, size_t moving) {
+        const int number = static_cast<int>(parts.things.size());
+        parts.things.push_back(std::move(thing));
+        for (size_t i = first; i < list.size(); ++i) list[i].thing = number;
+        for (size_t i = moving; i < parts.moving.size(); ++i) parts.moving[i].thing = number;
+    }
+
+    void lamps(const std::vector<RoomPlacement>& rooms, const Span& segments) {
+        for (int segment = segments.first; segment < segments.end(); ++segment) {
+            for (const Transform& at : hull_halves(segment)) scene.lamps(hull, kHullFile, at, at.turn == 0);
+            for (const Transform& at : lift_platforms(segment)) scene.lamps(data + "Lift/", "lift.ssm", at);
+        }
+        // ponytail: the lamps of the other rooms are not known; they are lit by the station's.
+        for (const RoomPlacement& room : rooms) {
+            if (room.deck != deck) continue;
+            if (room.type == "collector" || room.type == "collector_node") parts.lamps.push_back(room_lamp(room));
+            if (room.type == "plaza_lamp")
+                scene.lamps(data + "plaza/", "streetlamp.ssm",
+                            {room_position(room), static_cast<float>(room.quarter_turns * 512)});
+        }
+    }
+
+    void build_segment(int segment, const Span& segments, const Span& own, const std::vector<RoomPlacement>& rooms) {
+        for (const Transform& at : hull_halves(segment)) bulkhead(segment, at, segments, own);
+        for (const Transform& at : lift_platforms(segment)) {
+            // Without "lifthood", which the original draws only while the lift runs (assumed).
+            scene.model(data + "Lift/", "lift.ssm", at, {"lift"});
+        }
+        // The wall flag hangs in the engineering deck.
+        if (deck != Deck::kSub) return;
+        // Where a cargo hold stands before it, the original hangs no flag (seen in play, not read in the exe).
+        const int middle = segment * kSegmentCellsAlong + kSegmentCellsAlong / 2;
+        if (std::any_of(rooms.begin(), rooms.end(), [&](const RoomPlacement& room) {
+                return room.deck == deck && room_at_wall(room.type) && room.y == 0 && room.x <= middle &&
+                       room.x + room_footprint(room).along >= middle;
+            }))
+            return;
+        Transform flag;
+        flag.offset = {(segment + 0.5f) * kSegmentLength, kFlagFromWall, 0};
+        scene.model(data + "wallflag/", "wallflag.SSM", flag, {"pod", "flag"}, "flagflap", kFlagFrameRate);
+    }
+
+    void bulkhead(int segment, const Transform& at, const Span& segments, const Span& own) {
+        // Towards a neighbour of the player's the bulkhead stands open, else the doors are shut and locked. The
+        // blinking windows are one model half each, so they come once.
+        const bool open = segments.has(at.turn == 0 ? segment + 1 : segment - 1);
+        // The bulkhead at an end of the player's part that was broken open slides like a new one, onto what is drawn
+        // of the neighbour's (the exe: door state 9, 0x4F9110).
+        const int forced = at.turn == 0 ? (own.broken & 2 && segment == own.end() - 1 ? 1 : -1)
+                                        : (own.broken & 1 && segment == own.first ? 0 : -1);
+        scene.model(hull, kHullFile, at, {"hull", "ceiling", "segment"}, {}, 0, at.turn == 0);
+        if (!open) {
+            const size_t first = parts.triangles.size(), moving = parts.moving.size();
+            scene.model(hull, kHullFile, at, {"door left", "door right", "lock", "red"}, {}, 0, at.turn == 0);
+            tag({{"HullWall"}}, parts.triangles, first, moving);
+            return;
+        }
+        // The leaves slide apart along the wall (the exe, 0x5E7FE0). The short ones of the model are for the end of the
+        // way, where the long ones would stick out of the hull (assumed).
+        const bool opening = forced >= 0
+                                 ? own.forced[static_cast<size_t>(forced)] < kBulkheadOpen
+                                 : segments.opened < kBulkheadOpen && segment + (at.turn == 0) == segments.moving;
+        // The other side of a forced bulkhead is the same pair of leaves seen from behind.
+        const int back = at.turn == 0 ? (own.broken & 1 && segment == own.first - 1 ? 0 : -1)
+                                      : (own.broken & 2 && segment == own.end() ? 1 : -1);
+        const bool forcing = back >= 0 && own.forced[static_cast<size_t>(back)] < kBulkheadOpen;
+        const int pair = forced >= 0 ? 1 + forced : forcing ? 1 + back : 0;
+        for (const bool left : {true, false}) {
+            const std::string part = left ? "door left" : "door right";
+            if (opening || forcing) {
+                Builder leaf(data, parts.textures, parts.models, parts.lamps,
+                             parts.leaves[static_cast<size_t>(2 * pair + (left == (at.turn == 0) ? 0 : 1))],
+                             parts.moving, parts.blinking);
+                leaf.model(hull, kHullFile, at, {part});
+                continue;
+            }
+            Transform leaf = at;
+            leaf.offset.y += static_cast<float>(left == (at.turn == 0) ? -kBulkheadOpen : kBulkheadOpen);
+            scene.model(hull, kHullFile, leaf, {part + " open"});
+        }
+    }
+
+    // The hull opens behind a Viewing Gallery, for its shutters and the stars.
+    void gallery_windows(const std::vector<RoomPlacement>& rooms) {
+        for (const RoomPlacement& room : rooms) {
+            if (room.deck != deck || room.type != "viewing_gallery" || room.stage < kStageBuilt) continue;
+            const Footprint f = room_footprint(room);
+            const float middle = (room.x + f.along / 2.0f) * kCellSize;
+            cut_window(parts.triangles, room.y ? kSegmentCellsAcross * kCellSize : 0.0f, middle - 984, middle + 984,
+                       -1988, -479);
+        }
+    }
+
+    void place_room(const RoomPlacement& room, bool ship) {
+        const Footprint f = room_footprint(room);
+        if (!room_is_furniture(room.type)) outlined.push_back({room.x, room.y, f.along, f.across});
+        const size_t first = parts.triangles.size(), moving = parts.moving.size();
+        const bool built = room.stage >= kStageBuilt;
+        if (!built && room.stage != kStagePlan) return building_site(room, f);
+        if (room_scalable(room.type)) {
+            free_room(room, f, built);
+            return tag({{text_key(room.type)}, room.x, room.y, f.along, f.across}, parts.triangles, first, moving);
+        }
+        // A plan of fixed size is only its blueprint.
+        if (room.stage == kStagePlan)
+            return tag({{text_key(room.type)}, room.x, room.y, f.along, f.across}, parts.triangles, first, moving);
+        const Transform at = rigid_room(room, f, built);
+        tag({{text_key(room.type)}, room.x, room.y, f.along, f.across}, parts.triangles, first, moving);
+        // The merchant's ship lies in the dock while its captain trades.
+        if (ship && built && room.type == "dry_dock")
+            scene.model(data + "DryDock/", "ships.SSM", at, {"carrier", "cargopod"});
+        if (built && room.type == "collector") collectors.push_back(at.offset);
+        if (built && room.type == "collector_node") nodes.push_back(at.offset);
+    }
+
+    void building_site(const RoomPlacement& room, const Footprint& f) {
+        Parts::Site site;
+        site.room = room;
+        RoomPlacement whole = room;
+        whole.stage = 0;  // with the parts that move once it stands
+        std::vector<Moving> still;
+        std::vector<BlinkingLight> dark;
+        std::vector<Fitting> droids;
+        std::vector<size_t> ends;
+        const auto builder = [&](std::vector<WorldTriangle>& out, std::vector<Vec3>& origins) {
+            Builder b(data, parts.textures, parts.models, parts.lamps, out, still, dark);
+            b.still = true, b.origins = &origins;
+            return b;
+        };
+        const auto free_parts = [&](Builder& b, const FreeParts& shown) {
+            if (room.type == "brig")
+                build_brig(b, data, whole, shown);
+            else
+                build_free(b, data, whole, droids, shown);
+        };
+        bool floorless = room_scalable(room.type);
+        {
+            Builder b = builder(site.grows, site.grown_origins);
+            b.ends = &ends;
+            if (floorless) {
+                // Without its furniture, so the floor grows under the pieces too.
+                const std::vector<Fitting> all = whole.fittings;
+                whole.fittings.erase(std::remove_if(whole.fittings.begin(), whole.fittings.end(),
+                                                    [](const Fitting& p) { return p.type != "door"; }),
+                                     whole.fittings.end());
+                free_parts(b, {true, true, false, true});
+                whole.fittings = all;
+            } else
+                floorless = build_rigid(b, data, whole).pit;
+        }
+        if (room_scalable(room.type)) {
+            Builder b = builder(site.pieces, site.piece_origins);
+            free_parts(b, {false, false, true, false});
+        }
+        size_t from = 0;
+        for (const size_t end : ends) {
+            float bottom = -1e30f, top = 1e30f;
+            for (size_t i = from; i < end; ++i)
+                for (const WorldCorner& c : site.grows[i].c)
+                    bottom = std::max(bottom, c.p.z), top = std::min(top, c.p.z);
+            // From the floor up, what lies in a pit comes with the start of each third (seen in a video: the
+            // recycler's floor is scaffold within seconds).
+            bottom = std::max(std::min(bottom, 0.0f), top);
+            site.heights.resize(end, {bottom, top});
+            from = end;
+        }
+        tag({{text_key(room.type)}, room.x, room.y, f.along, f.across}, site.grows, 0, parts.moving.size());
+        for (WorldTriangle& t : site.pieces) t.thing = static_cast<int>(parts.things.size()) - 1;
+        for (int cy = room.y; floorless && cy < room.y + f.across && cy < kSegmentCellsAcross; ++cy)
+            for (int cx = room.x; cx < room.x + f.along && cx < high; ++cx)
+                under.at(cy * wide + cx - low) = static_cast<int>(parts.sites.size());
+        parts.sites.push_back(std::move(site));
+    }
+
+    void free_room(const RoomPlacement& room, const Footprint& f, bool built) {
+        for (int cy = room.y; built && cy < room.y + f.across; ++cy)
+            for (int cx = room.x; cx < room.x + f.along; ++cx) covered.at(cy * wide + cx - low) = true;
+        const bool plan = room.stage == kStagePlan;
+        const FreeParts shown{!plan, !plan, true, true, !built};
+        if (room.type == "brig") {
+            build_brig(scene, data, room, shown);
+            for (const Fitting& piece : room.fittings)
+                if (built && piece.type == "cell") parts.doors.push_back(piece);
+            return;
+        }
+        build_free(scene, data, room, parts.charts, shown);
+        for (const Fitting& piece : room.fittings)
+            if (built && piece.type == "door")
+                parts.room_doors.push_back({room.type, piece, static_cast<int>(parts.things.size())});
+    }
+
+    // The finished rooms of that type with parts that move in the picture, nullptr: it has none.
+    std::vector<Parts::Recycler>* animated(const std::string& type) {
+        if (type == "recycler") return &parts.recyclers;
+        if (type == "cargo_bay") return &parts.holds;
+        if (type == "temple") return &parts.temples;
+        if (type == "viewing_gallery") return &parts.galleries;
+        if (type == "holosuite") return &parts.holosuites;
+        if (type == "orophux") return &parts.orophuxes;
+        if (type == "casino") return &parts.casinos;
+        if (type == "lavotron") return &parts.lavotrons;
+        if (const int stars = hotel_stars(type)) return &parts.hotels[static_cast<size_t>(stars - 1)];
+        return nullptr;
+    }
+
+    Transform rigid_room(const RoomPlacement& room, const Footprint& f, bool built) {
+        const auto [at, pit] = build_rigid(scene, data, room);
+        for (int cy = room.y; built && pit && cy < room.y + f.across && cy < kSegmentCellsAcross; ++cy)
+            for (int cx = room.x; cx < room.x + f.along && cx < high; ++cx) covered.at(cy * wide + cx - low) = true;
+        if (std::vector<Parts::Recycler>* const list = built ? animated(room.type) : nullptr)
+            list->push_back({room.x, room.y, static_cast<int>(parts.things.size()), at});
+        for (const StoredCrate& stored : room.cargo) {
+            if (stored.waiting) continue;  // the droid has it, or has yet to fetch it
+            Transform shelf = at;
+            shelf.offset = at.apply(cargo_place(stored.slot));
+            crate_model(scene, data, stored.crate, shelf, parts.triangles, parts.textures);
+        }
+        return at;
+    }
+
+    void litter(const std::vector<Litter>& all) {
+        for (const Litter& l : all) {
+            if (l.deck != deck) continue;
+            const size_t first = parts.triangles.size(), moving = parts.moving.size();
+            rubbish(
+                scene, data, false, l.number,
+                {{(l.x + 0.5f) * kCellSize, (l.y + 0.5f) * kCellSize, 0}, static_cast<float>(l.number * 700 % 2048)});
+            tag({{"Litter"}, l.x, l.y, 1, 1}, parts.triangles, first, moving);
+        }
+    }
+
+    void floor() {
+        const bool fun = deck == Deck::kMid;
+        const std::string flooring = data + "flooring/",
+                          red = flooring + "multiplayer/player1/" + (fun ? "pleasure deck/" : "lower deck/");
+        for (int y = 0; y < kSegmentCellsAcross; ++y)
+            for (int x = low; x < high; ++x) {
+                if (covered[y * wide + x - low]) continue;
+                const size_t laid = parts.triangles.size();
+                FloorPiece piece;
+                for (const Area& a : outlined)
+                    if (!piece.name) piece = outline(x - a.x, y - a.y, a.along, a.across);
+                const FloorCell& cell = parts.floor[y * kDeckCellsAlong + (x + kDeckCellsAlong) % kDeckCellsAlong];
+                // The entertainment deck has its own pictures, the plain one among them is the 13th.
+                const std::string number = std::to_string(fun && !cell.tile ? 13 : cell.tile);
+                const std::string tile = "deck" + std::string(2 - number.size(), '0') + number + ".tga";
+                if (piece.name)
+                    scene.floor_cell(x, y, red, piece.name, piece.turn);
+                else
+                    scene.floor_cell(x, y, fun ? flooring + "pleasure deck/" : flooring, tile, cell.turn);
+                // The rail along the two long walls lies on top; where the picture is see-through the tile shows.
+                if (within_segment(x) == 0) scene.floor_cell(x, y, flooring, "door track alpha.tga", 5);
+                if (within_segment(x) == kSegmentCellsAlong - 1)
+                    scene.floor_cell(x, y, flooring, "door track alpha.tga", 6);
+                if (const int site = under[y * wide + x - low]; site >= 0) {
+                    std::vector<WorldTriangle>& floor_of = parts.sites[static_cast<size_t>(site)].floor;
+                    floor_of.insert(floor_of.end(), parts.triangles.begin() + static_cast<std::ptrdiff_t>(laid),
+                                    parts.triangles.end());
+                    parts.triangles.resize(laid);
+                }
+            }
+    }
+
+    void portables(const std::vector<PortablePlacement>& all) {
+        Builder crates(data, parts.textures, parts.models, parts.lamps, parts.opening, parts.moving, parts.blinking);
+        parts.landings.clear();
+        for (const PortablePlacement& portable : all)
+            if (portable.deck == deck) place_portable(crates, portable);
+    }
+
+    void place_portable(Builder& crates, const PortablePlacement& portable) {
+        Transform at;
+        at.turn = static_cast<float>(portable.angle);
+        at.offset = portable_position(portable);
+        if (deck == Deck::kBio && parts.land) at.offset.z = -ground_height(*parts.land, at.offset.x, at.offset.y);
+        const size_t first = parts.opening.size(), moving = parts.moving.size();
+        if (portable.type != "bomb") parts.landings.push_back({at.offset, portable.landed});
+        if (portable.type == kDeadBody) return;  // one of the figures
+        if (portable.type == "junk") {
+            crates.skin.clear();
+            rubbish(crates, data, true, portable.x + portable.y * 7, at);
+            return tag({{"Junk"}, portable.x, portable.y, 1, 1}, parts.opening, first, moving);
+        }
+        if (portable.type == "bomb") {
+            // Its light blinks as long as it ticks.
+            crates.skin.clear();
+            crates.model(data + "Bomb/", "bomb.SSM", at, {"bomb", "bomb off"});
+            if (portable.fuse) {
+                BlinkingLight light{{2, 5, 0}, {}};
+                Builder(data, parts.textures, parts.models, parts.lamps, light.triangles, parts.moving, parts.blinking)
+                    .model(data + "Bomb/", "bomb.SSM", at, {"bomb on"});
+                parts.blinking.push_back(std::move(light));
+            }
+            return tag({{"BombCrate"}, portable.x, portable.y, 1, 1}, parts.opening, first, moving);
+        }
+        crate_model(crates, data, portable, at, parts.opening, parts.textures);
+        // assumption: a crate with something in it reads "crate: content" (CCargoHardPlan::GetName, 0x407BB0)
+        Thing crate{{text_key(portable.type)}, portable.x, portable.y, 1, 1};
+        if (!portable.content.empty()) crate.keys.push_back(text_key(portable.content));
+        tag(std::move(crate), parts.opening, first, moving);
+        parts.landings.back().first = first, parts.landings.back().count = parts.opening.size() - first;
+    }
+};
+
 void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vector<PortablePlacement>& portables,
                          const std::vector<Litter>& litter, const Span& whole_span, bool ship, Deck deck,
                          const Span& own) {
@@ -376,7 +728,6 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
     const Span segments = deck == Deck::kBio ? Span{whole_span.first, 0} : whole_span;
     Parts* const parts = parts_.get();
     parts->deck = deck;
-    const std::string& data = parts->data;
     parts->lamps.clear();
     parts->triangles.clear();
     parts->opening.clear();
@@ -398,694 +749,487 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
     parts->doors.clear();
     parts->room_doors.clear();
     parts->sites.clear();
-    // What has been built since these sizes belongs to the thing.
-    const auto tag = [parts](Thing thing, std::vector<WorldTriangle>& list, size_t first, size_t moving) {
-        const int number = static_cast<int>(parts->things.size());
-        parts->things.push_back(std::move(thing));
-        for (size_t i = first; i < list.size(); ++i) list[i].thing = number;
-        for (size_t i = moving; i < parts->moving.size(); ++i) parts->moving[i].thing = number;
-    };
-    Builder scene(data, parts->textures, parts->models, parts->lamps, parts->triangles, parts->moving, parts->blinking);
-    std::vector<Vec3> collectors, nodes;
+    Placing placing(*parts, deck, segments);
     if (deck == Deck::kBio) parts->lamps.push_back({{-0.35f, 0.25f, -0.9f}, {0.85f, 0.85f, 0.8f}, 0});
-
-    // The inside of a segment is one model, centred on the middle of the floor, with the long wall on the -y side and
-    // the end wall with its two doors on the +x side. The other two walls are the same ones turned around.
-    constexpr float kSegmentLength = kSegmentCellsAlong * kCellSize, kAcross = kSegmentCellsAcross * kCellSize;
-    const std::string hull = data + (deck == Deck::kMid ? "hull2/" : "hull double height/"),
-                      hull_file = "hull with lock.SSM";
-    const auto halves = [&](int segment) {
-        const Vec3 middle{(segment + 0.5f) * kSegmentLength, kAcross / 2, 0};
-        return std::array<Transform, 2>{{{middle, 0}, {middle, 1024}}};
-    };
-    // The platforms of the two lifts, one against each long wall.
-    const auto lifts = [&](int segment) {
-        const float x = segment * kSegmentLength;
-        return std::array<Transform, 2>{{{{x + 512, 256, 0}, 0}, {{x + 3584, 7936, 0}, 1024}}};
-    };
-
-    for (int segment = segments.first; segment < segments.end(); ++segment) {
-        for (const Transform& at : halves(segment)) scene.lamps(hull, hull_file, at, at.turn == 0);
-        for (const Transform& at : lifts(segment)) scene.lamps(data + "Lift/", "lift.ssm", at);
-    }
-    // ponytail: the lamps of the other rooms are not known; they are lit by the station's.
-    for (const RoomPlacement& room : rooms) {
-        if (room.deck != deck) continue;
-        if (room.type == "collector" || room.type == "collector_node") parts->lamps.push_back(room_lamp(room));
-        if (room.type == "plaza_lamp")
-            scene.lamps(data + "plaza/", "streetlamp.ssm",
-                        {room_position(room), static_cast<float>(room.quarter_turns * 512)});
-    }
-
-    for (int segment = segments.first; segment < segments.end(); ++segment) {
-        for (const Transform& at : halves(segment)) {
-            // Towards a neighbour of the player's the bulkhead stands open, else the doors are shut and locked. The
-            // blinking windows are one model half each, so they come once.
-            const bool open = segments.has(at.turn == 0 ? segment + 1 : segment - 1);
-            // The bulkhead at an end of the player's part that was broken open slides like a new one, onto what is
-            // drawn of the neighbour's (the exe: door state 9, 0x4F9110).
-            const int forced = at.turn == 0 ? (own.broken & 2 && segment == own.end() - 1 ? 1 : -1)
-                                            : (own.broken & 1 && segment == own.first ? 0 : -1);
-            scene.model(hull, hull_file, at, {"hull", "ceiling", "segment"}, {}, 0, at.turn == 0);
-            if (!open) {
-                const size_t first = parts->triangles.size(), moving = parts->moving.size();
-                scene.model(hull, hull_file, at, {"door left", "door right", "lock", "red"}, {}, 0, at.turn == 0);
-                tag({{"HullWall"}}, parts->triangles, first, moving);
-                continue;
-            }
-            // The leaves slide apart along the wall (the exe, 0x5E7FE0). The short ones of the model are for the end of
-            // the way, where the long ones would stick out of the hull (assumed).
-            const bool opening = forced >= 0
-                                     ? own.forced[static_cast<size_t>(forced)] < kBulkheadOpen
-                                     : segments.opened < kBulkheadOpen && segment + (at.turn == 0) == segments.moving;
-            // The other side of a forced bulkhead is the same pair of leaves seen from behind.
-            const int back = at.turn == 0 ? (own.broken & 1 && segment == own.first - 1 ? 0 : -1)
-                                          : (own.broken & 2 && segment == own.end() ? 1 : -1);
-            const bool forcing = back >= 0 && own.forced[static_cast<size_t>(back)] < kBulkheadOpen;
-            const int pair = forced >= 0 ? 1 + forced : forcing ? 1 + back : 0;
-            for (const bool left : {true, false}) {
-                const std::string part = left ? "door left" : "door right";
-                if (opening || forcing) {
-                    Builder leaf(data, parts->textures, parts->models, parts->lamps,
-                                 parts->leaves[static_cast<size_t>(2 * pair + (left == (at.turn == 0) ? 0 : 1))],
-                                 parts->moving, parts->blinking);
-                    leaf.model(hull, hull_file, at, {part});
-                    continue;
-                }
-                Transform leaf = at;
-                leaf.offset.y += static_cast<float>(left == (at.turn == 0) ? -kBulkheadOpen : kBulkheadOpen);
-                scene.model(hull, hull_file, leaf, {part + " open"});
-            }
-        }
-        for (const Transform& at : lifts(segment)) {
-            // Without "lifthood", which the original draws only while the lift runs (assumed).
-            scene.model(data + "Lift/", "lift.ssm", at, {"lift"});
-        }
-        // The wall flag hangs in the engineering deck.
-        if (deck != Deck::kSub) continue;
-        // Where a cargo hold stands before it, the original hangs no flag (seen in play, not read in the exe).
-        const int middle = segment * kSegmentCellsAlong + kSegmentCellsAlong / 2;
-        if (std::any_of(rooms.begin(), rooms.end(), [&](const RoomPlacement& room) {
-                return room.deck == deck && room_at_wall(room.type) && room.y == 0 && room.x <= middle &&
-                       room.x + room_footprint(room).along >= middle;
-            }))
-            continue;
-        Transform flag;
-        flag.offset = {(segment + 0.5f) * kSegmentLength, kFlagFromWall, 0};
-        scene.model(data + "wallflag/", "wallflag.SSM", flag, {"pod", "flag"}, "flagflap", kFlagFrameRate);
-    }
-
+    placing.lamps(rooms, segments);
+    for (int segment = segments.first; segment < segments.end(); ++segment)
+        placing.build_segment(segment, segments, own, rooms);
     parts->span = segments;
-    const int low = segments.first_cell(), high = segments.end_cell(), wide = high - low;
-    std::vector<bool> covered(static_cast<size_t>(wide) * kSegmentCellsAcross);
-    // The hull opens behind a Viewing Gallery, for its shutters and the stars.
-    for (const RoomPlacement& room : rooms) {
-        if (room.deck != deck || room.type != "viewing_gallery" || room.stage < kStageBuilt) continue;
-        const Footprint f = room_footprint(room);
-        const float middle = (room.x + f.along / 2.0f) * kCellSize;
-        cut_window(parts->triangles, room.y ? kSegmentCellsAcross * kCellSize : 0.0f, middle - 984, middle + 984, -1988,
-                   -479);
-    }
-    // The building site whose work takes away the floor of a cell, -1: none.
-    std::vector<int> under(covered.size(), -1);
-    // What gets a red line around it: every room and the lifts.
-    std::vector<Area> outlined;
-    for (int base = low; base < high; base += kSegmentCellsAlong)
-        for (const Area& lift : kLifts) outlined.push_back({base + lift.x, lift.y, lift.along, lift.across});
-    for (const RoomPlacement& room : rooms) {
-        if (room.deck != deck) continue;
-        const Footprint f = room_footprint(room);
-        if (!room_is_furniture(room.type)) outlined.push_back({room.x, room.y, f.along, f.across});
-        const size_t first = parts->triangles.size(), moving = parts->moving.size();
-        const bool built = room.stage >= kStageBuilt;
-        if (!built && room.stage != kStagePlan) {
-            Parts::Site site;
-            site.room = room;
-            RoomPlacement whole = room;
-            whole.stage = 0;  // with the parts that move once it stands
-            std::vector<Moving> still;
-            std::vector<BlinkingLight> dark;
-            std::vector<Fitting> droids;
-            std::vector<size_t> ends;
-            const auto builder = [&](std::vector<WorldTriangle>& out, std::vector<Vec3>& origins) {
-                Builder b(data, parts->textures, parts->models, parts->lamps, out, still, dark);
-                b.still = true, b.origins = &origins;
-                return b;
-            };
-            const auto free_room = [&](Builder& b, const FreeParts& shown) {
-                if (room.type == "brig")
-                    build_brig(b, data, whole, shown);
-                else
-                    build_free(b, data, whole, droids, shown);
-            };
-            bool floorless = room_scalable(room.type);
-            {
-                Builder b = builder(site.grows, site.grown_origins);
-                b.ends = &ends;
-                if (floorless) {
-                    // Without its furniture, so the floor grows under the pieces too.
-                    const std::vector<Fitting> all = whole.fittings;
-                    whole.fittings.erase(std::remove_if(whole.fittings.begin(), whole.fittings.end(),
-                                                        [](const Fitting& p) { return p.type != "door"; }),
-                                         whole.fittings.end());
-                    free_room(b, {true, true, false, true});
-                    whole.fittings = all;
-                } else
-                    floorless = build_rigid(b, data, whole).pit;
-            }
-            if (room_scalable(room.type)) {
-                Builder b = builder(site.pieces, site.piece_origins);
-                free_room(b, {false, false, true, false});
-            }
-            size_t from = 0;
-            for (const size_t end : ends) {
-                float bottom = -1e30f, top = 1e30f;
-                for (size_t i = from; i < end; ++i)
-                    for (const WorldCorner& c : site.grows[i].c)
-                        bottom = std::max(bottom, c.p.z), top = std::min(top, c.p.z);
-                // From the floor up, what lies in a pit comes with the start of each third (seen in a video: the
-                // recycler's floor is scaffold within seconds).
-                bottom = std::max(std::min(bottom, 0.0f), top);
-                site.heights.resize(end, {bottom, top});
-                from = end;
-            }
-            tag({{text_key(room.type)}, room.x, room.y, f.along, f.across}, site.grows, 0, parts->moving.size());
-            for (WorldTriangle& t : site.pieces) t.thing = static_cast<int>(parts->things.size()) - 1;
-            for (int cy = room.y; floorless && cy < room.y + f.across && cy < kSegmentCellsAcross; ++cy)
-                for (int cx = room.x; cx < room.x + f.along && cx < high; ++cx)
-                    under.at(cy * wide + cx - low) = static_cast<int>(parts->sites.size());
-            parts->sites.push_back(std::move(site));
-            continue;
-        }
-        if (room_scalable(room.type)) {
-            for (int cy = room.y; built && cy < room.y + f.across; ++cy)
-                for (int cx = room.x; cx < room.x + f.along; ++cx) covered.at(cy * wide + cx - low) = true;
-            const bool plan = room.stage == kStagePlan;
-            const FreeParts shown{!plan, !plan, true, true, !built};
-            if (room.type == "brig") {
-                build_brig(scene, data, room, shown);
-                for (const Fitting& piece : room.fittings)
-                    if (built && piece.type == "cell") parts->doors.push_back(piece);
-            } else {
-                build_free(scene, data, room, parts->charts, shown);
-                for (const Fitting& piece : room.fittings)
-                    if (built && piece.type == "door")
-                        parts->room_doors.push_back({room.type, piece, static_cast<int>(parts->things.size())});
-            }
-            tag({{text_key(room.type)}, room.x, room.y, f.along, f.across}, parts->triangles, first, moving);
-            continue;
-        }
-        // A plan of fixed size is only its blueprint.
-        if (room.stage == kStagePlan) {
-            tag({{text_key(room.type)}, room.x, room.y, f.along, f.across}, parts->triangles, first, moving);
-            continue;
-        }
-        const auto [at, pit] = build_rigid(scene, data, room);
-        for (int cy = room.y; built && pit && cy < room.y + f.across && cy < kSegmentCellsAcross; ++cy)
-            for (int cx = room.x; cx < room.x + f.along && cx < high; ++cx) covered.at(cy * wide + cx - low) = true;
-        if (built && room.type == "recycler")
-            parts->recyclers.push_back({room.x, room.y, static_cast<int>(parts->things.size()), at});
-        if (built && room.type == "cargo_bay")
-            parts->holds.push_back({room.x, room.y, static_cast<int>(parts->things.size()), at});
-        if (built && room.type == "temple")
-            parts->temples.push_back({room.x, room.y, static_cast<int>(parts->things.size()), at});
-        if (built && room.type == "viewing_gallery")
-            parts->galleries.push_back({room.x, room.y, static_cast<int>(parts->things.size()), at});
-        if (built && room.type == "holosuite")
-            parts->holosuites.push_back({room.x, room.y, static_cast<int>(parts->things.size()), at});
-        if (built && room.type == "orophux")
-            parts->orophuxes.push_back({room.x, room.y, static_cast<int>(parts->things.size()), at});
-        if (built && room.type == "casino")
-            parts->casinos.push_back({room.x, room.y, static_cast<int>(parts->things.size()), at});
-        if (built && (hotel_stars(room.type) || room.type == "lavotron"))
-            (room.type == "lavotron" ? parts->lavotrons
-                                     : parts->hotels[static_cast<size_t>(hotel_stars(room.type) - 1)])
-                .push_back({room.x, room.y, static_cast<int>(parts->things.size()), at});
-        for (const StoredCrate& stored : room.cargo) {
-            if (stored.waiting) continue;  // the droid has it, or has yet to fetch it
-            Transform shelf = at;
-            shelf.offset = at.apply(cargo_place(stored.slot));
-            crate_model(scene, data, stored.crate, shelf, parts->triangles, parts->textures);
-        }
-        tag({{text_key(room.type)}, room.x, room.y, f.along, f.across}, parts->triangles, first, moving);
-        // The merchant's ship lies in the dock while its captain trades.
-        if (ship && built && room.type == "dry_dock")
-            scene.model(data + "DryDock/", "ships.SSM", at, {"carrier", "cargopod"});
-        if (built && room.type == "collector") collectors.push_back(at.offset);
-        if (built && room.type == "collector_node") nodes.push_back(at.offset);
-    }
-    for (const Litter& l : litter) {
-        if (l.deck != deck) continue;
-        const size_t first = parts->triangles.size(), moving = parts->moving.size();
-        rubbish(scene, data, false, l.number,
-                {{(l.x + 0.5f) * kCellSize, (l.y + 0.5f) * kCellSize, 0}, static_cast<float>(l.number * 700 % 2048)});
-        tag({{"Litter"}, l.x, l.y, 1, 1}, parts->triangles, first, moving);
-    }
-    parts->effects = std::make_unique<Effects>(data, parts->textures, std::move(collectors), std::move(nodes));
-    const std::vector<FloorCell>& floor = parts->floor;
-    const bool fun = deck == Deck::kMid;
-    const std::string flooring = data + "flooring/",
-                      red = flooring + "multiplayer/player1/" + (fun ? "pleasure deck/" : "lower deck/");
-    for (int y = 0; y < kSegmentCellsAcross; ++y)
-        for (int x = low; x < high; ++x) {
-            if (covered[y * wide + x - low]) continue;
-            const size_t laid = parts->triangles.size();
-            FloorPiece piece;
-            for (const Area& a : outlined)
-                if (!piece.name) piece = outline(x - a.x, y - a.y, a.along, a.across);
-            const FloorCell& cell = floor[y * kDeckCellsAlong + (x + kDeckCellsAlong) % kDeckCellsAlong];
-            // The entertainment deck has its own pictures, the plain one among them is the 13th.
-            const std::string number = std::to_string(fun && !cell.tile ? 13 : cell.tile);
-            const std::string tile = "deck" + std::string(2 - number.size(), '0') + number + ".tga";
-            if (piece.name)
-                scene.floor_cell(x, y, red, piece.name, piece.turn);
-            else
-                scene.floor_cell(x, y, fun ? flooring + "pleasure deck/" : flooring, tile, cell.turn);
-            // The rail along the two long walls lies on top; where the picture is see-through the tile shows.
-            if (within_segment(x) == 0) scene.floor_cell(x, y, flooring, "door track alpha.tga", 5);
-            if (within_segment(x) == kSegmentCellsAlong - 1)
-                scene.floor_cell(x, y, flooring, "door track alpha.tga", 6);
-            if (const int site = under[y * wide + x - low]; site >= 0) {
-                std::vector<WorldTriangle>& floor_of = parts->sites[static_cast<size_t>(site)].floor;
-                floor_of.insert(floor_of.end(), parts->triangles.begin() + static_cast<std::ptrdiff_t>(laid),
-                                parts->triangles.end());
-                parts->triangles.resize(laid);
-            }
-        }
-
-    Builder crates(data, parts->textures, parts->models, parts->lamps, parts->opening, parts->moving, parts->blinking);
-    parts->landings.clear();
-    for (const PortablePlacement& portable : portables) {
-        if (portable.deck != deck) continue;
-        Transform at;
-        at.turn = static_cast<float>(portable.angle);
-        at.offset = portable_position(portable);
-        if (deck == Deck::kBio && parts->land) at.offset.z = -ground_height(*parts->land, at.offset.x, at.offset.y);
-        const size_t first = parts->opening.size(), moving = parts->moving.size();
-        if (portable.type != "bomb") parts->landings.push_back({at.offset, portable.landed});
-        if (portable.type == kDeadBody) continue;  // one of the figures
-        if (portable.type == "junk") {
-            crates.skin.clear();
-            rubbish(crates, data, true, portable.x + portable.y * 7, at);
-            tag({{"Junk"}, portable.x, portable.y, 1, 1}, parts->opening, first, moving);
-            continue;
-        }
-        if (portable.type == "bomb") {
-            // Its light blinks as long as it ticks.
-            crates.skin.clear();
-            crates.model(data + "Bomb/", "bomb.SSM", at, {"bomb", "bomb off"});
-            if (portable.fuse) {
-                BlinkingLight light{{2, 5, 0}, {}};
-                Builder(data, parts->textures, parts->models, parts->lamps, light.triangles, parts->moving,
-                        parts->blinking)
-                    .model(data + "Bomb/", "bomb.SSM", at, {"bomb on"});
-                parts->blinking.push_back(std::move(light));
-            }
-            tag({{"BombCrate"}, portable.x, portable.y, 1, 1}, parts->opening, first, moving);
-            continue;
-        }
-        crate_model(crates, data, portable, at, parts->opening, parts->textures);
-        // assumption: a crate with something in it reads "crate: content" (CCargoHardPlan::GetName, 0x407BB0)
-        Thing crate{{text_key(portable.type)}, portable.x, portable.y, 1, 1};
-        if (!portable.content.empty()) crate.keys.push_back(text_key(portable.content));
-        tag(std::move(crate), parts->opening, first, moving);
-        parts->landings.back().first = first, parts->landings.back().count = parts->opening.size() - first;
-    }
+    placing.gallery_windows(rooms);
+    for (int base = placing.low; base < placing.high; base += kSegmentCellsAlong)
+        for (const Area& lift : kLifts) placing.outlined.push_back({base + lift.x, lift.y, lift.along, lift.across});
+    for (const RoomPlacement& room : rooms)
+        if (room.deck == deck) placing.place_room(room, ship);
+    placing.litter(litter);
+    parts->effects = std::make_unique<Effects>(parts->data, parts->textures, std::move(placing.collectors),
+                                               std::move(placing.nodes));
+    placing.floor();
+    placing.portables(portables);
 }
 
 const std::vector<Lamp>& StationScene::lamps() const {
     return parts_->lamps;
 }
 
-std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, bool opening,
-                                         const std::vector<Ghost>& ghosts, const std::vector<Figure>& figures,
-                                         const std::vector<PriceTag>& prices, Aim* aim) const {
-    const Vec3 right = camera.right(), down = camera.down(), forward = camera.forward(), eye = camera.position;
-    std::vector<Triangle> out;
-    out.reserve(parts_->triangles.size());
-    // What is drawn nearest under the pointer, as an index of things; the figures of this picture come after those of
-    // the standing one.
-    float nearest = -1e30f;
-    int found = -1;
-    std::vector<Thing> walking;
-    // The point light of a beaming swells and fades: cyan. assumption: its reach, 384 units; the exe only says which
-    // colour and how it goes over time (0x5CF5C0).
-    std::vector<std::pair<Vec3, float>> flashes;
-    if (opening)
-        for (const Parts::Landing& l : parts_->landings) {
-            const float alpha =
-                static_cast<float>(seconds - l.round / double{World::kRoundsPerSecond}) / kBeamGhostSeconds;
-            if (l.count && alpha > 0 && alpha < 1)
-                flashes.push_back({{l.place.x, l.place.y, l.place.z - 50}, std::sin(kPi * alpha)});
-        }
-    const auto add = [&](const WorldTriangle& t) {
+namespace {
+
+// Puts triangles of the world into the camera's view and keeps what is drawn nearest under the pointer, as an index of
+// things.
+class Projector {
+public:
+    Projector(const Camera& camera, std::vector<std::pair<Vec3, float>> flashes, const Aim* aim,
+              std::vector<Triangle>& out)
+        : right_(camera.right()),
+          down_(camera.down()),
+          forward_(camera.forward()),
+          eye_(camera.position),
+          flashes_(std::move(flashes)),
+          aim_(aim),
+          out_(out) {}
+
+    void operator()(const WorldTriangle& t) {
         ViewCorner c[3];
         for (int i = 0; i < 3; ++i) {
             const WorldCorner& in = t.c[i];
             // Bent around the ring, seen from the camera's place on it.
-            const Vec3 b = bend(in.p, eye.x), d{b.x, b.y - eye.y, b.z - eye.z};
+            const Vec3 b = bend(in.p, eye_.x), d{b.x, b.y - eye_.y, b.z - eye_.z};
             std::array<float, 3> light = in.light;
-            for (const auto& [at, strength] : flashes) {
+            for (const auto& [at, strength] : flashes_) {
                 const Vec3 gap{at.x - in.p.x, at.y - in.p.y, at.z - in.p.z};
                 const float fade = strength * (1 - std::sqrt(dot(gap, gap)) / 384);
                 if (fade <= 0 || t.blend) continue;
                 constexpr std::array<float, 3> kColour{0.5f, 0.9f, 1.0f};
                 for (size_t k = 0; k < 3; ++k) light[k] = std::min(1.0f, light[k] + fade * kColour[k]);
             }
-            c[i] = {{dot(d, right), dot(d, down), dot(d, forward)}, in.u, in.v, light};
+            c[i] = {{dot(d, right_), dot(d, down_), dot(d, forward_)}, in.u, in.v, light};
         }
-        const size_t first = out.size();
-        clip_and_project(c, t.texture, out, t.blend);
-        for (size_t i = first; aim && !t.blend && i < out.size(); ++i) {
-            const std::optional<float> depth = depth_at(out[i], aim->x, aim->y);
-            if (!depth || *depth <= nearest) continue;
-            nearest = *depth;
-            found = t.thing;
+        const size_t first = out_.size();
+        clip_and_project(c, t.texture, out_, t.blend);
+        for (size_t i = first; aim_ && !t.blend && i < out_.size(); ++i) {
+            const std::optional<float> depth = depth_at(out_[i], aim_->x, aim_->y);
+            if (!depth || *depth <= nearest_) continue;
+            nearest_ = *depth;
+            found_ = t.thing;
         }
-    };
-    for (const WorldTriangle& t : parts_->triangles) add(t);
-    for (size_t i = 0; i < parts_->leaves.size(); ++i)
-        for (WorldTriangle t : parts_->leaves[i]) {
-            for (WorldCorner& c : t.c) c.p.y += i % 2 ? parts_->slid[i / 2] : -parts_->slid[i / 2];
-            add(t);
+    }
+
+    int found() const { return found_; }
+
+private:
+    const Vec3 right_, down_, forward_, eye_;
+    // Point lights: where, and how strong.
+    const std::vector<std::pair<Vec3, float>> flashes_;
+    const Aim* const aim_;
+    std::vector<Triangle>& out_;
+    float nearest_ = -1e30f;
+    int found_ = -1;
+};
+
+// The corners of the box around a model's mesh of that name.
+std::array<Vec3, 2> mesh_box(const Model& model, const std::string& name) {
+    Vec3 low{1e9f, 1e9f, 1e9f}, high{-1e9f, -1e9f, -1e9f};
+    for (const Mesh& mesh : model.meshes) {
+        if (mesh.name != name) continue;
+        for (const Vec3& p : mesh.points) {
+            low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)};
+            high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)};
         }
-    const auto age = [&](int round) { return static_cast<float>(seconds - round / double{World::kRoundsPerSecond}); };
-    std::vector<WorldTriangle> posed;  // what is put together anew for this picture
-    if (opening) {
+    }
+    return {low, high};
+}
+
+// The rings over the plants were always placed through a call to dot(), which 32-bit MSVC sums on the x87 unit at the
+// precision the FPU is set to. Inlined, it sums in single precision and moves a ring by a rounding step.
+#ifdef _MSC_VER
+__declspec(noinline)
+#endif
+float called_dot(const Vec3& a, const Vec3& b) {
+    return dot(a, b);
+}
+
+// The meshes of the plant file that make up a plant: "bush_hthm" is "hthm_b", "tree_hthm" the trunk and leaves.
+bool plant_mesh(int type, const std::string& own) {
+    const std::string name = plant_name(type);
+    const bool water = type >= 18;
+    // The file calls the mesh of water_rushes "rush".
+    const std::string mesh_name = type == 18 ? "rush"
+                                  : water    ? name.substr(6)
+                                             : name.substr(5) + (name[0] == 'b' ? "_b" : "_");
+    // "weeds" is one of two words for water_weeds; the lily has stalks under it.
+    return water            ? (own == mesh_name || (own == "stalks" && mesh_name == "lily"))
+           : name[0] == 'b' ? own == mesh_name
+                            : own.compare(0, mesh_name.size(), mesh_name) == 0 && own != name.substr(5) + "_b";
+}
+
+}  // namespace
+
+// What view() puts together anew for one picture, in world coordinates, and what it adds to it.
+struct StationScene::Posing {
+    Parts& parts;
+    const Camera& camera;
+    double seconds;
+    std::vector<WorldTriangle> posed;
+    std::vector<Thing> walking;  // the figures of this picture, as things after those of the standing one
+
+    float age(int round) const { return static_cast<float>(seconds - round / double{World::kRoundsPerSecond}); }
+
+    // What has been posed since first belongs to the thing.
+    void own(size_t first, int thing) {
+        for (size_t i = first; i < posed.size(); ++i) posed[i].thing = thing;
+    }
+
+    void part(const Mesh& mesh, const std::vector<const Image*>& pictures, const Transform& at, int thing) {
+        const size_t first = posed.size();
+        emit(mesh, pictures, at, nullptr, parts.lamps, posed);
+        own(first, thing);
+    }
+
+    // The point light of a beaming swells and fades: cyan. assumption: its reach, 384 units; the exe only says which
+    // colour and how it goes over time (0x5CF5C0).
+    std::vector<std::pair<Vec3, float>> flashes() const {
+        std::vector<std::pair<Vec3, float>> out;
+        for (const Parts::Landing& l : parts.landings) {
+            const float alpha = age(l.round) / kBeamGhostSeconds;
+            if (l.count && alpha > 0 && alpha < 1)
+                out.push_back({{l.place.x, l.place.y, l.place.z - 50}, std::sin(kPi * alpha)});
+        }
+        return out;
+    }
+
+    // The crates on the floor, those that are still beamed in as ghosts.
+    void land_crates(Projector& add) {
         size_t next = 0;
-        const Image& spark = load_glow(parts_->textures, parts_->data, parts_->data, "spark01.tga");
-        for (const Parts::Landing& l : parts_->landings) {
+        const Image& spark = load_glow(parts.textures, parts.data, parts.data, "spark01.tga");
+        for (const Parts::Landing& l : parts.landings) {
             const float alpha = age(l.round) / kBeamGhostSeconds;
             // An open one is drawn from the model that opens, below.
-            const bool shut = std::none_of(parts_->open.begin(), parts_->open.end(), [&](const CratePose& c) {
+            const bool shut = std::none_of(parts.open.begin(), parts.open.end(), [&](const CratePose& c) {
                 const Vec3 at = portable_position(c.crate);
                 return !c.analysed && std::string(c.take) != "folddown" && at.x == l.place.x && at.y == l.place.y;
             });
             if (!l.count || (shut && (alpha >= 1 || alpha < 0))) continue;
-            for (; next < l.first; ++next) add(parts_->opening[next]);
+            for (; next < l.first; ++next) add(parts.opening[next]);
             next += l.count;
             if (shut)
-                beam_ghost({parts_->opening.begin() + static_cast<std::ptrdiff_t>(l.first),
-                            parts_->opening.begin() + static_cast<std::ptrdiff_t>(next)},
-                           l.place, alpha, spark, parts_->textures, posed);
+                beam_ghost({parts.opening.begin() + static_cast<std::ptrdiff_t>(l.first),
+                            parts.opening.begin() + static_cast<std::ptrdiff_t>(next)},
+                           l.place, alpha, spark, parts.textures, posed);
         }
-        for (; next < parts_->opening.size(); ++next) add(parts_->opening[next]);
+        for (; next < parts.opening.size(); ++next) add(parts.opening[next]);
     }
-    for (const CratePose& pose_of_crate : parts_->open) {
-        Transform at;
-        at.turn = static_cast<float>(pose_of_crate.crate.angle);
-        at.offset = portable_position(pose_of_crate.crate);
-        const Image& skin =
-            load_texture(parts_->textures, parts_->data, parts_->data + "Cargo/", crate_skin(pose_of_crate.crate.type));
-        if (pose_of_crate.analysed) {
-            at.turn = pose_of_crate.turn;
-            at.offset.z = -kAnalyserHeight;
-            for (const Mesh& mesh : parts_->crate.meshes)
-                emit(mesh, std::vector<const Image*>(mesh.submeshes.size(), &skin), at, nullptr, parts_->lamps, posed);
-            continue;
-        }
-        for (const Mesh& mesh : parts_->pod.meshes) {
-            // The other mesh of the file is a crate that does not move.
-            if (mesh.animation.joints.empty() || mesh.name != "pod1") continue;
-            const uint32_t last = take_length(mesh.animation, pose_of_crate.take) - 1;
-            const std::vector<Affine> joints =
-                pose(mesh.animation, take_moment(mesh.animation, pose_of_crate.take, pose_of_crate.progress * last));
-            emit(mesh, std::vector<const Image*>(mesh.submeshes.size(), &skin), at, &joints, parts_->lamps, posed);
-        }
-    }
-    std::vector<std::pair<Vec3, float>> rings;  // over the plants marked for harvest: where, and how far they are
-    // The shadows first, so that no leaf of another plant is darkened by them. Below SHADOW_TREE_TOO_SMALL_LIMIT none.
-    for (const PlantPose& p : parts_->plants)
-        if (parts_->land && p.size >= 0.01f)
-            shadow(*parts_->land, p.at, 384 * p.size / kShadow[p.type], parts_->shadow, posed);
-    // A plant is the meshes of the file that carry its name: "bush_hthm" is "hthm_b", "tree_hthm" the trunk and leaves.
-    for (const PlantPose& p : parts_->plants) {
-        const std::string name = plant_name(p.type);
-        const bool water = p.type >= 18;
-        // The file calls the mesh of water_rushes "rush".
-        const std::string mesh_name = p.type == 18 ? "rush"
-                                      : water      ? name.substr(6)
-                                                   : name.substr(5) + (name[0] == 'b' ? "_b" : "_");
-        const Model& model = water ? parts_->weeds : parts_->trees;
-        Transform at;
-        at.turn = static_cast<float>(p.heading);
-        at.offset = p.at;
-        at.scale = p.size;
-        const size_t first = posed.size();
-        for (size_t m = 0; m < model.meshes.size(); ++m) {
-            const std::string& own = model.meshes[m].name;
-            // "weeds" is one of two words for water_weeds; the lily has stalks under it.
-            const bool fits = water ? (own == mesh_name || (own == "stalks" && mesh_name == "lily"))
-                              : name[0] == 'b'
-                                  ? own == mesh_name
-                                  : own.compare(0, mesh_name.size(), mesh_name) == 0 && own != name.substr(5) + "_b";
-            if (fits)
-                emit(model.meshes[m], water ? parts_->weed_pictures[m] : parts_->tree_pictures[m], at, nullptr,
-                     parts_->lamps, posed);
-        }
-        if (p.harvest) {
-            float top = p.at.z;
-            for (size_t i = first; i < posed.size(); ++i)
-                for (const WorldCorner& corner : posed[i].c) top = std::min(top, corner.p.z);
-            rings.push_back({{p.at.x, p.at.y, top - 70}, p.grown});
-        }
-        // A withering one turns brown.
-        const float dead = std::max(0.0f, std::min(1.0f, p.state - 1));
-        for (size_t i = first; dead > 0 && i < posed.size(); ++i)
-            for (WorldCorner& corner : posed[i].c)
-                corner.light = {corner.light[0], corner.light[1] * (1 - 0.35f * dead),
-                                corner.light[2] * (1 - 0.7f * dead)};
-    }
-    for (const Moving& m : parts_->moving) {
-        const std::vector<Affine> joints =
-            pose(m.mesh.animation, take_moment(m.mesh.animation, m.take, seconds * m.rate));
-        const size_t first = posed.size();
-        emit(m.mesh, m.pictures, m.at, &joints, parts_->lamps, posed);
-        for (size_t i = first; i < posed.size(); ++i) posed[i].thing = m.thing;
-    }
-    for (const Parts::Recycler& r : parts_->recyclers)
-        for (const RecyclerPart& part : recycler_parts(r.at, parts_->pose_of(r)))
-            for (size_t m = 0; m < parts_->recycler.meshes.size(); ++m) {
-                const Mesh& mesh = parts_->recycler.meshes[m];
-                if (mesh.name != part.mesh) continue;
-                const size_t first = posed.size();
-                emit(mesh, parts_->recycler_pictures[m], part.at, nullptr, parts_->lamps, posed);
-                for (size_t i = first; i < posed.size(); ++i) posed[i].thing = r.thing;
+
+    void open_crates() {
+        for (const CratePose& pose_of_crate : parts.open) {
+            Transform at;
+            at.turn = static_cast<float>(pose_of_crate.crate.angle);
+            at.offset = portable_position(pose_of_crate.crate);
+            const Image& skin =
+                load_texture(parts.textures, parts.data, parts.data + "Cargo/", crate_skin(pose_of_crate.crate.type));
+            if (pose_of_crate.analysed) {
+                at.turn = pose_of_crate.turn;
+                at.offset.z = -kAnalyserHeight;
+                for (const Mesh& mesh : parts.crate.meshes)
+                    emit(mesh, std::vector<const Image*>(mesh.submeshes.size(), &skin), at, nullptr, parts.lamps,
+                         posed);
+                continue;
             }
-    const auto room_part = [&](const Mesh& mesh, const std::vector<const Image*>& pictures, const Transform& at,
-                               int thing) {
-        const size_t first = posed.size();
-        emit(mesh, pictures, at, nullptr, parts_->lamps, posed);
-        for (size_t i = first; i < posed.size(); ++i) posed[i].thing = thing;
-    };
+            for (const Mesh& mesh : parts.pod.meshes) {
+                // The other mesh of the file is a crate that does not move.
+                if (mesh.animation.joints.empty() || mesh.name != "pod1") continue;
+                const uint32_t last = take_length(mesh.animation, pose_of_crate.take) - 1;
+                const std::vector<Affine> joints = pose(
+                    mesh.animation, take_moment(mesh.animation, pose_of_crate.take, pose_of_crate.progress * last));
+                emit(mesh, std::vector<const Image*>(mesh.submeshes.size(), &skin), at, &joints, parts.lamps, posed);
+            }
+        }
+    }
+
+    // Returns the rings over the plants marked for harvest: where, and how far they are.
+    std::vector<std::pair<Vec3, float>> plants() {
+        std::vector<std::pair<Vec3, float>> rings;
+        // The shadows first, so that no leaf of another plant is darkened by them. Below SHADOW_TREE_TOO_SMALL_LIMIT
+        // none.
+        for (const PlantPose& p : parts.plants)
+            if (parts.land && p.size >= 0.01f)
+                shadow(*parts.land, p.at, 384 * p.size / kShadow[p.type], parts.shadow, posed);
+        for (const PlantPose& p : parts.plants) {
+            const bool water = p.type >= 18;
+            const Model& model = water ? parts.weeds : parts.trees;
+            Transform at;
+            at.turn = static_cast<float>(p.heading);
+            at.offset = p.at;
+            at.scale = p.size;
+            const size_t first = posed.size();
+            for (size_t m = 0; m < model.meshes.size(); ++m)
+                if (plant_mesh(p.type, model.meshes[m].name))
+                    emit(model.meshes[m], water ? parts.weed_pictures[m] : parts.tree_pictures[m], at, nullptr,
+                         parts.lamps, posed);
+            if (p.harvest) {
+                float top = p.at.z;
+                for (size_t i = first; i < posed.size(); ++i)
+                    for (const WorldCorner& corner : posed[i].c) top = std::min(top, corner.p.z);
+                rings.push_back({{p.at.x, p.at.y, top - 70}, p.grown});
+            }
+            // A withering one turns brown.
+            const float dead = std::max(0.0f, std::min(1.0f, p.state - 1));
+            for (size_t i = first; dead > 0 && i < posed.size(); ++i)
+                for (WorldCorner& corner : posed[i].c)
+                    corner.light = {corner.light[0], corner.light[1] * (1 - 0.35f * dead),
+                                    corner.light[2] * (1 - 0.7f * dead)};
+        }
+        return rings;
+    }
+
+    void machines() {
+        for (const Moving& m : parts.moving) {
+            const std::vector<Affine> joints =
+                pose(m.mesh.animation, take_moment(m.mesh.animation, m.take, seconds * m.rate));
+            const size_t first = posed.size();
+            emit(m.mesh, m.pictures, m.at, &joints, parts.lamps, posed);
+            own(first, m.thing);
+        }
+        for (const Parts::Recycler& r : parts.recyclers)
+            for (const RecyclerPart& piece : recycler_parts(r.at, parts.pose_of(r)))
+                for (size_t m = 0; m < parts.recycler.meshes.size(); ++m) {
+                    const Mesh& mesh = parts.recycler.meshes[m];
+                    if (mesh.name == piece.mesh) part(mesh, parts.recycler_pictures[m], piece.at, r.thing);
+                }
+    }
+
     // A stone hangs that high over its place while it comes down or goes again, and a new temple's altar and crystal
     // come down from the sky (the exe, 0x610F00).
-    for (const Parts::Recycler& r : parts_->temples)
-        for (size_t m = 0; m < parts_->temple.meshes.size(); ++m) {
-            const std::string& name = parts_->temple.meshes[m].name;
-            if (name == "alter" || name == "crystal") {
+    void temples() {
+        for (const Parts::Recycler& r : parts.temples)
+            for (size_t m = 0; m < parts.temple.meshes.size(); ++m) {
+                const std::string& name = parts.temple.meshes[m].name;
+                if (name == "alter" || name == "crystal") {
+                    Transform at = r.at;
+                    at.offset.z -= static_cast<float>(parts.shrine.descent);
+                    part(parts.temple.meshes[m], parts.temple_pictures[m], at, r.thing);
+                }
+                if (name.compare(0, 6, "temple") != 0) continue;
+                const int stone = std::stoi(name.substr(6)) - 1;
+                if (!(parts.shrine.stones >> stone & 1)) continue;
                 Transform at = r.at;
-                at.offset.z -= static_cast<float>(parts_->shrine.descent);
-                room_part(parts_->temple.meshes[m], parts_->temple_pictures[m], at, r.thing);
+                at.offset.z -= static_cast<float>(parts.shrine.height.at(static_cast<size_t>(stone)));
+                part(parts.temple.meshes[m], parts.temple_pictures[m], at, r.thing);
             }
-            if (name.compare(0, 6, "temple") != 0) continue;
-            const int stone = std::stoi(name.substr(6)) - 1;
-            if (!(parts_->shrine.stones >> stone & 1)) continue;
-            Transform at = r.at;
-            at.offset.z -= static_cast<float>(parts_->shrine.height.at(static_cast<size_t>(stone)));
-            room_part(parts_->temple.meshes[m], parts_->temple_pictures[m], at, r.thing);
-        }
+    }
+
     // The exe, 0x625670, 0x625D10 and 0x626230: a window "roomNN" is lit while somebody is in compartment NN. The
     // motel's door turns half around while its upper half rises and its lower half sinks, each by its own height. The
     // two star hotel's door is a round shell that turns half around its axis, the three star's two leaves slide apart.
-    for (size_t stars = 0; stars < parts_->hotels.size(); ++stars) {
-        const Model& hotel = parts_->hotel[stars];
-        Vec3 low{1e9f, 1e9f, 1e9f}, high{-1e9f, -1e9f, -1e9f};  // of door1
-        for (const Mesh& mesh : hotel.meshes) {
-            if (mesh.name != "door1") continue;
-            for (const Vec3& p : mesh.points) {
-                low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)};
-                high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)};
-            }
+    void hotels() {
+        for (size_t stars = 0; stars < parts.hotels.size(); ++stars) {
+            const auto [low, high] = mesh_box(parts.hotel[stars], "door1");
+            // The axis of the shell lies 125.5 behind its front (0x625C9B).
+            const Vec3 pivot{(low.x + high.x) / 2, stars == 0 ? (low.y + high.y) / 2 : high.y - 125.5f, 0};
+            for (const Parts::Recycler& r : parts.hotels[stars]) hotel(stars, r, high - low, pivot);
         }
-        // The axis of the shell lies 125.5 behind its front (0x625C9B).
-        const Vec3 pivot{(low.x + high.x) / 2, stars == 0 ? (low.y + high.y) / 2 : high.y - 125.5f, 0};
-        for (const Parts::Recycler& r : parts_->hotels[stars]) {
-            const Occupancy now = parts_->occupancy_of(r);
-            for (size_t m = 0; m < hotel.meshes.size(); ++m) {
-                const Mesh& mesh = hotel.meshes[m];
-                const std::vector<const Image*>& own = parts_->hotel_pictures[stars][m];
-                // The two star hotel's "door2" is a flat plate that the original does not draw.
-                if (mesh.name == "door1" || (mesh.name == "door2" && stars != 1)) {
-                    const int side = mesh.name == "door1" ? 1 : -1;
-                    Transform moved = r.at;
-                    if (stars == 2) {
-                        const Vec3 slid = r.at.rotate({side * now.door * (high.x - low.x), 0, 0});
-                        moved.offset = {r.at.offset.x + slid.x, r.at.offset.y + slid.y, r.at.offset.z};
-                    } else {
-                        moved.turn += now.door * 1024;
-                        const Vec3 held = r.at.apply(pivot), turned = moved.rotate(pivot);
-                        const float rise = stars == 0 ? -side * now.door * (high.z - low.z) : 0;
-                        moved.offset = {held.x - turned.x, held.y - turned.y, r.at.offset.z + rise};
-                    }
-                    const size_t first = posed.size();
-                    room_part(mesh, own, moved, r.thing);
-                    // Its picture counts as see-through like the hull's (DXT3), but the door is solid: drawn as such
-                    // it writes its depth, and the platform hides what has sunk into it.
-                    for (size_t i = first; i < posed.size(); ++i) posed[i].blend = false;
-                } else if (mesh.name.compare(0, 4, "room") == 0) {
-                    const int number = std::atoi(mesh.name.c_str() + 4) - 1;
-                    std::vector<const Image*> pictures = own;
-                    if (number < 0 || !(now.lit >> number & 1))
-                        for (const Image*& picture : pictures) picture = parts_->window_dark;
-                    room_part(mesh, pictures, r.at, r.thing);
+    }
+
+    // size: of the door.
+    void hotel(size_t stars, const Parts::Recycler& r, const Vec3& size, const Vec3& pivot) {
+        const Model& model = parts.hotel[stars];
+        const Occupancy now = parts.occupancy_of(r);
+        for (size_t m = 0; m < model.meshes.size(); ++m) {
+            const Mesh& mesh = model.meshes[m];
+            const std::vector<const Image*>& own_pictures = parts.hotel_pictures[stars][m];
+            // The two star hotel's "door2" is a flat plate that the original does not draw.
+            if (mesh.name == "door1" || (mesh.name == "door2" && stars != 1)) {
+                const int side = mesh.name == "door1" ? 1 : -1;
+                Transform moved = r.at;
+                if (stars == 2) {
+                    const Vec3 slid = r.at.rotate({side * now.door * size.x, 0, 0});
+                    moved.offset = {r.at.offset.x + slid.x, r.at.offset.y + slid.y, r.at.offset.z};
+                } else {
+                    moved.turn += now.door * 1024;
+                    const Vec3 held = r.at.apply(pivot), turned = moved.rotate(pivot);
+                    const float rise = stars == 0 ? -side * now.door * size.z : 0;
+                    moved.offset = {held.x - turned.x, held.y - turned.y, r.at.offset.z + rise};
                 }
+                const size_t first = posed.size();
+                part(mesh, own_pictures, moved, r.thing);
+                // Its picture counts as see-through like the hull's (DXT3), but the door is solid: drawn as such it
+                // writes its depth, and the platform hides what has sunk into it.
+                for (size_t i = first; i < posed.size(); ++i) posed[i].blend = false;
+            } else if (mesh.name.compare(0, 4, "room") == 0) {
+                const int number = std::atoi(mesh.name.c_str() + 4) - 1;
+                std::vector<const Image*> pictures = own_pictures;
+                if (number < 0 || !(now.lit >> number & 1))
+                    for (const Image*& picture : pictures) picture = parts.window_dark;
+                part(mesh, pictures, r.at, r.thing);
             }
         }
     }
+
     // The two shutters slide apart along the window, the stars stand behind them (the exe, 0x612450).
-    for (const Parts::Recycler& r : parts_->galleries) {
-        const float slid = parts_->occupancy_of(r).door;
-        for (size_t m = 0; m < parts_->gallery.meshes.size(); ++m) {
-            const std::string& name = parts_->gallery.meshes[m].name;
-            const int side = name == "door left" ? 1 : name == "door right" ? -1 : 0;
-            if (!side && name != "stars") continue;
-            Transform at = r.at;
-            const Vec3 aside = r.at.rotate({side * slid, 0, 0});
-            at.offset = {at.offset.x + aside.x, at.offset.y + aside.y, at.offset.z};
-            const size_t first = posed.size();
-            room_part(parts_->gallery.meshes[m], parts_->gallery_pictures[m], at, r.thing);
-            for (size_t i = first; !side && i < posed.size(); ++i)
-                for (WorldCorner& c : posed[i].c) c.light = {1, 1, 1};  // no lamp dims a star
+    void galleries() {
+        for (const Parts::Recycler& r : parts.galleries) {
+            const float slid = parts.occupancy_of(r).door;
+            for (size_t m = 0; m < parts.gallery.meshes.size(); ++m) {
+                const std::string& name = parts.gallery.meshes[m].name;
+                const int side = name == "door left" ? 1 : name == "door right" ? -1 : 0;
+                if (!side && name != "stars") continue;
+                Transform at = r.at;
+                const Vec3 aside = r.at.rotate({side * slid, 0, 0});
+                at.offset = {at.offset.x + aside.x, at.offset.y + aside.y, at.offset.z};
+                const size_t first = posed.size();
+                part(parts.gallery.meshes[m], parts.gallery_pictures[m], at, r.thing);
+                for (size_t i = first; !side && i < posed.size(); ++i)
+                    for (WorldCorner& c : posed[i].c) c.light = {1, 1, 1};  // no lamp dims a star
+            }
         }
     }
+
     // The exe, 0x6196D0: the inner side of the windows goes before what is seen through them, the outer one after it.
-    const auto holo_part = [&](const Parts::Recycler& r, const char* name, float sunk) {
+    void holo_part(const Parts::Recycler& r, const char* name, float sunk) {
         Transform at = r.at;
         at.offset.z += sunk;
-        for (size_t m = 0; m < parts_->holo.meshes.size(); ++m)
-            if (parts_->holo.meshes[m].name == name)
-                room_part(parts_->holo.meshes[m], parts_->holo_pictures[m], at, r.thing);
-    };
-    for (const Parts::Recycler& r : parts_->holosuites) {
-        // assumption: the door sinks into the floor, by its height; the exe only says how far it goes.
-        constexpr float kDoorHeight = 286;
-        holo_part(r, "door", parts_->show_of(r).door * kDoorHeight);
-        holo_part(r, "windowinner", 0);
+        for (size_t m = 0; m < parts.holo.meshes.size(); ++m)
+            if (parts.holo.meshes[m].name == name) part(parts.holo.meshes[m], parts.holo_pictures[m], at, r.thing);
     }
-    for (const Parts::Recycler& r : parts_->orophuxes)
-        for (const OrophuxPose& creature : parts_->creatures) {
-            if (creature.x != r.x || creature.y != r.y) continue;
+
+    void holosuites() {
+        for (const Parts::Recycler& r : parts.holosuites) {
+            // assumption: the door sinks into the floor, by its height; the exe only says how far it goes.
+            constexpr float kDoorHeight = 286;
+            holo_part(r, "door", parts.show_of(r).door * kDoorHeight);
+            holo_part(r, "windowinner", 0);
+        }
+    }
+
+    void orophuxes() {
+        for (const Parts::Recycler& r : parts.orophuxes)
+            for (const OrophuxPose& creature : parts.creatures) {
+                if (creature.x != r.x || creature.y != r.y) continue;
+                const size_t first = posed.size();
+                draw_orophux(parts.orophux, parts.orophux_pictures, r.at, creature, parts.lamps, posed);
+                own(first, r.thing);
+            }
+    }
+
+    void casinos() {
+        for (const Parts::Recycler& r : parts.casinos) {
+            CasinoPose wheel;  // without news it stands still and dark
+            for (const CasinoPose& pose : parts.wheels)
+                if (pose.x == r.x && pose.y == r.y) wheel = pose;
             const size_t first = posed.size();
-            draw_orophux(parts_->orophux, parts_->orophux_pictures, r.at, creature, parts_->lamps, posed);
-            for (size_t i = first; i < posed.size(); ++i) posed[i].thing = r.thing;
+            for (size_t m = 0; m < parts.casino.meshes.size(); ++m)
+                if (parts.casino.meshes[m].name == "ball")
+                    draw_casino(wheel, parts.casino.meshes[m], parts.casino_pictures[m], parts.casino_lights, r.at,
+                                parts.lamps, posed);
+            own(first, r.thing);
         }
-    for (const Parts::Recycler& r : parts_->casinos) {
-        CasinoPose wheel;  // without news it stands still and dark
-        for (const CasinoPose& pose : parts_->wheels)
-            if (pose.x == r.x && pose.y == r.y) wheel = pose;
-        const size_t first = posed.size();
-        for (size_t m = 0; m < parts_->casino.meshes.size(); ++m)
-            if (parts_->casino.meshes[m].name == "ball")
-                draw_casino(wheel, parts_->casino.meshes[m], parts_->casino_pictures[m], parts_->casino_lights, r.at,
-                            parts_->lamps, posed);
-        for (size_t i = first; i < posed.size(); ++i) posed[i].thing = r.thing;
     }
+
     // The exe, 0x627073.
-    for (const Parts::Recycler& r : parts_->lavotrons) {
-        const char* const lamp = parts_->occupancy_of(r).lit ? "refresh engaged" : "refresh vacant";
-        for (size_t m = 0; m < parts_->lavotron.meshes.size(); ++m)
-            if (parts_->lavotron.meshes[m].name == lamp)
-                room_part(parts_->lavotron.meshes[m], parts_->lavotron_pictures[m], r.at, r.thing);
-    }
-    for (const Parts::Recycler& hold : parts_->holds) {
-        const auto news = std::find_if(parts_->sorting.begin(), parts_->sorting.end(),
-                                       [&](const HoldPose& p) { return p.x == hold.x && p.y == hold.y; });
-        // Without news the droid sits where it was built, behind its shut barrier.
-        HoldPose pose;
-        pose.droid = {46, -300, -10};
-        if (news != parts_->sorting.end()) pose = *news;
-        const size_t first = posed.size();
-        Transform droid = hold.at;
-        droid.offset = hold.at.apply(pose.droid);
-        droid.turn += pose.turn;
-        // The barrier swings up about the beam of its post (BARRIER_PIVOT_Y/Z; the exe, 0x61C730).
-        Transform barrier = hold.at;
-        barrier.tilt = -pose.barrier;
-        const Vec3 pivot{0, 447, -196};
-        Transform swung;
-        swung.tilt = barrier.tilt;
-        const Vec3 moved = swung.rotate(pivot);
-        barrier.offset = hold.at.apply({pivot.x - moved.x, pivot.y - moved.y, pivot.z - moved.z});
-        for (size_t m = 0; m < parts_->cargo.meshes.size(); ++m) {
-            const Mesh& mesh = parts_->cargo.meshes[m];
-            if (mesh.name == "cargo droid")
-                emit(mesh, parts_->cargo_pictures[m], droid, nullptr, parts_->lamps, posed);
-            else if (mesh.name == "barrier")
-                emit(mesh, parts_->cargo_pictures[m], barrier, nullptr, parts_->lamps, posed);
-        }
-        const auto crate = [&](const std::string& type, const Vec3& at, float turn) {
-            const Image& skin = load_texture(parts_->textures, parts_->data, parts_->data + "Cargo/", crate_skin(type));
-            for (const Mesh& mesh : parts_->crate.meshes)
-                emit(mesh, std::vector<const Image*>(mesh.submeshes.size(), &skin), {at, turn}, nullptr, parts_->lamps,
-                     posed);
-        };
-        // CARGO_POD_OFFSET_X/Y/Z = 0, 84, -182, and as far out as it has it.
-        if (!pose.carried.empty()) crate(pose.carried, droid.apply({0, 182 + pose.reach, 84}), droid.turn);
-        // Where the droid takes it, on the floor.
-        if (!pose.handed.empty()) crate(pose.handed, hold.at.apply({-271, 132, 0}), hold.at.turn);
-        for (size_t i = first; i < posed.size(); ++i) posed[i].thing = hold.thing;
-    }
-    for (const Fitting& piece : parts_->charts) {
-        // The exe, 0x5E3530: it hovers, one swing up and down and two slight ones around.
-        // assumption: at the 30 pictures a second the original's effects are meant for; it counts pictures there.
-        const double pictures = seconds * 30;
-        const auto swing = [&](int period) {
-            return static_cast<float>(std::sin(std::fmod(pictures, period) * 2 * kPi / period));
-        };
-        const MedidroidPose* const pose = parts_->droid_of(piece);
-        Transform at;
-        if (pose) {
-            at.offset = pose->at;
-        } else {
-            const std::array<int, 3> home = medidroid_home(piece);
-            at.offset = {static_cast<float>(home[0]) / 256, static_cast<float>(home[1]) / 256,
-                         -static_cast<float>(home[2]) / 256};
-        }
-        at.offset.z += 17 * swing(1024);
-        at.turn = static_cast<float>(piece.quarter_turns * 512) + 51 * swing(512);
-        at.tilt = 17 * swing(256);
-        const size_t first = posed.size();
-        emit(parts_->droid, parts_->droid_pictures, at, nullptr, parts_->lamps, posed);
-        for (size_t i = 0; i < parts_->things.size(); ++i) {
-            const Thing& room = parts_->things[i];
-            if (piece.x >= room.x && piece.x < room.x + room.along && piece.y >= room.y &&
-                piece.y < room.y + room.across)
-                for (size_t t = first; t < posed.size(); ++t) posed[t].thing = static_cast<int>(i);
+    void lavotrons() {
+        for (const Parts::Recycler& r : parts.lavotrons) {
+            const char* const lamp = parts.occupancy_of(r).lit ? "refresh engaged" : "refresh vacant";
+            for (size_t m = 0; m < parts.lavotron.meshes.size(); ++m)
+                if (parts.lavotron.meshes[m].name == lamp)
+                    part(parts.lavotron.meshes[m], parts.lavotron_pictures[m], r.at, r.thing);
         }
     }
-    draw_room_doors(*parts_, posed);
-    for (const Fitting& piece : parts_->doors) {
-        const std::vector<SecurityPose::Cell>& cells = parts_->security.cells;
-        const auto cell = std::find_if(cells.begin(), cells.end(), [&](const SecurityPose::Cell& c) {
-            return c.piece.x == piece.x && c.piece.y == piece.y;
-        });
-        const Transform at = cell_place(piece);
-        // The model has the door open; it shuts to the left, seen from before the cell.
-        Transform door = at;
-        const std::string shown = cell == cells.end() ? "" : cell->race;
-        door.offset = at.apply({cell == cells.end() ? 0 : -kCellDoorWay * (1 - cell->open), 0, 0});
-        for (size_t m = 0; m < parts_->prison.meshes.size(); ++m) {
-            const Mesh& mesh = parts_->prison.meshes[m];
-            if (mesh.name == "cell door")
-                emit(mesh, parts_->prison_pictures[m], door, nullptr, parts_->lamps, posed);
-            else if (!shown.empty() && mesh.name == shown)
-                emit(mesh, parts_->prison_pictures[m], at, nullptr, parts_->lamps, posed);
+
+    void carried_crate(const std::string& type, const Vec3& at, float turn) {
+        const Image& skin = load_texture(parts.textures, parts.data, parts.data + "Cargo/", crate_skin(type));
+        for (const Mesh& mesh : parts.crate.meshes)
+            emit(mesh, std::vector<const Image*>(mesh.submeshes.size(), &skin), {at, turn}, nullptr, parts.lamps,
+                 posed);
+    }
+
+    void holds() {
+        for (const Parts::Recycler& hold : parts.holds) {
+            const auto news = std::find_if(parts.sorting.begin(), parts.sorting.end(),
+                                           [&](const HoldPose& p) { return p.x == hold.x && p.y == hold.y; });
+            // Without news the droid sits where it was built, behind its shut barrier.
+            HoldPose pose;
+            pose.droid = {46, -300, -10};
+            if (news != parts.sorting.end()) pose = *news;
+            const size_t first = posed.size();
+            Transform droid = hold.at;
+            droid.offset = hold.at.apply(pose.droid);
+            droid.turn += pose.turn;
+            // The barrier swings up about the beam of its post (BARRIER_PIVOT_Y/Z; the exe, 0x61C730).
+            Transform barrier = hold.at;
+            barrier.tilt = -pose.barrier;
+            const Vec3 pivot{0, 447, -196};
+            Transform swung;
+            swung.tilt = barrier.tilt;
+            const Vec3 moved = swung.rotate(pivot);
+            barrier.offset = hold.at.apply({pivot.x - moved.x, pivot.y - moved.y, pivot.z - moved.z});
+            for (size_t m = 0; m < parts.cargo.meshes.size(); ++m) {
+                const Mesh& mesh = parts.cargo.meshes[m];
+                if (mesh.name == "cargo droid")
+                    emit(mesh, parts.cargo_pictures[m], droid, nullptr, parts.lamps, posed);
+                else if (mesh.name == "barrier")
+                    emit(mesh, parts.cargo_pictures[m], barrier, nullptr, parts.lamps, posed);
+            }
+            // CARGO_POD_OFFSET_X/Y/Z = 0, 84, -182, and as far out as it has it.
+            if (!pose.carried.empty()) carried_crate(pose.carried, droid.apply({0, 182 + pose.reach, 84}), droid.turn);
+            // Where the droid takes it, on the floor.
+            if (!pose.handed.empty()) carried_crate(pose.handed, hold.at.apply({-271, 132, 0}), hold.at.turn);
+            own(first, hold.thing);
         }
     }
+
+    void medidroids() {
+        for (const Fitting& piece : parts.charts) {
+            // The exe, 0x5E3530: it hovers, one swing up and down and two slight ones around.
+            // assumption: at the 30 pictures a second the original's effects are meant for; it counts pictures there.
+            const double pictures = seconds * 30;
+            const auto swing = [&](int period) {
+                return static_cast<float>(std::sin(std::fmod(pictures, period) * 2 * kPi / period));
+            };
+            const MedidroidPose* const pose = parts.droid_of(piece);
+            Transform at;
+            if (pose) {
+                at.offset = pose->at;
+            } else {
+                const std::array<int, 3> home = medidroid_home(piece);
+                at.offset = {static_cast<float>(home[0]) / 256, static_cast<float>(home[1]) / 256,
+                             -static_cast<float>(home[2]) / 256};
+            }
+            at.offset.z += 17 * swing(1024);
+            at.turn = static_cast<float>(piece.quarter_turns * 512) + 51 * swing(512);
+            at.tilt = 17 * swing(256);
+            const size_t first = posed.size();
+            emit(parts.droid, parts.droid_pictures, at, nullptr, parts.lamps, posed);
+            for (size_t i = 0; i < parts.things.size(); ++i) {
+                const Thing& room = parts.things[i];
+                if (piece.x >= room.x && piece.x < room.x + room.along && piece.y >= room.y &&
+                    piece.y < room.y + room.across)
+                    own(first, static_cast<int>(i));
+            }
+        }
+    }
+
+    void cells() {
+        for (const Fitting& piece : parts.doors) {
+            const std::vector<SecurityPose::Cell>& all = parts.security.cells;
+            const auto cell = std::find_if(all.begin(), all.end(), [&](const SecurityPose::Cell& c) {
+                return c.piece.x == piece.x && c.piece.y == piece.y;
+            });
+            const Transform at = cell_place(piece);
+            // The model has the door open; it shuts to the left, seen from before the cell.
+            Transform door = at;
+            const std::string shown = cell == all.end() ? "" : cell->race;
+            door.offset = at.apply({cell == all.end() ? 0 : -kCellDoorWay * (1 - cell->open), 0, 0});
+            for (size_t m = 0; m < parts.prison.meshes.size(); ++m) {
+                const Mesh& mesh = parts.prison.meshes[m];
+                if (mesh.name == "cell door")
+                    emit(mesh, parts.prison_pictures[m], door, nullptr, parts.lamps, posed);
+                else if (!shown.empty() && mesh.name == shown)
+                    emit(mesh, parts.prison_pictures[m], at, nullptr, parts.lamps, posed);
+            }
+        }
+    }
+
     // beat: 0 to 1 through a take that is played once a beat, below zero: none.
-    const auto put = [&](const Model& model, const std::vector<const Image*>& all, const Transform& at,
-                         const char* take, float since, float beat = -1) {
+    void put(const Model& model, const std::vector<const Image*>& all, const Transform& at, const char* take,
+             float since, float beat = -1) {
         // The names of the bar takes differ from race to race.
         for (const auto& others : kOtherTakes)
             if (std::strcmp(take, others[0]) == 0) {
@@ -1103,177 +1247,192 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
                 all.begin() + static_cast<std::ptrdiff_t>(first + mesh.submeshes.size()));
             first += mesh.submeshes.size();
             if (mesh.animation.joints.empty()) {
-                emit(mesh, pictures, at, nullptr, parts_->lamps, posed);
-            } else {
-                // A take played once rests on its last frame.
-                const double frame = beat >= 0   ? beat * take_length(mesh.animation, take)
-                                     : since < 0 ? seconds * mesh.animation.frame_rate
-                                                 : std::min<double>(since * mesh.animation.frame_rate,
-                                                                    take_length(mesh.animation, take) - 1.0);
-                const std::vector<Affine> joints = pose(mesh.animation, take_moment(mesh.animation, take, frame));
-                emit(mesh, pictures, at, &joints, parts_->lamps, posed);
+                emit(mesh, pictures, at, nullptr, parts.lamps, posed);
+                continue;
             }
+            // A take played once rests on its last frame.
+            const double frame = beat >= 0   ? beat * take_length(mesh.animation, take)
+                                 : since < 0 ? seconds * mesh.animation.frame_rate
+                                             : std::min<double>(since * mesh.animation.frame_rate,
+                                                                take_length(mesh.animation, take) - 1.0);
+            const std::vector<Affine> joints = pose(mesh.animation, take_moment(mesh.animation, take, frame));
+            emit(mesh, pictures, at, &joints, parts.lamps, posed);
         }
-    };
-    for (const DiscoPose& disco : parts_->discos) {
-        // The glitter on the floor, turned another way every few rounds (the floor of a free room lies at 64).
-        const Image& sparkles = load_glow(parts_->textures, parts_->data, parts_->data + "disco/", "discosparkles.tga");
-        for (int y = disco.floor.y; disco.playing && y < disco.floor.y + disco.floor.across; ++y)
-            for (int x = disco.floor.x; x < disco.floor.x + disco.floor.along; ++x)
-                for (WorldTriangle t : tile(x, y, 62, (x * 3 + y * 5 + disco.twinkle) & 7, sparkles)) {
-                    t.blend = true;  // added to the floor
-                    posed.push_back(t);
-                }
-        put(parts_->dj, parts_->dj_pictures, {disco.at[0], disco.heading[0]}, disco.take, -1);
-        for (size_t i = 1; i < disco.at.size(); ++i)
-            for (const size_t m : parts_->light_meshes)
-                emit(parts_->disco.meshes[m], parts_->disco_pictures[m], {disco.at[i], disco.heading[i]}, nullptr,
-                     parts_->lamps, posed);
     }
-    for (const Figure& figure : figures) {
-        const Transform at{figure.position, static_cast<float>(figure.heading), figure.scale};
-        const size_t first = posed.size();
-        const int number = static_cast<int>(parts_->things.size() + walking.size());
-        walking.push_back({{figure.key},
-                           static_cast<int>(figure.position.x / kCellSize),
-                           static_cast<int>(figure.position.y / kCellSize),
-                           1,
-                           1});
-        put(parts_->actors[figure.model], parts_->actor_pictures[figure.model], at, figure.take, figure.since,
-            figure.beat);
-        if (!figure.crate.empty()) {
-            const Image& skin =
-                load_texture(parts_->textures, parts_->data, parts_->data + "Cargo/", crate_skin(figure.crate));
-            put(parts_->crate, {&skin}, {at.apply(kCarryAt), at.turn, kCarryScale}, "Stand", -1);
+
+    void discos() {
+        for (const DiscoPose& disco : parts.discos) {
+            // The glitter on the floor, turned another way every few rounds (the floor of a free room lies at 64).
+            const Image& sparkles = load_glow(parts.textures, parts.data, parts.data + "disco/", "discosparkles.tga");
+            for (int y = disco.floor.y; disco.playing && y < disco.floor.y + disco.floor.across; ++y)
+                for (int x = disco.floor.x; x < disco.floor.x + disco.floor.along; ++x)
+                    for (WorldTriangle t : tile(x, y, 62, (x * 3 + y * 5 + disco.twinkle) & 7, sparkles)) {
+                        t.blend = true;  // added to the floor
+                        posed.push_back(t);
+                    }
+            put(parts.dj, parts.dj_pictures, {disco.at[0], disco.heading[0]}, disco.take, -1);
+            for (size_t i = 1; i < disco.at.size(); ++i)
+                for (const size_t m : parts.light_meshes)
+                    emit(parts.disco.meshes[m], parts.disco_pictures[m], {disco.at[i], disco.heading[i]}, nullptr,
+                         parts.lamps, posed);
         }
-        if (figure.hologram >= 0)
-            hologram(posed, first, figure.hologram,
-                     load_glow(parts_->textures, parts_->data, parts_->data + "specialfx/", "hologrid.tga"));
-        if (figure.disease && figure.strength > 0) {
-            // Added to the skin and then lit, black in the picture is healthy (the exe, 0x64D430).
-            const Image& rash = load_glow(parts_->textures, parts_->data, parts_->data + "disease/",
-                                          std::string(kSkins[figure.disease - 1]) + ".tga");
-            for (size_t i = first, end = posed.size(); i < end; ++i) {
-                WorldTriangle t = posed[i];
-                t.texture = &rash, t.blend = true;
-                for (WorldCorner& c : t.c) {
-                    for (float& light : c.light) light *= figure.strength;
-                    c.u *= kSkinScale[figure.disease - 1], c.v *= kSkinScale[figure.disease - 1];
-                }
-                posed.push_back(t);
+    }
+
+    // Added to the skin and then lit, black in the picture is healthy (the exe, 0x64D430).
+    void rash(size_t first, const Figure& figure) {
+        const Image& picture = load_glow(parts.textures, parts.data, parts.data + "disease/",
+                                         std::string(kSkins[figure.disease - 1]) + ".tga");
+        for (size_t i = first, end = posed.size(); i < end; ++i) {
+            WorldTriangle t = posed[i];
+            t.texture = &picture, t.blend = true;
+            for (WorldCorner& c : t.c) {
+                for (float& light : c.light) light *= figure.strength;
+                c.u *= kSkinScale[figure.disease - 1], c.v *= kSkinScale[figure.disease - 1];
             }
+            posed.push_back(t);
         }
-        if (figure.burst >= 0) scatter(posed, first, figure, parts_->textures);
-        if (figure.suck >= 0) suck(posed, first, figure);
-        for (size_t i = first; i < posed.size(); ++i) posed[i].thing = number;
     }
-    for (const WorldTriangle& t : posed) add(t);
+
+    void figures(const std::vector<Figure>& all) {
+        for (const Figure& figure : all) {
+            const Transform at{figure.position, static_cast<float>(figure.heading), figure.scale};
+            const size_t first = posed.size();
+            const int number = static_cast<int>(parts.things.size() + walking.size());
+            walking.push_back({{figure.key},
+                               static_cast<int>(figure.position.x / kCellSize),
+                               static_cast<int>(figure.position.y / kCellSize),
+                               1,
+                               1});
+            put(parts.actors[figure.model], parts.actor_pictures[figure.model], at, figure.take, figure.since,
+                figure.beat);
+            if (!figure.crate.empty()) {
+                const Image& skin =
+                    load_texture(parts.textures, parts.data, parts.data + "Cargo/", crate_skin(figure.crate));
+                put(parts.crate, {&skin}, {at.apply(kCarryAt), at.turn, kCarryScale}, "Stand", -1);
+            }
+            if (figure.hologram >= 0)
+                hologram(posed, first, figure.hologram,
+                         load_glow(parts.textures, parts.data, parts.data + "specialfx/", "hologrid.tga"));
+            if (figure.disease && figure.strength > 0) rash(first, figure);
+            if (figure.burst >= 0) scatter(posed, first, figure, parts.textures);
+            if (figure.suck >= 0) suck(posed, first, figure);
+            own(first, number);
+        }
+    }
+
     // Flat against the screen: a ring of how far the plant is, green, and what is missing, red, round a sickle.
-    for (const auto& [place, grown] : rings) {
-        const Vec3 b = bend(place, eye.x), d{b.x, b.y - eye.y, b.z - eye.z};
-        const Vec3 at{dot(d, right), dot(d, down), dot(d, forward)};
-        const auto board = [&](float half, const Image* picture) {
-            static constexpr float kU[4] = {0, 1, 1, 0}, kV[4] = {0, 0, 1, 1};
-            static constexpr int kOrder[2][3] = {{0, 2, 1}, {0, 3, 2}};
-            for (const auto& tri : kOrder) {
-                ViewCorner corner[3];
-                for (int i = 0; i < 3; ++i) {
-                    const float u = kU[tri[i]], v = kV[tri[i]];
-                    corner[i] = {{at.x + (2 * u - 1) * half, at.y + (2 * v - 1) * half, at.z}, u, v, {1, 1, 1}};
+    void harvest_rings(const std::vector<std::pair<Vec3, float>>& rings, std::vector<Triangle>& out) const {
+        const Vec3 right = camera.right(), down = camera.down(), forward = camera.forward(), eye = camera.position;
+        for (const auto& [place, grown] : rings) {
+            const Vec3 b = bend(place, eye.x), d{b.x, b.y - eye.y, b.z - eye.z};
+            const Vec3 at{called_dot(d, right), called_dot(d, down), called_dot(d, forward)};
+            const auto board = [&](float half, const Image* picture) {
+                static constexpr float kU[4] = {0, 1, 1, 0}, kV[4] = {0, 0, 1, 1};
+                static constexpr int kOrder[2][3] = {{0, 2, 1}, {0, 3, 2}};
+                for (const auto& tri : kOrder) {
+                    ViewCorner corner[3];
+                    for (int i = 0; i < 3; ++i) {
+                        const float u = kU[tri[i]], v = kV[tri[i]];
+                        corner[i] = {{at.x + (2 * u - 1) * half, at.y + (2 * v - 1) * half, at.z}, u, v, {1, 1, 1}};
+                    }
+                    clip_and_project(corner, picture, out, true);
                 }
-                clip_and_project(corner, picture, out, true);
-            }
-        };
-        board(34, parts_->sickle);
-        board(60, parts_->clocks[static_cast<size_t>(std::lround((1 - grown) * 6))]);
+            };
+            board(34, parts.sickle);
+            board(60, parts.clocks[static_cast<size_t>(std::lround((1 - grown) * 6))]);
+        }
     }
-    // The rims and models of the blueprints go over everything else that is see-through.
-    std::vector<Triangle> plans;
-    // What is being built (the exe, 0x5BCA40): in the first third of the work a scaffold grows out of the blueprint, in
-    // the second the machinery grows inside it, in the last the finished model grows over both, each model from its
-    // bottom to its top. Furniture of a room of free size stays a blueprint until the room stands (seen in a video of
-    // the original).
-    if (!parts_->sites.empty()) {
-        const std::string building = parts_->data + "building/";
-        const Image& scaffold = load_texture(parts_->textures, parts_->data, building, "3and1.tga");
-        const Image& machinery = load_texture(parts_->textures, parts_->data, building, "internals.tga");
+
+    // What is being built (the exe, 0x5BCA40): in the first third of the work a scaffold grows out of the blueprint,
+    // in the second the machinery grows inside it, in the last the finished model grows over both, each model from
+    // its bottom to its top. Furniture of a room of free size stays a blueprint until the room stands (seen in a video
+    // of the original).
+    void sites(Projector& add, std::vector<Triangle>& out, std::vector<Triangle>& plans) {
+        if (parts.sites.empty()) return;
+        const std::string building = parts.data + "building/";
+        const Image& scaffold = load_texture(parts.textures, parts.data, building, "3and1.tga");
+        const Image& machinery = load_texture(parts.textures, parts.data, building, "internals.tga");
+        for (const Parts::Site& site : parts.sites) site_of(site, scaffold, machinery, add, out, plans);
+    }
+
+    void site_of(const Parts::Site& site, const Image& scaffold, const Image& machinery, Projector& add,
+                 std::vector<Triangle>& out, std::vector<Triangle>& plans) {
         const auto with = [&](WorldTriangle t, const Image& picture) {
             t.texture = &picture, t.blend = false;
             add(t);
         };
-        for (const Parts::Site& site : parts_->sites) {
-            const RoomPlacement& room = site.room;
-            const auto raised = std::find_if(parts_->rises.begin(), parts_->rises.end(),
-                                             [&](const Rise& r) { return r.x == room.x && r.y == room.y; });
-            const float progress =
-                raised != parts_->rises.end() ? raised->progress : static_cast<float>(room.stage) / kStageBuilt;
-            const int phase = std::min(static_cast<int>(progress * 3), 2);
-            const float risen = progress * 3 - static_cast<float>(phase);
-            std::vector<WorldTriangle> unbuilt;
-            std::vector<Vec3> origins;
-            if (progress <= 0) {
-                // Nothing built yet: the sheet of the plan stays.
-                for (const WorldTriangle& t : site.floor) add(t);
-                const Footprint f = room_footprint(room);
-                draw_ghost(*parts_, camera, seconds, {room.x, room.y, f.along, f.across, true, Ghost::kSheet, room},
-                           out, plans);
-                unbuilt = site.grows, origins = site.grown_origins;
-            }
-            for (size_t i = 0; progress > 0 && i < site.grows.size(); ++i) {
-                const auto [bottom, top] = site.heights[i];
-                const float level = bottom + (top - bottom) * risen;
-                cut(site.grows[i], level, true, [&](const WorldTriangle& t) {
-                    if (phase == 2) return add(t);
-                    if (phase == 1) with(t, machinery);
-                    with(t, scaffold);
-                });
-                cut(site.grows[i], level, false, [&](const WorldTriangle& t) {
-                    if (phase == 0) {
-                        unbuilt.push_back(t), origins.push_back(site.grown_origins[i]);
-                        return;
-                    }
-                    if (phase == 2) with(t, machinery);
-                    with(t, scaffold);
-                });
-            }
-            // The furniture in the blueprint's blue (0x80000080).
-            const Image& blue = solid(parts_->textures, 0x000080, 128);
-            const auto seen = view_of(camera);
-            draw_model(
-                site.pieces, site.piece_origins,
-                [&](const WorldTriangle&, const WorldCorner& c, const Vec3&) {
-                    return ViewCorner{seen(c.p), 0, 0, {1, 1, 1}};
-                },
-                [&](const WorldTriangle&) { return &blue; }, true, plans);
-            blueprint_model(std::move(unbuilt), origins, true, parts_->textures, camera, plans);
+        const RoomPlacement& room = site.room;
+        const auto raised = std::find_if(parts.rises.begin(), parts.rises.end(),
+                                         [&](const Rise& r) { return r.x == room.x && r.y == room.y; });
+        const float progress =
+            raised != parts.rises.end() ? raised->progress : static_cast<float>(room.stage) / kStageBuilt;
+        const int phase = std::min(static_cast<int>(progress * 3), 2);
+        const float risen = progress * 3 - static_cast<float>(phase);
+        std::vector<WorldTriangle> unbuilt;
+        std::vector<Vec3> origins;
+        if (progress <= 0) {
+            // Nothing built yet: the sheet of the plan stays.
+            for (const WorldTriangle& t : site.floor) add(t);
+            const Footprint f = room_footprint(room);
+            draw_ghost(parts, camera, seconds, {room.x, room.y, f.along, f.across, true, Ghost::kSheet, room}, out,
+                       plans);
+            unbuilt = site.grows, origins = site.grown_origins;
         }
+        for (size_t i = 0; progress > 0 && i < site.grows.size(); ++i) {
+            const auto [bottom, top] = site.heights[i];
+            const float level = bottom + (top - bottom) * risen;
+            cut(site.grows[i], level, true, [&](const WorldTriangle& t) {
+                if (phase == 2) return add(t);
+                if (phase == 1) with(t, machinery);
+                with(t, scaffold);
+            });
+            cut(site.grows[i], level, false, [&](const WorldTriangle& t) {
+                if (phase == 0) {
+                    unbuilt.push_back(t), origins.push_back(site.grown_origins[i]);
+                    return;
+                }
+                if (phase == 2) with(t, machinery);
+                with(t, scaffold);
+            });
+        }
+        // The furniture in the blueprint's blue (0x80000080).
+        const Image& blue = solid(parts.textures, 0x000080, 128);
+        const auto seen = view_of(camera);
+        draw_model(
+            site.pieces, site.piece_origins,
+            [&](const WorldTriangle&, const WorldCorner& c, const Vec3&) {
+                return ViewCorner{seen(c.p), 0, 0, {1, 1, 1}};
+            },
+            [&](const WorldTriangle&) { return &blue; }, true, plans);
+        blueprint_model(std::move(unbuilt), origins, true, parts.textures, camera, plans);
     }
-    for (const Ghost& ghost : ghosts) draw_ghost(*parts_, camera, seconds, ghost, out, plans);
-    if (aim) {
+
+    // found: the thing drawn nearest under the pointer, -1: none.
+    void mark(Aim& aim, int found, bool opening, Projector& add) const {
         // The crates are tagged whether drawn or not: without the opening they are not there.
         const auto at = [&](int i) -> const Thing& {
-            const size_t n = static_cast<size_t>(i), fixed = parts_->things.size();
-            return n < fixed ? parts_->things[n] : walking[n - fixed];
+            const size_t n = static_cast<size_t>(i), fixed = parts.things.size();
+            return n < fixed ? parts.things[n] : walking[n - fixed];
         };
-        aim->thing.reset();
+        aim.thing.reset();
         std::optional<std::array<int, 2>> cell;
-        if (const std::optional<Vec3> floor = pick(camera, static_cast<int>(aim->x), static_cast<int>(aim->y)))
+        if (const std::optional<Vec3> floor = pick(camera, static_cast<int>(aim.x), static_cast<int>(aim.y)))
             cell = {static_cast<int>(std::floor(floor->x / kCellSize)),
                     static_cast<int>(std::floor(floor->y / kCellSize))};
-        if (found >= 0) aim->thing = at(found);
-        for (size_t i = 0; cell && !aim->thing && i < parts_->things.size() + walking.size(); ++i) {
+        if (found >= 0) aim.thing = at(found);
+        for (size_t i = 0; cell && !aim.thing && i < parts.things.size() + walking.size(); ++i) {
             const Thing& thing = at(static_cast<int>(i));
             const bool crate = thing.keys.front().find("crate") != std::string::npos;
             if ((*cell)[0] >= thing.x && (*cell)[0] < thing.x + thing.along && (*cell)[1] >= thing.y &&
                 (*cell)[1] < thing.y + thing.across && (opening || !crate))
-                aim->thing = thing;
+                aim.thing = thing;
         }
         // Free floor: one cell of the segments the player has.
         const bool free =
-            cell && parts_->span.has(segment_of((*cell)[0])) && (*cell)[1] >= 0 && (*cell)[1] < kSegmentCellsAcross;
-        const Thing marked = aim->thing ? *aim->thing : free ? Thing{{}, (*cell)[0], (*cell)[1], 1, 1} : Thing{};
+            cell && parts.span.has(segment_of((*cell)[0])) && (*cell)[1] >= 0 && (*cell)[1] < kSegmentCellsAcross;
+        const Thing marked = aim.thing ? *aim.thing : free ? Thing{{}, (*cell)[0], (*cell)[1], 1, 1} : Thing{};
         const float shift = 0.05f * std::cos(2 * kPi * static_cast<float>(seconds - std::floor(seconds)));
-        for (int corner = 0; aim->marks && marked.along > 0 && corner < 4; ++corner) {
+        for (int corner = 0; aim.marks && marked.along > 0 && corner < 4; ++corner) {
             const bool east = corner & 1, south = corner & 2;
             const Vec3 p{static_cast<float>(marked.x + (east ? marked.along : 0)) * kCellSize,
                          static_cast<float>(marked.y + (south ? marked.across : 0)) * kCellSize, -kMarkHeight};
@@ -1282,39 +1441,54 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
             const WorldCorner across{{p.x, p.y + (south ? -kMarkLeg : kMarkLeg), p.z}, shift, shift + 1, {1, 1, 1}};
             // Clockwise seen from above, the front side.
             const bool turned = east == south;
-            add({{point, turned ? across : along, turned ? along : across}, &parts_->mark, true});
+            add({{point, turned ? across : along, turned ? along : across}, &parts.mark, true});
         }
     }
-    // See-through surfaces write no depth: they go over everything solid.
-    std::stable_partition(out.begin(), out.end(), [](const Triangle& t) { return !t.blend; });
-    out.insert(out.end(), plans.begin(), plans.end());
-    // Lights last: added colour goes over what is already there.
-    for (const BlinkingLight& light : parts_->blinking)
-        if (light.rule.lit(seconds))
-            for (const WorldTriangle& t : light.triangles) add(t);
-    parts_->effects->add(camera, seconds, out);
-    for (const Parts::Recycler& r : parts_->recyclers) {
-        const RecyclerPose pose = parts_->pose_of(r);
-        const std::array<Vec3, 2> now = muzzle(recycler_arm(r.at, pose.angles)[3].at);
-        parts_->effects->flame(camera, now[0], now[1], pose.glow, seconds * World::kRoundsPerSecond, out);
-        if (!pose.collector) continue;
-        const std::array<Vec3, 2> then = muzzle(recycler_arm(r.at, pose.aimed)[3].at);
-        parts_->effects->shot(camera, {then[0].x + then[1].x, then[0].y + then[1].y, then[0].z + then[1].z},
-                              *pose.collector, pose.since, out);
+
+    // The effects of the rooms and of the figures in them.
+    void room_effects(const std::vector<Figure>& all, std::vector<Triangle>& out) const {
+        Effects& effects = *parts.effects;
+        effects.add(camera, seconds, out);
+        for (const Parts::Recycler& r : parts.recyclers) {
+            const RecyclerPose pose = parts.pose_of(r);
+            const std::array<Vec3, 2> now = muzzle(recycler_arm(r.at, pose.angles)[3].at);
+            effects.flame(camera, now[0], now[1], pose.glow, seconds * World::kRoundsPerSecond, out);
+            if (!pose.collector) continue;
+            const std::array<Vec3, 2> then = muzzle(recycler_arm(r.at, pose.aimed)[3].at);
+            effects.shot(camera, {then[0].x + then[1].x, then[0].y + then[1].y, then[0].z + then[1].z}, *pose.collector,
+                         pose.since, out);
+        }
+        for (const CounterSteam& counter : parts.steam) {
+            if (counter.faulty)
+                effects.sparks(camera, counter.at, parts.steam_round, out);
+            else
+                effects.steam(camera, counter.at, parts.steam_round, out);
+        }
+        for (const FountainPose& pose : parts.water) draw_fountain(camera, pose, *parts.watery, out);
+        for (const Fitting& piece : parts.charts)
+            if (const MedidroidPose* const pose = parts.droid_of(piece))
+                effects.treatment(camera, pose->at, pose->patient, static_cast<float>(pose->height),
+                                  static_cast<float>(pose->radius), pose->left, out);
+        for (const SecurityPose::Field& f : parts.security.fields) fence(f, out);
+        for (const Figure& figure : all) {
+            if (figure.marked > 0)
+                effects.ball(camera, {figure.position.x, figure.position.y, -figure.marked}, figure.restless, out);
+            if (figure.badge > 0)
+                effects.badge(camera, {figure.position.x, figure.position.y, -figure.badge}, figure.side, out);
+        }
+        for (const AnalyserPose& a : parts.analysers) effects.analyser(camera, a, out);
+        // assumption: the colours of the three lights, as recordings of the original show their spots on the floor.
+        constexpr std::array<float, 3> kSpots[] = {{0.55f, 0.05f, 0.05f}, {0.05f, 0.45f, 0.05f}, {0.1f, 0.08f, 0.6f}};
+        for (const DiscoPose& disco : parts.discos)
+            for (size_t i = 1; disco.playing && i < disco.at.size(); ++i)
+                effects.spotlight(camera, disco.at[i], disco.spot[i], kSpots[i - 1], out);
+        // The dome's middle lies half a cell behind that of the room.
+        for (const Parts::Recycler& r : parts.holosuites)
+            effects.holosuite(camera, parts.show_of(r), r.at.apply({0, -128, 0}), out);
     }
-    for (const CounterSteam& counter : parts_->steam) {
-        if (counter.faulty)
-            parts_->effects->sparks(camera, counter.at, parts_->steam_round, out);
-        else
-            parts_->effects->steam(camera, counter.at, parts_->steam_round, out);
-    }
-    for (const FountainPose& pose : parts_->water) draw_fountain(camera, pose, *parts_->watery, out);
-    for (const Fitting& piece : parts_->charts)
-        if (const MedidroidPose* const pose = parts_->droid_of(piece))
-            parts_->effects->treatment(camera, pose->at, pose->patient, static_cast<float>(pose->height),
-                                       static_cast<float>(pose->radius), pose->left, out);
-    for (const SecurityPose::Field& f : parts_->security.fields) {
-        // assumption: the bars run along the middle of the posts, over the doors as well while nobody goes through.
+
+    // assumption: the bars run along the middle of the posts, over the doors as well while nobody goes through.
+    void fence(const SecurityPose::Field& f, std::vector<Triangle>& out) const {
         const float x = f.x * kCellSize - kFenceOut, y = f.y * kCellSize - kFenceOut;
         for (int side = 0; side < 4; ++side) {
             const int cells = side % 2 ? f.across : f.along;
@@ -1325,55 +1499,91 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
                             far_y = y + f.across * kCellSize + 2 * kFenceOut;
                 const Vec3 from = side % 2 ? Vec3{side == 1 ? far_x : x, y + a, 0} : Vec3{x + a, side ? far_y : y, 0};
                 const Vec3 to = side % 2 ? Vec3{from.x, y + b, 0} : Vec3{x + b, from.y, 0};
-                parts_->effects->fence(camera, from, to, seconds, out);
+                parts.effects->fence(camera, from, to, seconds, out);
             }
         }
     }
-    for (const Figure& figure : figures) {
-        if (figure.marked > 0)
-            parts_->effects->ball(camera, {figure.position.x, figure.position.y, -figure.marked}, figure.restless, out);
-        if (figure.badge > 0)
-            parts_->effects->badge(camera, {figure.position.x, figure.position.y, -figure.badge}, figure.side, out);
+
+    // The effects of fights, disasters, landings and trade.
+    void event_effects(bool opening, const std::vector<PriceTag>& prices, std::vector<Triangle>& out) const {
+        Effects& effects = *parts.effects;
+        for (const RangeRing& r : parts.rings) effects.ring(camera, r, out);
+        for (const SecurityPose::Shot& s : parts.security.shots)
+            effects.laser(camera, s.from, s.to, s.age, s.length, s.side, out);
+        for (const SecurityPose::Blast& b : parts.security.blasts) effects.blast(camera, b.at, b.age, out);
+        for (const SecurityPose::Forced& f : parts.security.forced) effects.forced(camera, f.x, f.opened, f.round, out);
+        if (const Temple& t = parts.shrine; t.wrath > 0 && parts.deck == Deck::kBio && parts.land) {
+            const float x = t.wrath_at[0] * kCellSize, y = t.wrath_at[1] * kCellSize;
+            const float into = static_cast<float>(std::fmod(seconds * World::kRoundsPerSecond, 1.0));
+            effects.wrath(camera, {x, y, -ground_height(*parts.land, x, y)}, static_cast<float>(t.wrath_height),
+                          static_cast<float>(t.wrath - 1) + into, t.descent > 0, out);
+        }
+        for (const SecurityPose::Razed& r : parts.security.razed) effects.razing(camera, r.at, r.size, r.age, out);
+        for (const SkyPose::Thing& b : parts.sky.burnt)
+            effects.landing(camera, b.at, b.age / World::kRoundsPerSecond, out);
+        for (const SkyPose::Thing& r : parts.sky.rocks) effects.meteor(camera, r.at, r.age, r.seed, out);
+        for (const SkyPose::Thing& i : parts.sky.impacts) effects.impact(camera, i.at, i.age, i.seed, out);
+        if (opening)
+            for (const Parts::Landing& l : parts.landings) effects.landing(camera, l.place, age(l.round), out);
+        for (const CratePose& c : parts.open)
+            if (c.crate.type == "hard_plan_crate")
+                effects.sheet(camera, portable_position(c.crate), c.rounds, c.sheet, c.fade, out);
+        for (const PriceTag& p : prices)
+            if (p.deck == parts.deck)
+                effects.number(camera, {p.x * kCellSize, p.y * kCellSize, -static_cast<float>(p.lift)}, p.amount,
+                               age(p.round), out);
     }
-    for (const AnalyserPose& a : parts_->analysers) parts_->effects->analyser(camera, a, out);
-    // assumption: the colours of the three lights, as recordings of the original show their spots on the floor.
-    constexpr std::array<float, 3> kSpots[] = {{0.55f, 0.05f, 0.05f}, {0.05f, 0.45f, 0.05f}, {0.1f, 0.08f, 0.6f}};
-    for (const DiscoPose& disco : parts_->discos)
-        for (size_t i = 1; disco.playing && i < disco.at.size(); ++i)
-            parts_->effects->spotlight(camera, disco.at[i], disco.spot[i], kSpots[i - 1], out);
-    // The dome's middle lies half a cell behind that of the room.
-    for (const Parts::Recycler& r : parts_->holosuites)
-        parts_->effects->holosuite(camera, parts_->show_of(r), r.at.apply({0, -128, 0}), out);
-    const size_t outside = posed.size();
-    for (const Parts::Recycler& r : parts_->holosuites) holo_part(r, "windowouter", 0);
-    for (size_t i = outside; i < posed.size(); ++i) add(posed[i]);
-    for (const RangeRing& r : parts_->rings) parts_->effects->ring(camera, r, out);
-    for (const SecurityPose::Shot& s : parts_->security.shots)
-        parts_->effects->laser(camera, s.from, s.to, s.age, s.length, s.side, out);
-    for (const SecurityPose::Blast& b : parts_->security.blasts) parts_->effects->blast(camera, b.at, b.age, out);
-    for (const SecurityPose::Forced& f : parts_->security.forced)
-        parts_->effects->forced(camera, f.x, f.opened, f.round, out);
-    if (const Temple& t = parts_->shrine; t.wrath > 0 && parts_->deck == Deck::kBio && parts_->land) {
-        const float x = t.wrath_at[0] * kCellSize, y = t.wrath_at[1] * kCellSize;
-        const float part = static_cast<float>(std::fmod(seconds * World::kRoundsPerSecond, 1.0));
-        parts_->effects->wrath(camera, {x, y, -ground_height(*parts_->land, x, y)}, static_cast<float>(t.wrath_height),
-                               static_cast<float>(t.wrath - 1) + part, t.descent > 0, out);
-    }
-    for (const SecurityPose::Razed& r : parts_->security.razed)
-        parts_->effects->razing(camera, r.at, r.size, r.age, out);
-    for (const SkyPose::Thing& b : parts_->sky.burnt)
-        parts_->effects->landing(camera, b.at, b.age / World::kRoundsPerSecond, out);
-    for (const SkyPose::Thing& r : parts_->sky.rocks) parts_->effects->meteor(camera, r.at, r.age, r.seed, out);
-    for (const SkyPose::Thing& i : parts_->sky.impacts) parts_->effects->impact(camera, i.at, i.age, i.seed, out);
-    if (opening)
-        for (const Parts::Landing& l : parts_->landings) parts_->effects->landing(camera, l.place, age(l.round), out);
-    for (const CratePose& c : parts_->open)
-        if (c.crate.type == "hard_plan_crate")
-            parts_->effects->sheet(camera, portable_position(c.crate), c.rounds, c.sheet, c.fade, out);
-    for (const PriceTag& p : prices)
-        if (p.deck == parts_->deck)
-            parts_->effects->number(camera, {p.x * kCellSize, p.y * kCellSize, -static_cast<float>(p.lift)}, p.amount,
-                                    age(p.round), out);
+};
+
+std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, bool opening,
+                                         const std::vector<Ghost>& ghosts, const std::vector<Figure>& figures,
+                                         const std::vector<PriceTag>& prices, Aim* aim) const {
+    Posing posing{*parts_, camera, seconds, {}, {}};
+    std::vector<Triangle> out;
+    out.reserve(parts_->triangles.size());
+    Projector add(camera, opening ? posing.flashes() : std::vector<std::pair<Vec3, float>>(), aim, out);
+    for (const WorldTriangle& t : parts_->triangles) add(t);
+    for (size_t i = 0; i < parts_->leaves.size(); ++i)
+        for (WorldTriangle t : parts_->leaves[i]) {
+            for (WorldCorner& c : t.c) c.p.y += i % 2 ? parts_->slid[i / 2] : -parts_->slid[i / 2];
+            add(t);
+        }
+    if (opening) posing.land_crates(add);
+    posing.open_crates();
+    const std::vector<std::pair<Vec3, float>> rings = posing.plants();
+    posing.machines();
+    posing.temples();
+    posing.hotels();
+    posing.galleries();
+    posing.holosuites();
+    posing.orophuxes();
+    posing.casinos();
+    posing.lavotrons();
+    posing.holds();
+    posing.medidroids();
+    draw_room_doors(*parts_, posing.posed);
+    posing.cells();
+    posing.discos();
+    posing.figures(figures);
+    for (const WorldTriangle& t : posing.posed) add(t);
+    posing.harvest_rings(rings, out);
+    // The rims and models of the blueprints go over everything else that is see-through.
+    std::vector<Triangle> plans;
+    posing.sites(add, out, plans);
+    for (const Ghost& ghost : ghosts) draw_ghost(*parts_, camera, seconds, ghost, out, plans);
+    if (aim) posing.mark(*aim, add.found(), opening, add);
+    // See-through surfaces write no depth: they go over everything solid.
+    std::stable_partition(out.begin(), out.end(), [](const Triangle& t) { return !t.blend; });
+    out.insert(out.end(), plans.begin(), plans.end());
+    // Lights last: added colour goes over what is already there.
+    for (const BlinkingLight& light : parts_->blinking)
+        if (light.rule.lit(seconds))
+            for (const WorldTriangle& t : light.triangles) add(t);
+    posing.room_effects(figures, out);
+    const size_t outside = posing.posed.size();
+    for (const Parts::Recycler& r : parts_->holosuites) posing.holo_part(r, "windowouter", 0);
+    for (size_t i = outside; i < posing.posed.size(); ++i) add(posing.posed[i]);
+    posing.event_effects(opening, prices, out);
     return out;
 }
 

@@ -400,6 +400,8 @@ public:
 
 private:
     struct Parts;
+    struct Placing;
+    struct Posing;
     // sheet: gets the solid sheet; over: rim and model, to be drawn last in this order.
     static void draw_room_doors(Parts& parts, std::vector<WorldTriangle>& posed);
     static void draw_ghost(Parts& parts, const Camera& camera, double seconds, const Ghost& ghost,
