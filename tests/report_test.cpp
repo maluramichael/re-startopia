@@ -233,3 +233,24 @@ RE_TEST(report_wide_screen) {
             }
     }
 }
+
+// Weeks of uptime: 28 days, and across 2^32 milliseconds (49.7 days), where a 32 bit count wraps.
+RE_TEST(report_long_uptime) {
+    struct Back {
+        ~Back() { clock_ahead = 0; }
+    } back;
+    constexpr long long kDay = 24LL * 3600 * 1000000000LL, kWrap = (1LL << 32) * 1000000LL;
+    for (const long long at : {28 * kDay, kWrap - 250000000LL}) {
+        clock_ahead = 0;
+        clock_ahead = at - clock_now();
+        const auto real_start = std::chrono::steady_clock::now();
+        const double start = clock_seconds();
+        Pacer pacer;
+        for (int i = 0; i < 31; ++i) pacer.wait();  // the first one is due at once: half a second
+        const double took = clock_seconds() - start;
+        const double real = std::chrono::duration<double>(std::chrono::steady_clock::now() - real_start).count();
+        const std::string after = " after " + std::to_string(at / kDay) + " days";
+        check(std::abs(took - real) < 0.001, "the frame time is the true difference" + after);
+        check(took > 30 * Pacer::kPicture - 0.002 && took < 5, "60 pictures a second" + after);
+    }
+}
