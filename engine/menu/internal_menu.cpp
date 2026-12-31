@@ -21,7 +21,6 @@ constexpr const char* kSwitch[] = {"0", "1"};
 constexpr const char* kWindows[] = {"windowed", "borderless", "fullscreen"};
 constexpr const char* kScales[] = {"0", "1", "2", "3", "4", "5", "6"};
 constexpr const char* kBorders[] = {"blur", "black"};
-constexpr const char* kRenderers[] = {"auto", "d3d9", "gdi"};
 constexpr const char* kKeys[] = {"F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"};
 constexpr const char* kStarts[] = {"new", "all"};
 
@@ -43,6 +42,14 @@ std::string level_word(int folder) {
 }
 
 }  // namespace
+
+std::vector<const char*> renderer_choices() {
+#ifdef _WIN32
+    return {"auto", "d3d9", "gdi"};
+#else
+    return {"auto", "gdi"};
+#endif
+}
 
 InternalMenu::InternalMenu(const std::string& game_dir, Choices choices,
                            std::function<std::map<std::string, std::string>()> values)
@@ -114,7 +121,8 @@ InternalMenu::InternalMenu(const std::string& game_dir, Choices choices,
     choice("ui_scale", "Picture", kScales);
     toggle("integer_scale", "Picture", 1);
     choice("borders", "Picture", kBorders);
-    choice("renderer", "Picture", kRenderers);
+    static const auto renderers = renderer_choices();
+    choice("renderer", "Picture", renderers);
     for (const re::menu::Entry& e : re::perf::menu_entries("Picture", "")) entries_.push_back(e);
     toggle("mouse_capture", "Controls", 1);
     choice("menu_key", "Controls", kKeys, 9);

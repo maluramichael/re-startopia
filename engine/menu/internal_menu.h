@@ -18,6 +18,8 @@
 
 namespace startopia {
 
+std::vector<const char*> renderer_choices();
+
 class InternalMenu {
 public:
     // Where the teleporter goes. everything: StationPlay::give_everything, else the mission as a new game starts it.

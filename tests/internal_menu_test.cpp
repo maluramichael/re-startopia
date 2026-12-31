@@ -23,6 +23,16 @@
 using namespace startopia;
 using re::test::check;
 
+RE_TEST(renderer_choices_match_platform) {
+    std::vector<std::string> choices;
+    for (const char* choice : renderer_choices()) choices.emplace_back(choice);
+#ifdef _WIN32
+    check(choices == std::vector<std::string>{"auto", "d3d9", "gdi"}, "Windows renderer choices in menu order");
+#else
+    check(choices == std::vector<std::string>{"auto", "gdi"}, "renderer choices without Direct3D 9");
+#endif
+}
+
 namespace {
 
 using Kind = Input::Kind;

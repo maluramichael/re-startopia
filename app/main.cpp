@@ -143,6 +143,12 @@ int run(const Options& o) {
                                                 {"skip_intro", kept_line("skip_intro", hidden ? "0" : "1")},
                                                 {"menu_key", kept_line("menu_key", "F10")}};
     if (o.renderer == "auto") extra["renderer"] = kept_line("renderer", "auto");
+#ifndef _WIN32
+    if (o.renderer == "auto" && extra["renderer"] == "d3d9") {
+        re::log_line("Direct3D 9 is unavailable on this platform, treating startopia.ini renderer=d3d9 as auto");
+        extra["renderer"] = "auto";
+    }
+#endif
 
     step("window");
     set_dpi_aware();
