@@ -1144,11 +1144,26 @@ private:
     void feel(Peep& p);
     void learn(Peep& p);
     int next_lesson();
+    void use_room(Peep& p);
+    void use_service(Peep& p);
+    void look_around(Peep& p);
+    void fight_or_flight(Peep& p);
+    void idle_about(Peep& p);
+    bool leaves_station(Peep& p);
+    void go_to_room(Peep& p);
+    void queue_up(Peep& p, Room& room);
+    void wait_in_bay(Peep& p);
+    void restock(Room& room);
+    void settle_in(Peep& p, Room& room, const std::vector<bool>& taken);
     void choose(Peep& p);
     // The room for its lowest need that has one; -1: no need or no room.
     int wish(const Peep& p) const;
     // Recycler and factory: whether there is something to do, where a worker goes in to a place, and a round of
     // its work.
+    void pass_time(Peep& p);
+    void seek_love_nest(Peep& p);
+    void seek_comsensor(Peep& p);
+    void seek_machine(Peep& p);
     bool recycles(const Room& room) const;
     bool makes(const Room& room) const;
     bool has_work(const Room& room) const { return recycles(room) || makes(room); }

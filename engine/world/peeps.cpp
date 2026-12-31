@@ -834,87 +834,7 @@ void World::choose(Peep& p) {
         return;
     }
     const int best = wish(p);
-    if (best < 0) {
-        // A visiting monk that is at a crime goes to work in the temple (the exe, 0x428010 and 0x41E690).
-        if (!p.resident && p.race == "zedem_monk" && temple_room() >= 0) {
-            p.thieving = tempted(p);
-            if (p.thieving && seek_temple(p)) return;
-        }
-        if (!p.resident && seek_romp(p)) return;
-        if (p.resident && p.race == "zedem_monk") {
-            seek_temple(p);
-            return;
-        }
-        if (p.resident && siren(p)) {
-            // A hired Siren takes the chair of a love nest without one.
-            const Ways to = ways(p.deck, p.x, p.y);
-            for (int i = 0; i < static_cast<int>(rooms_.size()); ++i) {
-                const Room& r = rooms_[static_cast<size_t>(i)];
-                const bool claimed = std::any_of(peeps_.begin(), peeps_.end(), [&](const Peep& o) {
-                    return o.number != p.number && o.target == i && o.resident && siren(o) &&
-                           (o.job == Peep::Job::kGo || o.job == Peep::Job::kUse);
-                });
-                if (r.at.type != "love_nest" || !r.working() || claimed || way_to(to, p.deck, r) < 0) continue;
-                p.job = Peep::Job::kGo, p.target = i, p.place = -1, p.since = -1;
-                return;
-            }
-            return;
-        }
-        // No need to see to: a hired salt hog works at the recycler.
-        if (p.resident && p.race == "grey") {
-            // And a hired Grey at the health charts of a sick bay.
-            const int bay = bay_for(p, false);
-            if (bay >= 0) p.job = Peep::Job::kGo, p.target = bay, p.since = -1;
-            return;
-        }
-        if (p.resident && p.race == "targ") {
-            // And a hired Targ at a comsensor without one.
-            const Ways to = ways(p.deck, p.x, p.y);
-            for (int i = 0; i < static_cast<int>(rooms_.size()); ++i) {
-                const Room& r = rooms_[static_cast<size_t>(i)];
-                const bool claimed = std::any_of(peeps_.begin(), peeps_.end(), [&](const Peep& o) {
-                    return o.number != p.number && o.target == i && o.race == "targ" &&
-                           (o.job == Peep::Job::kGo || o.job == Peep::Job::kUse);
-                });
-                if (r.at.type != "satcom" || r.at.deck != p.deck || !r.working() || claimed) continue;
-                const std::vector<int> cells = entrances(r);
-                if (std::none_of(cells.begin(), cells.end(), [&](int cell) { return to.steps[cell] >= 0; })) continue;
-                p.job = Peep::Job::kGo, p.target = i, p.place = -1, p.since = -1;
-                return;
-            }
-            return;
-        }
-        if (p.resident && p.race == "gor" && stand_guard(p)) return;
-        if (p.resident && p.race == "turakken" && seek_bench(p)) return;
-        if (p.resident && p.race == "karmarama") {
-            // A hired Karmarama gardens on the bio deck.
-            if (!locked(Deck::kBio)) p.job = Peep::Job::kGarden, p.target = -1, p.busy = 0;
-            return;
-        }
-        if (p.race != "salt_hog") return;
-        // ponytail: of the crimes only this one is built; the original's salt hog goes to the factory every other time.
-        p.thieving = tempted(p);
-        if (!p.resident && !p.thieving) return;
-        const Ways from = ways(p.deck, p.x, p.y);
-        for (int i = 0; i < static_cast<int>(rooms_.size()); ++i) {
-            const Room& r = rooms_[static_cast<size_t>(i)];
-            if (r.at.deck != p.deck || !(p.thieving ? recycles(r) : has_work(r))) continue;
-            for (int place = 0; place < kWorkPlaces; ++place) {
-                const std::vector<int> cells = work_cells(r, place);
-                if (std::any_of(peeps_.begin(), peeps_.end(),
-                                [&](const Peep& o) {
-                                    return o.number != p.number && o.target == i && o.place == place &&
-                                           (o.job == Peep::Job::kGo || o.job == Peep::Job::kUse);
-                                }) ||
-                    std::none_of(cells.begin(), cells.end(), [&](int cell) { return from.steps[cell] >= 0; }))
-                    continue;
-                p.job = Peep::Job::kGo;
-                p.target = i, p.place = place, p.since = -1;
-                return;
-            }
-        }
-        return;
-    }
+    if (best < 0) return pass_time(p);
     if (!p.resident && p.money < visit_price(rooms_[static_cast<size_t>(best)])) {
         p.job = Peep::Job::kLeave;  // out of money
         return;
@@ -922,6 +842,93 @@ void World::choose(Peep& p) {
     p.job = Peep::Job::kGo;
     p.target = best;
     p.since = -1;
+}
+
+// No need to see to: the work of its race, a crime or a romp.
+void World::pass_time(Peep& p) {
+    // A visiting monk that is at a crime goes to work in the temple (the exe, 0x428010 and 0x41E690).
+    if (!p.resident && p.race == "zedem_monk" && temple_room() >= 0) {
+        p.thieving = tempted(p);
+        if (p.thieving && seek_temple(p)) return;
+    }
+    if (!p.resident && seek_romp(p)) return;
+    if (p.resident && p.race == "zedem_monk") {
+        seek_temple(p);
+        return;
+    }
+    if (p.resident && siren(p)) return seek_love_nest(p);
+    // A hired Grey goes to the health charts of a sick bay.
+    if (p.resident && p.race == "grey") {
+        const int bay = bay_for(p, false);
+        if (bay >= 0) p.job = Peep::Job::kGo, p.target = bay, p.since = -1;
+        return;
+    }
+    if (p.resident && p.race == "targ") return seek_comsensor(p);
+    if (p.resident && p.race == "gor" && stand_guard(p)) return;
+    if (p.resident && p.race == "turakken" && seek_bench(p)) return;
+    if (p.resident && p.race == "karmarama") {
+        // A hired Karmarama gardens on the bio deck.
+        if (!locked(Deck::kBio)) p.job = Peep::Job::kGarden, p.target = -1, p.busy = 0;
+        return;
+    }
+    if (p.race == "salt_hog") seek_machine(p);
+}
+
+// A hired Siren takes the chair of a love nest without one.
+void World::seek_love_nest(Peep& p) {
+    const Ways to = ways(p.deck, p.x, p.y);
+    for (int i = 0; i < static_cast<int>(rooms_.size()); ++i) {
+        const Room& r = rooms_[static_cast<size_t>(i)];
+        const bool claimed = std::any_of(peeps_.begin(), peeps_.end(), [&](const Peep& o) {
+            return o.number != p.number && o.target == i && o.resident && siren(o) &&
+                   (o.job == Peep::Job::kGo || o.job == Peep::Job::kUse);
+        });
+        if (r.at.type != "love_nest" || !r.working() || claimed || way_to(to, p.deck, r) < 0) continue;
+        p.job = Peep::Job::kGo, p.target = i, p.place = -1, p.since = -1;
+        return;
+    }
+}
+
+// A hired Targ goes to a comsensor without one.
+void World::seek_comsensor(Peep& p) {
+    const Ways to = ways(p.deck, p.x, p.y);
+    for (int i = 0; i < static_cast<int>(rooms_.size()); ++i) {
+        const Room& r = rooms_[static_cast<size_t>(i)];
+        const bool claimed = std::any_of(peeps_.begin(), peeps_.end(), [&](const Peep& o) {
+            return o.number != p.number && o.target == i && o.race == "targ" &&
+                   (o.job == Peep::Job::kGo || o.job == Peep::Job::kUse);
+        });
+        if (r.at.type != "satcom" || r.at.deck != p.deck || !r.working() || claimed) continue;
+        const std::vector<int> cells = entrances(r);
+        if (std::none_of(cells.begin(), cells.end(), [&](int cell) { return to.steps[cell] >= 0; })) continue;
+        p.job = Peep::Job::kGo, p.target = i, p.place = -1, p.since = -1;
+        return;
+    }
+}
+
+// A hired salt hog works at the recycler, a thieving one takes from it.
+// ponytail: of the crimes only this one is built; the original's salt hog goes to the factory every other time.
+void World::seek_machine(Peep& p) {
+    p.thieving = tempted(p);
+    if (!p.resident && !p.thieving) return;
+    const Ways from = ways(p.deck, p.x, p.y);
+    for (int i = 0; i < static_cast<int>(rooms_.size()); ++i) {
+        const Room& r = rooms_[static_cast<size_t>(i)];
+        if (r.at.deck != p.deck || !(p.thieving ? recycles(r) : has_work(r))) continue;
+        for (int place = 0; place < kWorkPlaces; ++place) {
+            const std::vector<int> cells = work_cells(r, place);
+            if (std::any_of(peeps_.begin(), peeps_.end(),
+                            [&](const Peep& o) {
+                                return o.number != p.number && o.target == i && o.place == place &&
+                                       (o.job == Peep::Job::kGo || o.job == Peep::Job::kUse);
+                            }) ||
+                std::none_of(cells.begin(), cells.end(), [&](int cell) { return from.steps[cell] >= 0; }))
+                continue;
+            p.job = Peep::Job::kGo;
+            p.target = i, p.place = place, p.since = -1;
+            return;
+        }
+    }
 }
 
 // Whoever is at that piece of a sick bay as its patient or as its doctor.
@@ -1096,9 +1103,8 @@ bool World::run(Peep& p) {
     fade(p);
     if (p.job != Peep::Job::kIdle) p.idle = 0;
 
-    if (p.job == Peep::Job::kUse && (stopped_by_door(p) || goes_out(p))) return true;
-    if (p.job == Peep::Job::kUse && rooms_[static_cast<size_t>(p.target)].at.type == "temple") {
-        worship(p);
+    if (p.job == Peep::Job::kUse) {
+        use_room(p);
         return true;
     }
     if (p.job == Peep::Job::kBuildTemple) {
@@ -1106,106 +1112,6 @@ bool World::run(Peep& p) {
             ++p.walked;
         else
             raise_temple(p);
-        return true;
-    }
-    if (p.job == Peep::Job::kUse && rooms_[static_cast<size_t>(p.target)].at.type == "sick_bay") {
-        attend(p);
-        return true;
-    }
-    if (p.job == Peep::Job::kUse && rooms_[static_cast<size_t>(p.target)].at.type == "recycler") {
-        recycle(p);
-        return true;
-    }
-    if (p.job == Peep::Job::kUse && rooms_[static_cast<size_t>(p.target)].at.type == "workshop") {
-        manufacture(p);
-        return true;
-    }
-    if (p.job == Peep::Job::kUse && rooms_[static_cast<size_t>(p.target)].at.type == "laboratory") {
-        research(p);
-        return true;
-    }
-    if (p.job == Peep::Job::kUse && rooms_[static_cast<size_t>(p.target)].at.type == "brig") {
-        serve(p);
-        return true;
-    }
-    if (p.job == Peep::Job::kUse && hotel_stars(rooms_[static_cast<size_t>(p.target)].at.type)) {
-        lodge(p);
-        return true;
-    }
-    if (p.job == Peep::Job::kUse &&
-        (rooms_[static_cast<size_t>(p.target)].at.type == "satcom" ||
-         rooms_[static_cast<size_t>(p.target)].at.type == "securitycontrol" ||
-         (rooms_[static_cast<size_t>(p.target)].at.type == "love_nest" && p.resident && siren(p)))) {
-        ++p.busy;
-        // It stays until something else needs it.
-        if (!rooms_[static_cast<size_t>(p.target)].working() || !p.resident || called_away(p)) {
-            if (room_scalable(rooms_[static_cast<size_t>(p.target)].at.type))
-                go_out(p);
-            else
-                p.job = Peep::Job::kIdle;
-        }
-        return true;
-    }
-    if (p.job == Peep::Job::kUse && bar_room(rooms_[static_cast<size_t>(p.target)].at.type)) {
-        drink(p);
-        return true;
-    }
-    if (p.job == Peep::Job::kUse && rooms_[static_cast<size_t>(p.target)].at.type == "disco") {
-        dance(p);
-        return true;
-    }
-    if (p.job == Peep::Job::kUse && rooms_[static_cast<size_t>(p.target)].at.type == "viewing_gallery") {
-        gaze(p);
-        return true;
-    }
-    if (p.job == Peep::Job::kUse && rooms_[static_cast<size_t>(p.target)].at.type == "holosuite") {
-        watch_show(p);
-        return true;
-    }
-    if (p.job == Peep::Job::kUse && rooms_[static_cast<size_t>(p.target)].at.type == "orophux") {
-        ride_orophux(p);
-        return true;
-    }
-    if (p.job == Peep::Job::kUse && rooms_[static_cast<size_t>(p.target)].at.type == "casino") {
-        gamble(p);
-        return true;
-    }
-    if (p.job == Peep::Job::kUse && rooms_[static_cast<size_t>(p.target)].at.type == "fountain") {
-        enjoy_fountain(p);
-        return true;
-    }
-    if (p.job == Peep::Job::kUse) {
-        const Room& room = rooms_[static_cast<size_t>(p.target)];
-        const Service& used = *service(room.at.type);
-        ++p.busy;
-        const bool vending = used.need == kNourishment;
-        if (vending || shop(room.at.type)) {
-            if (p.busy < (vending ? kVendorRounds : kShopRounds)) return true;
-            // The dine-o-mat's guest pays for what it got; with nothing in stock it goes away hungry.
-            if (vending && !eat(p, rooms_[static_cast<size_t>(p.target)])) {
-                p.job = Peep::Job::kIdle;
-                return true;
-            }
-            if (vending && !p.resident) pay(p, room, visit_price(room));
-            if (!vending) change(p, data_.mood(used.mood, p.race));
-            // What a shop sells it keeps in hand for some seconds (the exe, 0x47751E).
-            if (vending || !p.wrapper) p.drops_after = vending ? 0 : round_ + (p.number % 3 + 6) * kRoundsPerSecond;
-            p.wrapper = true;
-            if (!vending) {
-                // The exe, 0x476F60: a criminal may walk out without paying, one chance in 255 for each level of its
-                // crime.
-                if (p.crime > 0 && static_cast<int>(dice_.next() % 255) < p.crime)
-                    alarm_police(p);
-                else if (!p.resident)
-                    pay(p, room, visit_price(room));
-            }
-        } else if (p.needs[used.need] < kNeedMost && offers(p.target)) {
-            return true;
-        }
-        if (room_scalable(room.at.type))
-            go_out(p);
-        else
-            p.job = Peep::Job::kIdle;
         return true;
     }
 
@@ -1222,6 +1128,124 @@ bool World::run(Peep& p) {
         change(p, data_.mood("MOOD_GONE_FOR_A_PISS", p.race));
         drop_litter(p.deck, p.x, p.y);
     }
+    look_around(p);
+    if (p.job == Peep::Job::kPanic || (p.job == Peep::Job::kSmash && smash(p))) {
+        p.detour = -1;
+        if (p.job == Peep::Job::kPanic) panic(p);
+        return true;
+    }
+    if (p.job == Peep::Job::kSmash) p.job = Peep::Job::kIdle;
+    // The exe, 0x4AAA70: whoever comes into another segment as an enemy is a target at once.
+    if (p.side && !p.marked[0] && p.noticed != segment_of(p.x)) p.marked[0] = 1, p.noticed = segment_of(p.x);
+    flee(p);
+    if (p.job == Peep::Job::kFlee || p.job == Peep::Job::kMuster || p.job == Peep::Job::kThrough) {
+        p.detour = -1;
+        fight_or_flight(p);
+        return true;
+    }
+    // An intruder has no errands here: it stands until it is shot at or given a target.
+    if (p.side && p.job == Peep::Job::kIdle) return true;
+    if (p.partner && chats(p)) return true;
+    if (p.detour >= 0) {
+        if (rooms_[static_cast<size_t>(p.detour)].at.type == "litter_bin")
+            bin(p);
+        else
+            admire(p);
+        return true;
+    }
+    if (p.job == Peep::Job::kIdle) choose(p);
+    if ((p.job == Peep::Job::kAttack && !attack(p)) || (p.job == Peep::Job::kPlant && !plant(p)))
+        p.job = Peep::Job::kIdle;
+    switch (p.job) {
+        case Peep::Job::kIdle:
+            idle_about(p);
+            return true;
+        case Peep::Job::kGarden:
+            garden(p);
+            return true;
+        case Peep::Job::kRomp:
+            romp(p);
+            return true;
+        case Peep::Job::kLeave:
+            return !leaves_station(p);
+        case Peep::Job::kGo:
+            go_to_room(p);
+            return true;
+        default:
+            return true;
+    }
+}
+
+// A round in the room it uses.
+void World::use_room(Peep& p) {
+    if (stopped_by_door(p) || goes_out(p)) return;
+    const Room& room = rooms_[static_cast<size_t>(p.target)];
+    const std::string& type = room.at.type;
+    if (type == "temple") return worship(p);
+    if (type == "sick_bay") return attend(p);
+    if (type == "recycler") return recycle(p);
+    if (type == "workshop") return manufacture(p);
+    if (type == "laboratory") return research(p);
+    if (type == "brig") return serve(p);
+    if (hotel_stars(type)) return lodge(p);
+    if (type == "satcom" || type == "securitycontrol" || (type == "love_nest" && p.resident && siren(p))) {
+        ++p.busy;
+        // It stays until something else needs it.
+        if (!room.working() || !p.resident || called_away(p)) {
+            if (room_scalable(type))
+                go_out(p);
+            else
+                p.job = Peep::Job::kIdle;
+        }
+        return;
+    }
+    if (bar_room(type)) return drink(p);
+    if (type == "disco") return dance(p);
+    if (type == "viewing_gallery") return gaze(p);
+    if (type == "holosuite") return watch_show(p);
+    if (type == "orophux") return ride_orophux(p);
+    if (type == "casino") return gamble(p);
+    if (type == "fountain") return enjoy_fountain(p);
+    use_service(p);
+}
+
+// A shop, the dine-o-mat, or a room that sees to a need.
+void World::use_service(Peep& p) {
+    const Room& room = rooms_[static_cast<size_t>(p.target)];
+    const Service& used = *service(room.at.type);
+    ++p.busy;
+    const bool vending = used.need == kNourishment;
+    if (vending || shop(room.at.type)) {
+        if (p.busy < (vending ? kVendorRounds : kShopRounds)) return;
+        // The dine-o-mat's guest pays for what it got; with nothing in stock it goes away hungry.
+        if (vending && !eat(p, rooms_[static_cast<size_t>(p.target)])) {
+            p.job = Peep::Job::kIdle;
+            return;
+        }
+        if (vending && !p.resident) pay(p, room, visit_price(room));
+        if (!vending) change(p, data_.mood(used.mood, p.race));
+        // What a shop sells it keeps in hand for some seconds (the exe, 0x47751E).
+        if (vending || !p.wrapper) p.drops_after = vending ? 0 : round_ + (p.number % 3 + 6) * kRoundsPerSecond;
+        p.wrapper = true;
+        if (!vending) {
+            // The exe, 0x476F60: a criminal may walk out without paying, one chance in 255 for each level of its
+            // crime.
+            if (p.crime > 0 && static_cast<int>(dice_.next() % 255) < p.crime)
+                alarm_police(p);
+            else if (!p.resident)
+                pay(p, room, visit_price(room));
+        }
+    } else if (p.needs[used.need] < kNeedMost && offers(p.target)) {
+        return;
+    }
+    if (room_scalable(room.at.type))
+        go_out(p);
+    else
+        p.job = Peep::Job::kIdle;
+}
+
+// A rubbish bin for its wrapper or a sight to admire, and what is left of its meal.
+void World::look_around(Peep& p) {
     if (p.detour < 0 && round_ % kLookRounds == 0) {
         if (p.wrapper) p.detour = bin_in_sight(p);
         // Only a civilian with nothing urgent, and not out of a queue.
@@ -1239,107 +1263,75 @@ bool World::run(Peep& p) {
         p.wrapper = false;
         drop_litter(p.deck, p.x, p.y);
     }
-    if (p.job == Peep::Job::kPanic || (p.job == Peep::Job::kSmash && smash(p))) {
-        p.detour = -1;
-        if (p.job == Peep::Job::kPanic) panic(p);
-        return true;
-    }
-    if (p.job == Peep::Job::kSmash) p.job = Peep::Job::kIdle;
-    // The exe, 0x4AAA70: whoever comes into another segment as an enemy is a target at once.
-    if (p.side && !p.marked[0] && p.noticed != segment_of(p.x)) p.marked[0] = 1, p.noticed = segment_of(p.x);
-    flee(p);
-    if (p.job == Peep::Job::kFlee) {
-        p.detour = -1;
-        const Deck to = static_cast<Deck>(p.place);
-        if (p.deck != to) {
-            if (locked(to) || ride(p, to) < 0) p.job = Peep::Job::kIdle;
-        } else if (approach(p, {p.target}) != 0) {
-            p.job = Peep::Job::kIdle;
-        }
-        return true;
-    }
+}
+
+// Flee, muster, or to a broken bulkhead, where the war takes it through (MissionRun::wage).
+void World::fight_or_flight(Peep& p) {
     if (p.job == Peep::Job::kMuster) {
-        p.detour = -1;
         if (!march(p)) p.job = Peep::Job::kIdle;
-        return true;
+        return;
     }
-    // To a broken bulkhead, where the war takes it through (MissionRun::wage).
     if (p.job == Peep::Job::kThrough) {
-        p.detour = -1;
         if (approach(p, {p.target}) < 0) p.job = Peep::Job::kIdle;
-        return true;
+        return;
     }
-    // An intruder has no errands here: it stands until it is shot at or given a target.
-    if (p.side && p.job == Peep::Job::kIdle) return true;
-    if (p.partner && chats(p)) return true;
-    if (p.detour >= 0) {
-        if (rooms_[static_cast<size_t>(p.detour)].at.type == "litter_bin")
-            bin(p);
-        else
-            admire(p);
-        return true;
-    }
-    if (p.job == Peep::Job::kIdle) choose(p);
-    if ((p.job == Peep::Job::kAttack && !attack(p)) || (p.job == Peep::Job::kPlant && !plant(p)))
+    const Deck to = static_cast<Deck>(p.place);
+    if (p.deck != to) {
+        if (locked(to) || ride(p, to) < 0) p.job = Peep::Job::kIdle;
+    } else if (approach(p, {p.target}) != 0) {
         p.job = Peep::Job::kIdle;
-    if (p.job == Peep::Job::kIdle) {
-        if (p.crime >= 0 && !p.spy && chats(p)) return true;
-        // The work of a resident is in the engineering deck; only the Sirens have theirs elsewhere.
-        // assumption: not while it is dangerous down there, or it would ride up and down all the time.
-        if (p.resident && !siren(p) && p.race != "zedem_monk" && p.deck != Deck::kSub &&
-            !scared(Deck::kSub, segment_of(p.x))) {
-            ride(p, Deck::kSub);
-            return true;
-        }
-        // ponytail: nothing to do: it strolls to a spot of its own, another one every minute.
-        const int wide = span(p.deck).count * kSegmentCellsAlong, cells = wide * kSegmentCellsAcross;
-        if (!cells) return true;
-        const int spot = (p.number * 131 + round_ / (60 * kRoundsPerSecond) * 37) % cells;
-        const int x = span(p.deck).first_cell() + spot % wide, y = spot / wide;
-        if (!blocked(p.deck, x, y)) approach(p, {grid_cell(x, y)});
+    }
+}
+
+// Nothing chosen: it chats, goes down to work, or strolls.
+void World::idle_about(Peep& p) {
+    if (p.crime >= 0 && !p.spy && chats(p)) return;
+    // The work of a resident is in the engineering deck; only the Sirens have theirs elsewhere.
+    // assumption: not while it is dangerous down there, or it would ride up and down all the time.
+    if (p.resident && !siren(p) && p.race != "zedem_monk" && p.deck != Deck::kSub &&
+        !scared(Deck::kSub, segment_of(p.x))) {
+        ride(p, Deck::kSub);
+        return;
+    }
+    // ponytail: nothing to do: it strolls to a spot of its own, another one every minute.
+    const int wide = span(p.deck).count * kSegmentCellsAlong, cells = wide * kSegmentCellsAcross;
+    if (!cells) return;
+    const int spot = (p.number * 131 + round_ / (60 * kRoundsPerSecond) * 37) % cells;
+    const int x = span(p.deck).first_cell() + spot % wide, y = spot / wide;
+    if (!blocked(p.deck, x, y)) approach(p, {grid_cell(x, y)});
+}
+
+// On the way to a port; true: it has left the station.
+bool World::leaves_station(Peep& p) {
+    const std::vector<int> out = ports(p.deck);
+    if (out.empty() && p.deck != Deck::kSub) {
+        ride(p, Deck::kSub);
+        return false;
+    }
+    const int there = out.empty() ? -1 : approach(p, out);
+    if (there > 0) {
+        count_use(p.deck, grid_cell(p.x, p.y));
+        tally(departed_, p);
+        if (p.crime < 0) tally(escapes_, p);
         return true;
     }
+    if (there < 0 && round_ % kRoundsPerSecond == 0) change(p, data_.mood("MOOD_UNABLE_TO_LEAVE", p.race));
+    return false;
+}
 
-    if (p.job == Peep::Job::kGarden) {
-        garden(p);
-        return true;
-    }
-
-    if (p.job == Peep::Job::kRomp) {
-        romp(p);
-        return true;
-    }
-
-    if (p.job == Peep::Job::kLeave) {
-        const std::vector<int> out = ports(p.deck);
-        if (out.empty() && p.deck != Deck::kSub) {
-            ride(p, Deck::kSub);
-            return true;
-        }
-        const int there = out.empty() ? -1 : approach(p, out);
-        if (there > 0) {
-            count_use(p.deck, grid_cell(p.x, p.y));
-            tally(departed_, p);
-            if (p.crime < 0) tally(escapes_, p);
-            return false;
-        }
-        if (there < 0 && round_ % kRoundsPerSecond == 0) change(p, data_.mood("MOOD_UNABLE_TO_LEAVE", p.race));
-        return true;
-    }
-    if (p.job != Peep::Job::kGo) return true;
-
+// On the way to the room it has chosen, and into it.
+void World::go_to_room(Peep& p) {
     Room& room = rooms_[static_cast<size_t>(p.target)];
-    const bool sick_bay = room.at.type == "sick_bay";
     if (room.at.deck != p.deck) {
         if (locked(room.at.deck) || ride(p, room.at.deck) < 0) p.job = Peep::Job::kIdle;
-        return true;
+        return;
     }
     if (room.at.type == "temple") {
         const bool visits = p.race != kPenitent && !temple_works(p);
         const int there = room.working() && (!visits || offers(p.target)) ? approach(p, entrances(room)) : -1;
         if (there > 0) enter_temple(p);
         if (there < 0) p.job = Peep::Job::kIdle;
-        return true;
+        return;
     }
     if (room.at.type == "love_nest" && p.resident && siren(p)) {
         const int there = room.working() ? approach(p, entrances(room)) : -1;
@@ -1349,32 +1341,38 @@ bool World::run(Peep& p) {
                 if (room.at.fittings[i].type == "love_chair") p.place = static_cast<int>(i);
         }
         if (there < 0) p.job = Peep::Job::kIdle;
-        return true;
+        return;
     }
     if (room.at.type == "brig") {
         const int there = approach(p, entrances(room));
         if (there > 0) p.job = Peep::Job::kUse, p.busy = 0, ++room.uses;
         if (there < 0) p.job = Peep::Job::kIdle, p.place = -1;
-        return true;
+        return;
     }
     if (room.at.type == "satcom" || room.at.type == "securitycontrol") {
         const int there = p.resident && room.working() ? approach(p, entrances(room)) : -1;
         if (there > 0) p.job = Peep::Job::kUse, p.busy = 0, face(p, room), ++room.uses;
         if (there < 0) p.job = Peep::Job::kIdle;
-        return true;
+        return;
     }
     if (room.at.type == "laboratory") {
         const int there = p.resident && room.working() ? approach(p, entrances(room)) : -1;
         if (there > 0) p.job = Peep::Job::kUse, p.busy = 0, ++room.uses;
         if (there < 0) p.job = Peep::Job::kIdle, p.place = -1;
-        return true;
+        return;
     }
     if (workplace(room.at.type)) {
         const int there = (p.resident || p.thieving) && has_work(room) ? approach(p, work_cells(room, p.place)) : -1;
         if (there > 0) p.job = Peep::Job::kUse, p.busy = 0;
         if (there < 0) p.job = Peep::Job::kIdle, p.place = -1;
-        return true;
+        return;
     }
+    queue_up(p, room);
+}
+
+// In the line before a room that serves its guests, and in when its turn has come.
+void World::queue_up(Peep& p, Room& room) {
+    const bool sick_bay = room.at.type == "sick_bay";
     // Who uses the room, and who waits for it and came before.
     int users = 0, ahead = 0;
     std::vector<bool> taken(room.at.fittings.size());
@@ -1390,48 +1388,59 @@ bool World::run(Peep& p) {
             ++ahead;
         }
     }
-    // Its place in the line. Whoever uses the dine-o-mat stands at the head of it.
-    const bool orophux = room.at.type == "orophux", casino = room.at.type == "casino",
-               fountain = room.at.type == "fountain";
     // Open to the floor, and several stand in it.
-    const bool gallery = room.at.type == "viewing_gallery" || orophux || casino || fountain;
+    const bool gallery = room.at.type == "viewing_gallery" || room.at.type == "orophux" || room.at.type == "casino" ||
+                         room.at.type == "fountain";
     const bool bar = bar_room(room.at.type), disco = room.at.type == "disco";
+    // Its place in the line. Whoever uses the dine-o-mat stands at the head of it.
     const size_t spot = static_cast<size_t>(ahead + (users && !enters(room) && !gallery && !bar && !disco ? 1 : 0));
     std::vector<int> goals = sick_bay ? entrances(room) : queue(room, spot + 1);
     if (!sick_bay && !goals.empty()) goals = {goals[std::min(spot, goals.size() - 1)]};
     const int there = (sick_bay ? room.working() : offers(p.target)) ? approach(p, goals) : -1;
     if (there <= 0) {
         if (there < 0) p.job = Peep::Job::kIdle;
-        return true;
+        return;
     }
-    if (sick_bay) {
-        if (p.since < 0) p.since = round_;
-        p.place = bay_place(p);
-        if (p.place >= 0)
-            p.job = Peep::Job::kUse, p.busy = 0, p.came = -1, p.stride = 0;
-        else if (!p.patient || !has_doctor(p.target, p) || round_ - p.since >= kPatience) {
-            if (p.patient) change(p, data_.mood("MOOD_FULL_ROOM", p.race));  // the exe, 0x426D40
-            p.job = Peep::Job::kIdle;
-        }
-        return true;
-    }
+    if (sick_bay) return wait_in_bay(p);
     if (p.since < 0) p.since = round_;
     if (!room_scalable(room.at.type)) face(p, room);
-    if (spot > 0 || users >= places_of(room)) return true;
+    if (spot > 0 || users >= places_of(room)) return;
     // A customer of a shop or the dine-o-mat pays when it has what it came for, that of a gallery, a bar, a disco, a
     // HoloSuite or an Orophux when it goes, a gambler for each game, at a fountain nobody.
     const bool later = gallery || bar || disco || room.at.type == "holosuite";
     if (!p.resident && !shop(room.at.type) && room.at.type != "vendor" && !later) pay(p, room, visit_price(room));
     if (shop(room.at.type)) {
-        if (!room.units) {  // the shelves are filled again (the exe, 0x476080)
-            const bool music = room.at.type == "shop_music";
-            const int cost = tuned(music ? "SHOP_STOCK_RECHARGE_COST_MUSIC" : "SHOP_STOCK_RECHARGE_COST_GENERAL", 0);
-            energy.take(cost);
-            tag_price(-cost, room);
-            room.units = tuned(music ? "SHOP_MAX_STOCK_LEVEL_MUSIC" : "SHOP_MAX_STOCK_LEVEL_GENERAL", 20);
-        }
+        if (!room.units) restock(room);
         --room.units;
     }
+    settle_in(p, room, taken);
+}
+
+// At the door of the sick bay: to a free piece, or away if there is none for too long.
+void World::wait_in_bay(Peep& p) {
+    if (p.since < 0) p.since = round_;
+    p.place = bay_place(p);
+    if (p.place >= 0)
+        p.job = Peep::Job::kUse, p.busy = 0, p.came = -1, p.stride = 0;
+    else if (!p.patient || !has_doctor(p.target, p) || round_ - p.since >= kPatience) {
+        if (p.patient) change(p, data_.mood("MOOD_FULL_ROOM", p.race));  // the exe, 0x426D40
+        p.job = Peep::Job::kIdle;
+    }
+}
+
+// The shelves are filled again (the exe, 0x476080).
+void World::restock(Room& room) {
+    const bool music = room.at.type == "shop_music";
+    const int cost = tuned(music ? "SHOP_STOCK_RECHARGE_COST_MUSIC" : "SHOP_STOCK_RECHARGE_COST_GENERAL", 0);
+    energy.take(cost);
+    tag_price(-cost, room);
+    room.units = tuned(music ? "SHOP_MAX_STOCK_LEVEL_MUSIC" : "SHOP_MAX_STOCK_LEVEL_GENERAL", 20);
+}
+
+// Into the room: a bunk, bench or chair that nobody has taken, and whatever the room does with a new guest.
+void World::settle_in(Peep& p, Room& room, const std::vector<bool>& taken) {
+    const std::string& type = room.at.type;
+    const bool love = type == "love_nest";
     p.job = Peep::Job::kUse;
     p.busy = 0;
     p.place = -1;
@@ -1439,19 +1448,18 @@ bool World::run(Peep& p) {
         if (room.at.fittings[i].type == (love ? "love_bench" : "bunk") && !taken[i]) p.place = static_cast<int>(i);
     for (size_t i = 0; love && i < room.at.fittings.size() && p.place < 0; ++i)
         if (room.at.fittings[i].type == "love_chair") p.place = static_cast<int>(i);
-    if (orophux)
+    if (type == "orophux")
         enter_orophux(p);
-    else if (casino)
+    else if (type == "casino")
         enter_casino(p);
-    else if (fountain)
+    else if (type == "fountain")
         enter_fountain(p);
-    else if (gallery)
+    else if (type == "viewing_gallery")
         take_place(p);
-    if (bar) enter_bar(p);
-    if (disco) enter_disco(p);
+    if (bar_room(type)) enter_bar(p);
+    if (type == "disco") enter_disco(p);
     ++room.uses;
     use(static_cast<size_t>(p.target));
-    return true;
 }
 
 // The exe, 0x4600C0: the guest opens the door, walks in, the door shuts behind it and it is in one of the compartments.
