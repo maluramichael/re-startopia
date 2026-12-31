@@ -186,6 +186,7 @@ struct QuantTable {
     std::array<std::array<std::array<uint32_t, 64>, 16>, 2> factors;
 
     QuantTable() {
+        // own data: the two base matrices of the Bink format, from which we compute the factors
         static constexpr uint8_t kBase[2][64] = {
             {16, 16, 16, 19, 16, 19, 22, 22, 22, 22, 26, 24, 26, 22, 22, 27, 27, 27, 26, 26, 26, 29,
              29, 29, 27, 27, 27, 26, 34, 34, 34, 29, 29, 29, 27, 27, 37, 34, 34, 32, 32, 29, 29, 38,
@@ -199,6 +200,7 @@ struct QuantTable {
         static constexpr struct {
             uint8_t kind, quality, place;
             int8_t by;
+            // own data: where our computed factors miss the format's by one, found by comparing
         } kOff[] = {{0, 2, 21, -1},  {0, 2, 42, -1},  {0, 6, 53, 1},   {0, 7, 17, -1},  {0, 8, 16, -1},
                     {0, 8, 34, -1},  {0, 11, 24, 1},  {0, 11, 35, 1},  {0, 14, 5, -1},  {0, 15, 10, -1},
                     {0, 15, 17, -1}, {0, 15, 33, -1}, {0, 15, 27, -1}, {0, 15, 62, -1}, {1, 6, 27, -1},

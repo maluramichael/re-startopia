@@ -57,6 +57,12 @@ The video times are where the original's briefing starts, links without a time a
 
 **Languages.** The game has English, German, French, Italian and Spanish (your copy may hold only some of them). Play in yours: are texts and speech in the right language? Is anything cut off, missing, left in English, or are letters with accents broken? Do the few texts we translated ourselves read naturally?
 
+## The original stays outside
+
+To compare with the original, `tools/oracle/runner.cpp` starts a copy of your own installation on a hidden desktop and loads `tools/oracle/hook.cpp` into it, which answers the calls of the game to screen, sound and input. Both are our own code; the DirectDraw stand-in DLLs beside them are the public release of dgVoodoo 2, which you download yourself. The runs keep their pictures below `.local/`.
+
+Neither the repository nor a release holds code or files of the original. Banner and screenshots show its artwork, as the [README](../README.md#legal) says. A test (`report_no_original_content`) watches the sources for assembly and long byte tables.
+
 ## What a good report has
 
 - the mission and roughly where on the station

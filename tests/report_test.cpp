@@ -254,3 +254,120 @@ RE_TEST(report_long_uptime) {
         check(took > 30 * Pacer::kPicture - 0.002 && took < 5, "60 pictures a second" + after);
     }
 }
+
+namespace {
+
+// The code of a source file: comments and texts blanked, a character literal is a 0, the lines stay.
+std::string code_of(const std::string& text) {
+    std::string out;
+    for (size_t i = 0; i < text.size();) {
+        const char c = text[i], next = i + 1 < text.size() ? text[i + 1] : '\0';
+        size_t end = i + 1;
+        if (c == '/' && next == '/') {
+            end = std::min(text.find('\n', i), text.size());
+        } else if (c == '/' && next == '*') {
+            const size_t close = text.find("*/", i + 2);
+            end = close == std::string::npos ? text.size() : close + 2;
+        } else if (c == '"' || (c == '\'' && !(i && std::isalnum(static_cast<unsigned char>(text[i - 1]))))) {
+            while (end < text.size() && text[end] != c && text[end] != '\n') end += text[end] == '\\' ? 2 : 1;
+            end = std::min(end + 1, text.size());
+            if (c == '\'') out += '0';
+        } else {
+            out += c;
+            ++i;
+            continue;
+        }
+        for (; i < end; ++i)
+            if (text[i] == '\n') out += '\n';
+    }
+    return out;
+}
+
+// What a source file must not hold: assembly of the original, and long lists of bytes that nobody says are ours.
+std::vector<std::string> foreign_content(const std::string& text) {
+    std::vector<std::string> found;
+    const std::string code = code_of(text);
+    for (const char* word : {"__asm", "_emit"})
+        if (code.find(word) != std::string::npos) found.emplace_back(word);
+
+    std::vector<std::string> lines{""};
+    for (const char c : text)
+        if (c == '\n')
+            lines.emplace_back();
+        else
+            lines.back() += c;
+
+    size_t line = 0, first = 0, bytes = 0;
+    const auto end_run = [&] {
+        bool ours = false;
+        for (size_t i = first < 5 ? 0 : first - 5; bytes > 64 && i <= first; ++i)
+            ours = ours || lines[i].find("// own data:") != std::string::npos;
+        if (bytes > 64 && !ours)
+            found.push_back(std::to_string(bytes) + " bytes from line " + std::to_string(first + 1));
+        bytes = 0;
+    };
+    for (size_t i = 0; i < code.size();) {
+        const unsigned char c = static_cast<unsigned char>(code[i]);
+        if (std::isalnum(c) || c == '_' || c == '.') {
+            size_t end = i;
+            while (end < code.size() && (std::isalnum(static_cast<unsigned char>(code[end])) || code[end] == '_' ||
+                                         code[end] == '.' || code[end] == '\''))
+                ++end;
+            const std::string word = code.substr(i, end - i);
+            char* rest = nullptr;
+            const unsigned long value = std::strtoul(word.c_str(), &rest, 0);
+            if (std::isdigit(c) && value <= 255 && std::string(rest).find_first_not_of("uUlL") == std::string::npos) {
+                if (!bytes) first = line;
+                ++bytes;
+            } else {
+                end_run();
+            }
+            i = end;
+            continue;
+        }
+        line += c == '\n';
+        if (!std::isspace(c) && c != ',' && c != '{' && c != '}' && c != '-') end_run();
+        ++i;
+    }
+    end_run();
+    return found;
+}
+
+// Every file below a folder, as paths from the root of the sources.
+void walk(const std::string& root, const std::string& folder, std::vector<std::string>& out) {
+    for (const std::string& file : files_in(root + folder)) out.push_back(folder + "/" + file);
+    for (const std::string& below : folders_in(root + folder))
+        if (below != "." && below != "..") walk(root, folder + "/" + below, out);
+}
+
+}  // namespace
+
+// No machine code, game files or tables of the original in the sources. The only pictures are our own compositions.
+RE_TEST(report_no_original_content) {
+    const std::vector<std::string> own_artwork = {"app/startopia.ico", "launcher/art/icon.png",
+                                                  "launcher/art/lettering.png", "launcher/art/spine.png",
+                                                  "launcher/art/title.png"};
+    std::string list;
+    for (int i = 0; i < 65; ++i) list += "0x1" + std::to_string(i % 10) + ", ";
+    check(foreign_content("__asm nop\n").size() == 1 && foreign_content("x[] = {" + list + "};").size() == 1,
+          "the search finds what it looks for");
+    check(foreign_content("// own data: a test\nx[] = {" + list + "};").empty() &&
+              foreign_content("// __asm \"_emit\"\nf(\"__asm\");").empty(),
+          "and not what is ours, in comments or in texts");
+
+    const std::string root = STARTOPIA_SOURCE "/";
+    std::vector<std::string> files;
+    for (const char* folder : {"engine", "app", "launcher", "setup"}) walk(root, folder, files);
+    check(files.size() > 100, "the sources are there: " + std::to_string(files.size()));
+    std::string wrong;
+    for (const std::string& file : files) {
+        const std::string text = content_of(root + file);
+        if (std::find(own_artwork.begin(), own_artwork.end(), file) != own_artwork.end()) continue;
+        if (text.find('\0') != std::string::npos) {
+            wrong += "\n" + file + ": a binary file";
+            continue;
+        }
+        for (const std::string& what : foreign_content(text)) wrong += "\n" + file + ": " + what;
+    }
+    check(wrong.empty(), wrong);
+}

@@ -20,6 +20,7 @@ struct Taste {
 };
 constexpr const char* kFilms[kHoloFilms] = {"bMovie",  "sexy",    "religious",  "SunnyDay", "SpaceBattle",
                                             "Western", "Aquatic", "SilentFilm", "TeamSport"};
+// own data: the odds of the show per race, numbers of the game's behaviour, no file of the original
 constexpr Taste kTastes[] = {
     {"", {10, 5, 0, 20, 20, 20, 0, 5, 10}},         {"salt_hog", {10, 5, 0, 0, 30, 30, 0, 0, 20}},
     {"grey", {10, 10, 0, 0, 10, 10, 0, 0, 10}},     {"gor", {10, 20, 0, 0, 40, 40, 0, 0, 0}},
