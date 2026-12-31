@@ -113,7 +113,7 @@ bool performance_allowed(const Options& o) {
 
 std::string game_folder(const std::string& given, const std::string& beside) {
     if (!given.empty()) return given;
-    const std::string stored = ini_line(beside + "startopia.ini", "game");
+    std::string stored = ini_line(beside + "startopia.ini", "game");
     if (!stored.empty()) return stored;
     if (path_exists(beside + "data")) return beside;
     return ".local/game/app";
