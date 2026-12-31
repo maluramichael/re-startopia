@@ -9,6 +9,8 @@
 #include "options.h"
 #include "platform.h"
 #include "platform/files.h"
+#include "re/launcher/system.h"
+#include "start_log.h"
 
 using namespace startopia;
 using re::test::check;
@@ -54,4 +56,42 @@ RE_TEST(report_portable_saves_beside_the_program) {
     const std::string with = user_folder(dir);
     check(with.rfind(dir + "user", 0) == 0 && with.size() == dir.size() + 5 && path_exists(with),
           "the folder user beside the program: " + with);
+}
+
+RE_TEST(report_start_failure_log) {
+    const std::string dir = case_folder("copy");
+    check(log_head(dir).find("\nedition: no GOG files (disc or Steam), languages: none") != std::string::npos,
+          "an empty folder: " + log_head(dir));
+    make_folder(dir + "text");
+    make_folder(dir + "text/German");
+    std::ofstream(dir + "text/German/FrontEnd.txt") << "x";
+    std::ofstream(dir + "goggame.dll") << "x";
+    const std::string head = log_head(dir);
+    check(head.rfind("RE Startopia ", 0) == 0 && head.find("\nsystem: ") != std::string::npos &&
+              head.find("\ngame folder: " + dir) != std::string::npos &&
+              head.find("\nedition: GOG, languages: German") != std::string::npos,
+          head);
+
+    // The game itself, hidden, on a folder without the game.
+    const std::string empty = case_folder("empty"), log = case_folder("log") + "startopia.log";
+    re::launcher::Run start;
+    start.exe = STARTOPIA_APP;
+    start.args = {"-data", empty, "-background"};
+    start.wait = true;
+    start.timeout_ms = 6 * 60 * 1000;  // as generous as for the other runs of the engine
+    re::launcher::set_env("STARTOPIA_LOG", log);
+    const re::launcher::RunResult result = re::launcher::run(start);
+    re::launcher::set_env("STARTOPIA_LOG", "");
+    check(result.started && !result.timed_out && result.exit_code == 1,
+          "exit code " + std::to_string(result.exit_code));
+
+    std::vector<std::string> lines;
+    std::ifstream in(log);
+    for (std::string line; std::getline(in, line);) lines.push_back(line);
+    check(!lines.empty() && lines.front().rfind("RE Startopia ", 0) == 0, "the head comes first");
+    check(std::find(lines.begin(), lines.end(), "game folder: " + empty) != lines.end(), "the folder is named");
+    check(lines.size() >= 2 && lines[lines.size() - 2] == "start: pictures" &&
+              lines.back().rfind("error: cannot open " + empty, 0) == 0 &&
+              lines.back().find("backdrop") != std::string::npos,
+          "the last lines name the step and the missing file: " + (lines.empty() ? "no log" : lines.back()));
 }

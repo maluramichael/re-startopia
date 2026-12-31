@@ -14,6 +14,9 @@ bool path_exists(const std::string& path);
 // portable zip), else the player's own, made if it is missing. Empty: there is none.
 std::string user_folder(const std::string& program = exe_folder());
 
+// Name and version of the system, for the log.
+std::string system_name();
+
 // The names of the folders in a folder, in no order. None if it is missing.
 std::vector<std::string> folders_in(const std::string& path);
 

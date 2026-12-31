@@ -6,6 +6,7 @@
 #include <dirent.h>
 #include <spawn.h>
 #include <sys/stat.h>
+#include <sys/utsname.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -56,6 +57,12 @@ std::string user_folder(const std::string& program) {
     ::mkdir(folder.c_str(), 0755);
     return folder + "/";
 #endif
+}
+
+std::string system_name() {
+    utsname found = {};
+    if (::uname(&found) != 0) return "unknown";
+    return std::string(found.sysname) + " " + found.release + " " + found.machine;
 }
 
 namespace {

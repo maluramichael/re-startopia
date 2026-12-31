@@ -31,6 +31,17 @@ std::string user_folder(const std::string& program) {
     return folder + "\\";
 }
 
+std::string system_name() {
+    // GetVersionEx tells a program without a manifest for it that everything newer is Windows 8.
+    using GetVersion = LONG(WINAPI*)(OSVERSIONINFOW*);
+    const auto get = reinterpret_cast<GetVersion>(GetProcAddress(GetModuleHandleA("ntdll.dll"), "RtlGetVersion"));
+    OSVERSIONINFOW version = {};
+    version.dwOSVersionInfoSize = sizeof(version);
+    if (!get || get(&version) != 0) return "Windows";
+    return "Windows " + std::to_string(version.dwMajorVersion) + "." + std::to_string(version.dwMinorVersion) + "." +
+           std::to_string(version.dwBuildNumber);
+}
+
 namespace {
 
 std::vector<std::string> entries_in(const std::string& path, bool folders) {

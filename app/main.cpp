@@ -74,6 +74,7 @@
 #include "platform/settings.h"
 #include "platform/window.h"
 #include "showcase.h"
+#include "start_log.h"
 #include "station_play.h"
 #include "station_sound.h"
 #include "world/station.h"
@@ -106,6 +107,10 @@ std::string pick_language(const std::string& dir, const std::string& asked, cons
 
 int run(const Options& o) {
     const std::string dir = game_folder(o.game, exe_folder());
+    re::log_line("%s", log_head(dir).c_str());
+    // A line before each step of the start: of a start that fails, the last one names it.
+    const auto step = [](const char* name) { re::log_line("start: %s", name); };
+    step("pictures");
     const std::string ini = exe_folder() + "startopia.ini";
     const bool filmed = !o.record.empty(), hidden = o.background || filmed;
     const bool keeps_ini = !hidden && !o.showcase;
@@ -145,6 +150,7 @@ int run(const Options& o) {
                                                 {"menu_key", kept_line("menu_key", "F10")}};
     if (o.renderer == "auto") extra["renderer"] = kept_line("renderer", "auto");
 
+    step("window");
     set_dpi_aware();
     const WindowSize first =
         settings.window == WindowMode::kWindowed ? windowed_size() : start_window_size(o.background);
@@ -162,6 +168,7 @@ int run(const Options& o) {
     };
     show_performance();
     // Only the graphics card draws the station in the video's full size.
+    step("renderer");
     const std::string& asked = extra["renderer"];
     const auto renderer = make_renderer(filmed                              ? "d3d9"
                                         : asked == "d3d9" || asked == "gdi" ? asked
@@ -279,6 +286,7 @@ int run(const Options& o) {
         !o.showcase_nomusic && (o.play_intro >= 0 || (!o.skip_intro && ini_line(ini, "skip_intro") != "1" &&
                                                       !one_frame && !o.autopilot && o.credits < 0));
     if (menu && wants_films) {
+        step("films");
         std::vector<std::string> films;
         for (const std::string& film : intro_films()) films.push_back(dir + "/Intro/" + film);
         const bool heard = play_films(films, std::max(0.0, o.play_intro), window, *renderer);
@@ -288,6 +296,7 @@ int run(const Options& o) {
     }
     // -station has no menus before the mission, but the pause menu is one.
     if (menu || station) {
+        step("menus");
         if (menu) {
             picture = decode_tga(read_file(dir + "/data/Screens/loading screen.tga"));
             window.pump();
@@ -363,6 +372,7 @@ int run(const Options& o) {
         save();
     };
 
+    step("sound");
     // The video, before the first sound, so that the voices play into it.
     std::unique_ptr<Recording> film;
     if (filmed) film = std::make_unique<Recording>(o.record, o.speed);
@@ -774,6 +784,7 @@ int run(const Options& o) {
     };
     // The window's loop with the player's inputs, or with the autopilot's in their place.
     const auto loop = [&](const std::function<void(const Input&)>& handle) {
+        step("done");
         const auto paint = [&] { draw(nullptr); };
         if (!o.autopilot) {
             if (internal) say("menu: ready");  // a test posts its keys from now on
@@ -982,7 +993,12 @@ int run(const Options& o) {
 
 int start(int argc, const char* const* argv) {
     const bool hidden = hidden_run(argc, argv);
-    if (!hidden) re::log_open("startopia.log");
+    // STARTOPIA_LOG names another file, also for a hidden run: a test reads it.
+    const char* const log = std::getenv("STARTOPIA_LOG");
+    if (log && *log)
+        re::log_open(log);
+    else if (!hidden)
+        re::log_open(exe_folder() + "startopia.log");
     try {
         const Options o = parse(argc, argv);
         // ffmpeg of -showcase-record runs under the same limit and takes more than the game.
