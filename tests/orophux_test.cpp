@@ -10,71 +10,22 @@
 
 #include "formats/pose.h"
 #include "formats/ssm.h"
-#include "gfx/layout.h"
+#include "mid_deck_room.h"
 #include "platform/files.h"
-#include "shots.h"
-#include "station_play.h"
 #include "world/mission_run.h"
 #include "world/projection.h"
-#include "world/station.h"
-#include "world/world.h"
 
 using namespace startopia;
 using re::test::check;
 
 namespace {
 
-RoomPlacement planned(const World& world, int quarter_turns = 0) {
-    const Span span = world.span(Deck::kMid);
-    for (int y = 4; y < 20; ++y)
-        for (int x = span.first_cell() + 1; x < span.end_cell() - 1; ++x) {
-            const RoomPlacement room{"orophux", x, y, Deck::kMid, quarter_turns};
-            if (world.can_place(room)) return room;
-        }
-    check(false, "somewhere the Orophux fits");
-    return {};
-}
-
-int add_guest(World& world, const char* race) {
-    Guest who;
-    who.race = race;
-    who.needs.fill(kNeedMost);
-    who.needs[kFun] = 100;
-    who.needs[kDrunkness] = 0;
-    who.at = {{world.span(Deck::kSub).first_cell() + 14, 20}};
-    world.add_peep(who);
-    return world.peeps().back().number;
-}
-
-template <class Done>
-bool step_until(World& world, int rounds, Done done) {
-    for (int i = 0; i < rounds && !done(); ++i)
-        world.energy.stored = std::max(world.energy.stored, 100000), world.step();
-    return done();
-}
-
 // A station with an Orophux and nobody near it.
-struct Den {
-    StationPlay play;
-    World& world;
-    size_t index = 0;
-
-    explicit Den(const std::string& game_dir, int quarter_turns = 0)
-        : play(game_dir + "/app", 7, false, "English", 3u), world(play.world) {
-        world.lock(Deck::kMid, false);
-        world.energy.stored = 200000;
-        const RoomPlacement plan = planned(world, quarter_turns);
-        world.add_room(plan, room_footprint(plan));
-        index = world.rooms().size() - 1;
-        play.deck = Deck::kMid;
+struct Den : MidDeckRoom {
+    explicit Den(const std::string& game_dir, int quarter_turns = 0) : MidDeckRoom(game_dir, "orophux", quarter_turns) {
         look(200);
     }
-    void look(int yaw) {
-        play.camera.yaw = yaw, play.camera.pitch = 260;
-        const Vec3 ahead = play.camera.forward();
-        play.camera.position = {(room().at.x + 5) * 256.0f - ahead.x * 2700,
-                                (room().at.y + 5) * 256.0f - ahead.y * 2700, -350 - ahead.z * 2700};
-    }
+    void look(int yaw) { MidDeckRoom::look(yaw, 260, 350, 2700); }
     // So that the creature and whoever stands at that place are seen side by side.
     void look_across(const std::array<float, 2>& place) {
         const float x = place[0] - room().at.x - 5, y = place[1] - room().at.y - 5;
@@ -87,31 +38,12 @@ struct Den {
         }
         look(best);
     }
-    const Room& room() const { return world.rooms()[index]; }
     const Orophux& creature() const { return room().orophux; }
     void grow() {
         check(step_until(world, 200, [&] { return creature().grown(); }), "it grows up");
     }
-    bool visits(int number) const {
-        const Peep* p = world.peep(number);
-        return p && p->job == Peep::Job::kUse && p->target == static_cast<int>(index);
-    }
     bool aboard(int number) const { return visits(number) && hidden(world, *world.peep(number)); }
 };
-
-Image picture_of(const std::string& game_dir, StationPlay& play, double fraction) {
-    const auto copy = StationPlay::load(game_dir + "/app", play.save());
-    copy->set_layout(make_layout(640, 480, 0, true, false));
-    copy->deck = Deck::kMid;
-    copy->camera = play.camera;
-    Image picture(kSceneWidth, kSceneHeight);
-    draw_scene(copy->view((copy->world.round() + fraction) / World::kRoundsPerSecond, false).triangles, picture);
-    return picture;
-}
-
-void shot(const std::string& game_dir, StationPlay& play, const std::string& name) {
-    if (shots_folder()) keep_shot(name, picture_of(game_dir, play, 0.5));
-}
 
 }  // namespace
 
@@ -126,12 +58,8 @@ RE_TEST_DATA(an_orophux_is_bought_built_and_visited) {
     const auto sold = world.products();
     check(std::any_of(sold.begin(), sold.end(), [](const Product& p) { return p.content == "orophux"; }),
           "the factory makes crates of it once it is known");
-    const RoomPlacement plan = planned(world);
-    for (int i = 0; i < 4; ++i) {
-        world.buffer.push_back({"scutter_crate", "1", 0, 0, Deck::kSub, 0});
-        check(world.unpack(world.buffer.size() - 1, world.span(Deck::kSub).first_cell() + 6 + i, 16, Deck::kSub, 0),
-              "a scuzzer");
-    }
+    const RoomPlacement plan = planned(world, "orophux");
+    add_scuzzers(world);
     world.buffer.push_back({"hard_plan_crate", "orophux", 0, 0, Deck::kSub, 0});
     check(world.unpack(world.buffer.size() - 1, plan.x, plan.y, plan.deck, plan.quarter_turns), "it is set down");
     const size_t index = world.rooms().size() - 1;

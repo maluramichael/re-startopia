@@ -3,6 +3,7 @@
 // visit).
 #include <algorithm>
 
+#include "world/room_way.h"
 #include "world/world.h"
 
 namespace startopia {
@@ -16,9 +17,7 @@ constexpr int kLooks = 20, kRoundsPerLook = 8;
 }  // namespace
 
 std::array<float, 2> gallery_place(const Room& room, int place) {
-    std::array<float, 2> at{kPlaces[place % kGalleryPlaces][0], kPlaces[place % kGalleryPlaces][1]};
-    for (int q = 0; q < (room.at.quarter_turns & 3); ++q) at = {-at[1], at[0]};
-    return {room.at.x + room.size.along / 2.0f + at[0], room.at.y + room.size.across / 2.0f + at[1]};
+    return on_deck(room, {kPlaces[place % kGalleryPlaces][0], kPlaces[place % kGalleryPlaces][1]});
 }
 
 void World::slide_shutters() {

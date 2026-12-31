@@ -5,12 +5,8 @@
 
 #include <re/test.h>
 
-#include "gfx/layout.h"
-#include "shots.h"
-#include "station_play.h"
+#include "mid_deck_room.h"
 #include "world/mission_run.h"
-#include "world/station.h"
-#include "world/world.h"
 
 using namespace startopia;
 using re::test::check;
@@ -30,32 +26,6 @@ RoomPlacement planned(const World& world) {
         }
     check(false, "somewhere the disco fits");
     return {};
-}
-
-void add_scuzzers(World& world) {
-    const int x = world.span(Deck::kSub).first_cell() + 6;
-    for (int i = 0; i < 4; ++i) {
-        world.buffer.push_back({"scutter_crate", "1", 0, 0, Deck::kSub, 0});
-        check(world.unpack(world.buffer.size() - 1, x + i, 16, Deck::kSub, 0), "a scuzzer");
-    }
-}
-
-int add_guest(World& world, const char* race) {
-    Guest who;
-    who.race = race;
-    who.needs.fill(kNeedMost);
-    who.needs[kFun] = 100;
-    who.needs[kDrunkness] = 0;
-    who.at = {{world.span(Deck::kSub).first_cell() + 14, 20}};
-    world.add_peep(who);
-    return world.peeps().back().number;
-}
-
-template <class Done>
-bool step_until(World& world, int rounds, Done done) {
-    for (int i = 0; i < rounds && !done(); ++i)
-        world.energy.stored = std::max(world.energy.stored, 100000), world.step();
-    return done();
 }
 
 bool on_the_floor(World& world, int number) {

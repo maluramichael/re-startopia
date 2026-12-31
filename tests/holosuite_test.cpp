@@ -6,92 +6,25 @@
 
 #include <re/test.h>
 
-#include "gfx/layout.h"
-#include "shots.h"
-#include "station_play.h"
+#include "mid_deck_room.h"
 #include "world/mission_run.h"
-#include "world/station.h"
-#include "world/world.h"
 
 using namespace startopia;
 using re::test::check;
 
 namespace {
 
-RoomPlacement planned(const World& world) {
-    const Span span = world.span(Deck::kMid);
-    for (int y = 6; y < 20; ++y)
-        for (int x = span.first_cell() + 1; x < span.end_cell() - 1; ++x) {
-            const RoomPlacement room{"holosuite", x, y, Deck::kMid, 0};
-            if (world.can_place(room)) return room;
-        }
-    check(false, "somewhere the HoloSuite fits");
-    return {};
-}
-
-void add_scuzzers(World& world) {
-    const int x = world.span(Deck::kSub).first_cell() + 6;
-    for (int i = 0; i < 4; ++i) {
-        world.buffer.push_back({"scutter_crate", "1", 0, 0, Deck::kSub, 0});
-        check(world.unpack(world.buffer.size() - 1, x + i, 16, Deck::kSub, 0), "a scuzzer");
-    }
-}
-
-int add_guest(World& world, const char* race) {
-    Guest who;
-    who.race = race;
-    who.needs.fill(kNeedMost);
-    who.needs[kFun] = 100;
-    who.needs[kDrunkness] = 0;
-    who.at = {{world.span(Deck::kSub).first_cell() + 14, 20}};
-    world.add_peep(who);
-    return world.peeps().back().number;
-}
-
-template <class Done>
-bool step_until(World& world, int rounds, Done done) {
-    for (int i = 0; i < rounds && !done(); ++i)
-        world.energy.stored = std::max(world.energy.stored, 100000), world.step();
-    return done();
-}
-
 // A station with a finished HoloSuite and nobody in it.
-struct Suite {
-    StationPlay play;
-    World& world;
-    size_t index = 0;
-
-    explicit Suite(const std::string& game_dir) : play(game_dir + "/app", 7, false, "English", 3u), world(play.world) {
-        world.lock(Deck::kMid, false);
-        world.energy.stored = 200000;
-        const RoomPlacement plan = planned(world);
-        world.add_room(plan, room_footprint(plan));
-        index = world.rooms().size() - 1;
-        play.deck = Deck::kMid;
+struct Suite : MidDeckRoom {
+    explicit Suite(const std::string& game_dir) : MidDeckRoom(game_dir, "holosuite") {
         // From the corner beside the door, so that both the door and what is behind the windows show.
-        play.camera.yaw = 256, play.camera.pitch = 210;
-        const Vec3 ahead = play.camera.forward();
-        play.camera.position = {(plan.x + 3) * 256.0f - ahead.x * 1900, (plan.y + 3) * 256.0f - ahead.y * 1900,
-                                -200 - ahead.z * 1900};
+        look(256, 210, 200, 1900);
     }
-    const Room& room() const { return world.rooms()[index]; }
     const HoloShow& show() const { return room().holo; }
     bool reaches(HoloShow::State state, int rounds) {
         return step_until(world, rounds, [&] { return show().state == state; });
     }
 };
-
-// A picture into the folder STARTOPIA_SHOTS names.
-void shot(const std::string& game_dir, StationPlay& play, const std::string& name) {
-    if (!shots_folder()) return;
-    const auto copy = StationPlay::load(game_dir + "/app", play.save());
-    copy->set_layout(make_layout(640, 480, 0, true, false));
-    copy->deck = Deck::kMid;
-    copy->camera = play.camera;
-    Image picture(kSceneWidth, kSceneHeight);
-    draw_scene(copy->view((copy->world.round() + 0.5) / World::kRoundsPerSecond, false).triangles, picture);
-    keep_shot(name, picture);
-}
 
 }  // namespace
 
@@ -106,7 +39,7 @@ RE_TEST_DATA(a_holosuite_is_bought_built_and_visited) {
     const auto sold = world.products();
     check(std::any_of(sold.begin(), sold.end(), [](const Product& p) { return p.content == "holosuite"; }),
           "the factory makes crates of it once it is known");
-    const RoomPlacement plan = planned(world);
+    const RoomPlacement plan = planned(world, "holosuite");
     add_scuzzers(world);
     world.buffer.push_back({"hard_plan_crate", "holosuite", 0, 0, Deck::kSub, 0});
     check(world.unpack(world.buffer.size() - 1, plan.x, plan.y, plan.deck, plan.quarter_turns), "it is set down");

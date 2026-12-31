@@ -8,12 +8,11 @@
 #include <vector>
 
 #include "world/projection.h"
+#include "world/room_way.h"
 #include "world/world.h"
 
 namespace startopia {
 namespace {
-
-using Spot = std::array<float, 2>;
 
 // The wheel's middle lies half a cell behind that of the room; the places stand on two circles around it (0x453D70).
 constexpr float kBehind = 124 / 256.0f, kInner = 364 / 256.0f, kOuter = 576 / 256.0f;
@@ -26,18 +25,6 @@ constexpr GambleTakes kTakes[] = {
     {"gor", 11, 14, 15, 29},        {"karmarama", 9, 17, 15, 16}, {"turakken", 13, 8, 9, 19},
     {"gem_slug", 12, 9, 14, 0},     {kPenitent, 16, 0, 0, 0},
 };
-
-// From the room's middle as the model has it, front towards +y, to the deck and back.
-Spot placed(const Room& room, Spot at) {
-    for (int q = 0; q < (room.at.quarter_turns & 3); ++q) at = {-at[1], at[0]};
-    return {room.at.x + room.size.along / 2.0f + at[0], room.at.y + room.size.across / 2.0f + at[1]};
-}
-
-Spot unplaced(const Room& room, const Spot& at) {
-    Spot out{at[0] - room.at.x - room.size.along / 2.0f, at[1] - room.at.y - room.size.across / 2.0f};
-    for (int q = 0; q < (room.at.quarter_turns & 3); ++q) out = {out[1], -out[0]};
-    return out;
-}
 
 // On a circle around the wheel's middle, 0 at its back.
 Spot around(float angle, float distance) {
@@ -54,16 +41,12 @@ float distance_of(int place) {
     return place < Casino::kInnerPlaces ? kInner : kOuter;
 }
 
-float length(const Spot& a, const Spot& b) {
-    return std::hypot(b[0] - a[0], b[1] - a[1]);
-}
-
 // The corners of a guest's way, seen from the room's middle.
 std::vector<Spot> way_of(const Room& room, const Spot& from, int place) {
     constexpr int kSteps = 8;
     // The model's front is nine cells wide or deep, whichever way the room is turned.
     const float front = static_cast<float>(room.at.quarter_turns & 1 ? room.size.along : room.size.across) / 2;
-    std::vector<Spot> out{unplaced(room, from), {0, front}};
+    std::vector<Spot> out{in_room(room, from), {0, front}};
     const float turn = std::remainder(angle_of(place) - kPi, 2 * kPi);  // from the door on
     for (int i = 0; i <= kSteps; ++i) out.push_back(around(kPi + turn * static_cast<float>(i) / kSteps, kGangway));
     out.push_back(around(angle_of(place), distance_of(place)));
@@ -79,33 +62,19 @@ const GambleTakes& gamble_takes(const std::string& race) {
 }
 
 std::array<float, 2> casino_place(const Room& room, int place) {
-    return placed(room, around(angle_of(place), distance_of(place)));
+    return on_deck(room, around(angle_of(place), distance_of(place)));
 }
 
 std::array<float, 2> casino_view(const Room& room, int place) {
-    return placed(room, around(angle_of(place), place < Casino::kInnerPlaces ? 0 : 2 * kOuter));
+    return on_deck(room, around(angle_of(place), place < Casino::kInnerPlaces ? 0 : 2 * kOuter));
 }
 
 float casino_way_length(const Room& room, const std::array<float, 2>& from, int place) {
-    const std::vector<Spot> way = way_of(room, from, place);
-    float out = 0;
-    for (size_t i = 1; i < way.size(); ++i) out += length(way[i - 1], way[i]);
-    return out;
+    return way_length(way_of(room, from, place));
 }
 
 std::array<float, 2> casino_way(const Room& room, const std::array<float, 2>& from, int place, float done) {
-    const std::vector<Spot> way = way_of(room, from, place);
-    float left = std::clamp(done, 0.0f, 1.0f) * casino_way_length(room, from, place);
-    for (size_t i = 1; i < way.size(); ++i) {
-        const float leg = length(way[i - 1], way[i]);
-        if (left < leg) {
-            const float part = left / leg;
-            return placed(room, {way[i - 1][0] + (way[i][0] - way[i - 1][0]) * part,
-                                 way[i - 1][1] + (way[i][1] - way[i - 1][1]) * part});
-        }
-        left -= leg;
-    }
-    return placed(room, way.back());
+    return on_deck(room, way_point(way_of(room, from, place), done));
 }
 
 // Pocket k begins at 0xBFF - angle / 2 + k * 0x80, 2048 per turn, and the ball is at the angle itself.

@@ -10,96 +10,27 @@
 
 #include "formats/pose.h"
 #include "formats/ssm.h"
-#include "gfx/layout.h"
+#include "mid_deck_room.h"
 #include "platform/files.h"
-#include "shots.h"
-#include "station_play.h"
 #include "world/projection.h"
-#include "world/station.h"
-#include "world/world.h"
 
 using namespace startopia;
 using re::test::check;
 
 namespace {
 
-RoomPlacement planned(const World& world, int quarter_turns = 0) {
-    const Span span = world.span(Deck::kMid);
-    for (int y = 4; y < 20; ++y)
-        for (int x = span.first_cell() + 1; x < span.end_cell() - 1; ++x) {
-            const RoomPlacement room{"casino", x, y, Deck::kMid, quarter_turns};
-            if (world.can_place(room)) return room;
-        }
-    check(false, "somewhere the casino fits");
-    return {};
-}
-
-int add_guest(World& world, const char* race) {
-    Guest who;
-    who.race = race;
-    who.needs.fill(kNeedMost);
-    who.needs[kFun] = 100;
-    who.needs[kDrunkness] = 0;
-    who.at = {{world.span(Deck::kSub).first_cell() + 14, 20}};
-    world.add_peep(who);
-    return world.peeps().back().number;
-}
-
-template <class Done>
-bool step_until(World& world, int rounds, Done done) {
-    for (int i = 0; i < rounds && !done(); ++i)
-        world.energy.stored = std::max(world.energy.stored, 100000), world.step();
-    return done();
-}
-
 // A station with a casino and nobody in it.
-struct Hall {
-    StationPlay play;
-    World& world;
-    size_t index = 0;
-
-    explicit Hall(const std::string& game_dir, int quarter_turns = 0)
-        : play(game_dir + "/app", 7, false, "English", 3u), world(play.world) {
-        world.lock(Deck::kMid, false);
-        world.energy.stored = 200000;
-        const RoomPlacement plan = planned(world, quarter_turns);
-        world.add_room(plan, room_footprint(plan));
-        index = world.rooms().size() - 1;
-        play.deck = Deck::kMid;
+struct Hall : MidDeckRoom {
+    explicit Hall(const std::string& game_dir, int quarter_turns = 0) : MidDeckRoom(game_dir, "casino", quarter_turns) {
         look(200, 2700);
     }
-    void look(int yaw, float away) {
-        play.camera.yaw = yaw, play.camera.pitch = 330;
-        const Vec3 ahead = play.camera.forward();
-        play.camera.position = {(room().at.x + room().size.along / 2.0f) * 256.0f - ahead.x * away,
-                                (room().at.y + room().size.across / 2.0f) * 256.0f - ahead.y * away,
-                                -250 - ahead.z * away};
-    }
-    const Room& room() const { return world.rooms()[index]; }
+    void look(int yaw, float away) { MidDeckRoom::look(yaw, 330, 250, away); }
     const Casino& wheel() const { return room().casino; }
-    bool visits(int number) const {
-        const Peep* p = world.peep(number);
-        return p && p->job == Peep::Job::kUse && p->target == static_cast<int>(index);
-    }
     bool is_at(int number, Peep::AtRoulesse act) const {
         return visits(number) && world.peep(number)->act == act &&
                world.peep(number)->busy >= world.walk_in(*world.peep(number));
     }
 };
-
-Image picture_of(const std::string& game_dir, StationPlay& play, double fraction) {
-    const auto copy = StationPlay::load(game_dir + "/app", play.save());
-    copy->set_layout(make_layout(640, 480, 0, true, false));
-    copy->deck = Deck::kMid;
-    copy->camera = play.camera;
-    Image picture(kSceneWidth, kSceneHeight);
-    draw_scene(copy->view((copy->world.round() + fraction) / World::kRoundsPerSecond, false).triangles, picture);
-    return picture;
-}
-
-void shot(const std::string& game_dir, StationPlay& play, const std::string& name) {
-    if (shots_folder()) keep_shot(name, picture_of(game_dir, play, 0.5));
-}
 
 }  // namespace
 
@@ -114,13 +45,9 @@ RE_TEST_DATA(a_casino_is_bought_built_and_played) {
     const auto sold = world.products();
     check(std::any_of(sold.begin(), sold.end(), [](const Product& p) { return p.content == "casino"; }),
           "the factory makes crates of it once it is known");
-    const RoomPlacement plan = planned(world);
+    const RoomPlacement plan = planned(world, "casino");
     check(room_footprint(plan).along == 8 && room_footprint(plan).across == 9, "eight cells wide and nine deep");
-    for (int i = 0; i < 4; ++i) {
-        world.buffer.push_back({"scutter_crate", "1", 0, 0, Deck::kSub, 0});
-        check(world.unpack(world.buffer.size() - 1, world.span(Deck::kSub).first_cell() + 6 + i, 16, Deck::kSub, 0),
-              "a scuzzer");
-    }
+    add_scuzzers(world);
     world.buffer.push_back({"hard_plan_crate", "casino", 0, 0, Deck::kSub, 0});
     check(world.unpack(world.buffer.size() - 1, plan.x, plan.y, plan.deck, plan.quarter_turns), "it is set down");
     const size_t index = world.rooms().size() - 1;
