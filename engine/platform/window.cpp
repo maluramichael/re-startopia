@@ -304,6 +304,58 @@ LRESULT CALLBACK Window::proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
 }
 
+// A move of the mouse or a press or release of its left button.
+void Window::mouse(UINT msg, LPARAM lp) {
+    if (msg == WM_LBUTTONDOWN) armed_ = true;
+    if (msg == WM_LBUTTONUP) ReleaseCapture();
+    if (!input_) return;
+    const auto kind = msg == WM_MOUSEMOVE     ? Input::Kind::kMove
+                      : msg == WM_LBUTTONDOWN ? Input::Kind::kPress
+                                              : Input::Kind::kRelease;
+    if (kind == Input::Kind::kPress) SetCapture(hwnd_);
+    input_({kind, static_cast<short>(LOWORD(lp)), static_cast<short>(HIWORD(lp))});
+}
+
+void Window::key_down(WPARAM wp, LPARAM lp) {
+    if (wp == VK_ESCAPE) {
+        if (input_)
+            input_({Input::Kind::kEscape, 0, 0, 0, 0, keys::kEscape, (lp & (1 << 30)) != 0});
+        else
+            DestroyWindow(hwnd_);
+    } else if (input_) {
+        input_(
+            {Input::Kind::kKey, 0, 0, 0, 0, static_cast<int>(wp), (lp & (1 << 30)) != 0, GetKeyState(VK_CONTROL) < 0});
+    }
+}
+
+// false: for the window's own handling.
+bool Window::system_key_down(WPARAM wp, LPARAM lp) {
+    if (wp == VK_F10) {
+        if (input_) input_({Input::Kind::kKey, 0, 0, 0, 0, keys::kF10, (lp & (1 << 30)) != 0});
+        return true;
+    }
+    // Alt+Enter, once however long it is held (bit 29: Alt, bit 30: repeated).
+    if (wp != VK_RETURN || !(lp & (1 << 29))) return false;
+    if (!(lp & (1 << 30))) {
+        if (mode_ == WindowMode::kWindowed)
+            set_mode(full_, full_width_, full_height_);
+        else
+            set_mode(WindowMode::kWindowed, 0, 0);
+        if (changed_) changed_();
+    }
+    return true;
+}
+
+void Window::activate_app(bool active) {
+    if (!active) {
+        release_mouse();
+        restore_display();
+        ShowWindow(hwnd_, SW_MINIMIZE);
+    } else {
+        PostMessageA(hwnd_, kEnterFullscreen, 0, 0);
+    }
+}
+
 LRESULT Window::handle(UINT msg, WPARAM wp, LPARAM lp) {
     const HWND hwnd = hwnd_;
     switch (msg) {
@@ -316,15 +368,7 @@ LRESULT Window::handle(UINT msg, WPARAM wp, LPARAM lp) {
         case WM_MOUSEMOVE:
         case WM_LBUTTONDOWN:
         case WM_LBUTTONUP:
-            if (msg == WM_LBUTTONDOWN) armed_ = true;
-            if (msg == WM_LBUTTONUP) ReleaseCapture();
-            if (input_) {
-                const auto kind = msg == WM_MOUSEMOVE     ? Input::Kind::kMove
-                                  : msg == WM_LBUTTONDOWN ? Input::Kind::kPress
-                                                          : Input::Kind::kRelease;
-                if (kind == Input::Kind::kPress) SetCapture(hwnd);
-                input_({kind, static_cast<short>(LOWORD(lp)), static_cast<short>(HIWORD(lp))});
-            }
+            mouse(msg, lp);
             return 0;
         case WM_RBUTTONDOWN:
             armed_ = true;
@@ -351,15 +395,7 @@ LRESULT Window::handle(UINT msg, WPARAM wp, LPARAM lp) {
             }
             return DefWindowProcA(hwnd, msg, wp, lp);
         case WM_KEYDOWN:
-            if (wp == VK_ESCAPE) {
-                if (input_)
-                    input_({Input::Kind::kEscape, 0, 0, 0, 0, keys::kEscape, (lp & (1 << 30)) != 0});
-                else
-                    DestroyWindow(hwnd);
-            } else if (input_) {
-                input_({Input::Kind::kKey, 0, 0, 0, 0, static_cast<int>(wp), (lp & (1 << 30)) != 0,
-                        GetKeyState(VK_CONTROL) < 0});
-            }
+            key_down(wp, lp);
             return 0;
         case WM_KEYUP:
             if (input_) input_({Input::Kind::kKeyUp, 0, 0, 0, 0, static_cast<int>(wp)});
@@ -370,22 +406,7 @@ LRESULT Window::handle(UINT msg, WPARAM wp, LPARAM lp) {
             if (input_) input_({Input::Kind::kKeyUp, 0, 0, 0, 0, keys::kF10});
             return 0;
         case WM_SYSKEYDOWN:
-            if (wp == VK_F10) {
-                if (input_) input_({Input::Kind::kKey, 0, 0, 0, 0, keys::kF10, (lp & (1 << 30)) != 0});
-                return 0;
-            }
-            // Alt+Enter, once however long it is held (bit 29: Alt, bit 30: repeated).
-            if (wp == VK_RETURN && (lp & (1 << 29))) {
-                if (!(lp & (1 << 30))) {
-                    if (mode_ == WindowMode::kWindowed)
-                        set_mode(full_, full_width_, full_height_);
-                    else
-                        set_mode(WindowMode::kWindowed, 0, 0);
-                    if (changed_) changed_();
-                }
-                return 0;
-            }
-            return DefWindowProcA(hwnd, msg, wp, lp);
+            return system_key_down(wp, lp) ? 0 : DefWindowProcA(hwnd, msg, wp, lp);
         case WM_SYSCHAR:
             return wp == VK_RETURN ? 0 : DefWindowProcA(hwnd, msg, wp, lp);  // no beep
         case WM_ACTIVATE:
@@ -398,15 +419,7 @@ LRESULT Window::handle(UINT msg, WPARAM wp, LPARAM lp) {
             return DefWindowProcA(hwnd, msg, wp, lp);
         case WM_ACTIVATEAPP:
             // Full screen gives the desktop back while another program is in front.
-            if (mode_ == WindowMode::kFullscreen && !background_) {
-                if (!wp) {
-                    release_mouse();
-                    restore_display();
-                    ShowWindow(hwnd, SW_MINIMIZE);
-                } else {
-                    PostMessageA(hwnd, kEnterFullscreen, 0, 0);
-                }
-            }
+            if (mode_ == WindowMode::kFullscreen && !background_) activate_app(wp != 0);
             return 0;
         case kEnterFullscreen:
             if (mode_ == WindowMode::kFullscreen) {

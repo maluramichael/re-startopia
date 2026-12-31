@@ -134,6 +134,10 @@ private:
 #ifdef _WIN32
     static LRESULT CALLBACK proc(HWND, UINT, WPARAM, LPARAM);
     LRESULT handle(UINT msg, WPARAM wp, LPARAM lp);
+    void mouse(UINT msg, LPARAM lp);
+    void key_down(WPARAM wp, LPARAM lp);
+    bool system_key_down(WPARAM wp, LPARAM lp);
+    void activate_app(bool active);
     void release_mouse();
     void restore_display();
     void rethrow();
