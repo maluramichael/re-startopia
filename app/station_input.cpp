@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "world/hand_parts.h"
 #include "world/projection.h"
 
 namespace startopia {
@@ -126,7 +127,7 @@ void StationPlay::cancel() {
     if (panel.cancel(script, layout_.ui_x(mouse_x_), layout_.ui_y(mouse_y_))) return;
     if (on_bio_deck()) {
         if (panel.over_hud(layout_.ui_x(mouse_x_), layout_.ui_y(mouse_y_))) return;
-        if (hand.bio_door_press(shown_, world)) return;
+        if (hand.bio_door_press(world, bio_door_at(mouse_x_, mouse_y_))) return;
         // With a tool out the right button lowers, with both buttons it smooths the land.
         if (panel.brush().tool) {
             brushing_ = true;
@@ -134,13 +135,8 @@ void StationPlay::cancel() {
             return;
         }
         // Else a plant under the pointer is marked for harvest, or no longer (the exe, 0x5229B0).
-        // ponytail: the pointer finds a plant by its foot or the middle of its height, not by its leaves.
-        const int plant = bio_pointed(world.plants().size() * 2, [&](size_t i) -> std::optional<Vec3> {
-            const Plant& p = world.plants()[i / 2];
-            const float tall = (p.type & 1) || p.type >= 18 ? 150.0f : 800.0f;
-            return Vec3{(p.x + 0.5f) * kCellSize, (p.y + 0.5f) * kCellSize, i % 2 ? -tall * p.size / 2 : 0};
-        });
-        if (plant >= 0) world.mark_harvest(static_cast<size_t>(plant / 2));
+        if (const int plant = plant_near(mouse_x_, mouse_y_); plant >= 0)
+            world.mark_harvest(static_cast<size_t>(plant));
         return;
     }
     if (hand.peep() < 0 && roster.over()) {
@@ -171,7 +167,57 @@ void StationPlay::tell_script() {
     script.cursor(hand.cursor(world));
 }
 
-int StationPlay::bio_pointed(size_t count, const std::function<std::optional<Vec3>(size_t)>& place) const {
+// What a plant measures from its foot to its top.
+static float plant_height(const Plant& p) {
+    return ((p.type & 1) || p.type >= 18 ? 150.0f : 800.0f) * p.size;
+}
+
+// ponytail: the pointer finds a plant by its foot or the middle of its height, not by its leaves.
+int StationPlay::plant_near(int x, int y) const {
+    const int found = bio_near(x, y, world.plants().size() * 2, [&](size_t i) -> std::optional<Vec3> {
+        const Plant& p = world.plants()[i / 2];
+        return Vec3{(p.x + 0.5f) * kCellSize, (p.y + 0.5f) * kCellSize, i % 2 ? -plant_height(p) / 2 : 0};
+    });
+    return found < 0 ? -1 : found / 2;
+}
+
+const Exterior& StationPlay::bio_view() const {
+    if (!bio_view_) bio_view_ = std::make_unique<Exterior>(game_dir_, start);
+    return *bio_view_;
+}
+
+std::optional<int> StationPlay::bio_door_at(int x, int y) const {
+    const int scene_x = layout_.scene_x(x), scene_y = layout_.scene_y(y);
+    const Span& own = world.span(Deck::kBio);
+    std::optional<float> door;
+    int behind = 0;
+    for (const bool upper : {false, true}) {
+        const float along = static_cast<float>(upper ? own.end_cell() : own.first_cell()) * kCellSize;
+        const std::optional<float> distance = bio_view().door_distance(shown_, scene_x, scene_y, along, upper);
+        if (distance && (!door || *distance < *door)) door = distance, behind = upper ? own.end() : own.first - 1;
+    }
+    if (!door) return std::nullopt;
+    if (const std::optional<Vec3> land = land_under(scene_x, scene_y); land && distance_ahead(shown_, *land) < *door)
+        return std::nullopt;
+    const int plant = plant_near(x, y);
+    if (plant < 0) return behind;
+    const Plant& p = world.plants()[static_cast<size_t>(plant)];
+    Vec3 foot{(p.x + 0.5f) * kCellSize, (p.y + 0.5f) * kCellSize, 0};
+    foot.z = -ground_height(world.land(), foot.x, foot.y);
+    const float ahead = distance_ahead(shown_, foot);
+    const auto low = screen_of(shown_, foot), high = screen_of(shown_, {foot.x, foot.y, foot.z - plant_height(p)});
+    if (!low || !high || ahead >= *door) return behind;
+    // assumption: before a door a plant is hit within a quarter of its height around its middle line, at least so many
+    // design pixels, so that the door beside it can be hit as well. The original goes by the leaves.
+    constexpr float kLeast = 8;
+    const float reach = std::max(kLeast, Camera::kFocal * plant_height(p) / 4 / ahead);
+    const float dx = static_cast<float>((*high)[0] - (*low)[0]), dy = static_cast<float>((*high)[1] - (*low)[1]);
+    const float px = static_cast<float>(scene_x - (*low)[0]), py = static_cast<float>(scene_y - (*low)[1]);
+    const float up = std::max(0.0f, std::min(1.0f, (px * dx + py * dy) / std::max(1.0f, dx * dx + dy * dy)));
+    return std::hypot(px - dx * up, py - dy * up) <= reach ? std::nullopt : std::optional<int>(behind);
+}
+
+int StationPlay::bio_near(int x, int y, size_t count, const std::function<std::optional<Vec3>(size_t)>& place) const {
     constexpr int kReach = 30;  // design pixels
     int found = -1, nearest = kReach * kReach + 1;
     for (size_t i = 0; i < count; ++i) {
@@ -180,24 +226,29 @@ int StationPlay::bio_pointed(size_t count, const std::function<std::optional<Vec
         at->z -= ground_height(world.land(), at->x, at->y);
         const auto seen = screen_of(shown_, *at);
         if (!seen) continue;
-        const int dx = (*seen)[0] - layout_.scene_x(mouse_x_), dy = (*seen)[1] - layout_.scene_y(mouse_y_);
+        const int dx = (*seen)[0] - layout_.scene_x(x), dy = (*seen)[1] - layout_.scene_y(y);
         if (dx * dx + dy * dy < nearest) nearest = dx * dx + dy * dy, found = static_cast<int>(i);
     }
     return found;
 }
 
-// The spot of the land under the pointer: the ray meets the floor, then the land's height there, a few times over.
-void StationPlay::paint(uint8_t command) {
-    const int x = layout_.scene_x(mouse_x_), y = layout_.scene_y(mouse_y_);
+// The ray meets the floor, then the land's height there, a few times over.
+std::optional<Vec3> StationPlay::land_under(int x, int y) const {
     float height = 0;
+    std::optional<Vec3> at;
     for (int tries = 0; tries < 4; ++tries) {
-        const std::optional<Vec3> at = pick(shown_, x, y, height);
-        if (!at) return;
-        const int column = static_cast<int>(std::floor(at->x / 256)), row = static_cast<int>(std::floor(at->y / 256));
-        if (row < 0 || row >= kLandRows - 1) return;
+        at = pick(shown_, x, y, height);
+        if (!at) return std::nullopt;
+        const int column = cell_of(at->x), row = cell_of(at->y);
+        if (row < 0 || row >= kLandRows - 1) return std::nullopt;
         height = kLandRise * world.land().at(column, row).height;
-        if (tries == 3) world.land().command(column & (kLandColumns - 1), row, command);
     }
+    return at;
+}
+
+void StationPlay::paint(uint8_t command) {
+    const std::optional<Vec3> at = land_under(layout_.scene_x(mouse_x_), layout_.scene_y(mouse_y_));
+    if (at) world.land().command(cell_of(at->x) & (kLandColumns - 1), cell_of(at->y), command);
 }
 
 void StationPlay::show(Deck wanted) {

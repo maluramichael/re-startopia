@@ -27,6 +27,13 @@ RasterVertex project(const ViewCorner& c) {
     return out;
 }
 
+// From the eye to a point of the grid, on the ring.
+Vec3 from_eye(const Camera& camera, const Vec3& grid) {
+    const Vec3 eye = camera.position;
+    const float angle = (grid.x - eye.x) / kRingRadius, radius = kRingRadius + grid.z;
+    return {radius * std::sin(angle), grid.y - eye.y, radius * std::cos(angle) - (eye.z + kRingRadius)};
+}
+
 }  // namespace
 
 std::optional<Vec3> pick(const Camera& camera, int x, int y, float height) {
@@ -45,13 +52,25 @@ std::optional<Vec3> pick(const Camera& camera, int x, int y, float height) {
 }
 
 std::optional<std::array<int, 2>> screen_of(const Camera& camera, const Vec3& grid) {
-    const Vec3 eye = camera.position;
-    const float angle = (grid.x - eye.x) / kRingRadius, radius = kRingRadius + grid.z;
-    const Vec3 to{radius * std::sin(angle), grid.y - eye.y, radius * std::cos(angle) - (eye.z + kRingRadius)};
+    const Vec3 to = from_eye(camera, grid);
     const float depth = dot(to, camera.forward());
     if (depth <= 1) return std::nullopt;
     return std::array<int, 2>{static_cast<int>(kSceneWidth / 2.0f + Camera::kFocal * dot(to, camera.right()) / depth),
                               static_cast<int>(kSceneHeight / 2.0f + Camera::kFocal * dot(to, camera.down()) / depth)};
+}
+
+float distance_ahead(const Camera& camera, const Vec3& grid) {
+    return dot(from_eye(camera, grid), camera.forward());
+}
+
+std::optional<float> depth_at(const Triangle& triangle, float x, float y) {
+    const RasterVertex* v = triangle.v;
+    const float area = (v[1].x - v[0].x) * (v[2].y - v[0].y) - (v[2].x - v[0].x) * (v[1].y - v[0].y);
+    const float b0 = ((v[1].x - x) * (v[2].y - y) - (v[2].x - x) * (v[1].y - y)) / area;
+    const float b1 = ((v[2].x - x) * (v[0].y - y) - (v[0].x - x) * (v[2].y - y)) / area;
+    const float b2 = 1 - b0 - b1;
+    if (b0 < 0 || b1 < 0 || b2 < 0) return std::nullopt;
+    return v[0].depth * b0 + v[1].depth * b1 + v[2].depth * b2;
 }
 
 Vec3 bend(const Vec3& p, float origin) {

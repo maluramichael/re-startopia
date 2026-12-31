@@ -5,7 +5,6 @@
 #pragma once
 #include <functional>
 #include <optional>
-#include <set>
 #include <string>
 #include <vector>
 
@@ -86,6 +85,8 @@ private:
     // Right-clicks the bulkhead at that end of the station, or presses the button it brought up.
     bool expand_farm(const StationPlay& play);
     bool at_bulkhead(const StationPlay& play, int side, Lock what);
+    // Where a click on the bio deck reaches the bulkhead before that segment.
+    static std::optional<Point> find_bio_door(const StationPlay& play, int behind);
     // Mission 6, on the bio deck: brushes the land hot and wet and marks the food plants, a few clicks at a time.
     // false if nothing is to be done there now.
     bool tend(const StationPlay& play);
@@ -119,8 +120,6 @@ private:
     bool speaking_ = false;
     // The clicks left of the visit to the bio deck, and the round from which the next one is due.
     int bio_clicks_ = 0, next_bio_ = 0;
-    int aimed_ = -1;        // the cell of the plant the last harvest click was for
-    std::set<int> hidden_;  // cells of plants a click does not mark: the bulkhead's door is before them
 };
 
 }  // namespace startopia

@@ -48,8 +48,9 @@ public:
     // peep the alien panel, on a standing room of free size its window, on a closed bulkhead the button that opens it,
     // once the script offers that. A second one closes that. Anywhere else: cancel().
     void menu_press(const Camera& camera, const World& world);
-    // The right button on the bio deck: true if it was on a closed bulkhead, whose button came up, or closed one.
-    bool bio_door_press(const Camera& camera, const World& world);
+    // The right button on the bio deck. behind: the segment behind the bulkhead under the pointer, if it is on one.
+    // true if that one's buttons came up, or if it closed those that were up.
+    bool bio_door_press(const World& world, std::optional<int> behind);
     void draw_door(const World& world, std::vector<Layer>& out);  // the buttons of that bulkhead
     void show_peep(const World& world, int number);               // the alien panel for that peep
     // The deck in view: that is where things are put and picked. Closes what belongs to the deck left behind.
@@ -197,8 +198,8 @@ private:
                          uint32_t colour, uint32_t back);
     const Image& art(const std::string& file);
     std::string crate_name(const PortablePlacement& crate);  // what it holds
-    // The button of the bulkhead the cell x is at, the player's own last `edge` cells counting as it.
-    bool open_door(const World& world, int x, int edge);
+    // The buttons of the bulkhead before that segment, if it offers any.
+    bool open_door(const World& world, std::optional<int> behind);
     void draw_window(const World& world, std::vector<Layer>& out);
     void draw_factory(const World& world, std::vector<Layer>& out);
     // A row of a list: the name to the left, the price or count to the right.

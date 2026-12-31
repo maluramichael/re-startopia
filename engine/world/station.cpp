@@ -713,15 +713,9 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
         const size_t first = out.size();
         clip_and_project(c, t.texture, out, t.blend);
         for (size_t i = first; aim && !t.blend && i < out.size(); ++i) {
-            const RasterVertex* v = out[i].v;
-            const float area = (v[1].x - v[0].x) * (v[2].y - v[0].y) - (v[2].x - v[0].x) * (v[1].y - v[0].y);
-            const float b0 = ((v[1].x - aim->x) * (v[2].y - aim->y) - (v[2].x - aim->x) * (v[1].y - aim->y)) / area;
-            const float b1 = ((v[2].x - aim->x) * (v[0].y - aim->y) - (v[0].x - aim->x) * (v[2].y - aim->y)) / area;
-            const float b2 = 1 - b0 - b1;
-            if (b0 < 0 || b1 < 0 || b2 < 0) continue;
-            const float depth = v[0].depth * b0 + v[1].depth * b1 + v[2].depth * b2;
-            if (depth <= nearest) continue;
-            nearest = depth;
+            const std::optional<float> depth = depth_at(out[i], aim->x, aim->y);
+            if (!depth || *depth <= nearest) continue;
+            nearest = *depth;
             found = t.thing;
         }
     };

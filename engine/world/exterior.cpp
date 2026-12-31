@@ -103,6 +103,8 @@ struct Exterior::Parts {
     // deck. The original draws them only in segments without an owner, where it draws no land (0x6A7FA2).
     // ponytail: here all sixteen segments have land, so it is one or the other for the whole ring.
     std::vector<Face3> floor;
+    // What a click hits of a bulkhead at x = 0: the one at the lower end of a station and the one at the upper.
+    std::array<std::vector<Face3>, 2> door;
     std::vector<Face3> hub;       // counted from the ring's centre
     std::vector<Face3> stars;     // counted from the camera, the far ones first
     std::vector<Planet> planets;  // in front of the stars
@@ -187,22 +189,26 @@ Exterior::Exterior(const std::string& game_dir, const MissionStart& start) {
         const auto seen = pictures(torus, mesh, blend);
         const bool lock = mesh.name == "lock" || mesh.name == "red", lamp = mesh.name == "red";
         // side 1 is the same door turned half around.
-        const auto door = [&](float boundary, float side) {
+        const auto door = [&](float boundary, float side, std::vector<Face3>& solid) {
             emit(
                 mesh, seen, blend, lamp ? nullptr : &kOutside,
                 [&](const Vec3& p) {
                     return Vec3{boundary + side * ((p.x - low) * stretch + kDoorAlong), side * p.y * kAcross + kMiddle,
                                 p.z};
                 },
-                [&](const Vec3& n, const Vec3& p) { return bent_normal({side * n.x, side * n.y, n.z}, p.x); },
-                parts->hull, parts->hull_glass);
+                [&](const Vec3& n, const Vec3& p) { return bent_normal({side * n.x, side * n.y, n.z}, p.x); }, solid,
+                parts->hull_glass);
         };
         if (lock) {
             // The two lock panels of the player's segment.
-            door(kSegmentLength, 1);
-            door(0, -1);
+            door(kSegmentLength, 1, parts->hull);
+            door(0, -1, parts->hull);
+            door(0, -1, parts->door[0]);
+            door(0, 1, parts->door[1]);
         } else {
-            for (int segment = 0; segment < kSegments; ++segment) door(segment * kSegmentLength, 1);
+            for (int segment = 0; segment < kSegments; ++segment) door(segment * kSegmentLength, 1, parts->hull);
+            if (mesh.name.rfind("fan", 0) == 0)
+                for (std::vector<Face3>& faces : parts->door) door(0, 1, faces);
         }
     }
 
@@ -258,6 +264,24 @@ Exterior::Exterior(const std::string& game_dir, const MissionStart& start) {
     parts->warm_bed = &load_texture(parts->textures, data, data + "soils/underwater/", "notcold.tga");
     parts->water = &load_texture(parts->textures, data, data, "water.tga");
     parts_ = std::move(parts);
+}
+
+std::optional<float> Exterior::door_distance(const Camera& camera, int x, int y, float along, bool upper) const {
+    const Vec3 right = camera.right(), down = camera.down(), forward = camera.forward(), eye = camera.position;
+    std::vector<Triangle> seen;
+    for (const Face3& face : parts_->door[upper]) {
+        ViewCorner c[3];
+        for (int i = 0; i < 3; ++i) {
+            const Vec3& p = face.c[i].p;
+            const Vec3 b = bend({p.x + along, p.y, p.z}, eye.x), d{b.x, b.y - eye.y, b.z - eye.z};
+            c[i] = {{dot(d, right), dot(d, down), dot(d, forward)}, 0, 0, {}};
+        }
+        clip_and_project(c, face.texture, seen);
+    }
+    float nearest = 0;
+    for (const Triangle& t : seen)
+        nearest = std::max(nearest, depth_at(t, static_cast<float>(x), static_cast<float>(y)).value_or(0));
+    return nearest > 0 ? std::optional<float>(1 / nearest) : std::nullopt;
 }
 
 std::vector<Triangle> Exterior::view(const Camera& camera, double seconds, const Land* land) const {

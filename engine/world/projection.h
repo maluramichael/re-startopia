@@ -47,6 +47,10 @@ void clip_and_project(const ViewCorner (&c)[3], const Image* picture, std::vecto
 std::optional<Vec3> pick(const Camera& camera, int x, int y, float height = 0);
 // pick() the other way round: the design pixel a point of the grid (z: minus its height) shows at. Nothing behind.
 std::optional<std::array<int, 2>> screen_of(const Camera& camera, const Vec3& grid);
+// How far along the camera's view a point of the grid lies.
+float distance_ahead(const Camera& camera, const Vec3& grid);
+// The depth (RasterVertex::depth) of a projected triangle at a design pixel, nothing beside it.
+std::optional<float> depth_at(const Triangle& triangle, float x, float y);
 
 // Beside the model, else one of the textures all models share in data/. Read once.
 const Image& load_texture(std::map<std::string, Image>& textures, const std::string& data, const std::string& folder,

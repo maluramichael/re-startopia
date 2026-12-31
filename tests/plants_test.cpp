@@ -217,6 +217,63 @@ RE_TEST_DATA(plants_in_the_picture) {
     }
 }
 
+// A ripe plant before a bulkhead takes the right button, although the floor behind the pointer lies past the bulkhead,
+// and the leaves beside it still bring up the button that opens it.
+RE_TEST_DATA(plants_before_a_bulkhead_are_marked) {
+    StationPlay play(game_dir + "/app", 1, false, "English", 28u);
+    play.set_layout(make_layout(640, 480, 0, true, false));
+    World& world = play.world;
+    world.lock(Deck::kBio, false);
+    play.deck = Deck::kBio;
+    const Span& own = world.span(Deck::kBio);
+    world.offer_segment(own.end());
+    check(!world.locks(Deck::kBio, own.end()).empty(), "the segment behind is offered");
+    play.camera.use_bio_limits(true);
+    play.camera.position = {static_cast<float>(own.end_cell() - 10) * kCellSize, 16.5f * kCellSize, -700};
+    play.camera.yaw = 1536, play.camera.pitch = 60;
+    const int x = own.end_cell() - 2;
+    for (int y = 13; y <= 19 && world.plants().empty(); ++y)
+        for (int type = 0; type < 18 && world.plants().empty(); type += 2)  // the trees
+            if (world.plant_growth(type, x, y) > 0) world.sow(type, x, y);
+    check(!world.plants().empty(), "a tree is sown");
+    for (int i = 0; i < 12000 && !world.plants().empty() && world.plants()[0].size < world.plants()[0].full; ++i)
+        world.step();
+    if (world.plants().empty()) return check(false, "it lives");
+    const Plant plant = world.plants()[0];
+    const Frame frame = play.view(0, false);
+    if (shots_folder()) {
+        Image picture(kSceneWidth, kSceneHeight);
+        draw_scene(frame.triangles, picture);
+        keep_shot("plant_before_bulkhead", picture);
+    }
+    const Vec3 foot{(plant.x + 0.5f) * kCellSize, (plant.y + 0.5f) * kCellSize,
+                    -ground_height(world.land(), (plant.x + 0.5f) * kCellSize, (plant.y + 0.5f) * kCellSize)};
+    const auto on = screen_of(play.seen(), {foot.x, foot.y, foot.z - 400 * plant.size});  // half its height
+    if (!on) return check(false, "it is in view");
+    const std::optional<Vec3> floor = pick(play.seen(), (*on)[0], (*on)[1]);
+    check(floor && floor->x >= static_cast<float>(own.end_cell()) * kCellSize, "the floor behind it is past the door");
+    const auto cancel_at = [&](int px, int py) {
+        play.point(px, py);
+        play.cancel();
+        play.release_cancel();
+    };
+    cancel_at((*on)[0], (*on)[1]);
+    check(world.plants()[0].harvest && !play.hand.door_button(), "the right button on the plant marks it");
+    // As high on the leaves, well beside the plant.
+    const auto beside = screen_of(play.seen(), {foot.x + 2 * kCellSize, foot.y + 5 * kCellSize, -900});
+    if (!beside) return check(false, "the leaves are in view");
+    cancel_at((*beside)[0], (*beside)[1]);
+    check(play.hand.door_button().has_value(), "the right button on the door brings up its button");
+    check(world.plants()[0].harvest, "and leaves the plant marked");
+    cancel_at((*on)[0], (*on)[1]);
+    check(!play.hand.door_button(), "the next one closes it");
+    // The land before the door is no door.
+    const auto ground = screen_of(play.seen(), {foot.x - 3 * kCellSize, foot.y + 4 * kCellSize, 0});
+    if (!ground) return check(false, "the land is in view");
+    cancel_at((*ground)[0], (*ground)[1]);
+    check(!play.hand.door_button(), "the land brings up nothing");
+}
+
 namespace {
 
 // A visitor who wants nothing a room has, only some fun.

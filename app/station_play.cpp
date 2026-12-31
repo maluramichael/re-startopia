@@ -171,7 +171,6 @@ Frame StationPlay::view(double seconds, bool opening) {
     Frame out;
     out.scale = layout_.scale, out.x = layout_.x, out.y = layout_.y;
     const bool bio = on_bio_deck();
-    if (bio && !bio_view_) bio_view_ = std::make_unique<Exterior>(game_dir_, start);
     if (!exterior && !bio && !panel.end_shown()) {
         roster.draw(world, out.layers);
         hand.draw(world, out.layers);
@@ -183,7 +182,7 @@ Frame StationPlay::view(double seconds, bool opening) {
     if (exterior) {
         out.triangles = exterior->view(shown_, seconds);
     } else if (bio) {
-        out.triangles = bio_view_->view(shown_, seconds, &world.land());
+        out.triangles = bio_view().view(shown_, seconds, &world.land());
         // What stands on the land: plants, crates and whoever is there.
         const double into = seconds * World::kRoundsPerSecond - world.round();
         const float share = static_cast<float>(std::max(0.0, std::min(1.0, into)));

@@ -2,6 +2,7 @@
 // in the middle of the ring and space around it (docs/engine/station.md, Exterior).
 #pragma once
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -32,6 +33,11 @@ public:
     // space, then the station, then what is see-through. The textures live as long as this object.
     // land: the bio deck's ground and water inside the hull, nullptr to leave it out.
     std::vector<Triangle> view(const Camera& camera, double seconds = 0, const Land* land = nullptr) const;
+
+    // How far ahead of the camera the bulkhead at x (grid units) is drawn at a design pixel, nothing beside it. As in
+    // the original only its leaves and its lock panel count, not the ramp (exe 0x5EA320). upper: the bulkhead at the
+    // upper end of a station, whose lock panel stands before it, else at the lower end.
+    std::optional<float> door_distance(const Camera& camera, int x, int y, float along, bool upper) const;
 
 private:
     struct Parts;

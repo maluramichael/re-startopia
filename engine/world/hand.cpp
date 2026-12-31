@@ -359,27 +359,26 @@ void Hand::menu_press(const Camera& camera, const World& world) {
             if (room->built()) actions_.push_back("findroom " + room->at.type);
             return;
         }
-        if (!room && open_door(world, cell_of(at->x), 1)) return;
+        // The bulkhead's row of cells belongs to it.
+        const Span& own = world.span(deck_);
+        const int x = cell_of(at->x);
+        const std::optional<int> behind = x >= own.end_cell() - 1    ? std::optional<int>(own.end())
+                                          : x < own.first_cell() + 1 ? std::optional<int>(own.first - 1)
+                                                                     : std::nullopt;
+        if (!room && open_door(world, behind)) return;
     }
     cancel(world);
 }
 
-bool Hand::open_door(const World& world, int x, int edge) {
-    const Span& own = world.span(deck_);
-    const std::optional<int> behind = x >= own.end_cell() - edge    ? std::optional<int>(own.end())
-                                      : x < own.first_cell() + edge ? std::optional<int>(own.first - 1)
-                                                                    : std::nullopt;
+bool Hand::open_door(const World& world, std::optional<int> behind) {
     if (!behind || world.locks(deck_, *behind).empty()) return false;
     door_ = behind;
     return true;
 }
 
-// ponytail: the pointer is on the wall where its ray meets the floor behind it; hit the door's mesh if that is not
-// enough.
-bool Hand::bio_door_press(const Camera& camera, const World& world) {
+bool Hand::bio_door_press(const World& world, std::optional<int> behind) {
     if (door_) return door_.reset(), true;
-    const std::optional<Vec3> at = pick(camera, x_, y_);
-    return at && open_door(world, cell_of(at->x), 0);
+    return open_door(world, behind);
 }
 
 std::optional<Rect> Hand::door_button() const {

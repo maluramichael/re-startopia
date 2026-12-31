@@ -60,6 +60,9 @@ struct StationPlay {
     void press();
     void release() { left_down_ = false, brushing_ &= right_down_, panel.release(); }
     void cancel();  // the right button goes down
+    // On the bio deck the segment behind the own bulkhead at a window pixel, if nothing stands before it there: the
+    // original takes what is drawn nearest of doors, land and plants (exe 0x6A7DF0).
+    std::optional<int> bio_door_at(int x, int y) const;
     void release_cancel() { right_down_ = false, brushing_ &= left_down_; }
     // What the held buttons brush now, if a press began a stroke on the land: run() paints it every tick, as the
     // original does every interface tick (exe 0x521C10 and 0x51F060).
@@ -151,7 +154,13 @@ private:
     void paint(uint8_t command);
     // The nearest to the pointer of so many things of the bio deck; place(i): where one is, z above the land, nothing
     // if it is not there. -1: none is near.
-    int bio_pointed(size_t count, const std::function<std::optional<Vec3>(size_t)>& place) const;
+    int bio_pointed(size_t count, const std::function<std::optional<Vec3>(size_t)>& place) const {
+        return bio_near(mouse_x_, mouse_y_, count, place);
+    }
+    int bio_near(int x, int y, size_t count, const std::function<std::optional<Vec3>(size_t)>& place) const;
+    int plant_near(int x, int y) const;                  // likewise of the plants, at a window pixel
+    std::optional<Vec3> land_under(int x, int y) const;  // where the bio deck's land is at a design pixel
+    const Exterior& bio_view() const;                    // made when it is first needed
     // The bio deck: the station from the inside of its hull with the land in it.
     bool on_bio_deck() const { return deck == Deck::kBio && !exterior; }
     // What the player did with the Hand, and the state of its cursor: tutorials wait for both.
@@ -160,11 +169,11 @@ private:
     void archive(Archive& a);
 
     std::string game_dir_;
-    std::unique_ptr<Exterior> bio_view_;  // made when the bio deck is first shown
-    int drawn_ = 0;                       // the world's revision the scene shows
-    bool docked_ = false;                 // and whether with a merchant's ship in the dock
-    Deck built_ = Deck::kSub;             // the deck the scene was built for
-    bool stale_ = false;                  // redraw() was called since the scene was built
+    mutable std::unique_ptr<Exterior> bio_view_;  // see bio_view()
+    int drawn_ = 0;                               // the world's revision the scene shows
+    bool docked_ = false;                         // and whether with a merchant's ship in the dock
+    Deck built_ = Deck::kSub;                     // the deck the scene was built for
+    bool stale_ = false;                          // redraw() was called since the scene was built
 
     long long since_ = clock_now();
     long long paused_ = 0;  // the clock when the pause began, 0: not paused

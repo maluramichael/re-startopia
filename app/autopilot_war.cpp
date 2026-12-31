@@ -26,6 +26,18 @@ bool Autopilot::arm(const StationPlay& play, const Trade& trade) {
     return false;
 }
 
+std::optional<Autopilot::Point> Autopilot::find_bio_door(const StationPlay& play, int behind) {
+    // The door is large and each look at it costs, so only some points are tried, clear of the panels.
+    constexpr int kStep = 24;
+    const Layout& l = play.layout();
+    for (int y = 40; y < l.ui_height - 130; y += kStep)
+        for (int x = 140; x < l.ui_width - 50; x += kStep) {
+            const re::ViewRect at = l.place({x, y, 1, 1});
+            if (!play.panel.over_hud(x, y) && play.bio_door_at(at.x, at.y) == behind) return Point{at.x, at.y};
+        }
+    return std::nullopt;
+}
+
 bool Autopilot::at_bulkhead(const StationPlay& play, int side, Lock what) {
     const World& world = play.world;
     for (const auto& [rect, lock] : play.hand.door_buttons(world))
@@ -44,12 +56,13 @@ bool Autopilot::at_bulkhead(const StationPlay& play, int side, Lock what) {
         return true;
     }
     const Span& own = world.span(play.deck);
-    // On the bio deck the pointer has to be past the own land to be on the wall (Hand::bio_door_press).
-    const int beyond = play.deck == Deck::kBio;
-    const int end = side < 0 ? own.first_cell() - beyond : own.end_cell() - 1 + beyond;
-    if (const std::optional<Point> door = find(play, 0, [=](const Vec3& at) {
-            return cell_of(at.x) == end && cell_of(at.y) >= 2 && cell_of(at.y) < 14;
-        })) {
+    const int end = side < 0 ? own.first_cell() : own.end_cell() - 1;
+    const std::optional<Point> door = play.deck == Deck::kBio
+                                          ? find_bio_door(play, side < 0 ? own.first - 1 : own.end())
+                                          : find(play, 0, [=](const Vec3& at) {
+                                                return cell_of(at.x) == end && cell_of(at.y) >= 2 && cell_of(at.y) < 14;
+                                            });
+    if (door) {
         send_({Input::Kind::kMove, (*door)[0], (*door)[1]});
         right_click();
     } else {
