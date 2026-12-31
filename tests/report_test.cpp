@@ -17,9 +17,10 @@ using re::test::check;
 
 namespace {
 
-// A new folder for one case, with the separator.
+// A new folder for one case, with the separator. New at each call: the leak check runs a case twice.
 std::string case_folder(const std::string& name) {
-    const std::string dir = temp_folder() + process_id() + "_" + name + "/";
+    static int count = 0;
+    const std::string dir = temp_folder() + process_id() + "_" + name + std::to_string(++count) + "/";
     make_folder(dir);
     return dir;
 }
