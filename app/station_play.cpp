@@ -27,6 +27,63 @@ void append(std::vector<T>& to, const std::vector<T>& more) {
     to.insert(to.end(), more.begin(), more.end());
 }
 
+// What moves in the rooms of a deck: the station's own, and what the neighbours have behind broken bulkheads, moved
+// along to where it is seen.
+struct RoomPoses {
+    RoomPoses(const World& world, float share, Deck deck)
+        : occupied(occupancies(world, share, deck)),
+          dancing(discos(world, share, deck)),
+          shows(holosuites(world, share, deck)),
+          creatures(orophuxes(world, share, deck)),
+          wheels(casinos(world, share, deck)),
+          doors(door_poses(world, share, deck)),
+          raised(rises(world, deck)),
+          guarded(security(world, share, deck)),
+          steams(counter_steams(world, deck)),
+          water(fountains(world, share, deck)) {}
+
+    // shift: cells from the neighbour's x to the player's.
+    void add(const World& theirs, float share, Deck deck, int shift) {
+        const float along = static_cast<float>(shift) * kCellSize;
+        for (Occupancy o : occupancies(theirs, share, deck)) o.x += shift, occupied.push_back(o);
+        for (HoloPose h : holosuites(theirs, share, deck)) h.x += shift, shows.push_back(std::move(h));
+        for (OrophuxPose o : orophuxes(theirs, share, deck)) o.x += shift, creatures.push_back(o);
+        for (CasinoPose c : casinos(theirs, share, deck)) c.x += shift, wheels.push_back(c);
+        for (DoorPose d : door_poses(theirs, share, deck)) d.x += shift, doors.push_back(d);
+        for (Rise r : rises(theirs, deck)) r.x += shift, raised.push_back(r);
+        for (DiscoPose d : discos(theirs, share, deck)) {
+            for (Vec3& at : d.at) at.x += along;
+            for (Vec3& spot : d.spot) spot.x += along;
+            d.floor.x += shift;
+            dancing.push_back(d);
+        }
+        SecurityPose their_security = security(theirs, share, deck);
+        for (SecurityPose::Cell& c : their_security.cells) c.piece.x += shift;
+        for (SecurityPose::Field& f : their_security.fields) f.x += shift;
+        for (SecurityPose::Shot& s : their_security.shots) s.from.x += along, s.to.x += along;
+        for (SecurityPose::Blast& blast : their_security.blasts) blast.at.x += along;
+        for (SecurityPose::Razed& r : their_security.razed) r.at.x += along;
+        for (CounterSteam s : counter_steams(theirs, deck)) s.at.x += along, steams.push_back(s);
+        for (FountainPose f : fountains(theirs, share, deck)) f.foot.x += along, water.push_back(f);
+        append(guarded.cells, their_security.cells);
+        append(guarded.fields, their_security.fields);
+        append(guarded.shots, their_security.shots);
+        append(guarded.blasts, their_security.blasts);
+        append(guarded.razed, their_security.razed);
+    }
+
+    std::vector<Occupancy> occupied;
+    std::vector<DiscoPose> dancing;
+    std::vector<HoloPose> shows;
+    std::vector<OrophuxPose> creatures;
+    std::vector<CasinoPose> wheels;
+    std::vector<DoorPose> doors;
+    std::vector<Rise> raised;
+    SecurityPose guarded;
+    std::vector<CounterSteam> steams;
+    std::vector<FountainPose> water;
+};
+
 // A mission has no rules to choose.
 ScriptOptions options_of(int number, const SandboxSettings& rules) {
     return number == kSandboxMission ? rules.options() : ScriptOptions{};
@@ -184,123 +241,95 @@ Frame StationPlay::view(double seconds, bool opening) {
     panel.draw(world, script, out.layers);
     if (!exterior && !panel.end_shown()) hand.draw_door(world, out.layers);  // over the panels, as it takes the click
     if (!exterior && !panel.end_shown()) draw_pointer(out.layers);
-    if (exterior) {
+    if (exterior)
         out.triangles = exterior->view(shown_, seconds);
-    } else if (bio) {
-        out.triangles = bio_view().view(shown_, seconds, &world.land());
-        // What stands on the land: plants, crates and whoever is there.
-        const double into = seconds * World::kRoundsPerSecond - world.round();
-        const float share = static_cast<float>(std::max(0.0, std::min(1.0, into)));
-        scene.ground(&world.land());
-        if (stale_ || built_ != deck) build();
-        scene.plant(plant_poses(world, share));
-        scene.shrine(world.temple());
-        scene.unpack({}), scene.guard({}), scene.analyse({}), scene.treat({}), scene.range({}), scene.dance({});
-        scene.project({}), scene.rouse({});
-        scene.steam({}, 0), scene.pour({});
-        scene.sky(sky(world, share));
-        std::vector<Figure> walking = figures(world, share, Deck::kBio);
-        const std::vector<Beyond> others = beyond();
-        for (const Beyond& b : others) add_figures(walking, b, share);
-        const std::vector<Triangle> stands = scene.view(shown_, seconds, opening, {}, walking);
-        out.triangles.insert(out.triangles.end(), stands.begin(), stands.end());
-        std::vector<std::string> name;
-        if (pointed_ && !paused_ && !panel.end_shown())
-            for (const std::string& key : {panel.hint(), hand.hint(world)})
-                if (name.empty() && !key.empty()) name = {key};
-        draw_hover(name, seconds, out.layers);
-    } else {
-        const double into = seconds * World::kRoundsPerSecond - world.round();
-        if (stale_ || built_ != deck) build();
-        scene.slide(world.span(deck).opened, world.span(deck).forced);
-        const float share = static_cast<float>(std::max(0.0, std::min(1.0, into)));
-        scene.work(recyclers(world, share));
-        scene.treat(medidroids(world, share, deck));
-        scene.sort(cargo_holds(world, share, deck));
-        scene.unpack(crate_poses(world, share, deck));
-        // With what the neighbours have behind broken bulkheads.
-        std::vector<Figure> walking = figures(world, share, deck);
-        std::vector<Occupancy> occupied = occupancies(world, share, deck);
-        std::vector<DiscoPose> dancing = discos(world, share, deck);
-        std::vector<HoloPose> shows = holosuites(world, share, deck);
-        std::vector<OrophuxPose> creatures = orophuxes(world, share, deck);
-        std::vector<CasinoPose> wheels = casinos(world, share, deck);
-        std::vector<DoorPose> doors = door_poses(world, share, deck);
-        std::vector<Rise> raised = rises(world, deck);
-        SecurityPose guarded = security(world, share, deck);
-        std::vector<CounterSteam> steams = counter_steams(world, deck);
-        std::vector<FountainPose> water = fountains(world, share, deck);
-        for (const Beyond& b : beyond()) {
-            add_figures(walking, b, share);
-            const float along = static_cast<float>(b.shift) * kCellSize;
-            for (Occupancy o : occupancies(*b.world, share, deck)) o.x += b.shift, occupied.push_back(o);
-            for (HoloPose h : holosuites(*b.world, share, deck)) h.x += b.shift, shows.push_back(std::move(h));
-            for (OrophuxPose o : orophuxes(*b.world, share, deck)) o.x += b.shift, creatures.push_back(o);
-            for (CasinoPose c : casinos(*b.world, share, deck)) c.x += b.shift, wheels.push_back(c);
-            for (DoorPose d : door_poses(*b.world, share, deck)) d.x += b.shift, doors.push_back(d);
-            for (Rise r : rises(*b.world, deck)) r.x += b.shift, raised.push_back(r);
-            for (DiscoPose d : discos(*b.world, share, deck)) {
-                for (Vec3& at : d.at) at.x += along;
-                for (Vec3& spot : d.spot) spot.x += along;
-                d.floor.x += b.shift;
-                dancing.push_back(d);
-            }
-            SecurityPose theirs = security(*b.world, share, deck);
-            for (SecurityPose::Cell& c : theirs.cells) c.piece.x += b.shift;
-            for (SecurityPose::Field& f : theirs.fields) f.x += b.shift;
-            for (SecurityPose::Shot& s : theirs.shots) s.from.x += along, s.to.x += along;
-            for (SecurityPose::Blast& blast : theirs.blasts) blast.at.x += along;
-            for (SecurityPose::Razed& r : theirs.razed) r.at.x += along;
-            for (CounterSteam s : counter_steams(*b.world, deck)) s.at.x += along, steams.push_back(s);
-            for (FountainPose f : fountains(*b.world, share, deck)) f.foot.x += along, water.push_back(f);
-            append(guarded.cells, theirs.cells);
-            append(guarded.fields, theirs.fields);
-            append(guarded.shots, theirs.shots);
-            append(guarded.blasts, theirs.blasts);
-            append(guarded.razed, theirs.razed);
-        }
-        const Span& own = world.span(deck);
-        for (int side = 0; side < 2; ++side)
-            // Sparks only where it was broken, not where friends unlocked it.
-            if (own.broken >> side & 1 &&
-                world.war().breached >> world.bulkhead(deck, side ? own.end() : own.first - 1) & 1)
-                guarded.forced.push_back({static_cast<float>(side ? own.end_cell() : own.first_cell()) * kCellSize,
-                                          own.forced[static_cast<size_t>(side)],
-                                          static_cast<float>(world.round()) + share});
-        scene.occupy(std::move(occupied));
-        scene.dance(std::move(dancing));
-        scene.project(std::move(shows));
-        scene.rouse(std::move(creatures));
-        scene.spin(std::move(wheels));
-        scene.swing(std::move(doors));
-        scene.raise(std::move(raised));
-        scene.guard(std::move(guarded));
-        scene.steam(std::move(steams), static_cast<float>(world.round()) + share);
-        scene.pour(std::move(water));
-        scene.sky({});
-        std::vector<AnalyserPose> lit = analysers(world, share, deck);
-        for (AnalyserPose& a : lit) a.name = hand.tech_title(a.name);
-        scene.analyse(std::move(lit));
-        const std::vector<Ghost> ghosts = hand.ghosts(shown_, world);
-        scene.range(range_rings(world, ghosts, deck));
-        // Label and marks are for the pointer over the station, not over a panel or a blueprint.
-        std::optional<Aim> aim;
-        if (pointed_ && !paused_ && ghosts.empty() && !over_interface(out.layers))
-            aim = Aim{static_cast<float>(layout_.scene_x(mouse_x_)), static_cast<float>(layout_.scene_y(mouse_y_)),
-                      true, std::nullopt};
-        out.triangles =
-            scene.view(shown_, seconds, opening, ghosts, walking, world.price_tags(), aim ? &*aim : nullptr);
-        std::vector<std::string> name = aim && aim->thing ? aim->thing->keys : std::vector<std::string>();
-        if (pointed_ && !paused_ && !panel.end_shown())
-            for (const std::string& key : {panel.hint(), hand.hint(world), roster.hint(world)})
-                if (name.empty() && !key.empty()) name = {key};
-        draw_hover(name, seconds, out.layers);
-    }
+    else if (bio)
+        view_bio(seconds, opening, out);
+    else
+        view_deck(seconds, opening, out);
     if (pointed_) {
         const re::ViewRect at = layout_.place({0, 0, cursor_.w, cursor_.h});
         out.layers.push_back({&cursor_, {mouse_x_, mouse_y_, at.w, at.h}});
     }
     return out;
+}
+
+void StationPlay::view_bio(double seconds, bool opening, Frame& out) {
+    out.triangles = bio_view().view(shown_, seconds, &world.land());
+    // What stands on the land: plants, crates and whoever is there.
+    const double into = seconds * World::kRoundsPerSecond - world.round();
+    const float share = static_cast<float>(std::max(0.0, std::min(1.0, into)));
+    scene.ground(&world.land());
+    if (stale_ || built_ != deck) build();
+    scene.plant(plant_poses(world, share));
+    scene.shrine(world.temple());
+    scene.unpack({}), scene.guard({}), scene.analyse({}), scene.treat({}), scene.range({}), scene.dance({});
+    scene.project({}), scene.rouse({});
+    scene.steam({}, 0), scene.pour({});
+    scene.sky(sky(world, share));
+    std::vector<Figure> walking = figures(world, share, Deck::kBio);
+    const std::vector<Beyond> others = beyond();
+    for (const Beyond& b : others) add_figures(walking, b, share);
+    const std::vector<Triangle> stands = scene.view(shown_, seconds, opening, {}, walking);
+    out.triangles.insert(out.triangles.end(), stands.begin(), stands.end());
+    std::vector<std::string> name;
+    if (pointed_ && !paused_ && !panel.end_shown())
+        for (const std::string& key : {panel.hint(), hand.hint(world)})
+            if (name.empty() && !key.empty()) name = {key};
+    draw_hover(name, seconds, out.layers);
+}
+
+void StationPlay::view_deck(double seconds, bool opening, Frame& out) {
+    const double into = seconds * World::kRoundsPerSecond - world.round();
+    if (stale_ || built_ != deck) build();
+    scene.slide(world.span(deck).opened, world.span(deck).forced);
+    const float share = static_cast<float>(std::max(0.0, std::min(1.0, into)));
+    scene.work(recyclers(world, share));
+    scene.treat(medidroids(world, share, deck));
+    scene.sort(cargo_holds(world, share, deck));
+    scene.unpack(crate_poses(world, share, deck));
+    // With what the neighbours have behind broken bulkheads.
+    std::vector<Figure> walking = figures(world, share, deck);
+    RoomPoses poses(world, share, deck);
+    for (const Beyond& b : beyond()) {
+        add_figures(walking, b, share);
+        poses.add(*b.world, share, deck, b.shift);
+    }
+    const Span& own = world.span(deck);
+    for (int side = 0; side < 2; ++side)
+        // Sparks only where it was broken, not where friends unlocked it.
+        if (own.broken >> side & 1 &&
+            world.war().breached >> world.bulkhead(deck, side ? own.end() : own.first - 1) & 1)
+            poses.guarded.forced.push_back({static_cast<float>(side ? own.end_cell() : own.first_cell()) * kCellSize,
+                                            own.forced[static_cast<size_t>(side)],
+                                            static_cast<float>(world.round()) + share});
+    scene.occupy(std::move(poses.occupied));
+    scene.dance(std::move(poses.dancing));
+    scene.project(std::move(poses.shows));
+    scene.rouse(std::move(poses.creatures));
+    scene.spin(std::move(poses.wheels));
+    scene.swing(std::move(poses.doors));
+    scene.raise(std::move(poses.raised));
+    scene.guard(std::move(poses.guarded));
+    scene.steam(std::move(poses.steams), static_cast<float>(world.round()) + share);
+    scene.pour(std::move(poses.water));
+    scene.sky({});
+    std::vector<AnalyserPose> lit = analysers(world, share, deck);
+    for (AnalyserPose& a : lit) a.name = hand.tech_title(a.name);
+    scene.analyse(std::move(lit));
+    const std::vector<Ghost> ghosts = hand.ghosts(shown_, world);
+    scene.range(range_rings(world, ghosts, deck));
+    // Label and marks are for the pointer over the station, not over a panel or a blueprint.
+    std::optional<Aim> aim;
+    if (pointed_ && !paused_ && ghosts.empty() && !over_interface(out.layers))
+        aim = Aim{static_cast<float>(layout_.scene_x(mouse_x_)), static_cast<float>(layout_.scene_y(mouse_y_)), true,
+                  std::nullopt};
+    out.triangles = scene.view(shown_, seconds, opening, ghosts, walking, world.price_tags(), aim ? &*aim : nullptr);
+    std::vector<std::string> name = aim && aim->thing ? aim->thing->keys : std::vector<std::string>();
+    if (pointed_ && !paused_ && !panel.end_shown())
+        for (const std::string& key : {panel.hint(), hand.hint(world), roster.hint(world)})
+            if (name.empty() && !key.empty()) name = {key};
+    draw_hover(name, seconds, out.layers);
 }
 
 float StationPlay::room_loop_volume(const std::string& type) const {

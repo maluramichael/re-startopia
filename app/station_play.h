@@ -158,6 +158,8 @@ private:
     void visit(const Walker& p);
     bool merchant_docked() const;  // a ship lies at the star dock
     void draw_pointer(std::vector<Layer>& out);
+    void view_bio(double seconds, bool opening, Frame& out);   // the parts of view() on the bio deck
+    void view_deck(double seconds, bool opening, Frame& out);  // and on the others
     // The name of what the pointer rests on, shown after a while.
     void draw_hover(const std::vector<std::string>& name, double seconds, std::vector<Layer>& out);
     // Combat: the peep or muster point under the pointer is called to by one fighter more or less; false: there is
