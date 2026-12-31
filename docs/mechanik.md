@@ -108,7 +108,7 @@ Sofern nicht anders markiert (einfach). Maße in Feldern.
 
 **Möbel und Deko** (einfach): Tür, Slumber Pod, Diagnoseeinheit, Dispenser, Medi Bed, Z-ray-Scanner, Wartecouch, Analysator, Werkbank, Workstation, Mikroskop, Replikator, Bartheken und -tische, Slug Pod, Love Chair, Zelle, Mülleimer, Lampen, Bank, Bildprojektor, Chronometer, Pflanzkübel. Je Rasse eine Statue, die deren Wohlbefinden hebt.
 
-**Nicht nutzbar im Spiel** (einfach): Gyro und Fighting Pit nicht baubar, Ping-a-tron ohne Funktion, drei Rassen nur in den Dateien (Goma, Goulifor, Haerocan).
+**Nicht nutzbar im Spiel:** Gyro und Fighting Pit nicht baubar (belegt, siehe [Gyro and Fighting Pit](#gyro-and-fighting-pit)). Ping-a-tron ohne Funktion, drei Rassen nur in den Dateien (Goma, Goulifor, Haerocan). (einfach)
 
 ### Kisten, Puffer, Scuzzer
 
@@ -366,6 +366,21 @@ The exe calls it the Roulesse wheel (room 0x23, 9 by 8 cells).
 | It does not matter to who sits there already whether there is power | proven: 0x45A290 |
 | Each jet is a dome of up to 35 nested cones over a pool, 768 units from the middle and 145 over the floor, all in `watery.tga`, added to what is behind; the pool's waves run outwards, those of the dome towards the mouth | proven: 0x624910, 0x6250F0, 0x648A20 |
 | The way of a guest along the edge of the room and in at the end of a bench; that a gem slug, whose model cannot sit, stands there for as long; that the room has no panel for a price | assumption |
+
+### Gyro and Fighting Pit
+
+Neither can be had in the original, so the engine does not have them. Every way to a room is closed for both:
+
+| Way | What stops it | Source |
+|---|---|---|
+| Build menu of a deck | It lists a room only if its entry in the room table has the bit of that deck (offset 0x39, bits 0 to 2) and its technology is known. Gyro (room 20) and Fighting Pit (room 17) are the only two of the 41 rooms without any such bit. No instruction that addresses the column writes to it | proven: 0x785F48, 0x54DDB0 |
+| Unpacking a plan crate | The crate window and the list of plan crates in the room panel ask for the same bit. A crate with one of the two could not be set down on any deck | proven: 0x519E30, 0x5505B0 |
+| Traders | The Fighting Pit is on 178 of the 234 lists. All but four give it a share of 0 in the stock and never call it essential, and a share of 0 is never drawn; most of them would only buy one. The four that do have both in stock (`arona0002`, `trader0000` to `trader0002`) are called by no script. The compiled lists (`.ish`) say the same | proven: `missions`, 0x57BDC0 |
+| Research | The game reads `Tech00.csv`, then the file of the mission. The third column says whether something can be researched; it is 0 for both in `00` and `12`, for the Fighting Pit also in `05` and `07`, and no other file names them. No technology brings one of them along or leads to it | proven: 0x4BB9A0, 0x503DD0, 0x4C5050, 0x4C58B0 |
+| Mission scripts | None sets one down or teaches it, not even `researcheverything.txt` of the sandbox. Folders `07` and `12` only read `fighting_pit_count`, which stays 0 | proven: `missions` |
+| Test keys of the makers | They are off in the shipped game. One makes every technology known, but the build menu still leaves both out | proven: 0x50F0C0, 0x54DDB0 |
+
+What is left of them: sizes (Gyro 3 x 3, Fighting Pit 11 x 11), classes with their own update, `MOOD_INC_GYROING_MIN`, `MOOD_INC_GYROING_MAX`, `MOOD_INC_PITFIGHT` and the model `data/PrizeFighter`. That the model belongs to the Fighting Pit is an assumption.
 
 ### Room loops
 
