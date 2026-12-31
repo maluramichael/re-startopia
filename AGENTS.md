@@ -18,6 +18,7 @@ re-startopia is a new engine in C++ for StarTopia (2001). It reads the data file
 | What | How |
 |---|---|
 | Build and test on Windows | `uv run --no-project python -I tools/build.py` (`--no-test` builds only). In a worktree the game data come from the main work tree |
+| Tests affected by a change | `uv run --no-project python -I tools/test_select.py` (`--tier fast`, `--tier full`, `--mission <n>`, `--print`) |
 | One test | `.local\bin\startopia_test.exe .local\game <part of the name>` |
 | Build and test on the Mac | `sh tools/build-mac.sh -t [filter]`, [docs/macos.md](docs/macos.md) |
 | Build and test on Linux | `sh tools/build-linux.sh -t [filter]`, [docs/linux.md](docs/linux.md) |
@@ -28,6 +29,8 @@ re-startopia is a new engine in C++ for StarTopia (2001). It reads the data file
 | XP imports | `uv run --no-project python -I tools/xp_check.py .local/bin/startopia.exe` (also `re-startopia-launcher.exe`) |
 
 Requirements: [docs/building.md](docs/building.md). Game data lie below `.local/game/` of the main work tree. Tests that need them are skipped without them, so report the number of skipped cases.
+
+Use the test selector by default and report which tests you ran, with `--tier full` before a release or after changes to `engine/world/world.*`, `engine/world/peeps.cpp`, `engine/world/save.cpp` or the script interpreter.
 
 ## Where things are
 
