@@ -259,49 +259,17 @@ Rect MissionPanel::end_button(int index) const {
 
 bool MissionPanel::press(World& world, MissionRun& script, int x, int y) {
     if (end_shown_) {
-        for (int i = 0; i < 2; ++i) {
-            if (!end_button(i).contains(x, y)) continue;
-            end_shown_ = false, end_dismissed_ = true;
-            // A sandbox has no next level.
-            end_ = won_ ? (i == 0             ? End::kNone
-                           : script.sandbox() ? End::kQuit
-                                              : End::kNextLevel)
-                        : (i == 0 ? End::kReplay : End::kQuit);
-        }
+        press_end(script, x, y);
         return true;
     }
     const std::optional<Trade>& trade = script.trade();
     if (trade && trade->open && trade_window().contains(x, y)) {
-        for (size_t i = page_ * kTradeRows; i < std::min(trade->goods.size(), (page_ + 1) * kTradeRows); ++i) {
-            const bool buys = trade_item(i).contains(x, y);
-            if (!buys && !sell_item(i).contains(x, y)) continue;
-            if (buys ? script.buy(world, i) : script.sell(world, i))
-                sounds_.push_back("data/sfx/hi/sfx/panel/general/confirm.TFA");
-            return true;
-        }
-        if (trade->goods.size() > kTradeRows && trade_pages().contains(x, y)) {
-            const Rect arrows = trade_pages();
-            if (x >= arrows.x + arrows.w / 2)
-                page_ += (page_ + 1) * kTradeRows < trade->goods.size() ? 1 : 0;
-            else if (page_ > 0)
-                --page_;
-        } else if (y >= trade_window().y + 215) {
-            script.close_trade();
-        }
+        press_trade(world, script, *trade, x, y);
         return true;
     }
     const Message* m = script.shown();
     if (m && message_window().contains(x, y)) {
-        if (tick_button().contains(x, y)) {
-            script.tick(world);
-        } else if (cross_button().contains(x, y)) {
-            script.cross(world);
-        } else {
-            // The up and down arrows of a long text.
-            const Rect w = message_window();
-            if (Rect{w.x + 101, w.y + 209, 25, 25}.contains(x, y)) ++scrolled_;
-            if (Rect{w.x + 133, w.y + 209, 25, 25}.contains(x, y)) scrolled_ = std::max(0, scrolled_ - 1);
-        }
+        press_message(world, script, x, y);
         return true;
     }
     // The column of the V button: what was closed comes back.
@@ -314,19 +282,7 @@ bool MissionPanel::press(World& world, MissionRun& script, int x, int y) {
         script.open_trade();
         return true;
     }
-    for (int i = 0; camera_deck_ == Deck::kBio && i < static_cast<int>(std::size(kBrushWidgets)); ++i) {
-        if (!brush_button(i).contains(x, y)) continue;
-        // The tools, the lock, the sizes (the exe, commands 6 to 14 of 0x532EA0).
-        if (i < 4)
-            brush_.tool = static_cast<BioBrush::Tool>(i);
-        else if (i == 4)
-            brush_.tool.reset();
-        else
-            brush_.size = i - 5;
-        if (i != 4) sounds_.push_back("data/sfx/hi/sfx/panel/osd/" + std::string(kBrushWidgets[i] + 3) + ".TFA");
-        script.did(kBrushWidgets[i]);
-        return true;
-    }
+    if (camera_deck_ == Deck::kBio && press_brush(script, x, y)) return true;
     if (camera_button().contains(x, y)) controls_ = !controls_;
     if (alien_button().contains(x, y)) {
         aliens_ = true;
@@ -354,6 +310,67 @@ bool MissionPanel::press(World& world, MissionRun& script, int x, int y) {
         deck_ = clicked;
     }
     return true;
+}
+
+void MissionPanel::press_end(const MissionRun& script, int x, int y) {
+    for (int i = 0; i < 2; ++i) {
+        if (!end_button(i).contains(x, y)) continue;
+        end_shown_ = false, end_dismissed_ = true;
+        // A sandbox has no next level.
+        end_ = won_ ? (i == 0             ? End::kNone
+                       : script.sandbox() ? End::kQuit
+                                          : End::kNextLevel)
+                    : (i == 0 ? End::kReplay : End::kQuit);
+    }
+}
+
+void MissionPanel::press_trade(World& world, MissionRun& script, const Trade& trade, int x, int y) {
+    for (size_t i = page_ * kTradeRows; i < std::min(trade.goods.size(), (page_ + 1) * kTradeRows); ++i) {
+        const bool buys = trade_item(i).contains(x, y);
+        if (!buys && !sell_item(i).contains(x, y)) continue;
+        if (buys ? script.buy(world, i) : script.sell(world, i))
+            sounds_.push_back("data/sfx/hi/sfx/panel/general/confirm.TFA");
+        return;
+    }
+    if (trade.goods.size() > kTradeRows && trade_pages().contains(x, y)) {
+        const Rect arrows = trade_pages();
+        if (x >= arrows.x + arrows.w / 2)
+            page_ += (page_ + 1) * kTradeRows < trade.goods.size() ? 1 : 0;
+        else if (page_ > 0)
+            --page_;
+    } else if (y >= trade_window().y + 215) {
+        script.close_trade();
+    }
+}
+
+void MissionPanel::press_message(World& world, MissionRun& script, int x, int y) {
+    if (tick_button().contains(x, y)) {
+        script.tick(world);
+    } else if (cross_button().contains(x, y)) {
+        script.cross(world);
+    } else {
+        // The up and down arrows of a long text.
+        const Rect w = message_window();
+        if (Rect{w.x + 101, w.y + 209, 25, 25}.contains(x, y)) ++scrolled_;
+        if (Rect{w.x + 133, w.y + 209, 25, 25}.contains(x, y)) scrolled_ = std::max(0, scrolled_ - 1);
+    }
+}
+
+bool MissionPanel::press_brush(MissionRun& script, int x, int y) {
+    for (int i = 0; i < static_cast<int>(std::size(kBrushWidgets)); ++i) {
+        if (!brush_button(i).contains(x, y)) continue;
+        // The tools, the lock, the sizes (the exe, commands 6 to 14 of 0x532EA0).
+        if (i < 4)
+            brush_.tool = static_cast<BioBrush::Tool>(i);
+        else if (i == 4)
+            brush_.tool.reset();
+        else
+            brush_.size = i - 5;
+        if (i != 4) sounds_.push_back("data/sfx/hi/sfx/panel/osd/" + std::string(kBrushWidgets[i] + 3) + ".TFA");
+        script.did(kBrushWidgets[i]);
+        return true;
+    }
+    return false;
 }
 
 int MissionPanel::slide() const {

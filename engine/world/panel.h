@@ -133,6 +133,11 @@ public:
     Rect end_button(int index) const;  // 0 upper, 1 lower
 
 private:
+    // Parts of press(), each for a window that took the click.
+    void press_end(const MissionRun& script, int x, int y);
+    void press_trade(World& world, MissionRun& script, const Trade& trade, int x, int y);
+    void press_message(World& world, MissionRun& script, int x, int y);
+    bool press_brush(MissionRun& script, int x, int y);  // false: not on a brush button
     struct Cached {
         std::string key;
         Image image;
