@@ -259,7 +259,7 @@ Vermutet oder vereinfacht:
 
 Assumed: the sparks start and stop at once with the fault; the original asks for it every 25 rounds only.
 
-Not built: the droid's spinning in a wrecked bar, the sound of the beer bar's door (room doors do not open yet).
+Not built: the droid's spinning in a wrecked bar. How the door swings: [Room doors](#room-doors).
 
 ### Slugpartment
 
@@ -290,6 +290,25 @@ Not built: what a gem slug that has had enough leaves behind (`data/slugpoo`). I
 | Something urgent keeps a guest away or takes it off the floor | assumption, as in the bars |
 
 Not built: a worn record does not sound slower or faster.
+
+### Room doors
+
+The doors of the rooms of free size: Berth, Sick Bay, Laboratory, Brig, Love Nest, Disco and the four bars. Every other room has a door of its own or none.
+
+| Rule | Source |
+|---|---|
+| Whoever wants through a door that is not open asks for it and stands before it until it is open, on the way in and on the way out | proven: goal 0x459740, the way of a walker 0x438760 |
+| It opens by `DOOR_OPEN_SPEED` x 4 a round up to `DOOR_OPEN_MAX` (7 rounds to 108), stays open for `DOOR_OPEN_TIME` / 4 rounds, the swing door of the Beer Bar for `DOOR_OPEN_TIME_SWING` / 4, and shuts as fast. Who asks while it is open keeps it open, who asks while it shuts has it open again | proven: 0x4590B0, 0x458F70, tuning files |
+| Without power all doors of the room open without a sound and stay open; with the power back they shut | proven: 0x4590B0 |
+| It is heard as it begins to open and as it begins to shut. Beer Bar, Slugpartment and Brig have sounds of their own, Berth, Sick Bay, Laboratory and Disco those of `facilities/generic`, the Rough Bar, the Cocktail Bar and the Love Nest none | proven: 0x458F70, 0x4590B0, the table of sounds 0x458EF0 |
+| The two leaves slide apart along the wall by as much as the door is open | proven: 0x615BC0 |
+| Neither leaf shows beyond the cell of the door | assumption: the original cuts the left one there, for the right one its cut has no effect |
+| The leaves of Beer Bar and Slugpartment turn on hinges, away from whoever asked: 5 of 2048 a unit, 95 degrees in all. As they shut they swing through the line of the wall and back | proven: 0x627A90 |
+| Rough Bar, Cocktail Bar and Love Nest have a frame but no leaves, the Brig a ramp: nothing moves there | proven: the models |
+| Everybody who passes while it is open keeps it open for longer | assumption: in the original only who has waited for it |
+| A door is heard as far as the HoloSuite's | assumption |
+
+Not built: the unhappy noises of somebody who is trapped behind a door without power.
 
 ### HoloSuite
 

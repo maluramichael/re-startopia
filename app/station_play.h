@@ -71,7 +71,9 @@ struct StationPlay {
     // Sound files below the game folder that are due: speech, chimes.
     std::vector<std::string> take_sounds();
     // What a round that has just passed makes felt and heard; run() calls it after each.
-    void feel_round() { feel_quake(), hear_meteors(), hear_holosuites(), hear_orophuxes(), hear_casinos(); }
+    void feel_round() {
+        feel_quake(), hear_meteors(), hear_holosuites(), hear_orophuxes(), hear_casinos(), hear_doors();
+    }
     // How loud the loop of a quake and that of falling meteors are now, 0: not at all.
     float quake_volume() const { return exterior ? 0 : shake_.strength() / 255; }
     float meteor_volume() const { return on_bio_deck() && !world.rocks(deck, 0).empty() ? 1.0f : 0; }
@@ -198,6 +200,7 @@ private:
     void hear_holosuites();
     void hear_orophuxes();
     void hear_casinos();
+    void hear_doors();
     std::vector<std::string> sounds_;
     bool looking_ = false;
     bool left_down_ = false, right_down_ = false;  // the mouse buttons, for the brush: both smooth the land

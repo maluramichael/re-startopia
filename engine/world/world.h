@@ -21,6 +21,7 @@
 #include "world/land.h"
 #include "world/mission.h"
 #include "world/orophux.h"
+#include "world/room_doors.h"
 #include "world/war.h"
 
 namespace startopia {
@@ -199,6 +200,8 @@ struct Room {
     // and how many rounds it has played, which is how far its flight has got (bar.cpp).
     bool playing = false;
     int switched = -1000, played = 0;
+    // Rooms of free size: one for each of the fittings, those of the doors are used. Empty: all are shut.
+    std::vector<RoomDoor> doors;
     DiscoShow disco;    // disco only
     HoloShow holo;      // HoloSuite only
     Orophux orophux;    // Orophux only
@@ -577,6 +580,8 @@ PeepSize peep_size(const std::string& race);
 std::array<int, 3> medidroid_home(const Fitting& charts);
 // Whether it has gone into a room and is out of sight there: the lavotron, a bunk of the berth, a cell of the brig.
 bool hidden(const World& world, const Peep& p);
+// The door of a room of free size that is gone through from that cell, by its fitting; -1: none.
+int door_behind(const Room& room, int x, int y);
 
 class World {
 public:
@@ -860,6 +865,8 @@ public:
     // Where a peep that has gone into its room ends up, in cells, and the rounds it takes to walk there.
     std::array<float, 2> inside(const Peep& p) const;
     int walk_in(const Peep& p) const;
+    // Whether it stands before a shut door for the next round.
+    bool waits_at_door(const Peep& p) const;
     // Somebody in a bar that has reached its seat.
     bool seated(const Peep& p) const;
     // Somebody in a disco that has reached its spot on the floor.
@@ -1179,6 +1186,19 @@ private:
     void attend(Peep& p);
     void lodge(Peep& p);      // a round of a guest of the motel
     void swing(size_t room);  // and of its door
+    // room_doors.cpp
+    RoomDoor::Rules door_rules(const Room& room) const;
+    void run_doors(Room& room);  // a round of them
+    // The door somebody in a room of free size is about to go through, by its fitting; -1: none.
+    struct Passage {
+        int door = -1;
+        bool outwards = false;
+    };
+    Passage passage(const Peep& p) const;
+    bool stopped_by_door(const Peep& p);  // it asks for the door and has to wait
+    // Out of a berth, a love nest or a laboratory, whose guests have no other way to say so: busy below 0.
+    void go_out(Peep& p);
+    bool goes_out(Peep& p);  // a round of that; false: it does not
     // sickbay.cpp
     void tend(size_t room);          // a round of the droids of a sick bay
     bool take_supplies(Room& room);  // for one treatment. false if there are none and no energy for them

@@ -625,6 +625,7 @@ bool World::refit(size_t room, const std::vector<Fitting>& fittings) {
     if (plan.type == "brig") move_prisoners(static_cast<int>(room), fittings);
     rooms_[room].at.fittings = fittings;
     rooms_[room].medidroids.clear();
+    rooms_[room].doors.clear();
     return true;
 }
 
@@ -895,6 +896,7 @@ void World::step() {
     for (Scuzzer& s : scuzzers_) run(s);
     for (size_t i = 0; i < rooms_.size(); ++i)
         if (hotel_stars(rooms_[i].at.type)) swing(i);
+    for (Room& room : rooms_) run_doors(room);
     for (size_t i = 0; i < rooms_.size(); ++i)
         if (rooms_[i].at.type == "sick_bay" && rooms_[i].built()) tend(i);
     for (size_t i = 0; i < rooms_.size(); ++i)

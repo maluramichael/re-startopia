@@ -83,13 +83,45 @@ int towards(float dx, float dy) {
     return static_cast<int>(std::lround(std::atan2(-dx, dy) * 1024 / kPi)) & 2047;
 }
 
+// Somebody on its way from one point of a room to another, both in cells: where it is and where it looks. Between the
+// inside and the cell before the door it goes straight through that door.
+struct Step {
+    std::array<float, 2> at;
+    int heading;
+};
+Step on_way(const World& world, const Peep& p, std::array<float, 2> from, std::array<float, 2> to, float done) {
+    using Point = std::array<float, 2>;
+    const auto between = [](const Point& a, const Point& b, float share) {
+        return Point{a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share};
+    };
+    const Room& room = world.rooms()[static_cast<size_t>(p.target)];
+    const Point outside{p.x + 0.5f, p.y + 0.5f};
+    const int door = room_scalable(room.at.type) && from != to ? door_behind(room, p.x, p.y) : -1;
+    if (door >= 0 && (from == outside || to == outside)) {
+        const Fitting& piece = room.at.fittings[static_cast<size_t>(door)];
+        const Point sill{piece.x + 0.5f, piece.y + 0.5f}, &far = from == outside ? to : from;
+        // As World::walk_in counts: along the two axes. The door is one cell of it.
+        const float way = 1 + std::abs(far[0] - sill[0]) + std::abs(far[1] - sill[1]);
+        const float first = (from == outside ? 1 : way - 1) / way;
+        const bool turned = done >= first;
+        if (turned)
+            done = first < 1 ? (done - first) / (1 - first) : 1, from = sill;
+        else
+            done /= first, to = sill;
+    }
+    return {between(from, to, done), towards(to[0] - from[0], to[1] - from[1])};
+}
+
+void walk(Figure& figure, const Step& step) {
+    figure.position = {step.at[0] * kCellSize, step.at[1] * kCellSize, 0};
+    figure.heading = step.heading;
+}
+
 // A guest of a bar: from the door to its seat, from one seat to the next, and out again.
 void in_bar(const World& world, const Peep& p, float fraction, Figure& figure) {
     const std::array<float, 2> from = walk_start(p), to = world.inside(p);
     const float done = std::min(1.0f, (p.busy + fraction) / static_cast<float>(std::max(1, world.walk_in(p))));
-    figure.position = {(from[0] + (to[0] - from[0]) * done) * kCellSize,
-                       (from[1] + (to[1] - from[1]) * done) * kCellSize, 0};
-    figure.heading = towards(to[0] - from[0], to[1] - from[1]);
+    walk(figure, on_way(world, p, from, to, done));
     figure.take = "Walk";
     const Room& room = world.rooms()[static_cast<size_t>(p.target)];
     if (done < 1 || p.act == Peep::kBarLeaves || p.place < 0 || p.place >= static_cast<int>(room.at.fittings.size()))
@@ -113,9 +145,7 @@ void in_bar(const World& world, const Peep& p, float fraction, Figure& figure) {
 void on_floor(const World& world, const Peep& p, float fraction, Figure& figure) {
     const std::array<float, 2> from = walk_start(p), to = world.inside(p);
     const float done = std::min(1.0f, (p.busy + fraction) / static_cast<float>(std::max(1, world.walk_in(p))));
-    figure.position = {(from[0] + (to[0] - from[0]) * done) * kCellSize,
-                       (from[1] + (to[1] - from[1]) * done) * kCellSize, 0};
-    figure.heading = towards(to[0] - from[0], to[1] - from[1]);
+    walk(figure, on_way(world, p, from, to, done));
     figure.take = "Walk";
     if (done < 1 || p.act == Peep::kGoesOff) return;
     const Room& room = world.rooms()[static_cast<size_t>(p.target)];
@@ -129,13 +159,11 @@ void on_floor(const World& world, const Peep& p, float fraction, Figure& figure)
 
 // Doctor or patient in a sick bay: on the way to a piece, or at it.
 void in_bay(const World& world, const Peep& p, float fraction, Figure& figure) {
-    const std::array<float, 2> at = world.inside(p), to = world.bay_spot(p, p.place), from = world.bay_spot(p, p.came);
-    figure.position = {at[0] * kCellSize, at[1] * kCellSize, 0};
+    const std::array<float, 2> to = world.bay_spot(p, p.place), from = world.bay_spot(p, p.came);
     const int way = world.bay_way(p);
+    const float done = std::min(1.0f, (static_cast<float>(p.stride) + fraction) / static_cast<float>(std::max(1, way)));
+    walk(figure, on_way(world, p, from, to, p.stride < way ? done : 1));
     if (p.stride < way) {
-        const float dx = to[0] - from[0], dy = to[1] - from[1], step = fraction / static_cast<float>(way);
-        figure.position.x += dx * step * kCellSize, figure.position.y += dy * step * kCellSize;
-        figure.heading = static_cast<int>(std::lround(std::atan2(-dx, dy) * 1024 / kPi)) & 2047;
         figure.take = world.ill(p) ? "walksick" : "Walk";
         return;
     }
@@ -377,6 +405,9 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
         out.push_back(figure);
     }
     for (const Peep& p : world.peeps()) {
+        // Before a door that is not open yet it stands still.
+        const bool waits = world.waits_at_door(p);
+        const float into = waits ? 0 : fraction;  // the next round
         Figure left;
         left.model = model_of(p.race), left.key = name_key(p.race), left.take = "Stand";
         leave(p, left);
@@ -391,7 +422,7 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
             shown.model = model_of(p.race), shown.key = name_key(p.race), shown.take = "Stand";
             shown.position = {at[0] * kCellSize, at[1] * kCellSize, 0};
             shown.heading = (1024 + room.at.quarter_turns * 512) & 2047;
-            shown.hologram = static_cast<float>(world.round()) + fraction;
+            shown.hologram = static_cast<float>(world.round()) + into;
             out.push_back(shown);
             continue;
         }
@@ -416,7 +447,7 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
         // The exe, 0x4298F0: before a work of art, slowly.
         if (p.detour >= 0 && p.stride > 0 && !walking &&
             admired_mood(world.rooms()[static_cast<size_t>(p.detour)].at.type))
-            figure.take = "agree", figure.since = (p.stride - 1 + fraction) / (10 * World::kRoundsPerSecond);
+            figure.take = "agree", figure.since = (p.stride - 1 + into) / (10 * World::kRoundsPerSecond);
         const bool shooting = p.job == Peep::Job::kAttack || p.job == Peep::Job::kSmash;
         if (shooting && p.busy > 0 && !walking && shot_take(p.race)) figure.take = shot_take(p.race);
         // Who is in a panic or runs away runs; turakken and gem slugs have no take for that.
@@ -426,7 +457,7 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
         if (!walking && std::strcmp(figure.take, "Stand") == 0 && world.scared(p.deck, segment_of(p.x)))
             figure.take = "loopingcower";
         if (room == "temple") {
-            const std::array<float, 2> at = temple_position(p, fraction);
+            const std::array<float, 2> at = temple_position(p, into);
             figure.position = {at[0] * kCellSize, at[1] * kCellSize, 0};
             figure.position.z = -ground_height(world.land(), figure.position.x, figure.position.y);
             const bool gesture = p.act == Peep::kBlesses || p.act == Peep::kPuts;
@@ -436,31 +467,29 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
                                                     : "Stand";
             // The twelve rise and spin (0x47ADD0), 20 units for each of the original's ticks.
             if (p.act == Peep::kKneels && world.temple().state >= 2) {
-                const float up = static_cast<float>(world.temple().progress) / 4 + fraction;
+                const float up = static_cast<float>(world.temple().progress) / 4 + into;
                 figure.position.z -= 20 * up;
                 figure.heading = (figure.heading + static_cast<int>(64 * up)) & 2047;
             }
         } else if (bar_room(room)) {
-            in_bar(world, p, fraction, figure);
+            in_bar(world, p, into, figure);
         } else if (room == "disco") {
-            on_floor(world, p, fraction, figure);
+            on_floor(world, p, into, figure);
         } else if (room == "holosuite") {
-            into_show(world, p, fraction, figure);
+            into_show(world, p, into, figure);
         } else if (room == "orophux") {
-            to_orophux(world, p, fraction, figure);
+            to_orophux(world, p, into, figure);
         } else if (room == "casino") {
-            at_wheel(world, p, fraction, figure);
+            at_wheel(world, p, into, figure);
         } else if (room == "fountain") {
-            on_bench(world, p, fraction, figure);
+            on_bench(world, p, into, figure);
         } else if (room == "securitycontrol" || room == "brig" || room == "love_nest" || room == "viewing_gallery") {
             // To its seat or into the cell, where it stays in sight until the door is shut, and out again.
             const std::array<float, 2> to = world.inside(p);
             const int way = std::max(1, world.walk_in(p));
-            const float gone = p.busy < 0 ? -(p.busy + fraction) : p.busy + fraction;
-            const float dx = to[0] - p.x - 0.5f, dy = to[1] - p.y - 0.5f;
+            const float gone = p.busy < 0 ? -(p.busy + into) : p.busy + into;
             const float done = std::min(1.0f, gone / static_cast<float>(way));
-            figure.position = {(p.x + 0.5f + dx * done) * kCellSize, (p.y + 0.5f + dy * done) * kCellSize, 0};
-            figure.heading = static_cast<int>(std::lround(std::atan2(-dx, dy) * 1024 / kPi)) & 2047;
+            walk(figure, on_way(world, p, {p.x + 0.5f, p.y + 0.5f}, to, done));
             if (p.busy < 0) figure.heading = (figure.heading + 1024) & 2047;
             figure.take = done < 1 ? "Walk" : "Stand";
             // Before the window it looks out.
@@ -473,10 +502,8 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
             const std::array<float, 2> to = world.inside(p);
             const int way = std::max(1, world.walk_in(p));
             const bool out_again = p.busy < 0, works = machine && p.busy >= way;
-            const float done = std::min(1.0f, std::abs(p.busy + fraction) / static_cast<float>(way));
-            const float dx = to[0] - p.x - 0.5f, dy = to[1] - p.y - 0.5f;
-            figure.position = {(p.x + 0.5f + dx * done) * kCellSize, (p.y + 0.5f + dy * done) * kCellSize, 0};
-            figure.heading = static_cast<int>(std::lround(std::atan2(-dx, dy) * 1024 / kPi)) & 2047;
+            const float done = std::min(1.0f, std::abs(p.busy + into) / static_cast<float>(way));
+            walk(figure, on_way(world, p, {p.x + 0.5f, p.y + 0.5f}, to, done));
             if (out_again) figure.heading = (figure.heading + 1024) & 2047;
             if (works) figure.heading = ((p.place & 3) * 512) & 2047;
             figure.take = works ? "fix" : "Walk";
@@ -484,18 +511,17 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
             if (hotel_stars(room) && !out_again && (p.busy == 0 || done >= 1)) figure.take = "Stand";
             if (hotel_stars(room) && p.place == -2 && !out_again) figure.heading = (figure.heading + 1024) & 2047;
         } else if (room == "sick_bay") {
-            in_bay(world, p, fraction, figure);
+            in_bay(world, p, into, figure);
         } else if (room == "laboratory") {
             // From the door to its piece, which it faces, with the take that belongs to it.
             const Room& lab = world.rooms()[static_cast<size_t>(p.target)];
             const std::array<float, 2> to = world.inside(p);
             const int way = std::max(1, world.walk_in(p));
-            const float done = std::min(1.0f, (p.busy + fraction) / static_cast<float>(way));
-            const float dx = to[0] - p.x - 0.5f, dy = to[1] - p.y - 0.5f;
-            figure.position = {(p.x + 0.5f + dx * done) * kCellSize, (p.y + 0.5f + dy * done) * kCellSize, 0};
-            figure.heading = static_cast<int>(std::lround(std::atan2(-dx, dy) * 1024 / kPi)) & 2047;
+            const float done = std::min(1.0f, std::abs(p.busy + into) / static_cast<float>(way));
+            walk(figure, on_way(world, p, {p.x + 0.5f, p.y + 0.5f}, to, done));
+            if (p.busy < 0) figure.heading = (figure.heading + 1024) & 2047;
             figure.take = "Walk";
-            if (done >= 1 && p.place >= 0 && p.place < static_cast<int>(lab.at.fittings.size())) {
+            if (done >= 1 && p.busy >= 0 && p.place >= 0 && p.place < static_cast<int>(lab.at.fittings.size())) {
                 const Fitting& piece = lab.at.fittings[static_cast<size_t>(p.place)];
                 figure.heading = (1024 + piece.quarter_turns * 512) & 2047;
                 const bool once =
@@ -505,12 +531,11 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
                               : piece.type == "matter_replicator" ? "usereplicator"
                               : piece.type == "workstation"       ? "typing "
                                                                   : "ponder";
-                if (once) figure.since = (p.busy - way + fraction) / World::kRoundsPerSecond;
+                if (once) figure.since = (p.busy - way + into) / World::kRoundsPerSecond;
                 // Something has been found out: a cheer.
                 const int since = world.round() - lab.found;
                 if (since < World::kRoundsPerSecond)
-                    figure.take = "eurika",
-                    figure.since = (static_cast<float>(since) + fraction) / World::kRoundsPerSecond;
+                    figure.take = "eurika", figure.since = (static_cast<float>(since) + into) / World::kRoundsPerSecond;
             }
         } else if (room == "vendor") {
             // The exe, 0x47DF30: it presses the button, stands, and takes what comes out.
@@ -518,9 +543,10 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
             if (p.busy < kPress || p.busy >= kTake) {
                 const bool press = p.busy < kPress;
                 figure.take = press ? "pressbutton" : "getitem";
-                figure.since = (p.busy - (press ? 0 : kTake) + fraction) / World::kRoundsPerSecond;
+                figure.since = (p.busy - (press ? 0 : kTake) + into) / World::kRoundsPerSecond;
             }
         }
+        if (waits) figure.take = "Stand";
         if (p.partner && !walking && room.empty()) figure.take = talks(world.round(), p.chat, p.number, p.partner);
         figure.disease = shows(p.skin) ? p.skin : 0;
         figure.strength = static_cast<float>(p.strength) / 255;

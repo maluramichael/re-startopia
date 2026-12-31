@@ -240,6 +240,8 @@ struct Player {
                 if (spot(room) && world.unpack(slot, room.x, room.y, room.deck, room.quarter_turns)) return;
             }
         }
+        // The rubbish is what it is to lose by, and not a station that runs out of energy.
+        if (dirty && world.cured() > 4) world.energy.stored = std::max(world.energy.stored, 2000);
         if (dirty && world.cured() > 4 && !world.sites()) {
             // The droid has no time to clean: it carries a crate to and fro.
             for (size_t i = 0; i < world.portables.size(); ++i) {

@@ -211,6 +211,19 @@ const BarModel& bar_model(const std::string& room) {
     throw std::runtime_error("no model for the bar " + room);
 }
 
+// The model of a room of free size, below the data folder.
+struct FreeModel {
+    std::string folder, file;
+};
+FreeModel free_model(const std::string& room) {
+    if (bar_room(room)) return {bar_model(room).folder, bar_model(room).file};
+    if (room == "disco") return {"disco/", "disco double.SSM"};
+    if (room == "sick_bay") return {"sickbay/", "sickbay double.SSM"};
+    if (room == "love_nest") return {"Love/", "love.SSM"};
+    if (room == "laboratory") return {"lab/", "lab new.SSM"};
+    return {"bunk/", "bunk double.SSM"};
+}
+
 // The leaves of a door that hang on hinges of their own, in the line of the wall: so far left and right of the middle
 // and so high (the exe, 0x627A90). The other rooms' leaves lie in the model where they belong.
 struct Hinges {
@@ -222,30 +235,46 @@ std::optional<Hinges> door_hinges(const std::string& room) {
     return std::nullopt;
 }
 
+bool has_leaves(const std::string& room) {
+    return room != "brig" && room != "rough_bar" && room != "cocktail_bar" && room != "love_nest";
+}
+
 }  // namespace
+
+void build_leaves(Builder& scene, const std::string& data, const std::string& room, const Fitting& door,
+                  const DoorPose& pose) {
+    if (!has_leaves(room)) return;
+    const FreeModel model = free_model(room);
+    const Transform cell = cell_middle(door.x, door.y, door.quarter_turns & 3);
+    const std::optional<Hinges> hinges = door_hinges(room);
+    for (const bool left : {true, false}) {
+        const float side = left ? 1 : -1;
+        const size_t first = scene.built().size();
+        Transform leaf = cell;
+        if (hinges) {
+            leaf.offset = cell.apply({-side * hinges->aside, -kCellSize / 2, -hinges->height});
+            leaf.turn += side * pose.turn;
+        } else {
+            leaf.offset = cell.apply({side * pose.slid, 0, 0});
+        }
+        scene.model(data + model.folder, model.file, leaf, {left ? "door left" : "door right"});
+        // assumption: neither leaf shows beyond its cell. The original cuts only the left one there, 0x615BC0.
+        if (!hinges && pose.slid > 0)
+            cut_off(scene.built(), first, cell.rotate({-side, 0, 0}), cell.apply({side * kCellSize / 2, 0, 0}));
+    }
+}
 
 void build_free(Builder& scene, const std::string& data, const RoomPlacement& room, std::vector<Fitting>& medidroids,
                 const FreeParts& parts) {
     const bool sick = room.type == "sick_bay", love = room.type == "love_nest", lab = room.type == "laboratory";
-    const bool bar = bar_room(room.type), disco = room.type == "disco";
-    const std::string folder = data + (bar     ? bar_model(room.type).folder
-                                       : disco ? "disco/"
-                                       : sick  ? "sickbay/"
-                                       : love  ? "Love/"
-                                       : lab   ? "lab/"
-                                               : "bunk/"),
-                      file = bar     ? bar_model(room.type).file
-                             : disco ? "disco double.SSM"
-                             : sick  ? "sickbay double.SSM"
-                             : love  ? "love.SSM"
-                             : lab   ? "lab new.SSM"
-                                     : "bunk double.SSM";
+    const bool bar = bar_room(room.type);
+    const FreeModel model = free_model(room.type);
+    const std::string folder = data + model.folder, &file = model.file;
     using Meshes = std::vector<std::string>;
-    const std::optional<Hinges> hinges = door_hinges(room.type);
     const Meshes frame = bar           ? Meshes{"door"}
-                         : sick || lab ? Meshes{"frame left", "frame right", "door left", "door right"}
+                         : sick || lab ? Meshes{"frame left", "frame right"}
                          : love        ? Meshes{"frame"}
-                                       : Meshes{"doorframe", "door left", "door right"};
+                                       : Meshes{"doorframe"};
     const Meshes corner = love || lab ? Meshes{"corner in", "corner out"} : Meshes{"corner"};
     // The walls of the three bars have one side only.
     const Meshes wall = room.type == "slugpartment" ? Meshes{"edge", "edge in"}
@@ -310,13 +339,7 @@ void build_free(Builder& scene, const std::string& data, const RoomPlacement& ro
                     return p.type == "door" && p.x == x && p.y == y && p.quarter_turns % 4 == side;
                 });
                 if (door ? parts.doors : parts.shell) scene.model(folder, file, at(x, y, side), door ? frame : wall);
-                if (door && parts.doors && hinges)
-                    for (const bool left : {true, false}) {
-                        Transform leaf = at(x, y, side);
-                        leaf.offset =
-                            leaf.apply({left ? -hinges->aside : hinges->aside, -kCellSize / 2, -hinges->height});
-                        scene.model(folder, file, leaf, {left ? "door left" : "door right"});
-                    }
+                if (door && parts.doors && parts.leaves) build_leaves(scene, data, room.type, {"door", x, y, side});
                 // The corner piece is made for north west; it closes the gap where this side meets the one before it.
                 if (parts.shell && edge[(side + 3) % 4]) scene.model(folder, file, at(x, y, side), corner);
             }

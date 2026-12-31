@@ -40,6 +40,8 @@ add_library(startopia_engine STATIC
   world/orophux.cpp
   world/casino.cpp
   world/room_way.cpp
+  world/room_doors.cpp
+  world/station_doors.cpp
   world/fountain.cpp
   world/hand_panels.cpp
   world/hand_plan.cpp

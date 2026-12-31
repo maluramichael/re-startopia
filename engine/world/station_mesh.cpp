@@ -51,10 +51,10 @@ std::array<float, 3> mesh_light(const Vec3& p, const Vec3& normal, const std::ve
     return light;
 }
 
-// The part of a triangle's outline where x or z, times sign, is at least edge times sign.
-std::vector<WorldCorner> clipped(const std::vector<WorldCorner>& shape, bool along_x, float sign, float edge) {
+// The part of a triangle's outline from the plane through that point on, in the direction of the normal.
+std::vector<WorldCorner> clipped(const std::vector<WorldCorner>& shape, const Vec3& normal, const Vec3& on) {
     std::vector<WorldCorner> out;
-    const auto over = [&](const WorldCorner& c) { return sign * ((along_x ? c.p.x : c.p.z) - edge); };
+    const auto over = [&](const WorldCorner& c) { return dot(normal, c.p - on); };
     const auto between = [](float a, float b, float t) { return a + (b - a) * t; };
     for (size_t i = 0; i < shape.size(); ++i) {
         const WorldCorner &a = shape[i], &b = shape[(i + 1) % shape.size()];
@@ -71,6 +71,15 @@ std::vector<WorldCorner> clipped(const std::vector<WorldCorner>& shape, bool alo
         }
     }
     return out;
+}
+
+// What is left of the triangle, in triangles again.
+void fan(const WorldTriangle& t, const std::vector<WorldCorner>& shape, std::vector<WorldTriangle>& out) {
+    for (size_t i = 2; i < shape.size(); ++i) {
+        WorldTriangle piece = t;
+        piece.c[0] = shape[0], piece.c[1] = shape[i - 1], piece.c[2] = shape[i];
+        out.push_back(piece);
+    }
 }
 
 }  // namespace
@@ -172,21 +181,22 @@ void cut_window(std::vector<WorldTriangle>& list, float y, float left, float rig
             out.push_back(t);
             continue;
         }
-        const auto keep = [&](const std::vector<WorldCorner>& shape) {
-            for (size_t i = 2; i < shape.size(); ++i) {
-                WorldTriangle piece = t;
-                piece.c[0] = shape[0], piece.c[1] = shape[i - 1], piece.c[2] = shape[i];
-                out.push_back(piece);
-            }
-        };
+        const auto keep = [&](const std::vector<WorldCorner>& shape) { fan(t, shape, out); };
         const std::vector<WorldCorner> whole(std::begin(t.c), std::end(t.c));
-        keep(clipped(whole, true, -1, left));
-        keep(clipped(whole, true, 1, right));
-        const std::vector<WorldCorner> middle = clipped(clipped(whole, true, 1, left), true, -1, right);
-        keep(clipped(middle, false, -1, top));
-        keep(clipped(middle, false, 1, bottom));
+        const Vec3 from{left, 0, top}, to{right, 0, bottom}, along{1, 0, 0}, down{0, 0, 1};
+        keep(clipped(whole, along * -1, from));
+        keep(clipped(whole, along, to));
+        const std::vector<WorldCorner> middle = clipped(clipped(whole, along, from), along * -1, to);
+        keep(clipped(middle, down * -1, from));
+        keep(clipped(middle, down, to));
     }
     list = std::move(out);
+}
+
+void cut_off(std::vector<WorldTriangle>& list, size_t first, const Vec3& normal, const Vec3& on) {
+    const std::vector<WorldTriangle> whole(list.begin() + static_cast<std::ptrdiff_t>(first), list.end());
+    list.resize(first);
+    for (const WorldTriangle& t : whole) fan(t, clipped({std::begin(t.c), std::end(t.c)}, normal, on), list);
 }
 
 void make_shadow(Image& image) {

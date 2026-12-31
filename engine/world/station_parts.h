@@ -132,6 +132,13 @@ struct StationScene::Parts {
     std::vector<std::vector<const Image*>> recycler_pictures;  // per mesh and submesh
     std::vector<Fitting> charts;                               // each has a droid
     std::vector<Fitting> doors;                                // the cells of the brigs, as many
+    struct RoomDoor {
+        std::string room;
+        Fitting piece;
+        int thing;
+    };
+    std::vector<RoomDoor> room_doors;  // of the finished rooms of free size
+    std::vector<DoorPose> swinging;
     SecurityPose security;
     SkyPose sky;
     std::vector<AnalyserPose> analysers;

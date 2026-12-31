@@ -35,6 +35,7 @@ struct FreeParts {
     bool floor = true;     // where no piece brings its own
     bool fittings = true;  // the furniture
     bool doors = true;
+    bool leaves = true;  // of the doors, shut; in a finished room they move: view()
 };
 // The brig is a fence around its cells: posts on each side, a ramp in place of them at a door, and one piece for both
 // sides of a corner. The doors of the cells and the bars of the fence move: view().
@@ -48,6 +49,10 @@ bool brings_floor(const std::string& piece);
 // medidroids: gets the health charts whose droid flies.
 void build_free(Builder& scene, const std::string& data, const RoomPlacement& room, std::vector<Fitting>& medidroids,
                 const FreeParts& parts);
+
+// The leaves of one of its doors, as they stand.
+void build_leaves(Builder& scene, const std::string& data, const std::string& room, const Fitting& door,
+                  const DoorPose& pose = {});
 
 // A room of fixed size. at: where its model lies, a pit under it shifts that. pit: it brings its own floor.
 struct RigidRoom {

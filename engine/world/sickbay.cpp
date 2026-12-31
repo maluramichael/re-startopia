@@ -75,9 +75,8 @@ void World::tend(size_t index) {
                     m.patient = lying->number;
                     over(*doctor, kAtDoctor);
                     // Between the Grey and the wall behind the charts.
-                    constexpr int kBack[4][2] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
                     for (size_t axis = 0; axis < 2; ++axis)
-                        m.towards[axis] += kBack[pieces[i].quarter_turns & 3][axis] * kInFront * kUnit;
+                        m.towards[axis] += kOut[pieces[i].quarter_turns & 3][axis] * kInFront * kUnit;
                     go(State::kCalled);
                 }
                 break;

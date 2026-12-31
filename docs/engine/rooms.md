@@ -53,6 +53,12 @@ Assumed: the disguise a spy arrives in. Missing: what was discovered in earlier 
 
 `world/disco.cpp`: the record, the DJ and the lights (`World::play_disco`, state in `Room::disco`) and a guest's round (`World::dance`). The station draws a `DiscoPose` per disco, the lights and their spots come from `Effects::spotlight`. Rules in `docs/mechanik.md`, "Disco". Tests: `tests/disco_test.cpp`.
 
+## Room doors
+
+`world/room_doors.cpp`: the doors of the rooms of free size (`RoomDoor`, in `Room::doors` one for each fitting, those of the doors are used). `World::run_doors` moves them once a round, `World::passage` says whether somebody in a room is about to go through one, `World::stopped_by_door` has it ask and wait: `World::run` comes to the round of the room only when the way is free. Guests of a berth, a love nest or a laboratory walk out with `Peep::busy` below 0 (`go_out`). `refit` shuts all doors of a room.
+
+`world/station_doors.cpp` draws the leaves of a finished room, a `DoorPose` for each door that is not shut; `build_leaves` in `world/station_rooms.cpp` knows how the leaves of a room move, and puts them shut into plans and building sites. A figure goes through the cell of the door (`on_way` in `world/station_poses.cpp`) and stands while `World::waits_at_door`. `StationPlay::hear_doors` plays `door_sound`. The doors of motel, hotels, HoloSuite, recycler and the cells of the brig are others and stay where they are. Rules in `docs/mechanik.md`, "Room doors". Tests: `tests/room_doors_test.cpp`; with `STARTOPIA_SHOTS` set they write pictures.
+
 ## HoloSuite
 
 `world/holosuite.cpp`: door and show (`World::run_holosuite`, state in `Room::holo`) and a guest's round (`World::watch_show`, only `Peep::busy` counts it). `world/station_holo.cpp` draws it: a `HoloPose` per room, the light in the dome (`Effects::holosuite`) and the guest as a hologram (`Figure::hologram`). The outer side of the windows is drawn after the light, so that it lies over it. `StationPlay` hears the door and the show (`hear_holosuites`) and names the film (`film`). Rules in `docs/mechanik.md`, "HoloSuite". Tests: `tests/holosuite_test.cpp`; with `STARTOPIA_SHOTS` set they write pictures.

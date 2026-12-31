@@ -95,9 +95,6 @@ bool workplace(const std::string& room) {
     return room == "recycler" || room == "workshop";
 }
 
-// The cells around a room, in quarter turns from north.
-constexpr int kOut[4][2] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
-
 int side_of(const Room& room, int x, int y) {
     return y < room.at.y ? 0 : x >= room.at.x + room.size.along ? 1 : y >= room.at.y + room.size.across ? 2 : 3;
 }
@@ -612,8 +609,8 @@ void World::feel(Peep& p) {
         } else if (room == "orophux") {
             // On board it feels the ride once, orophux.cpp.
             if (p.act == Peep::kWaitsBelow && p.busy >= walk_in(p)) change(p, data_.mood("MOOD_INC_IDLE", p.race));
-        } else if (used && used->need != kNourishment && !shop(room) && room != "holosuite" && room != "casino" &&
-                   room != "fountain" && (room != "viewing_gallery" || watching(p))) {
+        } else if (used && p.busy >= 0 && used->need != kNourishment && !shop(room) && room != "holosuite" &&
+                   room != "casino" && room != "fountain" && (room != "viewing_gallery" || watching(p))) {
             change(p, data_.mood(used->mood, p.race));
         }
     }
@@ -1099,6 +1096,7 @@ bool World::run(Peep& p) {
     fade(p);
     if (p.job != Peep::Job::kIdle) p.idle = 0;
 
+    if (p.job == Peep::Job::kUse && (stopped_by_door(p) || goes_out(p))) return true;
     if (p.job == Peep::Job::kUse && rooms_[static_cast<size_t>(p.target)].at.type == "temple") {
         worship(p);
         return true;
@@ -1140,7 +1138,12 @@ bool World::run(Peep& p) {
          (rooms_[static_cast<size_t>(p.target)].at.type == "love_nest" && p.resident && siren(p)))) {
         ++p.busy;
         // It stays until something else needs it.
-        if (!rooms_[static_cast<size_t>(p.target)].working() || !p.resident || called_away(p)) p.job = Peep::Job::kIdle;
+        if (!rooms_[static_cast<size_t>(p.target)].working() || !p.resident || called_away(p)) {
+            if (room_scalable(rooms_[static_cast<size_t>(p.target)].at.type))
+                go_out(p);
+            else
+                p.job = Peep::Job::kIdle;
+        }
         return true;
     }
     if (p.job == Peep::Job::kUse && bar_room(rooms_[static_cast<size_t>(p.target)].at.type)) {
@@ -1199,7 +1202,10 @@ bool World::run(Peep& p) {
         } else if (p.needs[used.need] < kNeedMost && offers(p.target)) {
             return true;
         }
-        p.job = Peep::Job::kIdle;
+        if (room_scalable(room.at.type))
+            go_out(p);
+        else
+            p.job = Peep::Job::kIdle;
         return true;
     }
 

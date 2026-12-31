@@ -341,6 +341,10 @@ void StationScene::rouse(std::vector<OrophuxPose> orophuxes) {
     parts_->creatures = std::move(orophuxes);
 }
 
+void StationScene::swing(std::vector<DoorPose> doors) {
+    parts_->swinging = std::move(doors);
+}
+
 void StationScene::spin(std::vector<CasinoPose> casinos) {
     parts_->wheels = std::move(casinos);
 }
@@ -392,6 +396,7 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
     parts->casinos.clear();
     parts->charts.clear();
     parts->doors.clear();
+    parts->room_doors.clear();
     parts->sites.clear();
     // What has been built since these sizes belongs to the thing.
     const auto tag = [parts](Thing thing, std::vector<WorldTriangle>& list, size_t first, size_t moving) {
@@ -576,13 +581,16 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
             for (int cy = room.y; built && cy < room.y + f.across; ++cy)
                 for (int cx = room.x; cx < room.x + f.along; ++cx) covered.at(cy * wide + cx - low) = true;
             const bool plan = room.stage == kStagePlan;
-            const FreeParts shown{!plan, !plan, true, true};
+            const FreeParts shown{!plan, !plan, true, true, !built};
             if (room.type == "brig") {
                 build_brig(scene, data, room, shown);
                 for (const Fitting& piece : room.fittings)
                     if (built && piece.type == "cell") parts->doors.push_back(piece);
             } else {
                 build_free(scene, data, room, parts->charts, shown);
+                for (const Fitting& piece : room.fittings)
+                    if (built && piece.type == "door")
+                        parts->room_doors.push_back({room.type, piece, static_cast<int>(parts->things.size())});
             }
             tag({{text_key(room.type)}, room.x, room.y, f.along, f.across}, parts->triangles, first, moving);
             continue;
@@ -1056,6 +1064,7 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
                 for (size_t t = first; t < posed.size(); ++t) posed[t].thing = static_cast<int>(i);
         }
     }
+    draw_room_doors(*parts_, posed);
     for (const Fitting& piece : parts_->doors) {
         const std::vector<SecurityPose::Cell>& cells = parts_->security.cells;
         const auto cell = std::find_if(cells.begin(), cells.end(), [&](const SecurityPose::Cell& c) {

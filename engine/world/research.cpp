@@ -343,10 +343,7 @@ bool World::seek_bench(Peep& p) {
 void World::research(Peep& p) {
     Room& lab = rooms_[static_cast<size_t>(p.target)];
     const bool there = p.place >= 0 && p.place < static_cast<int>(lab.at.fittings.size());
-    if (!lab.working() || !p.resident || !there || called_away(p)) {
-        p.job = Peep::Job::kIdle, p.place = -1, p.busy = 0;
-        return;
-    }
+    if (!lab.working() || !p.resident || !there || called_away(p)) return go_out(p);
     const std::string piece = lab.at.fittings[static_cast<size_t>(p.place)].type;
     const int way = walk_in(p);
     if (++p.busy > way && !lab.studies.empty()) shine(lab, round_, round_);

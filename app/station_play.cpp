@@ -225,6 +225,7 @@ Frame StationPlay::view(double seconds, bool opening) {
         std::vector<HoloPose> shows = holosuites(world, share, deck);
         std::vector<OrophuxPose> creatures = orophuxes(world, share, deck);
         std::vector<CasinoPose> wheels = casinos(world, share, deck);
+        std::vector<DoorPose> doors = door_poses(world, share, deck);
         std::vector<Rise> raised = rises(world, deck);
         SecurityPose guarded = security(world, share, deck);
         std::vector<CounterSteam> steams = counter_steams(world, deck);
@@ -236,6 +237,7 @@ Frame StationPlay::view(double seconds, bool opening) {
             for (HoloPose h : holosuites(*b.world, share, deck)) h.x += b.shift, shows.push_back(std::move(h));
             for (OrophuxPose o : orophuxes(*b.world, share, deck)) o.x += b.shift, creatures.push_back(o);
             for (CasinoPose c : casinos(*b.world, share, deck)) c.x += b.shift, wheels.push_back(c);
+            for (DoorPose d : door_poses(*b.world, share, deck)) d.x += b.shift, doors.push_back(d);
             for (Rise r : rises(*b.world, deck)) r.x += b.shift, raised.push_back(r);
             for (DiscoPose d : discos(*b.world, share, deck)) {
                 for (Vec3& at : d.at) at.x += along;
@@ -270,6 +272,7 @@ Frame StationPlay::view(double seconds, bool opening) {
         scene.project(std::move(shows));
         scene.rouse(std::move(creatures));
         scene.spin(std::move(wheels));
+        scene.swing(std::move(doors));
         scene.raise(std::move(raised));
         scene.guard(std::move(guarded));
         scene.steam(std::move(steams), static_cast<float>(world.round()) + share);
@@ -459,6 +462,19 @@ void StationPlay::hear_casinos() {
             if (p.job == Peep::Job::kUse && p.target == static_cast<int>(i) && p.act == Peep::kBets && p.charge &&
                 p.stride == 0)
                 hear("click");
+    }
+}
+
+// The exe, 0x458F70 and 0x4590B0: as it begins to open and to shut. assumption: heard as far as the HoloSuite's door.
+void StationPlay::hear_doors() {
+    for (const Room& room : world.rooms()) {
+        if (room.doors.empty() || room.at.deck != deck || exterior || volume_of(camera, room) <= 0.5f) continue;
+        for (const RoomDoor& door : room.doors)
+            for (const bool opens : {true, false}) {
+                if ((opens ? door.asked : door.let_go) != world.round()) continue;
+                const std::string sound = door_sound(room.at.type, opens);
+                if (!sound.empty()) sounds_.push_back("data/sfx/" + sound);
+            }
     }
 }
 

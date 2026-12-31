@@ -139,7 +139,9 @@ RE_TEST_DATA(security_brig_holds_one_convict_a_cell) {
                     check(a.place != b.place, "a cell of its own");
     }
     check(most == 4 && world.free_cells() + most >= 4, "all four cells are used, " + std::to_string(most));
-    check(world.rehabilitated() == 1 && world.rehabilitated(6) == 1 && world.escaped() == 0, "one has served");
+    // Those who have gone through the door together get out together.
+    check(world.rehabilitated() >= 1 && world.rehabilitated(6) == world.rehabilitated() && world.escaped() == 0,
+          "the first have served");
     check(prison.until([&] { return world.rehabilitated() == 5 || world.escaped() > 0; }, 6000) >= 0,
           "the fifth gets a cell once one is free");
     check(world.rehabilitated() == 5 && world.convict_count() == 0, "all have served");

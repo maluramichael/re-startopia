@@ -47,6 +47,7 @@ bool World::beam_piece(size_t room, size_t piece) {
         if (r.medidroids[piece].state != Medidroid::State::kHome) return false;
         r.medidroids.erase(r.medidroids.begin() + static_cast<std::ptrdiff_t>(piece));
     }
+    if (piece < r.doors.size()) r.doors.erase(r.doors.begin() + static_cast<std::ptrdiff_t>(piece));
     // The pieces behind it move up.
     for (Peep& p : peeps_)
         if (inside(p)) p.place -= p.place > number, p.came -= p.came > number;

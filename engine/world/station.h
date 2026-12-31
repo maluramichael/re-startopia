@@ -25,6 +25,7 @@ class Land;
 class World;
 struct Litter;
 struct Temple;
+struct WorldTriangle;
 
 constexpr float kCellSize = 256;
 
@@ -243,6 +244,14 @@ struct MedidroidPose {
 };
 // Likewise those of a deck.
 std::vector<MedidroidPose> medidroids(const World& world, float fraction, Deck deck = Deck::kSub);
+// A door of a room of free size as it is drawn at one moment. Its leaves slide apart or turn on hinges.
+struct DoorPose {
+    int x = 0, y = 0, quarter_turns = 0;  // its fitting, by which it is found
+    float slid = 0;                       // how far each leaf has gone, grid units
+    float turn = 0;                       // or turned inwards, 2048 per turn
+};
+// Those of a deck that are not shut (station_doors.cpp).
+std::vector<DoorPose> door_poses(const World& world, float fraction, Deck deck);
 // What rises over the counters of that deck, grid coordinates: steam, or sparks while the bar is faulty.
 struct CounterSteam {
     Vec3 at;
@@ -355,6 +364,8 @@ public:
     // The DJs and lights of the discos; none without it.
     void dance(std::vector<DiscoPose> discos);
     void project(std::vector<HoloPose> holosuites);
+    // The doors of the rooms of free size; one that is not named here is shut.
+    void swing(std::vector<DoorPose> doors);
     void rouse(std::vector<OrophuxPose> orophuxes);
     void spin(std::vector<CasinoPose> casinos);
     // The crates that move; place() is not given these.
@@ -390,6 +401,7 @@ public:
 private:
     struct Parts;
     // sheet: gets the solid sheet; over: rim and model, to be drawn last in this order.
+    static void draw_room_doors(Parts& parts, std::vector<WorldTriangle>& posed);
     static void draw_ghost(Parts& parts, const Camera& camera, double seconds, const Ghost& ghost,
                            std::vector<Triangle>& sheet, std::vector<Triangle>& over);
     std::unique_ptr<Parts> parts_;

@@ -9,7 +9,7 @@
 namespace startopia {
 
 // Goes up whenever a field is added, dropped or changes its meaning: an older file is then refused, not misread.
-constexpr int kSaveVersion = 45;
+constexpr int kSaveVersion = 46;
 
 struct SaveHeader {
     int mission = 0;

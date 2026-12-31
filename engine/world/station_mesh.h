@@ -93,6 +93,9 @@ void shadow(const Land& land, const Vec3& foot, float half, const Image& picture
 // shape). ponytail: a rectangle, the original's is rounded at the top.
 void cut_window(std::vector<WorldTriangle>& list, float y, float left, float right, float top, float bottom);
 
+// Of the triangles from first on only what lies behind the plane through that point, where the normal points to.
+void cut_off(std::vector<WorldTriangle>& list, size_t first, const Vec3& normal, const Vec3& on);
+
 // Black, as strong as the picture's alpha times TREE_SHADOW_COLOUR (203 of 255).
 void make_shadow(Image& image);
 
@@ -154,6 +157,9 @@ public:
     void model(const std::string& folder, const std::string& file, const Transform& at,
                const std::vector<std::string>& only = {}, const std::string& take = {}, double rate = 0,
                bool blinkers = true);
+
+    // All that has been put together so far.
+    std::vector<WorldTriangle>& built() { return out_; }
 
     // One floor tile over a cell. turn: bit 0 mirrors the picture's u, bit 1 its v, bit 2 swaps the two.
     void floor_cell(int x, int y, const std::string& folder, const std::string& name, int turn = 0);

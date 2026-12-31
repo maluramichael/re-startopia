@@ -64,7 +64,8 @@ bool World::eat(Peep& p, Room& room) {
 
 int World::sleeper(size_t room, int place) const {
     for (const Peep& p : peeps_)
-        if (p.job == Peep::Job::kUse && p.target == static_cast<int>(room) && p.place == place) return p.number;
+        if (p.job == Peep::Job::kUse && p.target == static_cast<int>(room) && p.place == place && p.busy >= 0)
+            return p.number;
     return 0;
 }
 
@@ -73,7 +74,7 @@ bool World::wake(int number) {
         if (p.number != number || p.job != Peep::Job::kUse || p.place < 0) continue;
         const Room& room = rooms_[static_cast<size_t>(p.target)];
         if (room.at.type == "berth") {
-            p.job = Peep::Job::kIdle;
+            if (p.busy >= 0) go_out(p);  // it may be on its way out
         } else if (hotel_stars(room.at.type)) {
             p.place = -2, p.busy = std::max(1, walk_in(p)) + 1;  // out through the door, as lodge() leaves
         } else {
