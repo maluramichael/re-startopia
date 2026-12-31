@@ -702,7 +702,8 @@ bool Hand::press_station(const Camera& camera, World& world) {
         return false;
     }
     const std::optional<Vec3> at = pick(camera, x_, y_);
-    const Room* room = at ? world.room_at(deck_, cell_of(at->x), cell_of(at->y)) : nullptr;
+    if (!at) return false;
+    const Room* room = world.room_at(deck_, cell_of(at->x), cell_of(at->y));
     if (!room) return false;
     const size_t index = static_cast<size_t>(room - world.rooms().data());
     if (room_is_furniture(room->at.type)) {

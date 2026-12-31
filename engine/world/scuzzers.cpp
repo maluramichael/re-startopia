@@ -536,6 +536,7 @@ bool World::stow_on(Scuzzer& s) {
 
 // The crate in its arms goes down where it stands, to be stowed later; once it is down the job is over.
 void World::set_down(Scuzzer& s) {
+    if (!s.load) return;
     s.load->left_alone = round_ + kStowAfter;
     if (lay_down(s, at(s.x, s.y))) s.job = Scuzzer::Job::kIdle;
 }
