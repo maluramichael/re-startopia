@@ -1336,6 +1336,9 @@ private:
     std::vector<int> places(const Scuzzer& s) const;
     bool wanted(const Scuzzer& s) const;
     bool low(const Scuzzer& s) const;
+    Deck deck_with_work(const Scuzzer& s) const;  // for one that has nothing to do on its own
+    bool stow_on(Scuzzer& s);
+    void set_down(Scuzzer& s);
     bool charger_ready(Deck deck) const;
     int charger_elsewhere(Deck here) const;
     void forget_orders(const PortablePlacement& crate);

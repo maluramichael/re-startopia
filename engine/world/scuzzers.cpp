@@ -469,53 +469,14 @@ void World::run(Scuzzer& s) {
     if (s.job == Scuzzer::Job::kIdle || (s.job != Scuzzer::Job::kCharge && !s.load && low(s) && charger_ready(s.deck)))
         choose(s);
     if (s.job == Scuzzer::Job::kIdle) {
-        // Nothing left to do here: up to where something is to be built, repaired or swept, else home.
-        Deck to = Deck::kSub;
-        const int fixit = data_.number("FURNITURE_DETERIORATION_FIXIT");
-        for (const Room& room : rooms_)
-            if (room.at.deck != s.deck && !locked(room.at.deck) && (!room.built() || room.wear >= fixit))
-                to = room.at.deck;
-        for (const Litter& l : litter_)
-            if (to == Deck::kSub && l.deck != s.deck && !locked(l.deck)) to = l.deck;
-        for (const PortablePlacement& p : portables)
-            if (to == Deck::kSub && p.deck != s.deck && !locked(p.deck) && sweepable(p)) to = p.deck;
-        for (const Room& room : rooms_)
-            if (to == Deck::kSub && room.at.deck != s.deck && !locked(room.at.deck) && full(room)) to = room.at.deck;
-        for (const PortablePlacement& p : portables)
-            if (to == Deck::kSub && p.deck != s.deck && !locked(p.deck) && stowable(p) && stow_hold(p.deck) >= 0)
-                to = p.deck;
-        if (low(s) && !charger_ready(s.deck))
-            if (const int charger = charger_elsewhere(s.deck); charger >= 0) to = static_cast<Deck>(charger);
+        const Deck to = deck_with_work(s);
         if (to != s.deck) ride(s, to);
         return;
     }
-
     if (s.job == Scuzzer::Job::kStow && s.load) {
-        // The hold it was going to is full or without energy by now: to another one, else down with it.
-        const Room& hold = rooms_[static_cast<size_t>(s.target)];
-        if (!hold.working() || hold.at.cargo.size() >= kCargoSlots) {
-            const int other = stow_hold(s.deck);
-            s.busy = 0;
-            if (other < 0) {
-                s.load->left_alone = round_ + kStowAfter;
-                if (lay_down(s, at(s.x, s.y))) s.job = Scuzzer::Job::kIdle;
-                return;
-            }
-            s.target = other;
-        }
-    }
-
-    if (s.job == Scuzzer::Job::kStow && !s.load && s.busy) return work(s);  // on its way out of the barrier
-    // The crate's way to a hold on another deck leads through the lift; without one it is set down again.
-    if (s.job == Scuzzer::Job::kStow && s.load) {
-        const Deck to = rooms_[static_cast<size_t>(s.target)].at.deck;
-        if (to != s.deck) {
-            if (ride(s, to) < 0) {
-                s.load->left_alone = round_ + kStowAfter;
-                if (lay_down(s, at(s.x, s.y))) s.job = Scuzzer::Job::kIdle;
-            }
-            return;
-        }
+        if (stow_on(s)) return;
+    } else if (s.job == Scuzzer::Job::kStow && s.busy) {
+        return work(s);  // on its way out of the barrier
     }
     const int there = approach(s, places(s));
     if (there > 0) {
@@ -526,16 +487,57 @@ void World::run(Scuzzer& s) {
         }
         work(s);
     } else if (there < 0) {  // walled in for now
-        if (s.job == Scuzzer::Job::kStow && s.load) {
-            s.load->left_alone = round_ + kStowAfter;
-            if (lay_down(s, at(s.x, s.y))) s.job = Scuzzer::Job::kIdle;
-            return;
-        }
+        if (s.job == Scuzzer::Job::kStow && s.load) return set_down(s);
         if (!s.load) s.job = Scuzzer::Job::kIdle;
         // With a crate in its arms there is no other job: it goes down where the scuzzer is.
         for (Order& o : orders_)
             if (s.load && o.number == s.target) o.to_x = s.x, o.to_y = s.y;
     }
+}
+
+// Nothing left to do here: up to where something is to be built, repaired or swept, else home.
+Deck World::deck_with_work(const Scuzzer& s) const {
+    Deck to = Deck::kSub;
+    const int fixit = data_.number("FURNITURE_DETERIORATION_FIXIT");
+    for (const Room& room : rooms_)
+        if (room.at.deck != s.deck && !locked(room.at.deck) && (!room.built() || room.wear >= fixit)) to = room.at.deck;
+    for (const Litter& l : litter_)
+        if (to == Deck::kSub && l.deck != s.deck && !locked(l.deck)) to = l.deck;
+    for (const PortablePlacement& p : portables)
+        if (to == Deck::kSub && p.deck != s.deck && !locked(p.deck) && sweepable(p)) to = p.deck;
+    for (const Room& room : rooms_)
+        if (to == Deck::kSub && room.at.deck != s.deck && !locked(room.at.deck) && full(room)) to = room.at.deck;
+    for (const PortablePlacement& p : portables)
+        if (to == Deck::kSub && p.deck != s.deck && !locked(p.deck) && stowable(p) && stow_hold(p.deck) >= 0)
+            to = p.deck;
+    if (low(s) && !charger_ready(s.deck))
+        if (const int charger = charger_elsewhere(s.deck); charger >= 0) to = static_cast<Deck>(charger);
+    return to;
+}
+
+// With a crate for a hold: to another one if that is full or without energy by now, else down with it. The way to a
+// hold on another deck leads through the lift; without one the crate is set down again. true: nothing more this round.
+bool World::stow_on(Scuzzer& s) {
+    const Room& hold = rooms_[static_cast<size_t>(s.target)];
+    if (!hold.working() || hold.at.cargo.size() >= kCargoSlots) {
+        const int other = stow_hold(s.deck);
+        s.busy = 0;
+        if (other < 0) {
+            set_down(s);
+            return true;
+        }
+        s.target = other;
+    }
+    const Deck to = rooms_[static_cast<size_t>(s.target)].at.deck;
+    if (to == s.deck) return false;
+    if (ride(s, to) < 0) set_down(s);
+    return true;
+}
+
+// The crate in its arms goes down where it stands, to be stowed later; once it is down the job is over.
+void World::set_down(Scuzzer& s) {
+    s.load->left_alone = round_ + kStowAfter;
+    if (lay_down(s, at(s.x, s.y))) s.job = Scuzzer::Job::kIdle;
 }
 
 void World::use(size_t room) {
