@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 
 #include "world/projection.h"
 #include "world/station_parts.h"
@@ -293,18 +294,295 @@ static void on_bench(const World& world, const Peep& p, float fraction, Figure& 
     figure.since = frame / (World::kFramesPerRound * World::kRoundsPerSecond);
 }
 
+// Stowing: from the gate 384 units into the hold, puts the crate down and comes out again (the exe, 0x441AA0).
+static void stow(const World& world, const Scuzzer& s, float fraction, Figure& figure) {
+    if (s.job != Scuzzer::Job::kStow || s.busy <= 1 || s.target < 0 ||
+        s.target >= static_cast<int>(world.rooms().size()))
+        return;
+    // busy 2 to kStowDrop on the way in, after that on the way out.
+    const float way = s.busy < World::kStowDrop    ? static_cast<float>(s.busy - 2) + fraction
+                      : s.busy == World::kStowDrop ? World::kStowDrive
+                                                   : World::kStowDrop + World::kStowDrive + 1 - s.busy - fraction;
+    const float share = std::max(0.0f, std::min(1.0f, way / World::kStowDrive));
+    const bool from_left = s.x < world.rooms()[static_cast<size_t>(s.target)].at.x;
+    figure.position.x += (from_left ? 384 : -384) * share;
+}
+
+static const char* scuzzer_take(const Scuzzer& s, bool walking, bool loaded) {
+    using Job = Scuzzer::Job;
+    return walking                                        ? (loaded ? "boxshuffle" : "Walk")
+           : s.job == Job::kBuild                         ? "work"
+           : s.job == Job::kRepair                        ? "work2"
+           : s.job == Job::kClean || s.job == Job::kEmpty ? "sweep"
+           : s.job == Job::kDump                          ? "throwobject"
+           : s.job == Job::kCharge                        ? "charge"
+           : s.job == Job::kDefuse                        ? "work"
+           : s.job == Job::kArrest                        ? "shrug"
+           : loaded                                       ? "boxstand"
+                                                          : "stand";
+}
+
+// The cocktail bar's pianist floats about its room and plays while the bar works.
+static Figure pianist_figure(const World& world, const Room& room, float fraction) {
+    const Pianist at = pianist(room, fraction);
+    Figure figure;
+    figure.model = Figure::kPianist, figure.key = "cocktailbar";
+    figure.position = {at.at[0] * kCellSize, at.at[1] * kCellSize, 0};
+    figure.heading = at.heading & 2047;
+    // The takes: turnon 31 pictures, turnoff 46, 30 a second.
+    const float since = (static_cast<float>(world.round() - room.switched) + fraction) / World::kRoundsPerSecond;
+    const bool switching = since < (room.playing ? 31 : 46) / 30.0f;
+    if (switching) figure.since = since;
+    figure.take = room.playing ? (switching ? "turnon" : "play") : (switching ? "turnoff" : "off");
+    return figure;
+}
+
+// A Security Column sits closed until it has its eye on somebody, comes out, turns after it and shoots.
+static Figure column_figure(const World& world, const Room& room, float fraction) {
+    Figure figure;
+    figure.model = Figure::kColumn, figure.key = "Gunner";
+    figure.position = room_position(room.at);
+    figure.heading = room.at.quarter_turns * 512;
+    const float held = static_cast<float>(world.round() - room.roused) + fraction;
+    const float shot = static_cast<float>(world.round() - room.fired) + fraction;
+    const auto once = [&](const char* take, float rounds) {
+        figure.take = take, figure.since = rounds / World::kRoundsPerSecond;
+    };
+    // The takes: offtostand 7 pictures, tofire 8, fire 3, standtooff 6, 30 a second.
+    if (!room.watches) {
+        if (held < 1.2f)
+            once("standtooff", held);
+        else
+            figure.take = "off";
+        return figure;
+    }
+    for (const Peep& p : world.peeps())
+        if (p.number == room.watches)
+            figure.heading =
+                towards((p.x + 0.5f) * kCellSize - figure.position.x, (p.y + 0.5f) * kCellSize - figure.position.y);
+    if (held < 1.4f)
+        once("offtostand", held);
+    else if (shot < 0.6f)
+        once("fire", shot);
+    else
+        figure.take = "stand";
+    return figure;
+}
+
+// The guest of a HoloSuite shows as part of its show, nothing: it is out of sight.
+static std::optional<Figure> show_guest(const World& world, const Peep& p, float into) {
+    if (p.job != Peep::Job::kUse) return std::nullopt;
+    const Room& room = world.rooms()[static_cast<size_t>(p.target)];
+    if (room.at.type != "holosuite" || !room.holo.glows()) return std::nullopt;
+    const std::array<float, 2> at = world.inside(p);
+    Figure shown;
+    shown.model = model_of(p.race), shown.key = name_key(p.race), shown.take = "Stand";
+    shown.position = {at[0] * kCellSize, at[1] * kCellSize, 0};
+    shown.heading = (1024 + room.at.quarter_turns * 512) & 2047;
+    shown.hologram = static_cast<float>(world.round()) + into;
+    return shown;
+}
+
+// What a peep shows wherever it is: its take, and over it whether it is wanted or employed.
+static void dress(const World& world, const Peep& p, bool walking, float into, Figure& figure) {
+    figure.model = model_of(p.race);
+    figure.take = walking ? (world.ill(p) ? "walksick" : "Walk") : "Stand";
+    figure.key = name_key(p.race);
+    if (p.crime < 0) {
+        figure.marked = static_cast<float>(peep_size(p.race).height) + 100;
+        figure.restless = world.restless(p);
+        if (walking && walks_as_convict(p.race)) figure.take = "convictwalk";
+    } else if ((p.resident || p.side) && !p.spy) {
+        // The exe, 0x5FF270: whoever is employed carries the logo of its corporation.
+        figure.badge = static_cast<float>(peep_size(p.race).height) + 50;
+        figure.side = p.side;
+    }
+    if (p.job == Peep::Job::kGarden && p.busy > 0 && !walking) figure.take = "dig";
+    // The exe, 0x4298F0: before a work of art, slowly.
+    if (p.detour >= 0 && p.stride > 0 && !walking && admired_mood(world.rooms()[static_cast<size_t>(p.detour)].at.type))
+        figure.take = "agree", figure.since = (p.stride - 1 + into) / (10 * World::kRoundsPerSecond);
+    const bool shooting = p.job == Peep::Job::kAttack || p.job == Peep::Job::kSmash;
+    if (shooting && p.busy > 0 && !walking && shot_take(p.race)) figure.take = shot_take(p.race);
+    // Who is in a panic or runs away runs; turakken and gem slugs have no take for that.
+    const bool hurries = p.job == Peep::Job::kPanic || p.job == Peep::Job::kFlee;
+    if (hurries && walking && p.race != "turakken" && p.race != "gem_slug") figure.take = "run";
+    // The exe, 0x42DDC0: who stands where it is dangerous cowers, if its model can.
+    if (!walking && std::strcmp(figure.take, "Stand") == 0 && world.scared(p.deck, segment_of(p.x)))
+        figure.take = "loopingcower";
+}
+
+static void at_temple(const World& world, const Peep& p, float into, Figure& figure) {
+    const std::array<float, 2> at = temple_position(p, into);
+    figure.position = {at[0] * kCellSize, at[1] * kCellSize, 0};
+    figure.position.z = -ground_height(world.land(), figure.position.x, figure.position.y);
+    const bool gesture = p.act == Peep::kBlesses || p.act == Peep::kPuts;
+    figure.take = temple_walks(p) ? "Walk" : p.act == Peep::kPraises ? "ritual1" : gesture ? "convert" : "Stand";
+    // The twelve rise and spin (0x47ADD0), 20 units for each of the original's ticks.
+    if (p.act == Peep::kKneels && world.temple().state >= 2) {
+        const float up = static_cast<float>(world.temple().progress) / 4 + into;
+        figure.position.z -= 20 * up;
+        figure.heading = (figure.heading + static_cast<int>(64 * up)) & 2047;
+    }
+}
+
+// To its seat or into the cell, where it stays in sight until the door is shut, and out again.
+static void to_seat(const World& world, const Peep& p, float into, Figure& figure) {
+    const std::array<float, 2> to = world.inside(p);
+    const int way = std::max(1, world.walk_in(p));
+    const float gone = p.busy < 0 ? -(p.busy + into) : p.busy + into;
+    const float done = std::min(1.0f, gone / static_cast<float>(way));
+    walk(figure, on_way(world, p, {p.x + 0.5f, p.y + 0.5f}, to, done));
+    if (p.busy < 0) figure.heading = (figure.heading + 1024) & 2047;
+    figure.take = done < 1 ? "Walk" : "Stand";
+    // Before the window it looks out.
+    const RoomPlacement& room = world.rooms()[static_cast<size_t>(p.target)].at;
+    if (room.type == "viewing_gallery" && done >= 1 && p.busy >= 0)
+        figure.heading = (1024 + room.quarter_turns * 512) & 2047;
+}
+
+// Into the booth or the bunk; once there it is out of sight, as in the original. At the recycler or the factory it
+// stays in sight at the machine, and walks out again.
+static void into_booth(const World& world, const Peep& p, float into, Figure& figure) {
+    const std::string& room = world.rooms()[static_cast<size_t>(p.target)].at.type;
+    const bool machine = room == "recycler" || room == "workshop";
+    const std::array<float, 2> to = world.inside(p);
+    const int way = std::max(1, world.walk_in(p));
+    const bool out_again = p.busy < 0, works = machine && p.busy >= way;
+    const float done = std::min(1.0f, std::abs(p.busy + into) / static_cast<float>(way));
+    walk(figure, on_way(world, p, {p.x + 0.5f, p.y + 0.5f}, to, done));
+    if (out_again) figure.heading = (figure.heading + 1024) & 2047;
+    if (works) figure.heading = ((p.place & 3) * 512) & 2047;
+    figure.take = works ? "fix" : "Walk";
+    // A hotel's guest waits for the door, before it and behind it.
+    if (hotel_stars(room) && !out_again && (p.busy == 0 || done >= 1)) figure.take = "Stand";
+    if (hotel_stars(room) && p.place == -2 && !out_again) figure.heading = (figure.heading + 1024) & 2047;
+}
+
+static const char* lab_take(const std::string& piece) {
+    return piece == "lab_bench"           ? "labbenchexperiment"
+           : piece == "microscope"        ? "usemicroscope"
+           : piece == "matter_replicator" ? "usereplicator"
+           : piece == "workstation"       ? "typing "
+                                          : "ponder";
+}
+
+// From the door to its piece, which it faces, with the take that belongs to it.
+static void in_lab(const World& world, const Peep& p, float into, Figure& figure) {
+    const Room& lab = world.rooms()[static_cast<size_t>(p.target)];
+    const std::array<float, 2> to = world.inside(p);
+    const int way = std::max(1, world.walk_in(p));
+    const float done = std::min(1.0f, std::abs(p.busy + into) / static_cast<float>(way));
+    walk(figure, on_way(world, p, {p.x + 0.5f, p.y + 0.5f}, to, done));
+    if (p.busy < 0) figure.heading = (figure.heading + 1024) & 2047;
+    figure.take = "Walk";
+    if (done < 1 || p.busy < 0 || p.place < 0 || p.place >= static_cast<int>(lab.at.fittings.size())) return;
+    const Fitting& piece = lab.at.fittings[static_cast<size_t>(p.place)];
+    figure.heading = (1024 + piece.quarter_turns * 512) & 2047;
+    const bool once = piece.type == "lab_bench" || piece.type == "microscope" || piece.type == "matter_replicator";
+    figure.take = lab_take(piece.type);
+    if (once) figure.since = (p.busy - way + into) / World::kRoundsPerSecond;
+    // Something has been found out: a cheer.
+    const int since = world.round() - lab.found;
+    if (since < World::kRoundsPerSecond)
+        figure.take = "eurika", figure.since = (static_cast<float>(since) + into) / World::kRoundsPerSecond;
+}
+
+// The exe, 0x47DF30: it presses the button, stands, and takes what comes out.
+static void at_vendor(const Peep& p, float into, Figure& figure) {
+    constexpr int kPress = World::kRoundsPerSecond, kTake = World::kVendorRounds - World::kRoundsPerSecond / 2;
+    if (p.busy >= kPress && p.busy < kTake) return;
+    const bool press = p.busy < kPress;
+    figure.take = press ? "pressbutton" : "getitem";
+    figure.since = (p.busy - (press ? 0 : kTake) + into) / World::kRoundsPerSecond;
+}
+
+// How it moves in the room it uses.
+static void in_room(const World& world, const Peep& p, const std::string& room, float into, Figure& figure) {
+    const bool machine = room == "recycler" || room == "workshop";
+    if (room == "temple")
+        at_temple(world, p, into, figure);
+    else if (bar_room(room))
+        in_bar(world, p, into, figure);
+    else if (room == "disco")
+        on_floor(world, p, into, figure);
+    else if (room == "holosuite")
+        into_show(world, p, into, figure);
+    else if (room == "orophux")
+        to_orophux(world, p, into, figure);
+    else if (room == "casino")
+        at_wheel(world, p, into, figure);
+    else if (room == "fountain")
+        on_bench(world, p, into, figure);
+    else if (room == "securitycontrol" || room == "brig" || room == "love_nest" || room == "viewing_gallery")
+        to_seat(world, p, into, figure);
+    else if (room == "lavotron" || room == "berth" || hotel_stars(room) || room.compare(0, 5, "shop_") == 0 || machine)
+        into_booth(world, p, into, figure);
+    else if (room == "sick_bay")
+        in_bay(world, p, into, figure);
+    else if (room == "laboratory")
+        in_lab(world, p, into, figure);
+    else if (room == "vendor")
+        at_vendor(p, into, figure);
+}
+
+static Figure body_figure(const World& world, const PortablePlacement& p, float fraction) {
+    Figure figure;
+    figure.model = model_of(p.content);
+    figure.key = name_key(p.content);
+    // The exe's take 0x55, whatever it has died of.
+    figure.take = figure.model == Figure::kGemSlug ? "die" : "diefromhunger";
+    figure.since = (static_cast<float>(world.round() - p.died) + fraction) / World::kRoundsPerSecond;
+    figure.position = {(p.x + 0.5f) * kCellSize, (p.y + 0.5f) * kCellSize, 0};
+    figure.heading = p.angle;
+    figure.disease = shows(p.skin) ? p.skin : 0;
+    figure.strength = 1;
+    return figure;
+}
+
+static Figure burst_figure(const World& world, const Burst& b, float fraction) {
+    Figure figure;
+    figure.model = model_of(b.race);
+    figure.key = name_key(b.race);
+    figure.take = "Stand";
+    figure.position = {b.place[0] * kCellSize, b.place[1] * kCellSize, 0};
+    figure.heading = b.heading;
+    figure.disease = shows(b.disease) ? b.disease : 0, figure.strength = 1;
+    figure.burst = static_cast<float>(world.round() - b.round) + fraction;
+    return figure;
+}
+
+// Where it is between the cell it comes from and the one it walks to; true while under way.
+static bool stand_at(const World& world, Deck deck, float fraction, const Walker& w, Figure& figure) {
+    const bool walking = (w.x != w.from_x || w.y != w.from_y) && w.walked < World::kRoundsPerCell;
+    const float done = walking ? std::min(1.0f, (w.walked + fraction) / World::kRoundsPerCell) : 1;
+    figure.position = {(w.from_x + (w.x - w.from_x) * done + 0.5f) * kCellSize,
+                       (w.from_y + (w.y - w.from_y) * done + 0.5f) * kCellSize, 0};
+    figure.heading = w.heading;
+    if (deck == Deck::kBio) figure.position.z = -ground_height(world.land(), figure.position.x, figure.position.y);
+    return walking;
+}
+
+static Figure vermin_figure(const World& world, const Vermin& v, float fraction, Deck deck) {
+    Figure figure;
+    const bool walking = stand_at(world, deck, fraction, v, figure);
+    figure.model = v.memau ? Figure::kMemau : Figure::kVermin;
+    figure.key = v.memau ? "Memau" : "vermin";
+    figure.scale = v.memau ? 1 : kVerminScale;
+    figure.take = walking     ? "walk"
+                  : v.eating  ? "eat"
+                  : v.partner ? talks(world.round(), v.chat, v.number, v.partner)
+                              : "stand";
+    const bool born = v.age < kClimbRounds;
+    if (born || v.diving) {
+        figure.take = born ? "climbout" : "diveunder";
+        figure.since = (static_cast<float>(born ? v.age : v.diving - 1) + fraction) / World::kRoundsPerSecond;
+    }
+    return figure;
+}
+
 std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
     std::vector<Figure> out;
-    // Where it is between the cell it comes from and the one it walks to; true while under way.
-    const auto stand = [&](const Walker& w, Figure& figure) {
-        const bool walking = (w.x != w.from_x || w.y != w.from_y) && w.walked < World::kRoundsPerCell;
-        const float done = walking ? std::min(1.0f, (w.walked + fraction) / World::kRoundsPerCell) : 1;
-        figure.position = {(w.from_x + (w.x - w.from_x) * done + 0.5f) * kCellSize,
-                           (w.from_y + (w.y - w.from_y) * done + 0.5f) * kCellSize, 0};
-        figure.heading = w.heading;
-        if (deck == Deck::kBio) figure.position.z = -ground_height(world.land(), figure.position.x, figure.position.y);
-        return walking;
-    };
+    const auto stand = [&](const Walker& w, Figure& figure) { return stand_at(world, deck, fraction, w, figure); };
     // How long ago it took the lift, in rounds.
     const auto rode = [&](const Walker& w) { return static_cast<float>(world.round() - w.lift.round) + fraction; };
     // The exe's effect goes 32 of its 1024 a round, an arrival only through the second half of them.
@@ -331,79 +609,18 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
         Figure figure;
         const bool walking = stand(s, figure);
         figure.crate = s.load ? s.load->type : "";
-        using Job = Scuzzer::Job;
-        // Stowing: from the gate 384 units into the hold, puts the crate down and comes out again (the exe, 0x441AA0).
-        if (s.job == Job::kStow && s.busy > 1 && s.target >= 0 && s.target < static_cast<int>(world.rooms().size())) {
-            // busy 2 to kStowDrop on the way in, after that on the way out.
-            const float way = s.busy < World::kStowDrop ? static_cast<float>(s.busy - 2) + fraction
-                              : s.busy == World::kStowDrop
-                                  ? World::kStowDrive
-                                  : World::kStowDrop + World::kStowDrive + 1 - s.busy - fraction;
-            const float share = std::max(0.0f, std::min(1.0f, way / World::kStowDrive));
-            const bool from_left = s.x < world.rooms()[static_cast<size_t>(s.target)].at.x;
-            figure.position.x += (from_left ? 384 : -384) * share;
-        }
-        figure.take = walking                                        ? (!figure.crate.empty() ? "boxshuffle" : "Walk")
-                      : s.job == Job::kBuild                         ? "work"
-                      : s.job == Job::kRepair                        ? "work2"
-                      : s.job == Job::kClean || s.job == Job::kEmpty ? "sweep"
-                      : s.job == Job::kDump                          ? "throwobject"
-                      : s.job == Job::kCharge                        ? "charge"
-                      : s.job == Job::kDefuse                        ? "work"
-                      : s.job == Job::kArrest                        ? "shrug"
-                      : !figure.crate.empty()                        ? "boxstand"
-                                                                     : "stand";
+        stow(world, s, fraction, figure);
+        figure.take = scuzzer_take(s, walking, !figure.crate.empty());
         if (s.police) figure.model = Figure::kPoliceScuzzer, figure.key = "PoliceScutter";
         arrive(s, figure);
         out.push_back(figure);
     }
-    // The cocktail bar's pianist floats about its room and plays while the bar works.
-    for (const Room& room : world.rooms()) {
-        if (room.at.type != "cocktail_bar" || room.at.deck != deck || !room.built()) continue;
-        const Pianist at = pianist(room, fraction);
-        Figure figure;
-        figure.model = Figure::kPianist, figure.key = "cocktailbar";
-        figure.position = {at.at[0] * kCellSize, at.at[1] * kCellSize, 0};
-        figure.heading = at.heading & 2047;
-        // The takes: turnon 31 pictures, turnoff 46, 30 a second.
-        const float since = (static_cast<float>(world.round() - room.switched) + fraction) / World::kRoundsPerSecond;
-        const bool switching = since < (room.playing ? 31 : 46) / 30.0f;
-        if (switching) figure.since = since;
-        figure.take = room.playing ? (switching ? "turnon" : "play") : (switching ? "turnoff" : "off");
-        out.push_back(figure);
-    }
-    // A Security Column sits closed until it has its eye on somebody, comes out, turns after it and shoots.
-    for (const Room& room : world.rooms()) {
-        if (room.at.type != "gunner" || room.at.deck != deck || !room.built()) continue;
-        Figure figure;
-        figure.model = Figure::kColumn, figure.key = "Gunner";
-        figure.position = room_position(room.at);
-        figure.heading = room.at.quarter_turns * 512;
-        const float held = static_cast<float>(world.round() - room.roused) + fraction;
-        const float shot = static_cast<float>(world.round() - room.fired) + fraction;
-        const auto once = [&](const char* take, float rounds) {
-            figure.take = take, figure.since = rounds / World::kRoundsPerSecond;
-        };
-        // The takes: offtostand 7 pictures, tofire 8, fire 3, standtooff 6, 30 a second.
-        if (!room.watches) {
-            if (held < 1.2f)
-                once("standtooff", held);
-            else
-                figure.take = "off";
-        } else {
-            for (const Peep& p : world.peeps())
-                if (p.number == room.watches)
-                    figure.heading = towards((p.x + 0.5f) * kCellSize - figure.position.x,
-                                             (p.y + 0.5f) * kCellSize - figure.position.y);
-            if (held < 1.4f)
-                once("offtostand", held);
-            else if (shot < 0.6f)
-                once("fire", shot);
-            else
-                figure.take = "stand";
-        }
-        out.push_back(figure);
-    }
+    for (const Room& room : world.rooms())
+        if (room.at.type == "cocktail_bar" && room.at.deck == deck && room.built())
+            out.push_back(pianist_figure(world, room, fraction));
+    for (const Room& room : world.rooms())
+        if (room.at.type == "gunner" && room.at.deck == deck && room.built())
+            out.push_back(column_figure(world, room, fraction));
     for (const Peep& p : world.peeps()) {
         // Before a door that is not open yet it stands still.
         const bool waits = world.waits_at_door(p);
@@ -413,139 +630,15 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
         leave(p, left);
         if (p.deck != deck) continue;
         if (hidden(world, p)) {
-            // The guest of a HoloSuite shows as part of its show.
-            if (p.job != Peep::Job::kUse) continue;
-            const Room& room = world.rooms()[static_cast<size_t>(p.target)];
-            if (room.at.type != "holosuite" || !room.holo.glows()) continue;
-            const std::array<float, 2> at = world.inside(p);
-            Figure shown;
-            shown.model = model_of(p.race), shown.key = name_key(p.race), shown.take = "Stand";
-            shown.position = {at[0] * kCellSize, at[1] * kCellSize, 0};
-            shown.heading = (1024 + room.at.quarter_turns * 512) & 2047;
-            shown.hologram = static_cast<float>(world.round()) + into;
-            out.push_back(shown);
+            if (const std::optional<Figure> shown = show_guest(world, p, into)) out.push_back(*shown);
             continue;
         }
         Figure figure;
         const bool walking = stand(p, figure);
-        figure.model = model_of(p.race);
-        figure.take = walking ? (world.ill(p) ? "walksick" : "Walk") : "Stand";
-        figure.key = name_key(p.race);
+        dress(world, p, walking, into, figure);
         const std::string room =
             p.job == Peep::Job::kUse ? world.rooms()[static_cast<size_t>(p.target)].at.type : std::string();
-        const bool machine = room == "recycler" || room == "workshop";
-        if (p.crime < 0) {
-            figure.marked = static_cast<float>(peep_size(p.race).height) + 100;
-            figure.restless = world.restless(p);
-            if (walking && walks_as_convict(p.race)) figure.take = "convictwalk";
-        } else if ((p.resident || p.side) && !p.spy) {
-            // The exe, 0x5FF270: whoever is employed carries the logo of its corporation.
-            figure.badge = static_cast<float>(peep_size(p.race).height) + 50;
-            figure.side = p.side;
-        }
-        if (p.job == Peep::Job::kGarden && p.busy > 0 && !walking) figure.take = "dig";
-        // The exe, 0x4298F0: before a work of art, slowly.
-        if (p.detour >= 0 && p.stride > 0 && !walking &&
-            admired_mood(world.rooms()[static_cast<size_t>(p.detour)].at.type))
-            figure.take = "agree", figure.since = (p.stride - 1 + into) / (10 * World::kRoundsPerSecond);
-        const bool shooting = p.job == Peep::Job::kAttack || p.job == Peep::Job::kSmash;
-        if (shooting && p.busy > 0 && !walking && shot_take(p.race)) figure.take = shot_take(p.race);
-        // Who is in a panic or runs away runs; turakken and gem slugs have no take for that.
-        const bool hurries = p.job == Peep::Job::kPanic || p.job == Peep::Job::kFlee;
-        if (hurries && walking && p.race != "turakken" && p.race != "gem_slug") figure.take = "run";
-        // The exe, 0x42DDC0: who stands where it is dangerous cowers, if its model can.
-        if (!walking && std::strcmp(figure.take, "Stand") == 0 && world.scared(p.deck, segment_of(p.x)))
-            figure.take = "loopingcower";
-        if (room == "temple") {
-            const std::array<float, 2> at = temple_position(p, into);
-            figure.position = {at[0] * kCellSize, at[1] * kCellSize, 0};
-            figure.position.z = -ground_height(world.land(), figure.position.x, figure.position.y);
-            const bool gesture = p.act == Peep::kBlesses || p.act == Peep::kPuts;
-            figure.take = temple_walks(p)           ? "Walk"
-                          : p.act == Peep::kPraises ? "ritual1"
-                          : gesture                 ? "convert"
-                                                    : "Stand";
-            // The twelve rise and spin (0x47ADD0), 20 units for each of the original's ticks.
-            if (p.act == Peep::kKneels && world.temple().state >= 2) {
-                const float up = static_cast<float>(world.temple().progress) / 4 + into;
-                figure.position.z -= 20 * up;
-                figure.heading = (figure.heading + static_cast<int>(64 * up)) & 2047;
-            }
-        } else if (bar_room(room)) {
-            in_bar(world, p, into, figure);
-        } else if (room == "disco") {
-            on_floor(world, p, into, figure);
-        } else if (room == "holosuite") {
-            into_show(world, p, into, figure);
-        } else if (room == "orophux") {
-            to_orophux(world, p, into, figure);
-        } else if (room == "casino") {
-            at_wheel(world, p, into, figure);
-        } else if (room == "fountain") {
-            on_bench(world, p, into, figure);
-        } else if (room == "securitycontrol" || room == "brig" || room == "love_nest" || room == "viewing_gallery") {
-            // To its seat or into the cell, where it stays in sight until the door is shut, and out again.
-            const std::array<float, 2> to = world.inside(p);
-            const int way = std::max(1, world.walk_in(p));
-            const float gone = p.busy < 0 ? -(p.busy + into) : p.busy + into;
-            const float done = std::min(1.0f, gone / static_cast<float>(way));
-            walk(figure, on_way(world, p, {p.x + 0.5f, p.y + 0.5f}, to, done));
-            if (p.busy < 0) figure.heading = (figure.heading + 1024) & 2047;
-            figure.take = done < 1 ? "Walk" : "Stand";
-            // Before the window it looks out.
-            if (room == "viewing_gallery" && done >= 1 && p.busy >= 0)
-                figure.heading = (1024 + world.rooms()[static_cast<size_t>(p.target)].at.quarter_turns * 512) & 2047;
-        } else if (room == "lavotron" || room == "berth" || hotel_stars(room) || room.compare(0, 5, "shop_") == 0 ||
-                   machine) {
-            // Into the booth or the bunk; once there it is out of sight, as in the original. At the recycler or the
-            // factory it stays in sight at the machine, and walks out again.
-            const std::array<float, 2> to = world.inside(p);
-            const int way = std::max(1, world.walk_in(p));
-            const bool out_again = p.busy < 0, works = machine && p.busy >= way;
-            const float done = std::min(1.0f, std::abs(p.busy + into) / static_cast<float>(way));
-            walk(figure, on_way(world, p, {p.x + 0.5f, p.y + 0.5f}, to, done));
-            if (out_again) figure.heading = (figure.heading + 1024) & 2047;
-            if (works) figure.heading = ((p.place & 3) * 512) & 2047;
-            figure.take = works ? "fix" : "Walk";
-            // A hotel's guest waits for the door, before it and behind it.
-            if (hotel_stars(room) && !out_again && (p.busy == 0 || done >= 1)) figure.take = "Stand";
-            if (hotel_stars(room) && p.place == -2 && !out_again) figure.heading = (figure.heading + 1024) & 2047;
-        } else if (room == "sick_bay") {
-            in_bay(world, p, into, figure);
-        } else if (room == "laboratory") {
-            // From the door to its piece, which it faces, with the take that belongs to it.
-            const Room& lab = world.rooms()[static_cast<size_t>(p.target)];
-            const std::array<float, 2> to = world.inside(p);
-            const int way = std::max(1, world.walk_in(p));
-            const float done = std::min(1.0f, std::abs(p.busy + into) / static_cast<float>(way));
-            walk(figure, on_way(world, p, {p.x + 0.5f, p.y + 0.5f}, to, done));
-            if (p.busy < 0) figure.heading = (figure.heading + 1024) & 2047;
-            figure.take = "Walk";
-            if (done >= 1 && p.busy >= 0 && p.place >= 0 && p.place < static_cast<int>(lab.at.fittings.size())) {
-                const Fitting& piece = lab.at.fittings[static_cast<size_t>(p.place)];
-                figure.heading = (1024 + piece.quarter_turns * 512) & 2047;
-                const bool once =
-                    piece.type == "lab_bench" || piece.type == "microscope" || piece.type == "matter_replicator";
-                figure.take = piece.type == "lab_bench"           ? "labbenchexperiment"
-                              : piece.type == "microscope"        ? "usemicroscope"
-                              : piece.type == "matter_replicator" ? "usereplicator"
-                              : piece.type == "workstation"       ? "typing "
-                                                                  : "ponder";
-                if (once) figure.since = (p.busy - way + into) / World::kRoundsPerSecond;
-                // Something has been found out: a cheer.
-                const int since = world.round() - lab.found;
-                if (since < World::kRoundsPerSecond)
-                    figure.take = "eurika", figure.since = (static_cast<float>(since) + into) / World::kRoundsPerSecond;
-            }
-        } else if (room == "vendor") {
-            // The exe, 0x47DF30: it presses the button, stands, and takes what comes out.
-            constexpr int kPress = World::kRoundsPerSecond, kTake = World::kVendorRounds - World::kRoundsPerSecond / 2;
-            if (p.busy < kPress || p.busy >= kTake) {
-                const bool press = p.busy < kPress;
-                figure.take = press ? "pressbutton" : "getitem";
-                figure.since = (p.busy - (press ? 0 : kTake) + into) / World::kRoundsPerSecond;
-            }
-        }
+        in_room(world, p, room, into, figure);
         if (waits) figure.take = "Stand";
         if (p.partner && !walking && room.empty()) figure.take = talks(world.round(), p.chat, p.number, p.partner);
         figure.disease = shows(p.skin) ? p.skin : 0;
@@ -553,50 +646,12 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
         arrive(p, figure);
         out.push_back(figure);
     }
-    for (const Vermin& v : world.vermin()) {
-        if (v.deck != deck) continue;
-        Figure figure;
-        const bool walking = stand(v, figure);
-        figure.model = v.memau ? Figure::kMemau : Figure::kVermin;
-        figure.key = v.memau ? "Memau" : "vermin";
-        figure.scale = v.memau ? 1 : kVerminScale;
-        figure.take = walking     ? "walk"
-                      : v.eating  ? "eat"
-                      : v.partner ? talks(world.round(), v.chat, v.number, v.partner)
-                                  : "stand";
-        const bool born = v.age < kClimbRounds;
-        if (born || v.diving) {
-            figure.take = born ? "climbout" : "diveunder";
-            figure.since = (static_cast<float>(born ? v.age : v.diving - 1) + fraction) / World::kRoundsPerSecond;
-        }
-        out.push_back(figure);
-    }
-    for (const PortablePlacement& p : world.portables) {
-        if (p.type != kDeadBody || p.deck != deck) continue;
-        Figure figure;
-        figure.model = model_of(p.content);
-        figure.key = name_key(p.content);
-        // The exe's take 0x55, whatever it has died of.
-        figure.take = figure.model == Figure::kGemSlug ? "die" : "diefromhunger";
-        figure.since = (static_cast<float>(world.round() - p.died) + fraction) / World::kRoundsPerSecond;
-        figure.position = {(p.x + 0.5f) * kCellSize, (p.y + 0.5f) * kCellSize, 0};
-        figure.heading = p.angle;
-        figure.disease = shows(p.skin) ? p.skin : 0;
-        figure.strength = 1;
-        out.push_back(figure);
-    }
-    for (const Burst& b : world.bursts()) {
-        if (b.deck != deck) continue;
-        Figure figure;
-        figure.model = model_of(b.race);
-        figure.key = name_key(b.race);
-        figure.take = "Stand";
-        figure.position = {b.place[0] * kCellSize, b.place[1] * kCellSize, 0};
-        figure.heading = b.heading;
-        figure.disease = shows(b.disease) ? b.disease : 0, figure.strength = 1;
-        figure.burst = static_cast<float>(world.round() - b.round) + fraction;
-        out.push_back(figure);
-    }
+    for (const Vermin& v : world.vermin())
+        if (v.deck == deck) out.push_back(vermin_figure(world, v, fraction, deck));
+    for (const PortablePlacement& p : world.portables)
+        if (p.type == kDeadBody && p.deck == deck) out.push_back(body_figure(world, p, fraction));
+    for (const Burst& b : world.bursts())
+        if (b.deck == deck) out.push_back(burst_figure(world, b, fraction));
     return out;
 }
 
