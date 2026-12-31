@@ -1144,10 +1144,6 @@ private:
     // peeps.cpp
     void arrive();
     bool run(Peep& p);  // false: it has left the station
-    std::vector<int> queue(const Room& room, size_t length) const;
-    void feel(Peep& p);
-    void learn(Peep& p);
-    int next_lesson();
     void use_room(Peep& p);
     void use_service(Peep& p);
     void look_around(Peep& p);
@@ -1159,15 +1155,19 @@ private:
     void wait_in_bay(Peep& p);
     void restock(Room& room);
     void settle_in(Peep& p, Room& room, const std::vector<bool>& taken);
+    std::vector<int> queue(const Room& room, size_t length) const;
+    void feel(Peep& p);
+    void learn(Peep& p);
+    int next_lesson();
     void choose(Peep& p);
-    // The room for its lowest need that has one; -1: no need or no room.
-    int wish(const Peep& p) const;
-    // Recycler and factory: whether there is something to do, where a worker goes in to a place, and a round of
-    // its work.
     void pass_time(Peep& p);
     void seek_love_nest(Peep& p);
     void seek_comsensor(Peep& p);
     void seek_machine(Peep& p);
+    // The room for its lowest need that has one; -1: no need or no room.
+    int wish(const Peep& p) const;
+    // Recycler and factory: whether there is something to do, where a worker goes in to a place, and a round of
+    // its work.
     bool recycles(const Room& room) const;
     bool makes(const Room& room) const;
     bool has_work(const Room& room) const { return recycles(room) || makes(room); }
@@ -1336,6 +1336,9 @@ private:
 
     // scuzzers.cpp
     void run(Scuzzer& s);
+    Deck deck_with_work(const Scuzzer& s) const;  // for one that has nothing to do on its own
+    bool stow_on(Scuzzer& s);
+    void set_down(Scuzzer& s);
     bool blocked(Deck deck, int x, int y) const;
     bool passes(Deck deck, int x, int to_x, int y) const;
     bool rubbish(Deck deck, int cell) const;
@@ -1343,9 +1346,6 @@ private:
     std::vector<int> places(const Scuzzer& s) const;
     bool wanted(const Scuzzer& s) const;
     bool low(const Scuzzer& s) const;
-    Deck deck_with_work(const Scuzzer& s) const;  // for one that has nothing to do on its own
-    bool stow_on(Scuzzer& s);
-    void set_down(Scuzzer& s);
     bool charger_ready(Deck deck) const;
     int charger_elsewhere(Deck here) const;
     void forget_orders(const PortablePlacement& crate);
