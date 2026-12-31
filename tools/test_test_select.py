@@ -37,7 +37,8 @@ class Changes(unittest.TestCase):
         self.assertEqual(test_select.map_changes(set(), TESTS), (set(), False, False))
 
     def test_tool_change_only_prints_tool_tests(self):
-        with mock.patch.object(test_select, "changed_files", return_value={"tools/progress.py"}), \
+        with mock.patch.dict(test_select.os.environ, GITHUB_ACTIONS="false"), \
+                mock.patch.object(test_select, "changed_files", return_value={"tools/progress.py"}), \
                 mock.patch.object(test_select, "print_command") as output, \
                 mock.patch.object(subprocess, "check_output") as run:
             self.assertEqual(test_select.main([]), 0)
