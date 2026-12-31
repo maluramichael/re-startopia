@@ -248,7 +248,7 @@ void build_leaves(Builder& scene, const std::string& data, const std::string& ro
     const Transform cell = cell_middle(door.x, door.y, door.quarter_turns & 3);
     const std::optional<Hinges> hinges = door_hinges(room);
     for (const bool left : {true, false}) {
-        const float side = left ? 1 : -1;
+        const float side = left ? 1.0f : -1.0f;
         const size_t first = scene.built().size();
         Transform leaf = cell;
         if (hinges) {
