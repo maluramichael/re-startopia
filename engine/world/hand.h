@@ -169,6 +169,18 @@ public:
 
 private:
     bool shown(const World& world, Button which) const;
+    bool unpack_selected(World& world);  // true: the world changed
+    // Parts of press(); those that return nothing leave the click to the next.
+    bool press_button(World& world, Button which);
+    bool accept_plan(World& world);
+    std::optional<bool> press_window(World& world);
+    std::optional<bool> press_factory(World& world);
+    std::optional<bool> press_list(World& world);  // of the build menu or the furniture of the plan
+    std::optional<bool> press_door(World& world);
+    std::optional<bool> press_crate_window(World& world);
+    std::optional<bool> press_buffer(World& world);
+    std::optional<bool> press_floor(const Camera& camera, World& world);  // with something in hand
+    bool press_station(const Camera& camera, World& world);               // with nothing in hand
     bool plan_selected(const World& world) const;
     bool knowledge_selected(const World& world) const;
     bool single_piece(const World& world) const;  // the crate in hand holds a bench or a lamp

@@ -439,154 +439,18 @@ void Hand::unpack(World& world) {
     }
 }
 
+bool Hand::unpack_selected(World& world) {
+    const int revision = world.revision();
+    const size_t crates = world.buffer.size();
+    unpack(world);
+    return world.revision() != revision || world.buffer.size() != crates;
+}
+
 bool Hand::press(const Camera& camera, World& world) {
-    for (const Button which : kButtons) {
-        if (!shown(world, which) || !button(which, ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) continue;
-        if (which == kUnpack) {
-            const int revision = world.revision();
-            const size_t crates = world.buffer.size();
-            unpack(world);
-            return world.revision() != revision || world.buffer.size() != crates;
-        }
-        if (which == kHire || which == kFire || which == kPromote) {
-            const bool done = which == kFire   ? world.fire(peep_)
-                              : which == kHire ? world.hire(peep_)
-                                               : world.promote(peep_);
-            if (done)
-                sounds_.push_back(std::string("data/sfx/hi/sfx/panel/peeppanel/") +
-                                  (which == kFire   ? "fire"
-                                   : which == kHire ? "hire"
-                                                    : "promote1") +
-                                  ".TFA");
-            return false;
-        }
-        if (which == kRotate) {
-            rotate();
-            return false;
-        }
-        if (which == kPower) {
-            const size_t index = static_cast<size_t>(panel_room());
-            if (!world.switch_room(index)) return false;
-            sounds_.push_back(std::string("data/sfx/hi/sfx/panel/general/") +
-                              (world.rooms()[index].switched_on ? "poweron.TFA" : "poweroff.TFA"));
-            return true;
-        }
-        if (which == kDemolish) {
-            demolishing_ = true;
-            return false;
-        }
-        if (demolishing_ && (which == kAccept || which == kDecline)) {
-            demolishing_ = false;
-            if (which == kDecline || !world.demolish(static_cast<size_t>(panel_room()))) return false;
-            cancel(world);
-            menu_ = false;
-            sounds_.push_back("data/sfx/hi/sfx/panel/general/demolishroom.TFA");
-            return true;
-        }
-        if (which == kEdit) {
-            const int index = room_;
-            const RoomPlacement at = world.rooms()[static_cast<size_t>(index)].at;
-            cancel(world);
-            editing_ = index;
-            draft_ = at;
-            tool_ = room_furniture(at.type).at(0);
-            actions_.push_back("addfurniturebutton");
-            return false;
-        }
-        if (which == kAccept) {
-            if (!draft_) return false;
-            const RoomPlacement& draft = *draft_;
-            if (rigid_laid()) return build_rigid(world);
-            if (tool_.empty()) {  // the plan is confirmed, on to the furniture
-                if (world.can_place(draft)) {
-                    tool_ = room_furniture(draft.type).at(0);
-                    actions_.push_back("roompanelokbutton");
-                    return true;
-                }
-                return false;
-            }
-            bool built = false;
-            if (!order_.empty())
-                built = world.order(draft);
-            else if (editing_ >= 0)
-                built = world.refit(static_cast<size_t>(editing_), draft.fittings);
-            else if (standing_)
-                built = world.build_standing(static_cast<size_t>(opened(world)), draft);
-            else
-                built = world.build(static_cast<size_t>(selected_), draft);
-            if (built) cancel(world), actions_.push_back("roompanelokbutton");
-            return built;
-        }
-        const bool planned = draft_.has_value();
-        cancel(world);
-        return planned;
-    }
-    if (factory_ >= 0) {
-        const std::vector<Product> products = world.products();
-        const int rows = factory_rows(world);
-        for (int i = 0; i < rows; ++i) {
-            if (!row(i, rows, ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) continue;
-            const size_t room = static_cast<size_t>(factory_);
-            if (i < static_cast<int>(products.size()))
-                world.produce(room, products[static_cast<size_t>(i)].type, products[static_cast<size_t>(i)].content);
-            else
-                world.cancel_product(room);
-            return false;
-        }
-        if (panel_at(ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) return false;
-    }
-    if (hold_ >= 0)
-        if (const std::optional<bool> done = press_hold(world)) return *done;
-    // The rest of an open window takes the click.
-    if ((draft_ && !grab_) || menu_) {
-        const std::vector<std::string> offered = menu_ ? orders(world) : pieces(world);
-        const int rows = static_cast<int>(offered.size());
-        for (int i = 0; i < rows; ++i) {
-            if (!row(i, rows, ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) continue;
-            if (menu_) {
-                order_ = offered[static_cast<size_t>(i)];
-                menu_ = false;
-                unpacking_ = true;
-            } else {
-                tool_ = offered[static_cast<size_t>(i)];
-            }
-            return false;
-        }
-        if (panel_at(ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) return false;
-    }
-    if (door_) {
-        const int segment = *door_;
-        const std::vector<std::pair<Rect, Lock>> buttons = door_buttons(world);
-        door_.reset();
-        for (const auto& [at, lock] : buttons) {
-            if (!at.contains(ui_x_, ui_y_)) continue;
-            if (lock != Lock::kBuy) {
-                if (!world.order_lock(segment, deck_, lock)) return false;
-            } else if (!world.open_segment(deck_, segment)) {
-                if (world.energy.stored < world.segment_price())
-                    shortfall_ = {world.segment_price(), world.energy.stored};
-                return false;
-            }
-            actions_.push_back("segmentdoor");
-            return true;
-        }
-    }
-    if (room_ >= 0) {
-        if (const std::optional<bool> done = press_room_panel(world)) return *done;
-        if (panel_at(ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) return false;
-        room_ = -1;
-        demolishing_ = false;
-    }
-    if (numbered(world, peep_) && alien_window(ui_.ui_width).contains(ui_x_, ui_y_)) return false;
-    if (const std::optional<Rect> window = crate_window(world)) {
-        const std::optional<Rect> icon = crate_icon(world);
-        if (icon && icon->contains(ui_x_, ui_y_)) {
-            actions_.push_back("opencratebutton");
-            return unpack_opened(world);
-        }
-        if (window->contains(ui_x_, ui_y_)) return false;
-        opened_.reset();
-    }
+    for (const Button which : kButtons)
+        if (shown(world, which) && button(which, ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_))
+            return press_button(world, which);
+    if (const std::optional<bool> done = press_window(world)) return *done;
     if (rigid_laid()) {  // taken up wherever the click is, its middle comes under the pointer (the exe, 0x520200)
         if (single_piece(world)) return build_rigid(world);
         draft_.reset();
@@ -594,15 +458,179 @@ bool Hand::press(const Camera& camera, World& world) {
         return false;
     }
     if (draft_) return tool_.empty() ? adjust(camera, world) : furnish(camera, world);
+    if (const std::optional<bool> done = press_buffer(world)) return *done;
+    if (const std::optional<bool> done = press_floor(camera, world)) return *done;
+    return press_station(camera, world);
+}
+
+bool Hand::press_button(World& world, Button which) {
+    if (which == kUnpack) return unpack_selected(world);
+    if (which == kHire || which == kFire || which == kPromote) {
+        const bool done = which == kFire   ? world.fire(peep_)
+                          : which == kHire ? world.hire(peep_)
+                                           : world.promote(peep_);
+        if (done)
+            sounds_.push_back(std::string("data/sfx/hi/sfx/panel/peeppanel/") +
+                              (which == kFire   ? "fire"
+                               : which == kHire ? "hire"
+                                                : "promote1") +
+                              ".TFA");
+        return false;
+    }
+    if (which == kRotate) {
+        rotate();
+        return false;
+    }
+    if (which == kPower) {
+        const size_t index = static_cast<size_t>(panel_room());
+        if (!world.switch_room(index)) return false;
+        sounds_.push_back(std::string("data/sfx/hi/sfx/panel/general/") +
+                          (world.rooms()[index].switched_on ? "poweron.TFA" : "poweroff.TFA"));
+        return true;
+    }
+    if (which == kDemolish) {
+        demolishing_ = true;
+        return false;
+    }
+    if (demolishing_ && (which == kAccept || which == kDecline)) {
+        demolishing_ = false;
+        if (which == kDecline || !world.demolish(static_cast<size_t>(panel_room()))) return false;
+        cancel(world);
+        menu_ = false;
+        sounds_.push_back("data/sfx/hi/sfx/panel/general/demolishroom.TFA");
+        return true;
+    }
+    if (which == kEdit) {
+        const int index = room_;
+        const RoomPlacement at = world.rooms()[static_cast<size_t>(index)].at;
+        cancel(world);
+        editing_ = index;
+        draft_ = at;
+        tool_ = room_furniture(at.type).at(0);
+        actions_.push_back("addfurniturebutton");
+        return false;
+    }
+    if (which == kAccept) return accept_plan(world);
+    const bool planned = draft_.has_value();
+    cancel(world);
+    return planned;
+}
+
+bool Hand::accept_plan(World& world) {
+    if (!draft_) return false;
+    const RoomPlacement& draft = *draft_;
+    if (rigid_laid()) return build_rigid(world);
+    if (tool_.empty()) {  // the plan is confirmed, on to the furniture
+        if (world.can_place(draft)) {
+            tool_ = room_furniture(draft.type).at(0);
+            actions_.push_back("roompanelokbutton");
+            return true;
+        }
+        return false;
+    }
+    bool built = false;
+    if (!order_.empty())
+        built = world.order(draft);
+    else if (editing_ >= 0)
+        built = world.refit(static_cast<size_t>(editing_), draft.fittings);
+    else if (standing_)
+        built = world.build_standing(static_cast<size_t>(opened(world)), draft);
+    else
+        built = world.build(static_cast<size_t>(selected_), draft);
+    if (built) cancel(world), actions_.push_back("roompanelokbutton");
+    return built;
+}
+
+std::optional<bool> Hand::press_window(World& world) {
+    if (factory_ >= 0)
+        if (const std::optional<bool> done = press_factory(world)) return done;
+    if (hold_ >= 0)
+        if (const std::optional<bool> done = press_hold(world)) return done;
+    // The rest of an open window takes the click.
+    if ((draft_ && !grab_) || menu_)
+        if (const std::optional<bool> done = press_list(world)) return done;
+    if (door_)
+        if (const std::optional<bool> done = press_door(world)) return done;
+    if (room_ >= 0) {
+        if (const std::optional<bool> done = press_room_panel(world)) return done;
+        if (panel_at(ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) return false;
+        room_ = -1;
+        demolishing_ = false;
+    }
+    if (numbered(world, peep_) && alien_window(ui_.ui_width).contains(ui_x_, ui_y_)) return false;
+    return press_crate_window(world);
+}
+
+std::optional<bool> Hand::press_factory(World& world) {
+    const std::vector<Product> products = world.products();
+    const int rows = factory_rows(world);
+    for (int i = 0; i < rows; ++i) {
+        if (!row(i, rows, ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) continue;
+        const size_t room = static_cast<size_t>(factory_);
+        if (i < static_cast<int>(products.size()))
+            world.produce(room, products[static_cast<size_t>(i)].type, products[static_cast<size_t>(i)].content);
+        else
+            world.cancel_product(room);
+        return false;
+    }
+    if (panel_at(ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) return false;
+    return std::nullopt;
+}
+
+std::optional<bool> Hand::press_list(World& world) {
+    const std::vector<std::string> offered = menu_ ? orders(world) : pieces(world);
+    const int rows = static_cast<int>(offered.size());
+    for (int i = 0; i < rows; ++i) {
+        if (!row(i, rows, ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) continue;
+        if (menu_) {
+            order_ = offered[static_cast<size_t>(i)];
+            menu_ = false;
+            unpacking_ = true;
+        } else {
+            tool_ = offered[static_cast<size_t>(i)];
+        }
+        return false;
+    }
+    if (panel_at(ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) return false;
+    return std::nullopt;
+}
+
+std::optional<bool> Hand::press_door(World& world) {
+    const int segment = *door_;
+    const std::vector<std::pair<Rect, Lock>> buttons = door_buttons(world);
+    door_.reset();
+    for (const auto& [at, lock] : buttons) {
+        if (!at.contains(ui_x_, ui_y_)) continue;
+        if (lock != Lock::kBuy) {
+            if (!world.order_lock(segment, deck_, lock)) return false;
+        } else if (!world.open_segment(deck_, segment)) {
+            if (world.energy.stored < world.segment_price()) shortfall_ = {world.segment_price(), world.energy.stored};
+            return false;
+        }
+        actions_.push_back("segmentdoor");
+        return true;
+    }
+    return std::nullopt;
+}
+
+std::optional<bool> Hand::press_crate_window(World& world) {
+    const std::optional<Rect> window = crate_window(world);
+    if (!window) return std::nullopt;
+    const std::optional<Rect> icon = crate_icon(world);
+    if (icon && icon->contains(ui_x_, ui_y_)) {
+        actions_.push_back("opencratebutton");
+        return unpack_opened(world);
+    }
+    if (window->contains(ui_x_, ui_y_)) return false;
+    opened_.reset();
+    return std::nullopt;
+}
+
+std::optional<bool> Hand::press_buffer(World& world) {
     for (int i = 0; i < kBufferSlots && !world.buffer.empty(); ++i) {
         if (!slot(i, ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) continue;
         // A second click on a crate unpacks it.
-        if (i == selected_ && !unpacking_) {
-            const int revision = world.revision();
-            const size_t crates = world.buffer.size();
-            unpack(world);
-            return world.revision() != revision || world.buffer.size() != crates;
-        }
+        if (i == selected_ && !unpacking_) return unpack_selected(world);
         // The hold's window stays: what is taken from the buffer may go into its auction field.
         const int hold = hold_, category = category_;
         cancel(world);
@@ -615,7 +643,10 @@ bool Hand::press(const Camera& camera, World& world) {
         }
         return false;
     }
+    return std::nullopt;
+}
 
+std::optional<bool> Hand::press_floor(const Camera& camera, World& world) {
     if (unpacking_ && crate_selected(world, "scutter_crate")) {
         const std::optional<Vec3> at = pick(camera, x_, y_);
         if (!at || !world.unpack(static_cast<size_t>(selected_), cell_of(at->x), cell_of(at->y), deck_, 0))
@@ -645,15 +676,17 @@ bool Hand::press(const Camera& camera, World& world) {
         unpacking_ = false;
         return false;
     }
-    if (selected_ >= 0) {
-        const std::optional<Vec3> at = pick(camera, x_, y_);
-        const std::optional<RoomPlacement> stood = free_piece(camera, world);
-        if (!at || !world.put_down(static_cast<size_t>(selected_), deck_, stood ? stood->x : cell_of(at->x),
-                                   stood ? stood->y : cell_of(at->y), turns_))
-            return false;
-        cancel(world);
-        return true;
-    }
+    if (selected_ < 0) return std::nullopt;
+    const std::optional<Vec3> at = pick(camera, x_, y_);
+    const std::optional<RoomPlacement> stood = free_piece(camera, world);
+    if (!at || !world.put_down(static_cast<size_t>(selected_), deck_, stood ? stood->x : cell_of(at->x),
+                               stood ? stood->y : cell_of(at->y), turns_))
+        return false;
+    cancel(world);
+    return true;
+}
+
+bool Hand::press_station(const Camera& camera, World& world) {
     menu_ = false;
     // A click on a peep, at its chest or its feet, chooses it.
     peep_ = peep_under(camera, world);
@@ -670,21 +703,23 @@ bool Hand::press(const Camera& camera, World& world) {
     }
     const std::optional<Vec3> at = pick(camera, x_, y_);
     const Room* room = at ? world.room_at(deck_, cell_of(at->x), cell_of(at->y)) : nullptr;
-    if (at && room && room_is_furniture(room->at.type)) {
-        if (world.beam_free(static_cast<size_t>(room - world.rooms().data()))) {
+    if (!room) return false;
+    const size_t index = static_cast<size_t>(room - world.rooms().data());
+    if (room_is_furniture(room->at.type)) {
+        if (world.beam_free(index)) {
             factory_ = hold_ = -1, demolishing_ = false;  // the rooms behind it have other numbers now
             return true;
         }
         refuse(world);
         return false;
     }
-    if (at && room && room_scalable(room->at.type)) {
+    if (room_scalable(room->at.type)) {
         const std::array<int, 2> here{cell_of(at->x), cell_of(at->y)};
         bool refused = false;
         for (size_t i = 0; i < room->at.fittings.size(); ++i) {
             const auto cells = fitting_cells(room->at.fittings[i]);
             if (std::find(cells.begin(), cells.end(), here) == cells.end()) continue;
-            if (world.beam_piece(static_cast<size_t>(room - world.rooms().data()), i)) return true;
+            if (world.beam_piece(index, i)) return true;
             refused = true;
         }
         if (refused && room->built()) {
@@ -692,16 +727,16 @@ bool Hand::press(const Camera& camera, World& world) {
             return false;
         }
     }
-    if (room && room->built() && room->at.type == "workshop") {
+    if (room->built() && room->at.type == "workshop") {
         cancel(world);
         menu_ = false;
-        factory_ = static_cast<int>(room - world.rooms().data());
+        factory_ = static_cast<int>(index);
         return false;
     }
-    if (room && room->built() && room->at.type == "cargo_bay") {
+    if (room->built() && room->at.type == "cargo_bay") {
         cancel(world);
         menu_ = false;
-        hold_ = static_cast<int>(room - world.rooms().data());
+        hold_ = static_cast<int>(index);
         return false;
     }
     return false;
