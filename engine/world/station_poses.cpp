@@ -103,7 +103,9 @@ void in_bar(const World& world, const Peep& p, float fraction, Figure& figure) {
                       : p.act == Peep::kBarTalks  ? "talkleft"
                                                   : "chairbreathing";
     else
-        figure.take = p.act == Peep::kBarDrinks   ? "drinkatbar"
+        // The exe asks for "drink" here (0x450E00); where a model has a "drinkatbar" besides, it leaves that out
+        // (0x5B9790).
+        figure.take = p.act == Peep::kBarDrinks   ? "drink"
                       : p.act == Peep::kBarOrders ? "orderdrink"
                                                   : "breathatbar";
 }

@@ -1,6 +1,7 @@
 #include "world/station_rooms.h"
 
 #include <algorithm>
+#include <optional>
 #include <stdexcept>
 
 #include "world/land.h"
@@ -200,6 +201,16 @@ const char* bar_file(const std::string& room) {
     return room == "rough_bar" ? "divebar new.SSM" : room == "beer_bar" ? "bbar new.SSM" : "plazabar new.SSM";
 }
 
+// The leaves of a door that hang on hinges of their own, in the line of the wall: so far left and right of the middle
+// and so high (the exe, 0x627A90). The other rooms' leaves lie in the model where they belong.
+struct Hinges {
+    float aside = 0, height = 0;
+};
+std::optional<Hinges> door_hinges(const std::string& room) {
+    if (room == "beer_bar") return Hinges{140, 160};
+    return std::nullopt;
+}
+
 }  // namespace
 
 void build_free(Builder& scene, const std::string& data, const RoomPlacement& room, std::vector<Fitting>& medidroids,
@@ -219,7 +230,8 @@ void build_free(Builder& scene, const std::string& data, const RoomPlacement& ro
                              : lab   ? "lab new.SSM"
                                      : "bunk double.SSM";
     using Meshes = std::vector<std::string>;
-    const Meshes frame = bar           ? Meshes{"door", "door left", "door right"}
+    const std::optional<Hinges> hinges = door_hinges(room.type);
+    const Meshes frame = bar           ? Meshes{"door"}
                          : sick || lab ? Meshes{"frame left", "frame right", "door left", "door right"}
                          : love        ? Meshes{"frame"}
                                        : Meshes{"doorframe", "door left", "door right"};
@@ -285,6 +297,13 @@ void build_free(Builder& scene, const std::string& data, const RoomPlacement& ro
                     return p.type == "door" && p.x == x && p.y == y && p.quarter_turns % 4 == side;
                 });
                 if (door ? parts.doors : parts.shell) scene.model(folder, file, at(x, y, side), door ? frame : wall);
+                if (door && parts.doors && hinges)
+                    for (const bool left : {true, false}) {
+                        Transform leaf = at(x, y, side);
+                        leaf.offset =
+                            leaf.apply({left ? -hinges->aside : hinges->aside, -kCellSize / 2, -hinges->height});
+                        scene.model(folder, file, leaf, {left ? "door left" : "door right"});
+                    }
                 // The corner piece is made for north west; it closes the gap where this side meets the one before it.
                 if (parts.shell && edge[(side + 3) % 4]) scene.model(folder, file, at(x, y, side), corner);
             }

@@ -283,7 +283,15 @@ constexpr const char* kNames[][2] = {{"one_star_hotel", "hotel_one"},
                                      {"general_store", "shop_general"},
                                      {"music_shop", "shop_music"},
                                      {"bench", "lab_bench"},  // the other bench is "plaza_bench"
-                                     {"lamp", "plaza_lamp"}};
+                                     {"lamp", "plaza_lamp"},
+                                     // The bars' furniture goes by the races.
+                                     {"spoodian_bar", "rough_bar_bar"},
+                                     {"spoodian_bar_table", "rough_bar_table"},
+                                     {"hurbish_bar", "beer_bar_bar"},
+                                     {"hurbish_bar_table", "beer_bar_table"},
+                                     {"flegicali_bar", "cocktail_bar_bar"},
+                                     {"flegicali_bar_table", "cocktail_bar_table"},
+                                     {"slug_bar", "slug_bar_bar"}};
 
 }  // namespace
 

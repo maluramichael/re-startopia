@@ -1198,6 +1198,8 @@ RE_TEST(script_room_names) {
     check(engine_name("Three_Star_Hotel_Count") == "hotel_three_count", "the three star hotel's counter");
     check(engine_name("Bench") == "lab_bench" && engine_name("lamp") == "plaza_lamp", "the bench and the lamp");
     check(engine_name("bench_count") == "lab_bench_count", "the benches' counter");
+    check(engine_name("Spoodian_Bar") == "rough_bar_bar", "the counter of a bar");
+    check(tech_name("spoodian_bar") == "rough_bar_bar", "and the one in an old saved game");
     check(engine_name("plaza_bench") == "plaza_bench", "the other bench");
     check(engine_name("hard_plan_crate") == "hard_plan_crate", "any other word");
     // interface.txt calls them by the script names.
@@ -1251,17 +1253,11 @@ RE_TEST_DATA(mission_2_traders_offer_all_their_goods) {
 RE_TEST_DATA(traders_furniture_plans_can_be_set_down) {
     const std::string dir = game_dir + "/app";
     const std::set<std::string> kNoPiece{"clock",
-                                         "flegicali_bar",
-                                         "flegicali_bar_table",
-                                         "hurbish_bar",
-                                         "hurbish_bar_table",
                                          "lavalamp",
                                          "machine_that_goes_ping",
                                          "plantpot",
                                          "slug_bar",
                                          "slug_bar_table",
-                                         "spoodian_bar",
-                                         "spoodian_bar_table",
                                          "teevee",
                                          "waiting_chair"};
     std::set<std::string> sold;
@@ -1280,7 +1276,7 @@ RE_TEST_DATA(traders_furniture_plans_can_be_set_down) {
     }
     check(sold.count("bench") && sold.count("lamp"), "the lists sell a lab bench and a lamp");
     std::set<std::string> fittings;
-    for (const char* room : {"berth", "brig", "sick_bay", "laboratory", "love_nest"})
+    for (const char* room : {"berth", "brig", "sick_bay", "laboratory", "love_nest", "rough_bar", "cocktail_bar", "beer_bar"})
         for (const std::string& piece : room_furniture(room)) fittings.insert(piece);
     const World start(dir, 2, load_mission(dir, 2));
     for (const std::string& name : sold) {

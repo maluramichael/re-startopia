@@ -245,6 +245,7 @@ Vermutet oder vereinfacht:
 | While seated it gets the row of `MOOD_INC_..._BAR`: fun, but it loses food. At a table a drink is `MOOD_INC_BOOZING` | proven: 0x450E00, moods file |
 | With more than 1000 of drink it passes out at the table and rests (`MOOD_INC_RESTING`) until below 500 | proven: 0x450E00 |
 | A faulty bar uses the `_FAULTY` row ([when a room is faulty](engine/simulation.md)) | proven: 0x450E00 |
+| At the counter it drinks with the take `drink`, also where its model has a `drinkatbar` | proven: 0x450E00, 0x5B9790 |
 | What a guest does at its seat lasts 12 rounds, and who has something urgent does not start for a bar | assumption |
 
 | Looks and sound of a working bar | Source |
@@ -253,6 +254,7 @@ Vermutet oder vereinfacht:
 | Where the spots are, and that a droid starts anew in the middle after loading | assumption: the original draws them from its common dice and saves the droid |
 | Steam rises over the counter of the rough and the beer bar: three grey puffs a round, blown along the ring faster and faster and larger as they go, gone within 19 rounds. The cocktail bar has none, the original looks for the other two counters only | proven: 0x44F0A0, 0x608E30 |
 | While the bar is faulty sparks fly from there in place of the steam: three a round, 28 rounds each, a twelfth larger every round. Born pale blue (0x7FFFFF), they go through every ninth colour of `data/flame.pal`, from white over yellow and orange to a dark red | proven: 0x44F0A0, 0x609190, 0x43C000 |
+| The two leaves of the beer bar's door hang in the line of the wall, 140 units left and right of its middle and 160 high | proven: 0x627A90 |
 | The picture of a puff and of a spark (`steamy.tga`), that a round is one step of it and its size the width | assumption |
 
 Assumed: the sparks start and stop at once with the fault; the original asks for it every 25 rounds only.

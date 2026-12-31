@@ -1,6 +1,7 @@
 // The technology tree and what the laboratories do with it (docs/engine/rooms.md, "Research").
 #include <algorithm>
 
+#include "world/script.h"
 #include "world/world.h"
 
 namespace startopia {
@@ -106,15 +107,6 @@ constexpr std::pair<const char*, const char*> kNames[] = {{"berth", "berths"},
                                                           {"sports_shop", "shop_sport"},
                                                           {"slugpartment", "slugpartments"},
                                                           {"holosuite", "suites"},
-                                                          // The bars of the races, in the order of the exe's
-                                                          // furniture classes.
-                                                          {"spoodian_bar", "rough_bar_bar"},
-                                                          {"spoodian_bar_table", "rough_bar_table"},
-                                                          {"hurbish_bar", "beer_bar_bar"},
-                                                          {"hurbish_bar_table", "beer_bar_table"},
-                                                          {"flegicali_bar", "cocktail_bar_bar"},
-                                                          {"flegicali_bar_table", "cocktail_bar_table"},
-                                                          {"slug_bar", "slug_bar_bar"},
                                                           {"machine_that_goes_ping", "machine_that_pings"}};
 
 // The exe's LAB_EQUIPMENT_VALUE (0x7D9E6C), and the rounds its take lasts (turk.ssm, 30 frames a second).
@@ -154,7 +146,8 @@ void shine(Room& lab, int now, int until) {
 std::string tech_name(const std::string& type) {
     for (const auto& [engine, tree] : kNames)
         if (type == engine) return tree;
-    return type;
+    // A crate in an older saved game still has the name the trader's list gave it.
+    return engine_name(type);
 }
 
 // The tech files leave out what cannot be researched and comes with another thing anyway.
