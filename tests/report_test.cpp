@@ -198,3 +198,11 @@ RE_TEST(report_other_edition_missing_data) {
               start.last().find("-data <folder>") != std::string::npos,
           "one message with the file and what to do: " + start.last());
 }
+
+RE_TEST(report_movies_broken_film_is_skipped) {
+    const std::string dir = case_folder("noise");
+    std::string noise;
+    for (int i = 0; i < 100; ++i) noise += static_cast<char>(i * 37 + 11);
+    for (const char* name : {"eidos.bik", "startopia.bik"}) std::ofstream(dir + name, std::ios::binary) << noise;
+    films_are_left_out(dir);
+}
