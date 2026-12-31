@@ -83,13 +83,21 @@ The goal: as close to the original as we can get, with cool extras you can switc
 
 The pictures are from the engine itself and show data of the original game.
 
+## What you need
+
+- **Windows.** 64 bit Windows 10 and 11 work. It is made for XP and later; XP is only checked statically, it has not been run on XP hardware.
+- **Linux and macOS:** no download yet, you build it yourself: [Linux](docs/linux.md), [macOS](docs/macos.md).
+- **Your own copy of StarTopia**, installed. The English GOG release is the one tested. The setup and the launcher look for a Steam copy too, but nobody has tried one, and other releases are not tested either. A film, a language or a sound your copy lacks is left out and named in the log; a file the game cannot do without gives a message with its name.
+- **The log** is `startopia.log` beside the program.
+- **A problem?** [Open an issue](https://github.com/maluramichael/re-startopia/issues/new/choose) and attach the log.
+
 ## Get started
 
 1. Download `re-startopia-setup.exe` or the portable zip from the [latest release](https://github.com/maluramichael/re-startopia/releases/latest).
 2. Point it to your game: an installed copy (it finds GOG and Steam by itself).
 3. Start the launcher and press Play.
 
-It is made for Windows XP and later; on Linux you [build it yourself](docs/linux.md). It is developed against the English GOG release; other releases are not tested, and it has not been run on XP hardware yet. Windows SmartScreen may warn about the unsigned file: "More info", then "Run anyway". Everything else is in the [manual](docs/manual.md).
+Windows SmartScreen may warn about the unsigned file: "More info", then "Run anyway". Everything else is in the [manual](docs/manual.md).
 
 ## Documentation
 

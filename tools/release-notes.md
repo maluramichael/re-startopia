@@ -37,8 +37,11 @@ What exists is listed in [docs/progress.md](https://github.com/maluramichael/re-
 
 ## What you need
 
-- Windows XP or newer. XP is checked statically (version and imports of the programs), this build has not been run on XP hardware.
-- StarTopia installed on your PC. The English GOG release is the one tested. Other releases should work if they have the same `data` and `missions` folders, they are not tested.
+- 64 bit Windows 10 and 11 work. XP or newer; XP is checked statically (version and imports of the programs), this build has not been run on XP hardware.
+- Linux and macOS: no download yet, you build it yourself ([Linux](https://github.com/maluramichael/re-startopia/blob/master/docs/linux.md), [macOS](https://github.com/maluramichael/re-startopia/blob/master/docs/macos.md)).
+- StarTopia installed on your PC. The English GOG release is the one tested. The setup and the launcher look for a Steam copy too, but nobody has tried one, and other releases are not tested either. They should work if they have the same `data` and `missions` folders.
+- The log is `startopia.log` beside the program.
+- A problem? [Open an issue](https://github.com/maluramichael/re-startopia/issues/new/choose) and attach the log.
 
 ## Install with the setup
 
