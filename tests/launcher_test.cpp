@@ -112,6 +112,7 @@ RE_TEST(launcher_has_a_control_for_every_switch_and_setting) {
     for (std::sregex_iterator it(parser.begin(), parser.end(), comparison), end; it != end; ++it)
         switches.insert((*it)[1]);
     check(switches.size() >= 15, "the parser's switches found");
+    switches.erase("-game");  // the second spelling of -data
 
     Rig rig;
     for (const std::string& s : rig.launcher.model.uncovered_switches({switches.begin(), switches.end()}))

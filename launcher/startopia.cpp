@@ -66,7 +66,7 @@ void Launcher::declare() {
         return model.add(page, kind, id, label);
     };
 
-    model.add("", Kind::Path, "game_dir", "Game folder").stored("game", "", "game").as_switch("-game");
+    model.add("", Kind::Path, "game_dir", "Game folder").stored("game", "", "game").as_switch("-data");
 
     model.add_page("game", "Game");
     kept("game", Kind::Choice, "language", "Language").with_default("English").as_switch("-language");

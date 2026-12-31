@@ -42,6 +42,7 @@ def pack_portable(build: Path, bin_: Path, repo: Path = REPO) -> Path:
     with zipfile.ZipFile(zip_file, "w", zipfile.ZIP_DEFLATED) as archive:
         for name, source in files.items():
             archive.write(source, f"re-startopia/{name}")
+        archive.writestr("re-startopia/user/", "")  # saves stay beside the program (user_folder)
     return zip_file
 
 

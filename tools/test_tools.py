@@ -130,9 +130,12 @@ class Build(unittest.TestCase):
             zip_file = build.pack_portable(build_dir, bin_, repo)
             self.assertEqual(zip_file.name, "re-startopia-1.2.3-portable.zip")
             with zipfile.ZipFile(zip_file) as archive:
-                self.assertEqual(sorted(archive.namelist()), sorted(
+                names = archive.namelist()
+                self.assertEqual(sorted(names), sorted(
                     f"re-startopia/{name}" for name in ("startopia.exe", "re-startopia-launcher.exe", "LICENSE.txt",
-                                                        "NOTICE.txt", "OFL.txt", "README.txt")))
+                                                        "NOTICE.txt", "OFL.txt", "README.txt", "user/")))
+                self.assertTrue(archive.getinfo("re-startopia/user/").is_dir())
+                self.assertFalse([name for name in names if name.endswith(".reg") or "setup" in name.lower()])
 
 
 class Release(unittest.TestCase):

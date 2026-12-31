@@ -22,7 +22,8 @@ bool path_exists(const std::string& path) {
     return GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES;
 }
 
-std::string user_folder() {
+std::string user_folder(const std::string& program) {
+    if (path_exists(program + "user\\")) return program + "user\\";
     const char* base = std::getenv("APPDATA");
     if (!base) return "";
     const std::string folder = std::string(base) + "\\re-startopia";

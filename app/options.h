@@ -35,7 +35,8 @@ Options parse(int argc, const char* const* argv);
 // autopilot and its videos).
 bool performance_allowed(const Options& o);
 
-// The given folder, else the folder of the exe (copied into the installation), else the developer layout.
-std::string game_folder(const std::string& given);
+// The given folder, else the key game of the startopia.ini beside the program, else that folder itself (the program
+// lies in the original's folder), else the developer layout.
+std::string game_folder(const std::string& given, const std::string& beside);
 
 }  // namespace startopia

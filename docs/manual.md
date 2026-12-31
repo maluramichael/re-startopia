@@ -15,7 +15,7 @@ Uninstall through "Installed apps" of Windows. Settings, profiles and saved game
 
 ![The launcher with the title picture and Play](images/launcher.png)
 
-`re-startopia-launcher.exe` has a control for every setting and start switch of the engine, on the pages Game, Picture, Controls, Autopilot and Workshop (the switches for one start). It finds a GOG or Steam copy of the game, otherwise choose the game folder. **Play** writes `startopia.ini` next to the programs and starts the game. Without the launcher: `startopia.exe -game "C:\path\to\StarTopia"`.
+`re-startopia-launcher.exe` has a control for every setting and start switch of the engine, on the pages Game, Picture, Controls, Autopilot and Workshop (the switches for one start). It finds a GOG or Steam copy of the game, otherwise choose the game folder. **Play** writes `startopia.ini` next to the programs and starts the game. Without the launcher: `startopia.exe -data "C:\path\to\StarTopia"`.
 
 ## Controls
 

@@ -1,10 +1,11 @@
 // startopia.exe: the game. Without a texture it starts into the menus, like the original.
-//   startopia [-game <dir>] [-renderer d3d9|gdi|auto] [-language <name>] [-profiles <file>] [-skipintro]
+//   startopia [-data <dir>] [-renderer d3d9|gdi|auto] [-language <name>] [-profiles <file>] [-skipintro]
 //             [-playintro <s>]
 //             [-mode window|borderless|fullscreen] [-res <w>x<h>] [-uiscale <n>] [-integer 0|1] [-borders blur|black]
 //             [-background] [-quit] [-shot <file.bmp>] [-station <mission> [-outside] [-pause]]
 //             [-autopilot] [-showcase [-showcase-window <x>,<y>,<w>,<h>] [-showcase-speed <1..128|max>]
 //             [-showcase-sound] [-showcase-hold]] [-showcase-record <file.mp4>] [-showcase-nomusic] [texture]
+// -data names the folder of the original (-game is the same); without it the key game of startopia.ini beside the exe.
 // -shot and -quit draw one frame and end; both imply background mode, which is silent. A texture path (relative to the
 // game folder) shows that texture instead of the menus, -station the first segment of a mission, with -outside the
 // whole station from outside, with -pause under the pause menu that Esc opens. In the station: cursor keys or the mouse
@@ -96,13 +97,6 @@ std::string default_profiles() {
     return user_folder() + "profiles.txt";
 }
 
-// A line of startopia.ini that is not one of the Settings, empty if there is none: the launcher keeps those too.
-std::string ini_line(const std::string& ini, const std::string& key) {
-    for (const auto& line : load_lines(ini))
-        if (line.first == key) return line.second;
-    return "";
-}
-
 // The language asked for, else the one of the ini, as far as the installation has it.
 std::string pick_language(const std::string& dir, const std::string& asked, const std::string& stored) {
     for (const std::string& language : {asked, stored})
@@ -111,7 +105,7 @@ std::string pick_language(const std::string& dir, const std::string& asked, cons
 }
 
 int run(const Options& o) {
-    const std::string dir = game_folder(o.game);
+    const std::string dir = game_folder(o.game, exe_folder());
     const std::string ini = exe_folder() + "startopia.ini";
     const bool filmed = !o.record.empty(), hidden = o.background || filmed;
     const bool keeps_ini = !hidden && !o.showcase;

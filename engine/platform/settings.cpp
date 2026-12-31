@@ -110,6 +110,12 @@ std::vector<std::pair<std::string, std::string>> load_lines(const std::string& p
     return lines;
 }
 
+std::string ini_line(const std::string& path, const std::string& key) {
+    for (const auto& line : load_lines(path))
+        if (line.first == key) return line.second;
+    return "";
+}
+
 Settings load_settings(const std::string& path) {
     Settings s;
     for (const auto& line : load_lines(path)) set(s, line.first, line.second);

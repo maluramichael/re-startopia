@@ -49,9 +49,9 @@ What exists is listed in [docs/progress.md](https://github.com/maluramichael/re-
 
 ## Portable
 
-Extract the portable zip to a folder you can write to (not into the StarTopia folder), start `re-startopia-launcher.exe` and press Play. The launcher finds a GOG or Steam installation by itself, otherwise choose your StarTopia folder.
+Extract the portable zip to a folder you can write to (not into the StarTopia folder), start `re-startopia-launcher.exe` and press Play. The launcher finds a GOG or Steam installation by itself, otherwise choose your StarTopia folder. Profiles and saved games go into the folder `user` of the zip. If you have saved games from an earlier version, copy the content of `%APPDATA%\re-startopia` into `user`.
 
 ## Good to know
 
-- Settings (`startopia.ini`) and the log (`startopia.log`) are in the install folder, player profiles and saved games in `%APPDATA%\re-startopia`. Please attach `startopia.log` when you report a problem.
+- Settings (`startopia.ini`) and the log (`startopia.log`) are in the install folder, player profiles and saved games in `%APPDATA%\re-startopia` (portable: in its folder `user`). Please attach `startopia.log` when you report a problem.
 - Uninstall through "Installed apps" of Windows or the "Uninstall" button of the setup. Settings, profiles and saved games are kept.

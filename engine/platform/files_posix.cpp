@@ -41,7 +41,8 @@ bool path_exists(const std::string& path) {
     return ::stat(re::ci_path(path).c_str(), &found) == 0;
 }
 
-std::string user_folder() {
+std::string user_folder(const std::string& program) {
+    if (path_exists(program + "user/")) return program + "user/";
 #ifndef __APPLE__
     // $XDG_DATA_HOME or ~/.local/share, made with all folders above it.
     char* found = SDL_GetPrefPath(nullptr, "re-startopia");

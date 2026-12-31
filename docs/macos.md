@@ -9,7 +9,7 @@ brew install cmake sdl2
 sh tools/build-mac.sh        # into .local/bin-mac
 sh tools/build-mac.sh -t     # and runs startopia_test
 sh tools/build-mac.sh -t mission_1    # only the cases with this in their name
-.local/bin-mac/startopia -game ~/Games/startopia/app
+.local/bin-mac/startopia -data ~/Games/startopia/app
 ```
 
 The first configuration loads anvil (shared code, fixed tag in `CMakeLists.txt`) from GitHub. `ANVIL_DIR=<path>` takes a local checkout.

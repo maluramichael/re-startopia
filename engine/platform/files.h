@@ -10,8 +10,9 @@ std::string exe_folder();
 
 bool path_exists(const std::string& path);
 
-// The player's own folder for what the game saves, with the separator; made if it is missing. Empty: there is none.
-std::string user_folder();
+// The folder for what the game saves, with the separator: the folder "user" beside the program if there is one (the
+// portable zip), else the player's own, made if it is missing. Empty: there is none.
+std::string user_folder(const std::string& program = exe_folder());
 
 // The names of the folders in a folder, in no order. None if it is missing.
 std::vector<std::string> folders_in(const std::string& path);

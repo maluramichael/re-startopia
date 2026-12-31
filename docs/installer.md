@@ -17,7 +17,7 @@ Für Tests: `/testroot <ordner>` legt Programm, Startmenü, Desktop und Apps-Ein
 
 ## Portable Zip
 
-`tools/build.py` packt `re-startopia-<version>-portable.zip`: ein Ordner mit Engine, Launcher, `LICENSE.txt`, `NOTICE.txt`, `OFL.txt` und `README.txt` (`setup/portable-readme.txt`). Keine Registry, kein Startmenü.
+`tools/build.py` packt `re-startopia-<version>-portable.zip`: ein Ordner mit Engine, Launcher, `LICENSE.txt`, `NOTICE.txt`, `OFL.txt` und `README.txt` (`setup/portable-readme.txt`), dazu der leere Ordner `user`: liegt er neben dem Programm, landen Profile und Spielstände dort statt in `%APPDATA%\re-startopia`. Keine Registry, kein Startmenü.
 
 ## Release
 

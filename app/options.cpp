@@ -25,7 +25,7 @@ Options parse(int argc, const char* const* argv) {
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         const bool has_value = i + 1 < argc;
-        if (a == "-game" && has_value)
+        if ((a == "-data" || a == "-game") && has_value)
             o.game = argv[++i];
         else if (a == "-renderer" && has_value)
             o.renderer = argv[++i];
@@ -111,10 +111,11 @@ bool performance_allowed(const Options& o) {
     return !o.background && !o.quit && o.shot.empty() && !o.autopilot && o.record.empty();
 }
 
-std::string game_folder(const std::string& given) {
+std::string game_folder(const std::string& given, const std::string& beside) {
     if (!given.empty()) return given;
-    std::string dir = exe_folder();
-    if (path_exists(dir + "data")) return dir;
+    const std::string stored = ini_line(beside + "startopia.ini", "game");
+    if (!stored.empty()) return stored;
+    if (path_exists(beside + "data")) return beside;
     return ".local/game/app";
 }
 

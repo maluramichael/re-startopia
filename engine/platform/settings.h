@@ -36,6 +36,9 @@ std::vector<std::pair<std::string, std::string>> entries(const Settings& setting
 // The "key=value" lines of a file, trimmed; a missing file has none.
 std::vector<std::pair<std::string, std::string>> load_lines(const std::string& path);
 
+// The value of the first line with this key, empty if there is none.
+std::string ini_line(const std::string& path, const std::string& key);
+
 // Sets these keys and keeps every other line. false if the file cannot be written.
 bool save_lines(const std::string& path, std::vector<std::pair<std::string, std::string>> lines);
 
