@@ -300,6 +300,26 @@ RE_TEST_DATA(app_plays_the_films) {
     check(!a.empty() && a == b, "the menu comes after them");
 }
 
+RE_TEST_DATA(app_skips_films_by_default) {
+    const std::string app = STARTOPIA_APP;
+    const size_t slash = app.find_last_of("/\\");
+    const std::string settings = app.substr(0, slash + 1) + "startopia.ini";
+    std::remove(settings.c_str());
+    const std::string temp = temp_folder(), plain = temp + "menu-default.bmp", after = temp + "menu-with-films.bmp";
+    std::remove(plain.c_str());
+    std::remove(after.c_str());
+    const std::string base = "-game \"" + game_dir + "/app\" -shot ";
+    check(run_app("-game \"" + game_dir + "/app\" -background -shot \"" + plain + "\""),
+          "hidden run without setting keeps films skipped");
+    std::ofstream(settings) << "skip_intro=0\n";
+    const auto start = std::chrono::steady_clock::now();
+    check(run_app(base + "\"" + after + "\" -playintro 2"), "explicit playintro still plays films");
+    const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - start;
+    check(seconds.count() >= 4, "explicit playintro shows both films");
+    std::remove(settings.c_str());
+    check(!read_file(plain).empty() && read_file(plain) == read_file(after), "the menu picture is unchanged");
+}
+
 // The credits in the program: a picture from their middle, and their last seconds in real time until it closes itself.
 RE_TEST_DATA(app_rolls_the_credits) {
     const std::string shot = temp_folder() + "credits.bmp", app = game_dir + "/app";

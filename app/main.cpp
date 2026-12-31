@@ -19,8 +19,9 @@
 // it in a hidden run (cheats: with the teleporter).
 // -autopilot plays from the menus to the win screen of mission 1, or with -station another mission's, with the inputs
 // of a player (autopilot.h), at the speed of the game; Esc ends it. With -background it runs as fast as it can, silent
-// and unseen, -shot writes the last picture, and the exit code is 0 if the mission was won. The films before the menu
-// run at every start from the menus, unless -skipintro or skip_intro=1 in startopia.ini says otherwise; runs that draw
+// and unseen, -shot writes the last picture, and the exit code is 0 if the mission was won. Films play when
+// skip_intro=0 in startopia.ini or -playintro is used; -skipintro skips them. Hidden runs without an explicit setting
+// keep them skipped; runs that draw
 // one picture and the autopilot leave them out. -playintro shows them in any run, each for so many seconds (0: to its
 // end), and makes it an error if their sound is not played.
 // -showcase is the autopilot to watch: a window that does not take the focus (at -showcase-window, outer pixels),
@@ -139,7 +140,7 @@ int run(const Options& o) {
         return line.empty() ? otherwise : line;
     };
     std::map<std::string, std::string> extra = {{"renderer", o.renderer},
-                                                {"skip_intro", kept_line("skip_intro", "0")},
+                                                {"skip_intro", kept_line("skip_intro", hidden ? "0" : "1")},
                                                 {"menu_key", kept_line("menu_key", "F10")}};
     if (o.renderer == "auto") extra["renderer"] = kept_line("renderer", "auto");
 
@@ -275,9 +276,11 @@ int run(const Options& o) {
     };
 
     // The films' music is part of their sound.
+    const std::string skip_intro = ini_line(ini, "skip_intro");
     const bool wants_films =
-        !o.showcase_nomusic && (o.play_intro >= 0 || (!o.skip_intro && ini_line(ini, "skip_intro") != "1" &&
-                                                      !one_frame && !o.autopilot && o.credits < 0));
+        !o.showcase_nomusic && (o.play_intro >= 0 ||
+                                (!o.skip_intro && (skip_intro == "0" || (skip_intro.empty() && !hidden)) &&
+                                 !one_frame && !o.autopilot && o.credits < 0));
     if (menu && wants_films) {
         step("films");
         std::vector<std::string> films;

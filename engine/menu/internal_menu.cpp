@@ -119,7 +119,7 @@ InternalMenu::InternalMenu(const std::string& game_dir, Choices choices,
     toggle("mouse_capture", "Controls", 1);
     choice("menu_key", "Controls", kKeys, 9);
     choice("language", "Game", language_words_);
-    toggle("skip_intro", "Game", 0);
+    toggle("skip_intro", "Game", 1);
     choice("level", "Teleporter", level_words_);
     choice("start", "Teleporter", kStarts);
     row("go", "Teleporter", Kind::Action, nullptr, 2, 0);

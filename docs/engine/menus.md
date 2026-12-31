@@ -25,7 +25,7 @@ Fixed pixels of each screen are compared with the original in `front_end_click_t
 
 `app/films` shows `Intro/eidos.bik` and `Intro/startopia.bik` before the menu, in the order of the original (`0x4AE4F0`, list at `0x78AD80`). Like there, either mouse button, Esc, Enter or space leaves the film that runs, and a missing one is left out. A film is fitted into the window, at 640x480 that is the original's place. The pictures follow the clock, the sound runs beside it in one piece; the second film is read while the first runs. Every film writes a line to the log: pictures and seconds of its sound that were mixed.
 
-They run at every start into the menus unless `-skipintro` or `skip_intro=1` in `startopia.ini` says otherwise. The launcher's box is on from the start, so a start from there skips them. Runs of one picture (`-shot`, `-quit`) and the autopilot leave them out; `-playintro <seconds>` shows them there too, for a test (`app_plays_the_films`).
+They play at a normal start into the menus only when `skip_intro=0` is in `startopia.ini`; a missing setting defaults to skipping them. The launcher's box and the F10 toggle are on by default. `-skipintro` skips them, while `-playintro <seconds>` shows them for a test (`app_plays_the_films`). Hidden runs without a saved setting keep skipping them; runs of one picture (`-shot`, `-quit`) and the autopilot leave them out.
 
 The other five films (`credits3a`, `3b`, `3c`, `2`, `1`, without sound) belong to the background of the credits.
 

@@ -17,6 +17,8 @@ Uninstall through "Installed apps" of Windows. Settings, profiles and saved game
 
 `re-startopia-launcher.exe` has a control for every setting and start switch of the engine, on the pages Game, Picture, Controls, Autopilot and Workshop (the switches for one start). It finds a GOG or Steam copy of the game, otherwise choose the game folder. **Play** writes `startopia.ini` next to the programs and starts the game. Without the launcher: `startopia.exe -data "C:\path\to\StarTopia"`.
 
+Intro films are skipped by default, both from the launcher and when starting the game directly. Turn off **Skip intro films** in the launcher or F10 menu, or set `skip_intro=0` in `startopia.ini`, to play them.
+
 ## Controls
 
 | Input | Effect |
