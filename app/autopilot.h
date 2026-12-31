@@ -66,6 +66,14 @@ private:
     void right_click() { send_({Input::Kind::kCancel}); }
 
     void act(const StationPlay& play);
+    void watch_rubbish(const World& world);
+    void end_run(const StationPlay& play);  // the end screen is up
+    void trade_round(const StationPlay& play, const Trade& trade);
+    void read_message(const StationPlay& play, const Message& m);
+    bool aim_camera(const Camera& camera);  // true: it is still turning back
+    void use_hand(const StationPlay& play);
+    void order_luxury(const StationPlay& play);  // in the open factory window
+    void hire_chosen(const StationPlay& play);
     bool deal(const StationPlay& play, const Trade& trade);  // a trader of mission 3
     // Mission 4: security scuzzers above all, one more droid and plans it does not have.
     bool equip(const StationPlay& play, const Trade& trade);
@@ -99,6 +107,16 @@ private:
     bool handle_slot(const StationPlay& play, size_t slot);
     bool hire_somebody(const StationPlay& play);
     bool start_something(const StationPlay& play);
+    // Steps of start_something(); true: it clicked.
+    bool open_segment(const StationPlay& play);
+    bool siren_war(const StationPlay& play);  // mission 10
+    bool collect_crate(const StationPlay& play);
+    bool use_buffer(const StationPlay& play);
+    // Whether that crate of the buffer is to be used now; for a plan, plan_ becomes the room it is for.
+    bool use_now(const StationPlay& play, const PortablePlacement& crate);
+    bool plan_now(const StationPlay& play, const PortablePlacement& crate);
+    bool order_from_factory(const StationPlay& play);
+    bool order_room(const StationPlay& play);
     // The first room of a kind that works and takes the crate of that slot.
     bool bring(const StationPlay& play, const std::string& type, bool empty);
 

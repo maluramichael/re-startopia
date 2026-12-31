@@ -329,140 +329,172 @@ bool Autopilot::click_cell(const StationPlay& play, float height, int x, int y) 
 }
 
 void Autopilot::act(const StationPlay& play) {
+    watch_rubbish(play.world);
+    if (play.panel.end_shown()) return end_run(play);
+    const std::optional<Trade>& trade = play.script.trade();
+    if (trade && trade->open) return trade_round(play, *trade);
+    if (const Message* m = play.script.shown()) return read_message(play, *m);
+    // Where the camera looks from, set up once and again after the script has moved it.
+    if (aim_camera(play.camera)) return;
+    use_hand(play);
+}
+
+void Autopilot::watch_rubbish(const World& world) {
+    if (world.span(Deck::kSub).count <= 1) return;
+    const bool rubbish = world.cargo("junk") > 0 || !world.litter().empty();
+    littered_ = littered_ || rubbish;
+    if (littered_ && !rubbish && !cleared_) {
+        cleared_ = true;
+        say("round " + std::to_string(world.round()) + ": all rubbish is cleared");
+    }
+}
+
+void Autopilot::end_run(const StationPlay& play) {
     const World& world = play.world;
     const MissionRun& script = play.script;
-    const Hand& hand = play.hand;
-    if (world.span(Deck::kSub).count > 1) {
-        const bool rubbish = world.cargo("junk") > 0 || !world.litter().empty();
-        littered_ = littered_ || rubbish;
-        if (littered_ && !rubbish && !cleared_) {
-            cleared_ = true;
-            say("round " + std::to_string(world.round()) + ": all rubbish is cleared");
-        }
-    }
-    if (play.panel.end_shown()) {
-        finished_ = true;
-        if (script.result() != MissionRun::Result::kWon)
-            failure_ = "the mission is lost: " + script.result_key();
-        else if (play.mission == 1 && (world.span(Deck::kSub).count < 2 || !recycler_works(world) || !cleared_ ||
-                                       world.resident_count() < 4))
-            failure_ = "won without the second segment, its recycler, the rubbish cleared or four residents";
-        say(failure_.empty() ? "mission " + std::to_string(play.mission) + " won in round " +
-                                   std::to_string(world.round()) + ", " + script.result_key()
-                             : failure_);
-        return;
-    }
-    const std::optional<Trade>& trade = script.trade();
-    if (trade && trade->open) {
-        last_click_round_ = world.round();
-        step_ = "Trading";
-        const std::vector<Goods>& goods = trade->goods;
-        if (play.mission == 3 && deal(play, *trade)) return;
-        if (play.mission == kPrison && equip(play, *trade)) return;
-        if (play.mission == kLab && stock_up(play, *trade)) return;
-        if (play.mission == kFarm && supply(play, *trade)) return;
-        if ((play.mission == kKingdom || (play.mission == kSiren && opponents_left(world))) && arm(play, *trade))
-            return;
-        if (play.mission == kConclave && furnish(play, *trade)) return;
-        // In mission 2 the energy goes to the sick bays.
-        for (size_t i = 0; play.mission == 1 && i < std::min(goods.size(), MissionPanel::kTradeRows); ++i)
-            if (goods[i].stock && world.energy.stored >= goods[i].price) return click(play, play.panel.trade_item(i));
-        return right_click();
-    }
-    if (const Message* m = script.shown()) {
-        last_click_round_ = world.round();
-        if (m->number != message_) {
-            message_ = m->number, reading_ = 0;
-            say("round " + std::to_string(world.round()) + ": message " +
-                (m->keys.empty() ? std::string("of the trader") : m->keys.front()) + ", energy " +
-                std::to_string(world.energy.stored));
-        }
-        step_ = "Reading a message";
-        if (++reading_ >= kRead && !speaking_) click(play, play.panel.tick_button());
-        return;
-    }
+    finished_ = true;
+    if (script.result() != MissionRun::Result::kWon)
+        failure_ = "the mission is lost: " + script.result_key();
+    else if (play.mission == 1 &&
+             (world.span(Deck::kSub).count < 2 || !recycler_works(world) || !cleared_ || world.resident_count() < 4))
+        failure_ = "won without the second segment, its recycler, the rubbish cleared or four residents";
+    say(failure_.empty() ? "mission " + std::to_string(play.mission) + " won in round " +
+                               std::to_string(world.round()) + ", " + script.result_key()
+                         : failure_);
+}
 
-    // Where the camera looks from, set up once and again after the script has moved it.
-    const Camera& camera = play.camera;
-    if (camera.gliding()) return;
+void Autopilot::trade_round(const StationPlay& play, const Trade& trade) {
+    const World& world = play.world;
+    last_click_round_ = world.round();
+    step_ = "Trading";
+    const std::vector<Goods>& goods = trade.goods;
+    if (play.mission == 3 && deal(play, trade)) return;
+    if (play.mission == kPrison && equip(play, trade)) return;
+    if (play.mission == kLab && stock_up(play, trade)) return;
+    if (play.mission == kFarm && supply(play, trade)) return;
+    if ((play.mission == kKingdom || (play.mission == kSiren && opponents_left(world))) && arm(play, trade)) return;
+    if (play.mission == kConclave && furnish(play, trade)) return;
+    // In mission 2 the energy goes to the sick bays.
+    for (size_t i = 0; play.mission == 1 && i < std::min(goods.size(), MissionPanel::kTradeRows); ++i)
+        if (goods[i].stock && world.energy.stored >= goods[i].price) return click(play, play.panel.trade_item(i));
+    right_click();
+}
+
+void Autopilot::read_message(const StationPlay& play, const Message& m) {
+    const World& world = play.world;
+    last_click_round_ = world.round();
+    if (m.number != message_) {
+        message_ = m.number, reading_ = 0;
+        say("round " + std::to_string(world.round()) + ": message " +
+            (m.keys.empty() ? std::string("of the trader") : m.keys.front()) + ", energy " +
+            std::to_string(world.energy.stored));
+    }
+    step_ = "Reading a message";
+    if (++reading_ >= kRead && !speaking_) click(play, play.panel.tick_button());
+}
+
+bool Autopilot::aim_camera(const Camera& camera) {
+    if (camera.gliding()) return true;
     const int turn = ((0 - camera.yaw + 1024) & 2047) - 1024, tilt = kPitch - camera.pitch;
-    if (std::abs(turn) > 24 || std::abs(tilt) > 24 || -camera.position.z < camera.max_height - 100) {
-        const auto mouse = [](int off) { return std::max(-40.0f, std::min(40.0f, off * 0.25f)); };
-        keys_.look_x = -mouse(turn);
-        keys_.look_y = mouse(tilt);
-        keys_.up = -camera.position.z < camera.max_height - 100;
-        return;
-    }
+    if (std::abs(turn) <= 24 && std::abs(tilt) <= 24 && -camera.position.z >= camera.max_height - 100) return false;
+    const auto mouse = [](int off) { return std::max(-40.0f, std::min(40.0f, off * 0.25f)); };
+    keys_.look_x = -mouse(turn);
+    keys_.look_y = mouse(tilt);
+    keys_.up = -camera.position.z < camera.max_height - 100;
+    return true;
+}
 
-    if (hand.factory() >= 0) {
-        const Room& room = world.rooms()[static_cast<size_t>(hand.factory())];
-        const std::vector<Product> products = world.products();
-        const auto luxury = std::find_if(products.begin(), products.end(), [&](const Product& p) {
-            return play.mission == kLab ? to_make(play, p) : p.type == "luxury_item_crate";
-        });
-        if (luxury == products.end() || room.queue.size() >= kOrdersAhead ||
-            !(play.mission == kLab || factory_pays(world)))
-            return right_click();
-        last_click_round_ = world.round();
-        step_ = "Ordering from the factory";
-        click(play, Hand::row(static_cast<int>(luxury - products.begin()),
-                              static_cast<int>(products.size()) + (room.queue.empty() ? 0 : 1), play.layout().ui_width,
-                              play.layout().ui_height));
-    } else if (hand.draft()) {
+void Autopilot::use_hand(const StationPlay& play) {
+    const World& world = play.world;
+    const Hand& hand = play.hand;
+    if (hand.factory() >= 0) return order_luxury(play);
+    if (hand.draft()) {
         step_ = "Furnishing the room";
         if (!finish_room(play)) right_click();
-    } else if (hand.unpacking()) {
+        return;
+    }
+    if (hand.unpacking()) {
         step_ = plan_ ? "Placing the " + words(plan_->type) : std::string("Unpacking a crate");
         if (!place_blueprint(play)) right_click();
-    } else if (hand.menu()) {
+        return;
+    }
+    if (hand.menu()) {
         const std::vector<std::string> offered = hand.orders(world);
         for (size_t i = 0; plan_ && i < offered.size(); ++i)
             if (offered[i] == plan_->type)
                 return click(play, Hand::row(static_cast<int>(i), static_cast<int>(offered.size()),
                                              play.layout().ui_width, play.layout().ui_height));
-        right_click();
-    } else if (hand.peep() >= 0) {
-        const auto& peeps = world.peeps();
-        const bool wanted = std::any_of(peeps.begin(), peeps.end(), [&](const Peep& p) {
-            return p.number == hand.peep() && p.number == hire_ && !p.resident &&
-                   world.energy.stored >= world.hire_price(p);
-        });
-        if (wanted) {
-            step_ = "Hiring";
-            click(play, Hand::button(Hand::kHire, play.layout().ui_width, play.layout().ui_height));
-            last_click_round_ = world.round();
-            say("round " + std::to_string(world.round()) + ": hires a peep");
-        } else {
-            right_click();
-        }
-        hire_ = -1;
-    } else if (play.roster.is_open()) {
+        return right_click();
+    }
+    if (hand.peep() >= 0) return hire_chosen(play);
+    if (play.roster.is_open()) {
         // Open for the friend-or-foe switch only: nothing is clicked under it.
         if (!conquer(play)) click(play, play.panel.alien_button());
-    } else if (hand.selected() >= 0) {
+        return;
+    }
+    if (hand.selected() >= 0) {
         if (hand.selected() >= static_cast<int>(world.buffer.size()) ||
             !handle_slot(play, static_cast<size_t>(hand.selected())))
             right_click();
-    } else if (play.mission == kFarm && expand_farm(play)) {
-    } else if (bio_clicks_ > 0) {
+        return;
+    }
+    if (play.mission == kFarm && expand_farm(play)) return;
+    if (bio_clicks_ > 0) {
         --bio_clicks_;
         if (!tend(play)) bio_clicks_ = 0;
-    } else if (play.deck == Deck::kBio) {
+        return;
+    }
+    if (play.deck == Deck::kBio) {
         // Mission 10 buys the bio deck last and stays there until it has it all.
         if (play.mission != kSiren || !(world.lock_order() || conquer(play))) {
             send_({Input::Kind::kChar, 0, 0, '1'});
             wait_ = kAfterClick;
         }
-    } else if (!start_something(play)) {
-        // Until the delivery is made, then until the bulkheads are paid for.
-        if (play.mission == kFarm && !world.locked(Deck::kBio) &&
-            (script.variable("stage") < 2 || world.segment_decks() < 3 * 4) && world.round() >= next_bio_) {
-            next_bio_ = world.round() + kBioEvery;
-            bio_clicks_ = kBioClicks;
-        }
-        step_ = "Waiting for the station";
-        last_click_round_ = world.round();  // nothing to do but wait
+        return;
     }
+    if (start_something(play)) return;
+    // Until the delivery is made, then until the bulkheads are paid for.
+    if (play.mission == kFarm && !world.locked(Deck::kBio) &&
+        (play.script.variable("stage") < 2 || world.segment_decks() < 3 * 4) && world.round() >= next_bio_) {
+        next_bio_ = world.round() + kBioEvery;
+        bio_clicks_ = kBioClicks;
+    }
+    step_ = "Waiting for the station";
+    last_click_round_ = world.round();  // nothing to do but wait
+}
+
+void Autopilot::order_luxury(const StationPlay& play) {
+    const World& world = play.world;
+    const Room& room = world.rooms()[static_cast<size_t>(play.hand.factory())];
+    const std::vector<Product> products = world.products();
+    const auto luxury = std::find_if(products.begin(), products.end(), [&](const Product& p) {
+        return play.mission == kLab ? to_make(play, p) : p.type == "luxury_item_crate";
+    });
+    if (luxury == products.end() || room.queue.size() >= kOrdersAhead || !(play.mission == kLab || factory_pays(world)))
+        return right_click();
+    last_click_round_ = world.round();
+    step_ = "Ordering from the factory";
+    click(play, Hand::row(static_cast<int>(luxury - products.begin()),
+                          static_cast<int>(products.size()) + (room.queue.empty() ? 0 : 1), play.layout().ui_width,
+                          play.layout().ui_height));
+}
+
+void Autopilot::hire_chosen(const StationPlay& play) {
+    const World& world = play.world;
+    const auto& peeps = world.peeps();
+    const bool wanted = std::any_of(peeps.begin(), peeps.end(), [&](const Peep& p) {
+        return p.number == play.hand.peep() && p.number == hire_ && !p.resident &&
+               world.energy.stored >= world.hire_price(p);
+    });
+    if (wanted) {
+        step_ = "Hiring";
+        click(play, Hand::button(Hand::kHire, play.layout().ui_width, play.layout().ui_height));
+        last_click_round_ = world.round();
+        say("round " + std::to_string(world.round()) + ": hires a peep");
+    } else {
+        right_click();
+    }
+    hire_ = -1;
 }
 
 bool Autopilot::supply(const StationPlay& play, const Trade& trade) {
@@ -851,48 +883,63 @@ bool Autopilot::hire_somebody(const StationPlay& play) {
 // Nothing is chosen: the next thing to click. false if there is nothing to do but wait.
 bool Autopilot::start_something(const StationPlay& play) {
     const World& world = play.world;
-    const int w = play.layout().ui_width, h = play.layout().ui_height;
     plan_.reset();
-    const bool farm = play.mission == kFarm;
-    const Span& own = world.span(Deck::kSub);
-    const int next = own.end();
-    if (play.mission != kKingdom && play.mission != kSiren && play.mission != kRent && !farm &&
-        world.can_open(Deck::kSub, next) && world.energy.stored >= world.segment_price()) {
-        step_ = "Opening a new segment";
-        // The right button on the bulkhead brings up the button that opens it.
-        if (const std::optional<Rect> button = play.hand.door_button()) {
-            click(play, *button);
-            say("round " + std::to_string(world.round()) + ": opens a segment");
-            return true;
-        }
-        const int end = own.end_cell() - 1;
-        if (const std::optional<Point> door = find(play, 0, [=](const Vec3& at) {
-                return cell_of(at.x) == end && cell_of(at.y) >= 2 && cell_of(at.y) < 14;
-            })) {
-            send_({Input::Kind::kMove, (*door)[0], (*door)[1]});
-            right_click();
-        } else {
-            click_floor(play, 0, end + 0.5f, 8.5f, [](const Vec3&) { return false; });  // only the camera moves
-        }
-        return true;
-    }
+    if (open_segment(play)) return true;
     // In mission 10 the war comes before everything else.
-    if (play.mission == kSiren) {
-        // The last decks are paid by visitors who find the rooms of the beaten opponents open, and doctors in them:
-        // both before the money goes into bulkheads.
-        if (!opponents_left(world) && (switch_on(play) || hire_somebody(play))) return true;
-        if (world.standing("port") && world.count("collector") && conquer(play)) return true;
-        // Everything else is done on the sub deck.
-        if (play.deck != Deck::kSub) {
-            send_({Input::Kind::kChar, 0, 0, '1'});
-            wait_ = kAfterClick;
-            return true;
-        }
-    }
+    if (play.mission == kSiren && siren_war(play)) return true;
     // Mission 8 is a race for the twelfth monk: whoever steps off is hired before anything else.
     if (play.mission == kConclave && hire_somebody(play)) return true;
+    if (collect_crate(play) || use_buffer(play) || order_from_factory(play) || order_room(play)) return true;
+    // Salt hogs to work, Greys for the sick bays.
+    if (hire_somebody(play)) return true;
+    // The war once the base stands.
+    if (play.mission == kKingdom && world.standing("port") && world.count("collector")) return conquer(play);
+    return false;
+}
+
+bool Autopilot::open_segment(const StationPlay& play) {
+    const World& world = play.world;
+    const Span& own = world.span(Deck::kSub);
+    const int next = own.end();
+    if (play.mission == kKingdom || play.mission == kSiren || play.mission == kRent || play.mission == kFarm ||
+        !world.can_open(Deck::kSub, next) || world.energy.stored < world.segment_price())
+        return false;
+    step_ = "Opening a new segment";
+    // The right button on the bulkhead brings up the button that opens it.
+    if (const std::optional<Rect> button = play.hand.door_button()) {
+        click(play, *button);
+        say("round " + std::to_string(world.round()) + ": opens a segment");
+        return true;
+    }
+    const int end = own.end_cell() - 1;
+    if (const std::optional<Point> door = find(play, 0, [=](const Vec3& at) {
+            return cell_of(at.x) == end && cell_of(at.y) >= 2 && cell_of(at.y) < 14;
+        })) {
+        send_({Input::Kind::kMove, (*door)[0], (*door)[1]});
+        right_click();
+    } else {
+        click_floor(play, 0, end + 0.5f, 8.5f, [](const Vec3&) { return false; });  // only the camera moves
+    }
+    return true;
+}
+
+bool Autopilot::siren_war(const StationPlay& play) {
+    const World& world = play.world;
+    // The last decks are paid by visitors who find the rooms of the beaten opponents open, and doctors in them: both
+    // before the money goes into bulkheads.
+    if (!opponents_left(world) && (switch_on(play) || hire_somebody(play))) return true;
+    if (world.standing("port") && world.count("collector") && conquer(play)) return true;
+    // Everything else is done on the sub deck.
+    if (play.deck == Deck::kSub) return false;
+    send_({Input::Kind::kChar, 0, 0, '1'});
+    wait_ = kAfterClick;
+    return true;
+}
+
+// Crates on the floor into the pattern buffer, junk only once it can be used up.
+bool Autopilot::collect_crate(const StationPlay& play) {
+    const World& world = play.world;
     const bool recycler = recycler_works(world);
-    // Crates on the floor into the pattern buffer, junk only once it can be used up.
     for (const PortablePlacement& p : world.portables) {
         if (world.buffer.size() >= kBufferSlots || p.deck != Deck::kSub || (p.type == "junk" && !recycler) ||
             p.type == kDeadBody)
@@ -909,46 +956,63 @@ bool Autopilot::start_something(const StationPlay& play) {
         if (click_cell(play, 58, p.x, p.y)) last_click_round_ = world.round();
         return true;
     }
+    return false;
+}
+
+bool Autopilot::use_buffer(const StationPlay& play) {
+    const World& world = play.world;
     for (size_t slot = 0; slot < world.buffer.size(); ++slot) {
         const PortablePlacement& crate = world.buffer[slot];
-        if (crate.type == "junk" && !recycler) continue;
-        if (play.mission == kLab && material(play, crate)) {
-            if (!free_analyser(world)) continue;
-        } else if (crate.type == "hard_plan_crate") {
-            if ((play.mission == kLab || play.mission == kFarm || play.mission == kConclave || play.mission == kRent ||
-                 play.mission == kSiren) &&
-                !to_build(play, crate.content))
-                continue;
-            // Missions 8 and 9 have no energy until the collector stands, which a room that is drawn waits for.
-            if ((play.mission == kConclave || play.mission == kRent) && crate.content != "collector" &&
-                !world.count("collector"))
-                continue;
-            // A crate bought while a hold stands goes into it, where the pilot would not get it out again: the first
-            // hold of mission 6 goes up once the plans for both are in hand.
-            if (farm && crate.content == "cargo_bay" && !world.standing(crate.content) &&
-                world.cargo(crate.type, crate.content) < wanted(play, crate.content))
-                continue;
-            // In mission 6 the near wall stays free for the two cargo holds, which have to stand there.
-            plan_ = finishable(world, room_plan(world, crate.content, Deck::kSub, farm ? kHoldDepth + 2 : 0));
-            // The camera looks at the near wall: a hold waits until there is a spot there.
-            if (!plan_ || (room_at_wall(plan_->type) && plan_->y)) {
-                plan_.reset();
-                continue;
-            }
-        } else if (crate.type == "medical_supply_crate") {
-            if (std::none_of(world.rooms().begin(), world.rooms().end(),
-                             [](const Room& r) { return r.at.type == "sick_bay" && r.working() && !r.units; }))
-                continue;
-        } else if (crate.type != "junk" && crate.type != "technology_crate" && crate.type != "scutter_crate" &&
-                   crate.type != "furniture_plan_crate" && crate.type != kBeamedScuzzer) {
-            continue;
-        }
+        if (!use_now(play, crate)) continue;
         step_ = plan_ ? "Building a " + words(plan_->type) : std::string("Unpacking a crate");
         if (play.mission == kLab && material(play, crate)) step_ = "Analysing a crate";
-        click(play, Hand::slot(static_cast<int>(slot), w, h));
+        click(play, Hand::slot(static_cast<int>(slot), play.layout().ui_width, play.layout().ui_height));
         return true;
     }
-    // An order for the factory, which opens with a click on its floor where nobody stands.
+    return false;
+}
+
+bool Autopilot::use_now(const StationPlay& play, const PortablePlacement& crate) {
+    const World& world = play.world;
+    if (crate.type == "junk" && !recycler_works(world)) return false;
+    if (play.mission == kLab && material(play, crate)) return free_analyser(world);
+    if (crate.type == "hard_plan_crate") return plan_now(play, crate);
+    if (crate.type == "medical_supply_crate")
+        return std::any_of(world.rooms().begin(), world.rooms().end(),
+                           [](const Room& r) { return r.at.type == "sick_bay" && r.working() && !r.units; });
+    return crate.type == "junk" || crate.type == "technology_crate" || crate.type == "scutter_crate" ||
+           crate.type == "furniture_plan_crate" || crate.type == kBeamedScuzzer;
+}
+
+bool Autopilot::plan_now(const StationPlay& play, const PortablePlacement& crate) {
+    const World& world = play.world;
+    const bool farm = play.mission == kFarm;
+    if ((play.mission == kLab || farm || play.mission == kConclave || play.mission == kRent ||
+         play.mission == kSiren) &&
+        !to_build(play, crate.content))
+        return false;
+    // Missions 8 and 9 have no energy until the collector stands, which a room that is drawn waits for.
+    if ((play.mission == kConclave || play.mission == kRent) && crate.content != "collector" &&
+        !world.count("collector"))
+        return false;
+    // A crate bought while a hold stands goes into it, where the pilot would not get it out again: the first hold of
+    // mission 6 goes up once the plans for both are in hand.
+    if (farm && crate.content == "cargo_bay" && !world.standing(crate.content) &&
+        world.cargo(crate.type, crate.content) < wanted(play, crate.content))
+        return false;
+    // In mission 6 the near wall stays free for the two cargo holds, which have to stand there.
+    plan_ = finishable(world, room_plan(world, crate.content, Deck::kSub, farm ? kHoldDepth + 2 : 0));
+    // The camera looks at the near wall: a hold waits until there is a spot there.
+    if (!plan_ || (room_at_wall(plan_->type) && plan_->y)) {
+        plan_.reset();
+        return false;
+    }
+    return true;
+}
+
+// An order for the factory, which opens with a click on its floor where nobody stands.
+bool Autopilot::order_from_factory(const StationPlay& play) {
+    const World& world = play.world;
     for (const Room& room : world.rooms()) {
         if (room.at.type != "workshop" || !room.working() || room.queue.size() >= kOrdersAhead / 2 ||
             !residents(world, "salt_hog"))
@@ -968,7 +1032,13 @@ bool Autopilot::start_something(const StationPlay& play) {
         });
         return true;
     }
-    // More of what the technology offers, one at a time.
+    return false;
+}
+
+// More of what the technology offers, one at a time.
+bool Autopilot::order_room(const StationPlay& play) {
+    const World& world = play.world;
+    const bool farm = play.mission == kFarm;
     for (const std::string& type : play.hand.orders(world)) {
         if (world.standing(type) >= wanted(play, type) || under_way(world, type)) continue;
         plan_ = finishable(world, room_plan(world, type, Deck::kSub, farm ? kHoldDepth + 2 : 0));
@@ -985,10 +1055,6 @@ bool Autopilot::start_something(const StationPlay& play) {
         right_click();
         return true;
     }
-    // Salt hogs to work, Greys for the sick bays.
-    if (hire_somebody(play)) return true;
-    // The war once the base stands.
-    if (play.mission == kKingdom && world.standing("port") && world.count("collector")) return conquer(play);
     return false;
 }
 
