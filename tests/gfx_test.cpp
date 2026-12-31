@@ -186,4 +186,3 @@ RE_TEST(gfx_d3d9_readback) {
     }
 }
 #endif
-
