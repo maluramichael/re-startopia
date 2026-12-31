@@ -94,7 +94,7 @@ The pictures are from the engine itself and show data of the original game.
 ## Get started
 
 1. Download `re-startopia-setup.exe` or the portable zip from the [latest release](https://github.com/maluramichael/re-startopia/releases/latest).
-2. Point it to your game: an installed copy (it finds GOG and Steam by itself).
+2. Point it to your game: an installed copy (it looks for a GOG or Steam one by itself).
 3. Start the launcher and press Play.
 
 Windows SmartScreen may warn about the unsigned file: "More info", then "Run anyway". Everything else is in the [manual](docs/manual.md).
