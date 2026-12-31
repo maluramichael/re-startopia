@@ -32,7 +32,7 @@ Shared code of the sibling projects comes from [anvil](https://github.com/malura
 | [engine/simulation.md](engine/simulation.md) | "Simulation", "Building", "Handel und Fabrik", "Cargo hold", "Scuzzers" |
 | [engine/people.md](engine/people.md) | "Besucher und Bewohner", "Recycler", "Sick bay and diseases", "Contagion and vermin" |
 | [engine/fighting.md](engine/fighting.md) | "Security", "Combat", "War" |
-| [engine/rooms.md](engine/rooms.md) | "Research", "Star Temple", "Viewing Gallery", "Bars", "Disco", "HoloSuite", "Orophux" |
+| [engine/rooms.md](engine/rooms.md) | "Research", "Star Temple", "Viewing Gallery", "Bars", "Disco", "HoloSuite", "Orophux", "Casino" |
 | [engine/station.md](engine/station.md) | "Station geometry", "Exterior", "Rendering", "Windows and scaling" |
 | [engine/biodeck.md](engine/biodeck.md) | "Land des Biodecks", "Visits to the bio deck", "Pflanzen und Ernte" |
 

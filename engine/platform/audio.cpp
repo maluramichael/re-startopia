@@ -145,6 +145,10 @@ void Voice::set_volume(float volume) {
     if (track_) held([&] { track_->volume = muted_ ? 0 : volume; });
 }
 
+void Voice::set_pitch(float pitch) {
+    if (track_) held([&] { track_->pitch = pitch; });
+}
+
 bool Voice::playing() const {
     return track_ && held([&] { return !track_->over(); });
 }

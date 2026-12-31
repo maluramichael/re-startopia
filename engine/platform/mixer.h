@@ -15,6 +15,7 @@ struct Track {
     bool loop = false;
     double at = 0;  // frames played
     float volume = 1;
+    float pitch = 1;  // 2: twice as fast
 
     bool over() const {
         const size_t frames = audio.samples.size() / static_cast<size_t>(audio.channels);
@@ -24,7 +25,7 @@ struct Track {
     // Adds itself to stereo sums at this rate. false at its end.
     bool add(std::vector<int>& sums, uint32_t rate) {
         const size_t channels = static_cast<size_t>(audio.channels), frames = audio.samples.size() / channels;
-        const double step = static_cast<double>(audio.rate) / rate;
+        const double step = static_cast<double>(audio.rate) * pitch / rate;
         for (size_t i = 0; i + 1 < sums.size(); i += 2, at += step) {
             if (at >= static_cast<double>(frames)) {
                 if (!loop) return false;

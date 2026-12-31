@@ -104,6 +104,7 @@ constexpr RoomType kRoomTypes[] = {
     {"disco", {0, 0}, 2, 16, false, 4},
     {"holosuite", {6, 6}, 2, 18},
     {"orophux", {10, 10}, 2, 19},
+    {"casino", {8, 9}, 2, 35},
     {"rough_bar", {0, 0}, 2, 32, false, 6},
     {"cocktail_bar", {0, 0}, 2, 33, false, 6},
     {"beer_bar", {0, 0}, 2, 34, false, 6},

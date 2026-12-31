@@ -23,6 +23,12 @@ namespace startopia {
 extern const char* const kSkins[kDiseases];
 bool shows(int disease);
 
+// The pictures of a Roulesse wheel by Casino::Colour: its pockets and the lamps of the desks.
+struct CasinoPictures {
+    std::array<const Image*, 4> pocket{};
+    std::array<const Image*, 3> lamp{};
+};
+
 struct StationScene::Parts {
     std::string data;
     std::vector<FloorCell> floor;
@@ -88,6 +94,11 @@ struct StationScene::Parts {
     std::vector<OrophuxPose> creatures;
     Model orophux;
     std::vector<std::vector<const Image*>> orophux_pictures;  // per mesh and submesh
+    std::vector<Recycler> casinos;
+    std::vector<CasinoPose> wheels;
+    Model casino;
+    std::vector<std::vector<const Image*>> casino_pictures;  // per mesh and submesh
+    CasinoPictures casino_lights;
     Model holo;
     std::vector<std::vector<const Image*>> holo_pictures;  // per mesh and submesh
     Model gallery;
@@ -149,6 +160,11 @@ struct StationScene::Parts {
 // The creature in the room placed at that transform.
 void draw_orophux(const Model& model, const std::vector<std::vector<const Image*>>& pictures, Transform room,
                   const OrophuxPose& creature, const std::vector<Lamp>& lamps, std::vector<WorldTriangle>& out);
+
+// Ball, pockets and lamps in the room placed at that transform.
+void draw_casino(const CasinoPose& pose, const Mesh& ball, const std::vector<const Image*>& ball_pictures,
+                 const CasinoPictures& pictures, const Transform& room, const std::vector<Lamp>& lamps,
+                 std::vector<WorldTriangle>& out);
 
 // Turns the figure whose triangles begin at first into a hologram.
 void hologram(std::vector<WorldTriangle>& posed, size_t first, float round, const Image& grid);

@@ -224,6 +224,7 @@ Frame StationPlay::view(double seconds, bool opening) {
         std::vector<DiscoPose> dancing = discos(world, share, deck);
         std::vector<HoloPose> shows = holosuites(world, share, deck);
         std::vector<OrophuxPose> creatures = orophuxes(world, share, deck);
+        std::vector<CasinoPose> wheels = casinos(world, share, deck);
         std::vector<Rise> raised = rises(world, deck);
         SecurityPose guarded = security(world, share, deck);
         std::vector<CounterSteam> steams = counter_steams(world, deck);
@@ -233,6 +234,7 @@ Frame StationPlay::view(double seconds, bool opening) {
             for (Occupancy o : occupancies(*b.world, share, deck)) o.x += b.shift, occupied.push_back(o);
             for (HoloPose h : holosuites(*b.world, share, deck)) h.x += b.shift, shows.push_back(std::move(h));
             for (OrophuxPose o : orophuxes(*b.world, share, deck)) o.x += b.shift, creatures.push_back(o);
+            for (CasinoPose c : casinos(*b.world, share, deck)) c.x += b.shift, wheels.push_back(c);
             for (Rise r : rises(*b.world, deck)) r.x += b.shift, raised.push_back(r);
             for (DiscoPose d : discos(*b.world, share, deck)) {
                 for (Vec3& at : d.at) at.x += along;
@@ -265,6 +267,7 @@ Frame StationPlay::view(double seconds, bool opening) {
         scene.dance(std::move(dancing));
         scene.project(std::move(shows));
         scene.rouse(std::move(creatures));
+        scene.spin(std::move(wheels));
         scene.raise(std::move(raised));
         scene.guard(std::move(guarded));
         scene.steam(std::move(steams), static_cast<float>(world.round()) + share);
@@ -432,6 +435,39 @@ StationPlay::Film StationPlay::tossing() const {
         const float volume = room.orophux.volume * volume_of(camera, room);
         if (volume > out.volume)
             out = {"hi/sfx/facilities/orophux/undulateloop" + std::to_string(room.orophux.loop) + ".TFA", volume};
+    }
+    return out;
+}
+
+// The exe, 0x454090 and 0x454C00: a stake, the stop of the wheel and which colour has won. assumption: heard as far as
+// the HoloSuite's door.
+void StationPlay::hear_casinos() {
+    constexpr std::array<const char*, 4> kCalls{nullptr, "redwins", "greenwins", "housewins"};
+    const auto hear = [&](const char* sound) {
+        sounds_.push_back(std::string("data/sfx/hi/sfx/facilities/casino/") + sound + ".TFA");
+    };
+    for (size_t i = 0; i < world.rooms().size(); ++i) {
+        const Room& room = world.rooms()[i];
+        if (room.at.type != "casino" || room.at.deck != deck || exterior || !room.working()) continue;
+        if (volume_of(camera, room) <= 0.5f) continue;
+        if (room.casino.countdown == 0) hear("win");
+        if (room.casino.countdown == Casino::kCalls && room.casino.result) hear(kCalls[room.casino.result]);
+        for (const Peep& p : world.peeps())
+            if (p.job == Peep::Job::kUse && p.target == static_cast<int>(i) && p.act == Peep::kBets && p.charge &&
+                p.stride == 0)
+                hear("click");
+    }
+}
+
+// The exe, 0x454090: the faster, the louder and the higher. assumption: its number for the pitch is that of the speed
+// the sound is played at.
+StationPlay::Film StationPlay::whirring() const {
+    Film out;
+    for (const Room& room : world.rooms()) {
+        if (room.at.type != "casino" || room.at.deck != deck || exterior || room.casino.speed <= 0) continue;
+        const float fast = static_cast<float>(room.casino.speed) / 100;
+        const float volume = fast * volume_of(camera, room);
+        if (volume > out.volume) out = {"hi/sfx/facilities/casino/whirr.TFA", volume, 2 * fast * fast + 0.25f};
     }
     return out;
 }

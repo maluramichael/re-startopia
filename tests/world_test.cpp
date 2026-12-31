@@ -235,7 +235,7 @@ RE_TEST(world_rooms_take_their_cells) {
     };
     check(refused({"cargo_bay", 8, 14, Deck::kSub, 0}), "a room on a room");
     check(refused({"cargo_bay", 20, 27, Deck::kSub, 0}), "a room through the wall");
-    check(refused({"casino", 20, 1, Deck::kSub, 0}), "a room without class data");
+    check(refused({"gyro", 20, 1, Deck::kSub, 0}), "a room without class data");
     check(world.rooms().size() == 2 && !world.room_at(Deck::kSub, 12, 14), "a refused room leaves nothing behind");
     world.add_room({"cargo_bay", 252, 1, Deck::kSub, 0}, {6, 6});
     check(world.room_at(Deck::kSub, 1, 1) != nullptr, "the ring closes");
@@ -296,7 +296,7 @@ RE_TEST(world_room_fits_like_the_original) {
     check(
         room_footprint({"lavotron", 0, 0, sub, 1}).along == 3 && room_footprint({"lavotron", 0, 0, sub, 1}).across == 2,
         "a quarter turn swaps the sides");
-    check(!world.can_place({"casino", 5, 5, sub, 0}), "an unknown room");
+    check(!world.can_place({"gyro", 5, 5, sub, 0}), "an unknown room");
 }
 
 RE_TEST(world_crates_go_through_the_buffer) {

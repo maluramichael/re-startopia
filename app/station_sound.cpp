@@ -82,11 +82,12 @@ void StationSound::update(const StationPlay& station, double time) {
             playing = wanted.file;
             if (!playing.empty()) voice.play(sound(sfx_ + playing), loops);
         }
-        voice.set_volume(wanted.volume);
+        voice.set_volume(wanted.volume), voice.set_pitch(wanted.pitch);
     };
     // A HoloSuite's film goes on to its end or is cut off with the show.
     play(film_, film_file_, station.film(), false);
     play(tossing_, tossing_file_, station.tossing(), true);
+    play(whirring_, whirring_file_, station.whirring(), true);
 
     for (auto& [file, voice] : ambient_)
         if (!voice.playing()) plan_.ended(file);
@@ -113,8 +114,9 @@ void StationSound::leave() {
     plan_.leave(reading || music_.playing(), reading ? next_.from : music_.played());
     reading_ = {};
     ambient_.clear();
-    quake_.stop(), meteor_.stop(), temple_.stop(), stones_.stop(), shutters_.stop(), film_.stop(), tossing_.stop();
-    film_file_.clear(), tossing_file_.clear();
+    quake_.stop(), meteor_.stop(), temple_.stop(), stones_.stop(), shutters_.stop(), film_.stop(), tossing_.stop(),
+        whirring_.stop();
+    film_file_.clear(), tossing_file_.clear(), whirring_file_.clear();
     for (Voice& loop : room_loops_) loop.stop();
 }
 

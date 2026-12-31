@@ -136,11 +136,23 @@ static void archive(Archive& a, Orophux& o) {
     if (o.wishes.size() > Orophux::kPlaces) a.fail("an Orophux with too many guests");
 }
 
+static void archive(Archive& a, Casino& c) {
+    a(c.angle, c.before, c.drift, c.drift_before, c.speed, c.countdown, c.result, c.shown, c.house, c.dice.state);
+    for (const int angle : {c.angle, c.before, c.drift, c.drift_before})
+        if (angle < 0 || angle >= Casino::kTurn) a.fail("a casino whose wheel stands nowhere");
+    for (const int colour : {c.result, c.shown})
+        if (colour < Casino::kNone || colour > Casino::kHouse) a.fail("a casino with an unknown colour");
+    if (std::abs(c.speed) > Casino::kTurn || c.countdown < Casino::kRestarts || c.countdown > Casino::kCountFrom ||
+        c.house < 0 || c.house > Casino::kPockets)
+        a.fail("a casino out of its game");
+}
+
 static void archive(Archive& a, Room& r) {
     a(r.at, r.size.along, r.size.across, r.running_cost, r.switched_on, r.power, r.priority, r.next_second, r.countdown,
       r.work, r.work_needed, r.wear, r.faulty, r.fault_wait, r.uses, r.price, r.units, r.value, r.arm, r.medidroids,
       r.queue, r.labour, r.studies, r.found, r.droid, r.watches, r.roused, r.fired, r.door, r.door_moved, r.door_held,
-      r.door_wait, r.closing, r.sample, r.packed, r.marked, r.feeds, r.food, r.shutter, r.disco, r.holo, r.orophux);
+      r.door_wait, r.closing, r.sample, r.packed, r.marked, r.feeds, r.food, r.shutter, r.disco, r.holo, r.orophux,
+      r.casino);
 }
 
 static void archive(Archive& a, Walker& w) {

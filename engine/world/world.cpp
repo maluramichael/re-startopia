@@ -716,7 +716,7 @@ std::vector<Product> World::products() const {
           "shop_music", "love_nest",       "charger",         "collector_node", "collector",   "port",
           "recycler",   "laboratory",      "securitycontrol", "brig",           "gunner",      "plaza_bench",
           "plaza_lamp", "viewing_gallery", "rough_bar",       "cocktail_bar",   "beer_bar",    "disco",
-          "holosuite",  "orophux",         "slugpartment"})
+          "holosuite",  "orophux",         "slugpartment",    "casino"})
         if (knows("@" + tech_name(room))) out.push_back({"hard_plan_crate", room, 0});
     for (const char* piece :
          {"lab_bench", "workstation", "microscope", "health_charts", "dispenser", "medi_bed", "bunk", "love_chair",
@@ -907,6 +907,8 @@ void World::step() {
         if (rooms_[i].at.type == "holosuite") run_holosuite(i);
     for (size_t i = 0; i < rooms_.size(); ++i)
         if (rooms_[i].at.type == "orophux") run_orophux(i);
+    for (Room& room : rooms_)
+        if (room.at.type == "casino") run_casino(room);
     end_auctions();
     arrive();
     tend_temple();

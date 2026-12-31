@@ -56,10 +56,14 @@ void World::pay(Peep& p, const Room& room, int price) {
     }
     const int tenths = 10 * p.needs[kMind] - 6 * kNeedMost;
     for (const int amount : {price, std::max(0, tenths) * price / (10 * kNeedMost)}) {
-        p.money = std::max(-1, p.money - amount);
-        energy.take(-amount);
+        hand_over(p, amount);
         tag_price(amount, room);
     }
+}
+
+void World::hand_over(Peep& p, int amount) {
+    p.money = std::max(-1, p.money - amount);
+    energy.take(-amount);
 }
 
 }  // namespace startopia

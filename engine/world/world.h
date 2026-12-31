@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "formats/ssm.h"  // Vec3
+#include "world/casino.h"
 #include "world/class_data.h"
 #include "world/disco.h"
 #include "world/floor.h"
@@ -200,6 +201,7 @@ struct Room {
     DiscoShow disco;  // disco only
     HoloShow holo;    // HoloSuite only
     Orophux orophux;  // Orophux only
+    Casino casino;    // casino only
     // Security Column: the number of the peep it has its eye on, 0: none, the round it came out or went back, the round
     // of its last shot.
     int watches = 0, roused = -1000, fired = -1000;
@@ -312,6 +314,8 @@ struct Peep : Talker {
     enum OnFloor { kDances, kGoesOff };
     // How far the visit to an Orophux has got (orophux.cpp), in act.
     enum WithOrophux { kWaitsBelow, kAboard, kHasRidden };
+    // What a guest of the casino is at (casino.cpp), in act. kTriesAgain: on its way out, only to come back.
+    enum AtRoulesse { kStepsUp, kPresses, kBets, kWins, kLoses, kTriesAgain };
     // What somebody in the Star Temple is at (temple.cpp): a visitor, anybody on the way out, a monk, a penitent.
     enum Act { kVisits, kLeaves, kWanders, kComes, kBlesses, kFetches, kPuts, kPraises, kKneels };
     enum Spy { kNoSpy, kAssassin, kSaboteur };
@@ -573,6 +577,7 @@ bool hidden(const World& world, const Peep& p);
 class World {
 public:
     static constexpr int kRoundsPerSecond = 6;
+    static constexpr int kFramesPerRound = 30 / kRoundsPerSecond;  // of the takes of the models
     // ponytail: the scuzzers' speed is not measured in the original; a cell in two rounds looks like it.
     static constexpr int kRoundsPerCell = 2;
     // Stowing at a hold's barrier, Scuzzer::busy: 1 it waits for the barrier, from 2 on it drives in, at kStowDrop it
@@ -1069,6 +1074,12 @@ private:
     void sway(Room& room) const;
     void enter_orophux(Peep& p);
     void ride_orophux(Peep& p);  // a round of a guest
+    // casino.cpp
+    void run_casino(Room& room);  // a round of the wheel
+    void enter_casino(Peep& p);
+    void gamble(Peep& p);  // a round of a guest
+    void settle(Peep& p, const Room& room, int amount);
+    void settle_bet(Peep& p, Room& room);
     // bar.cpp
     enum class Seat { kAny, kTable, kCounter };
     std::array<float, 2> bar_position(const Peep& p) const;  // its seat, or the door on the way out
@@ -1166,6 +1177,7 @@ private:
     bool take_supplies(Room& room);  // for one treatment. false if there are none and no energy for them
     void discharge(Peep& p);         // after the treatment
     void pay(Peep& p, const Room& room, int price);  // a visitor, and what it adds if it is in a good mood
+    void hand_over(Peep& p, int amount);             // to the station, below 0: from it
     bool unpack(const PortablePlacement& crate, int x, int y, Deck deck, int quarter_turns);
     void add_scuzzer(Deck deck, int x, int y, bool police);
     bool build(const PortablePlacement& crate, const RoomPlacement& plan);

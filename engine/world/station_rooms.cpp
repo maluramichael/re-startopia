@@ -71,6 +71,8 @@ const RoomModel& room_model(const std::string& type) {
         {"holosuite", "holo/", "holo.SSM", {}},
         // Once built the creature moves in it: StationScene::view().
         {"orophux", "orophux/", "orphuxenclosure.SSM", {}},
+        // Once built its wheel turns: StationScene::view().
+        {"casino", "casino/", "casino.SSM", {}},
         {"plaza_bench", "plaza/", "bench.ssm", {}},
         {"plaza_lamp", "plaza/", "streetlamp.ssm", {}},
         {"litter_bin", "bin/", "bin.SSM", {}},
@@ -346,6 +348,7 @@ RigidRoom build_rigid(Builder& scene, const std::string& data, const RoomPlaceme
     if (room.type == "lavotron" && room.stage >= kStageBuilt)
         only = {"refresh door", "refresh", "refresh fan", "below"};
     if (room.type == "holosuite" && room.stage >= kStageBuilt) only = {"holo", "below"};
+    if (room.type == "casino" && room.stage >= kStageBuilt) only = {"casino", "below"};
     // Once built the gallery's shutters slide: view().
     if (room.type == "viewing_gallery" && room.stage >= kStageBuilt)
         only = {"gallery", "riser01", "riser02", "riser03", "below"};

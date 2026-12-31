@@ -12,6 +12,7 @@
 #include "gfx/image.h"
 #include "gfx/raster.h"
 #include "world/camera.h"
+#include "world/casino.h"
 #include "world/disco.h"
 #include "world/effects.h"
 #include "world/floor.h"
@@ -166,6 +167,19 @@ struct OrophuxPose {
 };
 // Those of a deck, so far into the world's next round (0 to 1).
 std::vector<OrophuxPose> orophuxes(const World& world, float fraction, Deck deck = Deck::kSub);
+
+// The Roulesse wheel of a casino as it is drawn at one moment (station_casino.cpp).
+struct CasinoPose {
+    int x = 0, y = 0;    // of its room, by which it is found
+    bool works = false;  // without power there is only the ball
+    float angle = 0;     // of the ball, 2048 per turn; the pockets turn half as fast the other way
+    float drift = 0;     // how far the ball is carried out
+    uint32_t dark = 0;   // the pockets that flicker, a bit each
+    std::array<int, Casino::kPockets> pockets{};  // their Casino::Colour
+    std::array<int, Casino::kPlaces> stakes{};    // what the guests have staked on
+};
+// Those of a deck, so far into the world's next round (0 to 1).
+std::vector<CasinoPose> casinos(const World& world, float fraction, Deck deck = Deck::kSub);
 
 // A tree, bush or water plant of the bio deck as it is drawn at one moment.
 struct PlantPose {
@@ -334,6 +348,7 @@ public:
     void dance(std::vector<DiscoPose> discos);
     void project(std::vector<HoloPose> holosuites);
     void rouse(std::vector<OrophuxPose> orophuxes);
+    void spin(std::vector<CasinoPose> casinos);
     // The crates that move; place() is not given these.
     void unpack(std::vector<CratePose> crates);
     // Likewise the droids of the sick bays.

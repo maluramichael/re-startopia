@@ -12,8 +12,7 @@
 namespace startopia {
 namespace {
 
-constexpr float kReach = 3;  // of its places from the middle, in cells (0x4652E0)
-constexpr int kFramesPerRound = 30 / World::kRoundsPerSecond;
+constexpr float kReach = 3;    // of its places from the middle, in cells (0x4652E0)
 constexpr float kFade = 0.1f;  // of the sound, a round
 constexpr OrophuxTake kTakeList[Orophux::kTakes] = {{"stand", 16},           {"off", 23},
                                                     {"pickupperson", 28},    {"putdownperson", 22},
@@ -92,7 +91,7 @@ const OrophuxTake& orophux_take(int take) {
 }
 
 float orophux_pace(int take) {
-    return static_cast<float>(kFramesPerRound) / static_cast<float>(kTakeList[take].frames);
+    return static_cast<float>(World::kFramesPerRound) / static_cast<float>(kTakeList[take].frames);
 }
 
 float orophux_way_length(const Room& room, const std::array<float, 2>& from, int place) {

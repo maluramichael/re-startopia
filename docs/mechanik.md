@@ -17,7 +17,7 @@ Stand 18.12.2026, aus Handbuch und Spielberichten in eigenen Worten. **(doppelt)
 ### Aliens
 
 - Besucher zahlen für die Nutzung, haben begrenztes Guthaben und gehen, wenn es leer ist oder sie unzufrieden sind. Sie lassen sich nur indirekt über Gebäude steuern. (doppelt)
-- Bewohner (eingestellt) nutzen alles gratis und arbeiten dafür. (doppelt) Ausnahme Roulesse Wheel. (einfach)
+- Bewohner (eingestellt) nutzen alles gratis und arbeiten dafür. (doppelt) Ausnahme Roulesse Wheel. (belegt: 0x4A15D0)
 - Einstellen, Entlassen, Befördern per Rechtsklick. Werte: Können (Arbeitstempo), Hingabe (wie oft der Posten verlassen wird), Loyalität (bleibt in Krisen, hilft bei Verbrechern und Verteidigung). (doppelt)
 - Ausbleibende Beförderung macht unzufrieden bis zur Kündigung, Überbeförderung freut. (doppelt)
 - Werte 0 bis 5 Sterne, Beförderung je 3 Sterne, bis zu fünfmal. (einfach)
@@ -334,6 +334,25 @@ Not built: as the show starts the original plays the sound of the shutting door 
 | From a wear of `OROPHUX_DAMAGE_DISPLAY` (10000) on it leans and circles, up to `OROPHUX_DAMAGE_MAX_AMP`, from `_MIN_FREQ` to `_MAX_FREQ` radians a round; it holds still while it reaches for somebody | proven: 0x465580, 0x626800 |
 | A sound as it takes a guest and as it lets go, and a loop for each undulation that swells and fades by a tenth a round | proven: 0x466180, 0x465580 |
 | The way of a guest around the circle, and how far away the sounds are heard | assumption |
+
+### Casino
+
+The exe calls it the Roulesse wheel (room 0x23, 9 by 8 cells).
+
+| Rule | Source |
+|---|---|
+| A round of the wheel counts down from 125, one a round of the game. At 0 the pocket under the ball decides, the wheel then still makes its last small turn. The colour is called at -5, the guests learn it at -10, it is cleared at -14, and at -50 the next round starts | proven: 0x454090 |
+| The ball gains 4 a round while more than 100 are left and loses 4 below 25, at most 100. The 16 pockets turn half as fast and the other way | proven: 0x454090, 0x61E020 |
+| Pockets are red and green in turn. At each start some become the house's: up to a wear of a fifth `CASINO_HOUSE_WIN_COUNT` (1 in the exe, no mission file names it), above it a random number, higher with the wear | proven: 0x454090 |
+| Twelve places: four at the inner desks looking at the middle, eight at the outer ones looking away from it | proven: 0x453D70, 0x453F90 |
+| A guest presses its button, stakes the visit price on red or green at random, and waits for the result. Residents pay too, and mood and tip play no part | proven: 0x454C00, 0x4A15D0 |
+| Who wins gets twice the price from the station and `MOOD_INC_GAMBLE_WIN`, and plays again. Who loses gets `MOOD_INC_GAMBLE_LOSE`, and the room wears by `PEEP_CASINO_DAMAGE_LOSE` (100) | proven: 0x454C00, 0x4A1770 |
+| After a round a guest leaves when its fun is full or its soul is below `CUTOFF_BAD_SOUL`. A loser wants to go again in seven of eight cases | proven: 0x454C00, 0x426660 |
+| At a faulty wheel everybody wins | proven: 0x454C00 |
+| Without power the wheel runs down and waits at 125, the guests leave and their stake is lost | proven: 0x454090, 0x454C00 |
+| Pockets and the lamps of the desks are only lit while it works, and flicker from a wear of a fifth on | proven: 0x61E020 |
+| The loop of the wheel gets louder and higher with its speed | proven: 0x454090. That its pitch is the speed of playback is an assumption |
+| The way of a guest through the front door and between the desks, that a loser comes back to the same casino, and how far away the sounds are heard | assumption |
 
 ### Room loops
 

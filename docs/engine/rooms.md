@@ -60,3 +60,7 @@ Assumed: the disguise a spy arrives in. Missing: what was discovered in earlier 
 ## Orophux
 
 `world/orophux.cpp`: the creature (`World::run_orophux`, state in `Room::orophux`) and a guest's round (`World::ride_orophux`; `Peep::act` says how far it is, `place` where it stands). The frames of the takes are in a table there, a test compares it with the model. `world/station_orophux.cpp` draws it, an `OrophuxPose` per room; `lean` in `formats/pose.cpp` bends a worn one. `StationPlay` hears the guests go up and down (`hear_orophuxes`) and names the loop (`tossing`). Rules in `docs/mechanik.md`, "Orophux". Tests: `tests/orophux_test.cpp`; with `STARTOPIA_SHOTS` set they write pictures.
+
+## Casino
+
+`world/casino.cpp`: the Roulesse wheel (`World::run_casino`, state in `Room::casino`) and a guest's round (`World::gamble`; `Peep::act` says what it is at, `stride` for how many rounds, `charge` what it has staked on, `place` where it stands). The frames of the races' takes are in a table there, a test compares it with the models. `world/station_casino.cpp` draws it, a `CasinoPose` per room: ball, pockets and the lamps of the desks, which are no part of the hall's mesh; the mesh `casino top` only shows while the room is built. `StationPlay` hears stakes and winners (`hear_casinos`) and names the loop of the wheel with its pitch (`whirring`). Rules in `docs/mechanik.md`, "Casino". Tests: `tests/casino_test.cpp`; with `STARTOPIA_SHOTS` set they write pictures.

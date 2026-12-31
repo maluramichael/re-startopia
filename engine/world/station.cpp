@@ -180,6 +180,14 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
     room_parts(parts_->gallery, "gallery/", "gallery.SSM", parts_->gallery_pictures);
     room_parts(parts_->holo, "holo/", "holo.SSM", parts_->holo_pictures);
     room_parts(parts_->orophux, "orophux/", "orophux.SSM", parts_->orophux_pictures);
+    room_parts(parts_->casino, "casino/", "casino.SSM", parts_->casino_pictures);
+    constexpr std::array<const char*, 4> kPockets{nullptr, "casino06.tga", "casino07.tga", "casino08.tga"};
+    constexpr std::array<const char*, 3> kStakes{nullptr, "casino06 light.tga", "casino07 light.tga"};
+    const std::string casino = parts_->data + "casino/";
+    for (size_t i = 1; i < kPockets.size(); ++i)
+        parts_->casino_lights.pocket[i] = &load_texture(parts_->textures, parts_->data, casino, kPockets[i]);
+    for (size_t i = 1; i < kStakes.size(); ++i)
+        parts_->casino_lights.lamp[i] = &load_texture(parts_->textures, parts_->data, casino, kStakes[i]);
     // The model's plane of stars has no picture: here a fixed sprinkle of them. ponytail: the original draws it so
     // that they seem endlessly far.
     Image& stars = parts_->textures["stars"] = Image(256, 256);
@@ -328,6 +336,10 @@ void StationScene::rouse(std::vector<OrophuxPose> orophuxes) {
     parts_->creatures = std::move(orophuxes);
 }
 
+void StationScene::spin(std::vector<CasinoPose> casinos) {
+    parts_->wheels = std::move(casinos);
+}
+
 void StationScene::occupy(std::vector<Occupancy> rooms) {
     parts_->occupied = std::move(rooms);
 }
@@ -372,6 +384,7 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
     parts->galleries.clear();
     parts->holosuites.clear();
     parts->orophuxes.clear();
+    parts->casinos.clear();
     parts->charts.clear();
     parts->doors.clear();
     parts->sites.clear();
@@ -589,6 +602,8 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
             parts->holosuites.push_back({room.x, room.y, static_cast<int>(parts->things.size()), at});
         if (built && room.type == "orophux")
             parts->orophuxes.push_back({room.x, room.y, static_cast<int>(parts->things.size()), at});
+        if (built && room.type == "casino")
+            parts->casinos.push_back({room.x, room.y, static_cast<int>(parts->things.size()), at});
         if (built && (hotel_stars(room.type) || room.type == "lavotron"))
             (room.type == "lavotron" ? parts->lavotrons
                                      : parts->hotels[static_cast<size_t>(hotel_stars(room.type) - 1)])
@@ -952,6 +967,17 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
             draw_orophux(parts_->orophux, parts_->orophux_pictures, r.at, creature, parts_->lamps, posed);
             for (size_t i = first; i < posed.size(); ++i) posed[i].thing = r.thing;
         }
+    for (const Parts::Recycler& r : parts_->casinos) {
+        CasinoPose wheel;  // without news it stands still and dark
+        for (const CasinoPose& pose : parts_->wheels)
+            if (pose.x == r.x && pose.y == r.y) wheel = pose;
+        const size_t first = posed.size();
+        for (size_t m = 0; m < parts_->casino.meshes.size(); ++m)
+            if (parts_->casino.meshes[m].name == "ball")
+                draw_casino(wheel, parts_->casino.meshes[m], parts_->casino_pictures[m], parts_->casino_lights, r.at,
+                            parts_->lamps, posed);
+        for (size_t i = first; i < posed.size(); ++i) posed[i].thing = r.thing;
+    }
     // The exe, 0x627073.
     for (const Parts::Recycler& r : parts_->lavotrons) {
         const char* const lamp = parts_->occupancy_of(r).lit ? "refresh engaged" : "refresh vacant";
