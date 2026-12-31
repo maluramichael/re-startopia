@@ -47,7 +47,7 @@ Assumed: the disguise a spy arrives in. Missing: what was discovered in earlier 
 
 ## Bars
 
-`world/bar.cpp`: seats and the round of a guest (`World::drink`). `Peep::place` is the counter or table, `charge` the seat, `act` what it does there and `spot` where its walk inside the bar started, so saved games need no field of their own. The rules are in `docs/mechanik.md`, "Bars". What only shows is not saved: the pianist droid (`Room::playing`, `played`) is a `Figure`, the steam over a counter is `Effects::steam`, the sparks of a faulty one `Effects::sparks`, the loops are started by `app/station_sound`. Tests: `tests/bar_test.cpp`; with `STARTOPIA_SHOTS` set they write pictures.
+`world/bar.cpp`: seats and the round of a guest (`World::drink`). `Peep::place` is the counter or table, `charge` the seat, `act` what it does there and `spot` where its walk inside the bar started, so saved games need no field of their own. The rules are in `docs/mechanik.md`, "Bars". What only shows is not saved: the pianist droid (`Room::playing`, `played`) is a `Figure`, the steam over a counter is `Effects::steam`, the sparks of a faulty one `Effects::sparks`, the loops are started by `app/station_sound`. Tests: `tests/bar_test.cpp`; with `STARTOPIA_SHOTS` set they write pictures. The Slugpartment is a fourth bar: its pieces are `slug_bar_bar` and `slug_bar_table`, a pod with one seat (`bar_pod`).
 
 ## Disco
 

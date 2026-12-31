@@ -99,13 +99,13 @@ constexpr std::pair<const char*, const char*> kNames[] = {{"berth", "berths"},
                                                           {"endeavour", "art_endeavour"},
                                                           {"furies", "art_furies"},
                                                           {"uplanter", "art_uplanter"},
+                                                          {"slugpartment", "slugpartments"},
                                                           // Rooms the engine does not have, as the class data
                                                           // calls them: their plans can be bought and learnt.
                                                           {"army_surplus", "shop_army"},
                                                           {"curio_gift_shop", "shop_curio"},
                                                           {"computer_shop", "shop_pooter"},
                                                           {"sports_shop", "shop_sport"},
-                                                          {"slugpartment", "slugpartments"},
                                                           {"holosuite", "suites"},
                                                           {"machine_that_goes_ping", "machine_that_pings"}};
 
@@ -221,7 +221,9 @@ void World::give_everything() {
                               "cocktail_bar_bar",
                               "cocktail_bar_table",
                               "beer_bar_bar",
-                              "beer_bar_table"})
+                              "beer_bar_table",
+                              "slug_bar_bar",
+                              "slug_bar_table"})
         discover("@" + tech_name(piece));
     const auto collectors =
         std::count_if(rooms_.begin(), rooms_.end(), [](const Room& r) { return r.at.type == "collector"; });

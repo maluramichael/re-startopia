@@ -36,6 +36,8 @@ constexpr Service kServices[] = {
     {"rough_bar", kFun, "CUTOFF_BORED", "MOOD_INC_ROUGH_BAR"},
     {"cocktail_bar", kFun, "CUTOFF_BORED", "MOOD_INC_COCKTAIL_BAR"},
     {"beer_bar", kFun, "CUTOFF_BORED", "MOOD_INC_BEER_BAR"},
+    // Neither food nor a bed: by the missions' rows it is fun for gem slugs, and nothing at all for the others.
+    {"slugpartment", kFun, "CUTOFF_BORED", "MOOD_INC_SLUG_BAR"},
     {"viewing_gallery", kFun, "CUTOFF_BORED", "MOOD_INC_GALLERY"},
     // assumption: the original weighs the temple with the other rooms; here a soul below CUTOFF_BORED seeks it.
     {"temple", kSoul, "CUTOFF_BORED", "MOOD_INC_TEMPLE"},
@@ -618,8 +620,9 @@ int World::wish(const Peep& p) const {
             // The cutoff is only looked up where there is such a room.
             if (r.at.type != s.room || need >= data_.mood(s.wanted, p.race)[0] || !offers(i)) continue;
             // Nor to a bed that does nothing for its race, as a gem slug in the motel: it would never leave.
-            // Nor a monk to an Orophux, who has no fun with it.
-            if ((s.need == kSleep || r.at.type == "orophux") && data_.mood(s.mood, p.race)[s.need] <= 0) continue;
+            // Nor a monk to an Orophux, who has no fun with it, nor anybody but a gem slug to a Slugpartment.
+            const bool picky = s.need == kSleep || r.at.type == "orophux" || r.at.type == "slugpartment";
+            if (picky && data_.mood(s.mood, p.race)[s.need] <= 0) continue;
             const int steps = way_to(from, p.deck, r);
             if (steps < 0) continue;
             // The shortest queue for its size, then the best score: with the usual prices the nearest. A resident pays

@@ -194,11 +194,17 @@ const char* lab_model(const std::string& piece) {
 }
 
 // The bars' models.
-const char* bar_folder(const std::string& room) {
-    return room == "rough_bar" ? "rough bar/" : room == "beer_bar" ? "bbar/" : "plazabar/";
-}
-const char* bar_file(const std::string& room) {
-    return room == "rough_bar" ? "divebar new.SSM" : room == "beer_bar" ? "bbar new.SSM" : "plazabar new.SSM";
+struct BarModel {
+    const char *room, *folder, *file;
+};
+const BarModel& bar_model(const std::string& room) {
+    static constexpr BarModel kModels[] = {{"rough_bar", "rough bar/", "divebar new.SSM"},
+                                           {"cocktail_bar", "plazabar/", "plazabar new.SSM"},
+                                           {"beer_bar", "bbar/", "bbar new.SSM"},
+                                           {"slugpartment", "slugpartments/", "slugbardouble.SSM"}};
+    for (const BarModel& model : kModels)
+        if (room == model.room) return model;
+    throw std::runtime_error("no model for the bar " + room);
 }
 
 // The leaves of a door that hang on hinges of their own, in the line of the wall: so far left and right of the middle
@@ -208,6 +214,7 @@ struct Hinges {
 };
 std::optional<Hinges> door_hinges(const std::string& room) {
     if (room == "beer_bar") return Hinges{140, 160};
+    if (room == "slugpartment") return Hinges{112, 0};
     return std::nullopt;
 }
 
@@ -217,13 +224,13 @@ void build_free(Builder& scene, const std::string& data, const RoomPlacement& ro
                 const FreeParts& parts) {
     const bool sick = room.type == "sick_bay", love = room.type == "love_nest", lab = room.type == "laboratory";
     const bool bar = bar_room(room.type), disco = room.type == "disco";
-    const std::string folder = data + (bar     ? bar_folder(room.type)
+    const std::string folder = data + (bar     ? bar_model(room.type).folder
                                        : disco ? "disco/"
                                        : sick  ? "sickbay/"
                                        : love  ? "Love/"
                                        : lab   ? "lab/"
                                                : "bunk/"),
-                      file = bar     ? bar_file(room.type)
+                      file = bar     ? bar_model(room.type).file
                              : disco ? "disco double.SSM"
                              : sick  ? "sickbay double.SSM"
                              : love  ? "love.SSM"
@@ -236,8 +243,10 @@ void build_free(Builder& scene, const std::string& data, const RoomPlacement& ro
                          : love        ? Meshes{"frame"}
                                        : Meshes{"doorframe", "door left", "door right"};
     const Meshes corner = love || lab ? Meshes{"corner in", "corner out"} : Meshes{"corner"};
-    // The bars' walls have one side only.
-    const Meshes wall = bar ? Meshes{"edge"} : Meshes{"wall in", "wall out"};
+    // The walls of the three bars have one side only.
+    const Meshes wall = room.type == "slugpartment" ? Meshes{"edge", "edge in"}
+                        : bar                       ? Meshes{"edge"}
+                                                    : Meshes{"wall in", "wall out"};
     const Footprint f = room_footprint(room);
     const auto at = [](int x, int y, int quarter_turns) {
         return Transform{{(x + 0.5f) * kCellSize, (y + 0.5f) * kCellSize, 0}, quarter_turns * 512.0f};

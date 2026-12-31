@@ -73,6 +73,8 @@ std::vector<std::array<int, 2>> fitting_cells(const Fitting& piece, bool floor_o
     if (bar_table(piece.type)) block(-1, -1, 1, 1);
     if (piece.type == "beer_bar_bar" || piece.type == "cocktail_bar_bar") block(-2, -2, 2, 2);
     if (piece.type == "rough_bar_bar") block(-2, -1, 1, 1);
+    // The Slugpartment's counter is a cross, its slugs stand in the free corners.
+    if (piece.type == "slug_bar_bar") local = {{0, 0}, {0, -1}, {1, 0}, {0, 1}, {-1, 0}};
     // Two by two cells and the strip in front of its door.
     if (piece.type == "cell") local = {{0, 0}, {1, 0}, {0, 1}, {1, 1}, {0, 2}, {1, 2}};
     if (piece.type == "health_charts") local = {{0, 0}, {-1, 0}, {0, 1}};
@@ -205,6 +207,7 @@ std::vector<std::string> room_furniture(const std::string& room) {
     if (room == "disco") return {"clock", "teevee", "lavalamp"};
     // The chair is the Siren's, the benches are for her guests.
     if (room == "love_nest") return {"love_chair", "love_bench", "clock", "teevee", "lavalamp"};
+    if (room == "slugpartment") return {"slug_bar_bar", "slug_bar_table", "clock", "teevee", "lavalamp"};
     // A counter and tables, "rough_bar_bar" and "rough_bar_table".
     if (bar_room(room)) return {room + "_bar", room + "_table", "clock", "teevee", "lavalamp"};
     return {};
@@ -548,7 +551,9 @@ int World::price(const RoomPlacement& plan, const std::vector<Fitting>& before) 
                              "cocktail_bar_bar",
                              "cocktail_bar_table",
                              "beer_bar_bar",
-                             "beer_bar_table"}) {
+                             "beer_bar_table",
+                             "slug_bar_bar",
+                             "slug_bar_table"}) {
         const auto of = [&](const std::vector<Fitting>& list) {
             return static_cast<int>(
                 std::count_if(list.begin(), list.end(), [&](const Fitting& f) { return f.type == type; }));
@@ -711,11 +716,12 @@ std::vector<Product> World::products() const {
           "shop_music", "love_nest",       "charger",         "collector_node", "collector",   "port",
           "recycler",   "laboratory",      "securitycontrol", "brig",           "gunner",      "plaza_bench",
           "plaza_lamp", "viewing_gallery", "rough_bar",       "cocktail_bar",   "beer_bar",    "disco",
-          "holosuite",  "orophux"})
+          "holosuite",  "orophux",         "slugpartment"})
         if (knows("@" + tech_name(room))) out.push_back({"hard_plan_crate", room, 0});
-    for (const char* piece : {"lab_bench", "workstation", "microscope", "health_charts", "dispenser", "medi_bed",
-                              "bunk", "love_chair", "litter_bin", "rough_bar_bar", "rough_bar_table",
-                              "cocktail_bar_bar", "cocktail_bar_table", "beer_bar_bar", "beer_bar_table"})
+    for (const char* piece :
+         {"lab_bench", "workstation", "microscope", "health_charts", "dispenser", "medi_bed", "bunk", "love_chair",
+          "litter_bin", "rough_bar_bar", "rough_bar_table", "cocktail_bar_bar", "cocktail_bar_table", "beer_bar_bar",
+          "beer_bar_table", "slug_bar_bar", "slug_bar_table"})
         if (knows("@" + tech_name(piece))) out.push_back({"furniture_plan_crate", piece, 0});
     for (Product& p : out) {
         const char* percent = p.type == "scutter_crate"     ? "CARGO_BUILD_SCUTTER_PERCENT"

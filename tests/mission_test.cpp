@@ -1252,14 +1252,8 @@ RE_TEST_DATA(mission_2_traders_offer_all_their_goods) {
 // fitting the rooms then offer. The ones in kNoPiece the engine does not have yet.
 RE_TEST_DATA(traders_furniture_plans_can_be_set_down) {
     const std::string dir = game_dir + "/app";
-    const std::set<std::string> kNoPiece{"clock",
-                                         "lavalamp",
-                                         "machine_that_goes_ping",
-                                         "plantpot",
-                                         "slug_bar",
-                                         "slug_bar_table",
-                                         "teevee",
-                                         "waiting_chair"};
+    const std::set<std::string> kNoPiece{"clock",    "lavalamp", "machine_that_goes_ping",
+                                         "plantpot", "teevee",   "waiting_chair"};
     std::set<std::string> sold;
     for (const auto& entry : std::filesystem::recursive_directory_iterator(dir + "/missions")) {
         if (entry.path().extension() != ".csv" && entry.path().extension() != ".CSV") continue;
@@ -1276,7 +1270,8 @@ RE_TEST_DATA(traders_furniture_plans_can_be_set_down) {
     }
     check(sold.count("bench") && sold.count("lamp"), "the lists sell a lab bench and a lamp");
     std::set<std::string> fittings;
-    for (const char* room : {"berth", "brig", "sick_bay", "laboratory", "love_nest", "rough_bar", "cocktail_bar", "beer_bar"})
+    for (const char* room : {"berth", "brig", "sick_bay", "laboratory", "love_nest", "rough_bar", "cocktail_bar",
+                             "beer_bar", "slugpartment"})
         for (const std::string& piece : room_furniture(room)) fittings.insert(piece);
     const World start(dir, 2, load_mission(dir, 2));
     for (const std::string& name : sold) {
@@ -1301,7 +1296,7 @@ RE_TEST_DATA(traders_room_plans_are_offered) {
     // The *_bar_bar ones are counters that a list writes as a room.
     const std::set<std::string> kNoRoom{"army_surplus",  "beer_bar_bar",    "casino",       "cocktail_bar_bar",
                                         "computer_shop", "curio_gift_shop", "fighting_pit", "fountain",
-                                        "gyro",          "rough_bar_bar",   "slugpartment", "sports_shop"};
+                                        "gyro",          "rough_bar_bar",   "sports_shop"};
     std::set<std::string> sold, unknown;
     for (const auto& entry : std::filesystem::recursive_directory_iterator(game_dir + "/app/missions")) {
         if (entry.path().extension() != ".csv" && entry.path().extension() != ".CSV") continue;

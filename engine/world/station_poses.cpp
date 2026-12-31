@@ -96,7 +96,8 @@ void in_bar(const World& world, const Peep& p, float fraction, Figure& figure) {
         return;
     const Fitting& piece = room.at.fittings[static_cast<size_t>(p.place)];
     const std::array<float, 2> centre = bar_point(piece);
-    figure.heading = towards(centre[0] - to[0], centre[1] - to[1]);
+    figure.heading =
+        bar_pod(piece.type) ? (piece.quarter_turns & 3) * 512 : towards(centre[0] - to[0], centre[1] - to[1]);
     if (bar_table(piece.type))
         figure.take = p.act == Peep::kBarAsleep   ? "drunksleep"
                       : p.act == Peep::kBarDrinks ? "drinkbeer"
@@ -105,9 +106,7 @@ void in_bar(const World& world, const Peep& p, float fraction, Figure& figure) {
     else
         // The exe asks for "drink" here (0x450E00); where a model has a "drinkatbar" besides, it leaves that out
         // (0x5B9790).
-        figure.take = p.act == Peep::kBarDrinks   ? "drink"
-                      : p.act == Peep::kBarOrders ? "orderdrink"
-                                                  : "breathatbar";
+        figure.take = p.act == Peep::kBarDrinks ? "drink" : p.act == Peep::kBarOrders ? "orderdrink" : "breathatbar";
 }
 
 // A guest of a disco: over the floor to its spot, a dance take once a beat there, and back to the door.

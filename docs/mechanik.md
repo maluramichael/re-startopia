@@ -86,7 +86,7 @@ Sofern nicht anders markiert (einfach). Maße in Feldern.
 **Technik- und Vergnügungsdeck:** Dine-o-Mat (5x5, 4 Plätze, 30 Portionen je Kiste), Lavotron (4x5), Security Column (4x4), Recharger, Power Booster.
 
 **Vergnügungsdeck:**
-- Schlafen: Star Motel (5x6, 9 Gäste), Space Inn (7x8, 4), Palace Galactica (8x10, 4), Slugpartments (ab 7x8).
+- Schlafen: Star Motel (5x6, 9 Gäste), Space Inn (7x8, 4), Palace Galactica (8x10, 4). Die Slugpartments sind kein Bett, siehe [Slugpartment](#slugpartment).
 - Trinken und Liebe: Rough, Recreational und Cocktail Bar (ab 7x8), Love Nest (ab 5x5).
 - Unterhaltung: Disco (ab 5x5), Holodrome (8x8), Oroflex (12x12), Roulesse Wheel (10x10), Viewing Gallery (9x8), Plaza Fountain (10x10, gratis).
 - Läden (6x5), je mit Warenart: Music (Luxus), General (Nahrung), Computer (Hardware), Combat (Schwarzmarkt), Curiosity (Alien-Artefakte), Leisure (Luxus). Ohne Kiste wird die Ware gegen Energie repliziert.
@@ -260,6 +260,21 @@ Vermutet oder vereinfacht:
 Assumed: the sparks start and stop at once with the fault; the original asks for it every 25 rounds only.
 
 Not built: the droid's spinning in a wrecked bar, the sound of the beer bar's door (room doors do not open yet).
+
+### Slugpartment
+
+The fourth bar: it runs like the three others above, with these differences.
+
+| Rule | Source |
+|---|---|
+| Room 25, entertainment deck, free size from 5 x 5, costs of `[ROOM Slugpartment]`; the technology `slugpartments` needs the counter, which comes with the pod | proven: room table and technology tree of the exe, class data |
+| By `MOOD_INC_SLUG_BAR` it is fun for gem slugs only. It is no bed and no meal: both needs fall there. Every other race gets nothing and stays away | proven: moods file, the score of a room 0x433300 |
+| The counter is a cross of five cells, its four slugs stand in the free corners and look at it. The pod is 3 x 3 cells and holds one slug, in the middle and looking out of its front | proven: shapes 0x412CF0, seats 0x4517B0 and 0x450290 |
+| No steam and no sparks over the counter, also while it is faulty | proven: 0x44F0A0 looks for two other counters |
+| The two leaves of the door hang in the line of the wall, 112 units left and right of its middle | proven: 0x627A90 |
+| Of the takes of a seated guest the slug's model has only those for ordering, drinking and waiting at the counter; for the others it just stands | assumption |
+
+Not built: what a gem slug that has had enough leaves behind (`data/slugpoo`). It does that anywhere on the station, not only here.
 
 ### Disco
 

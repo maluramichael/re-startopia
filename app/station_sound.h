@@ -41,6 +41,7 @@ constexpr const char* kRoomLoops[][2] = {{"beer_bar", "beer bar"},
                                          {"shop_general", "General Store"},
                                          {"shop_music", "Music Shop"},
                                          {"sick_bay", "sick bay"},
+                                         {"slugpartment", "slugpartment"},
                                          {"temple", "temple"},
                                          {"viewing_gallery", "viewing gallery"},
                                          {"workshop", "workshop"},
@@ -49,7 +50,6 @@ constexpr const char* kRoomLoops[][2] = {{"beer_bar", "beer bar"},
                                          {"casino", "casino"},
                                          {"computer_shop", "Computer Shop"},
                                          {"curio_gift_shop", "Curio Gift Shop"},
-                                         {"slugpartment", "slugpartment"},
                                          {"sports_shop", "Sports Shop"}};
 
 class StationSound {

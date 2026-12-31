@@ -370,10 +370,11 @@ constexpr const char* kPenitent = "penance_suit";
 constexpr int kTempleStones = 12, kTempleVisitors = 4;
 // A new temple's altar comes down from the sky within so many rounds (the exe, 0x47AB10 and 0x47B940).
 constexpr int kTempleDescent = 128;
-// The bars (bar.cpp). Where the model of a counter or a table stands, in cells; whether it is a table; how many
-// seats a bar has; whether a need is so low that nobody stays.
+// The bars and the Slugpartment (bar.cpp). Where the model of a counter or a table stands, in cells; whether it is a
+// table; how many seats a bar has; whether a need is so low that nobody stays.
 std::array<float, 2> bar_point(const Fitting& piece);
 bool bar_table(const std::string& type);
+bool bar_pod(const std::string& type);  // a table for one, in the middle of it
 int bar_seats(const Room& room);
 bool in_a_hurry(const Peep& p);
 // Where the walk inside a bar or a disco has started, in cells.
@@ -852,7 +853,6 @@ public:
     int walk_in(const Peep& p) const;
     // Somebody in a bar that has reached its seat.
     bool seated(const Peep& p) const;
-    static constexpr int kBarSeats = 4;  // of a counter and of a table
     // Somebody in a disco that has reached its spot on the floor.
     bool dancing(const Peep& p) const;
     // Somebody that has just come out of the lift.

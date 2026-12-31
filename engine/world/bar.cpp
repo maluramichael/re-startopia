@@ -1,5 +1,5 @@
-// The Rough, Cocktail and Beer Bar: a counter and tables with four seats each, where a guest stays until something
-// else is more urgent (the exe's goal 0x450E00, docs/mechanik.md, "Bars").
+// The Rough, Cocktail and Beer Bar and the Slugpartment: a counter and tables with their seats, where a guest stays
+// until something else is more urgent (the exe's goal 0x450E00, docs/mechanik.md, "Bars").
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -10,13 +10,14 @@
 namespace startopia {
 namespace {
 
-// The seats of a piece, in cells from the point its model turns about, before it is turned (the exe, 0x450050 and
-// 0x4517B0). centre: where that point lies from the middle of the piece's own cell, both ways.
+// The seats of a piece, in cells from the point its model turns about, before it is turned (the exe, 0x450050,
+// 0x4517B0 and 0x450290). centre: where that point lies from the middle of the piece's own cell, both ways.
 struct BarPiece {
     const char* type;
     bool table;
     float centre;
-    float seats[World::kBarSeats][2];
+    float seats[4][2];
+    int count = 4;  // of its seats
 };
 constexpr BarPiece kBarPieces[] = {
     {"rough_bar_bar", false, -0.5f, {{0.78f, 1.5f}, {0.39f, 1.5f}, {-0.39f, 1.5f}, {-0.78f, 1.5f}}},
@@ -24,7 +25,9 @@ constexpr BarPiece kBarPieces[] = {
     {"cocktail_bar_bar", false, 0, {{2, 0}, {0, 2}, {-2, 0}, {0, -2}}},
     {"rough_bar_table", true, 0, {{0, -0.39f}, {0.39f, 0}, {0, 0.39f}, {-0.39f, 0}}},
     {"beer_bar_table", true, 0, {{-0.31f, -0.31f}, {0.31f, -0.31f}, {0.31f, 0.31f}, {-0.31f, 0.31f}}},
-    {"cocktail_bar_table", true, 0, {{0, -0.39f}, {0.39f, 0}, {0, 0.39f}, {-0.39f, 0}}}};
+    {"cocktail_bar_table", true, 0, {{0, -0.39f}, {0.39f, 0}, {0, 0.39f}, {-0.39f, 0}}},
+    {"slug_bar_bar", false, 0, {{1, 1}, {-1, 1}, {-1, -1}, {1, -1}}},
+    {"slug_bar_table", true, 0, {{0, 0}}, 1}};  // the pod, a slug lies in the middle of it
 
 // Where the steam leaves a counter, from the point its model turns about, before it is turned: x and y in cells, the
 // height in model units (the exe, 0x44F0A0). It looks for the rough and the beer bar's counter only.
@@ -96,14 +99,20 @@ bool bar_table(const std::string& type) {
     return piece && piece->table;
 }
 
+bool bar_pod(const std::string& type) {
+    const BarPiece* piece = bar_piece(type);
+    return piece && piece->count == 1;
+}
+
 bool in_a_hurry(const Peep& p) {
     return std::any_of(std::begin(kPressing), std::end(kPressing), [&](Need n) { return p.needs[n] < kUrgent; });
 }
 
 int bar_seats(const Room& room) {
-    const auto pieces = std::count_if(room.at.fittings.begin(), room.at.fittings.end(),
-                                      [](const Fitting& f) { return bar_piece(f.type); });
-    return static_cast<int>(pieces) * World::kBarSeats;
+    int seats = 0;
+    for (const Fitting& f : room.at.fittings)
+        if (const BarPiece* piece = bar_piece(f.type)) seats += piece->count;
+    return seats;
 }
 
 void tell_pianist(Room& room, int round) {
@@ -135,7 +144,8 @@ std::optional<Vec3> counter_steam(const Room& room) {
 std::array<float, 2> World::bar_position(const Peep& p) const {
     const Fitting* piece = seat_piece(rooms_[static_cast<size_t>(p.target)], p);
     if (!piece || p.act == Peep::kBarLeaves) return {p.x + 0.5f, p.y + 0.5f};
-    const float* seat = bar_piece(piece->type)->seats[p.charge & (kBarSeats - 1)];
+    const BarPiece& bar = *bar_piece(piece->type);
+    const float* seat = bar.seats[std::clamp(p.charge, 0, bar.count - 1)];
     const std::array<float, 2> from = turned(seat[0], seat[1], piece->quarter_turns), centre = bar_point(*piece);
     return {centre[0] + from[0], centre[1] + from[1]};
 }
@@ -159,7 +169,7 @@ bool World::take_seat(Peep& p, Seat wanted) {
     for (int i = 0; i < static_cast<int>(room.at.fittings.size()); ++i) {
         const BarPiece* piece = bar_piece(room.at.fittings[static_cast<size_t>(i)].type);
         if (!piece || (wanted != Seat::kAny && piece->table != (wanted == Seat::kTable))) continue;
-        for (int seat = 0; seat < kBarSeats; ++seat)
+        for (int seat = 0; seat < piece->count; ++seat)
             if (std::none_of(peeps_.begin(), peeps_.end(), [&](const Peep& o) {
                     return o.number != p.number && o.job == Peep::Job::kUse && o.target == p.target && o.place == i &&
                            o.charge == seat && o.act != Peep::kBarLeaves;
@@ -221,7 +231,8 @@ void World::drink(Peep& p) {
     // At a table it drinks, talks to the left or to the right, or just sits; at the counter it orders or drinks.
     const int drawn = static_cast<int>(dice_.next() % (table ? 4 : 3));
     if (table) {
-        p.act = drawn == 0 ? Peep::kBarDrinks : drawn == 3 ? Peep::kBarSits : Peep::kBarTalks;
+        const bool alone = drawn == 3 || bar_pod(piece->type);
+        p.act = drawn == 0 ? Peep::kBarDrinks : alone ? Peep::kBarSits : Peep::kBarTalks;
         if (drawn == 0) change(p, data_.mood("MOOD_INC_BOOZING", p.race));
     } else {
         p.act = drawn == 0 ? Peep::kBarDrinks : drawn == 1 ? Peep::kBarOrders : Peep::kBarSits;

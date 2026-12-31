@@ -154,22 +154,22 @@ ClassData load_class_data(const std::string& game_dir, int mission,
             read_moods(data, game_dir + path);
     }
     // The class data calls some of the entertainment deck otherwise than the engine does, and free pieces are "furn".
-    std::vector<std::pair<std::string, std::string>> aliases = {
-        {"room hotel_one", "room one_star_hotel"},
-        {"room hotel_two", "room two_star_hotel"},
-        {"room hotel_three", "room three_star_hotel"},
-        {"room shop_general", "room general_store"},
-        {"room shop_music", "room music_shop"},
-        {"room plaza_lamp", "furn lamp"},
-        {"furn plaza_lamp", "furn lamp"},
-        {"furn lab_bench", "furn bench"},
-        // The bars' furniture goes by the races.
-        {"furn rough_bar_bar", "furn spoodian_bar"},
-        {"furn rough_bar_table", "furn spoodian_bar_table"},
-        {"furn beer_bar_bar", "furn hurbish_bar"},
-        {"furn beer_bar_table", "furn hurbish_bar_table"},
-        {"furn cocktail_bar_bar", "furn flegicali_bar"},
-        {"furn cocktail_bar_table", "furn flegicali_bar_table"}};
+    std::vector<std::pair<std::string, std::string>> aliases = {{"room hotel_one", "room one_star_hotel"},
+                                                                {"room hotel_two", "room two_star_hotel"},
+                                                                {"room hotel_three", "room three_star_hotel"},
+                                                                {"room shop_general", "room general_store"},
+                                                                {"room shop_music", "room music_shop"},
+                                                                {"room plaza_lamp", "furn lamp"},
+                                                                {"furn plaza_lamp", "furn lamp"},
+                                                                {"furn lab_bench", "furn bench"},
+                                                                // The bars' furniture goes by the races.
+                                                                {"furn rough_bar_bar", "furn spoodian_bar"},
+                                                                {"furn rough_bar_table", "furn spoodian_bar_table"},
+                                                                {"furn beer_bar_bar", "furn hurbish_bar"},
+                                                                {"furn beer_bar_table", "furn hurbish_bar_table"},
+                                                                {"furn cocktail_bar_bar", "furn flegicali_bar"},
+                                                                {"furn cocktail_bar_table", "furn flegicali_bar_table"},
+                                                                {"furn slug_bar_bar", "furn slug_bar"}};
     for (const std::string& type : room_type_names())
         if (room_is_furniture(type) && type != "plaza_lamp") aliases.push_back({"room " + type, "furn " + type});
     for (const auto& [script, file] : aliases) {

@@ -107,6 +107,7 @@ constexpr RoomType kRoomTypes[] = {
     {"rough_bar", {0, 0}, 2, 32, false, 6},
     {"cocktail_bar", {0, 0}, 2, 33, false, 6},
     {"beer_bar", {0, 0}, 2, 34, false, 6},
+    {"slugpartment", {0, 0}, 2, 25, false, 5},
     // ponytail: in the original these are single pieces of furniture, not rooms; as rooms without a floor of their own
     // they are built, drawn and saved like everything else.
     {"plaza_bench", {3, 1}, 3, 0},  // its shape in the exe (0x412CF0)
@@ -181,7 +182,7 @@ bool room_scalable(const std::string& type) {
 }
 
 bool bar_room(const std::string& type) {
-    return type == "rough_bar" || type == "cocktail_bar" || type == "beer_bar";
+    return type == "rough_bar" || type == "cocktail_bar" || type == "beer_bar" || type == "slugpartment";
 }
 
 int room_least(const std::string& type) {
