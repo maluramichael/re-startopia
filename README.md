@@ -101,6 +101,8 @@ Windows SmartScreen may warn about the unsigned file: "More info", then "Run any
 
 ## Documentation
 
+The full documentation map is in the [documentation index](docs/README.md).
+
 | Document | What is in it |
 |---|---|
 | [Manual](docs/manual.md) | setup, launcher, controls, command line |

@@ -4,6 +4,8 @@ An own engine that reads the data of the player's StarTopia installation. No cod
 
 ## Modules
 
+See the [documentation index](README.md) for all project docs.
+
 | Path | Content | Depends on |
 | --- | --- | --- |
 | `engine/core` | whole-file reading, bounds-checked readers for bytes and bits, and the clock | anvil (`re/ci_path.h`) |
