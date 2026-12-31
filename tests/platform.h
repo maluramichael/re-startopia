@@ -43,6 +43,27 @@ inline std::string process_id() {
 }
 
 #ifdef _WIN32
+// A hidden run's window lies outside every monitor, where Windows gives it an empty visible region: GDI and Direct3D
+// drop what is drawn into it. PrintWindow lends it a region for a moment (16 to 600 ms measured), so a picture of it
+// showed the frames of such a moment, often an earlier one. Cloaked and then moved onto the primary monitor (0, 0),
+// below all others, a window of this process keeps every frame and still nobody sees it. false: it stays where it was.
+inline bool keep_what_is_drawn(HWND window) {
+    using Set = HRESULT(WINAPI*)(HWND, DWORD, LPCVOID, DWORD);
+    using Get = HRESULT(WINAPI*)(HWND, DWORD, PVOID, DWORD);
+    constexpr DWORD kCloak = 13, kCloaked = 14;  // DWMWA_CLOAK and DWMWA_CLOAKED, Windows 8 and later
+    const HMODULE dwm = LoadLibraryA("dwmapi.dll");
+    if (!dwm) return false;
+    const auto set = reinterpret_cast<Set>(GetProcAddress(dwm, "DwmSetWindowAttribute"));
+    const auto get = reinterpret_cast<Get>(GetProcAddress(dwm, "DwmGetWindowAttribute"));
+    const BOOL on = TRUE;
+    DWORD cloaked = 0;
+    const bool hidden = set && get && SUCCEEDED(set(window, kCloak, &on, sizeof(on))) &&
+                        SUCCEEDED(get(window, kCloaked, &cloaked, sizeof(cloaked))) && cloaked != 0;
+    FreeLibrary(dwm);
+    if (hidden) SetWindowPos(window, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
+    return hidden;
+}
+
 // What the window of a hidden run shows, the performance display included.
 inline startopia::Image window_picture(HWND window) {
     RECT rc = {};

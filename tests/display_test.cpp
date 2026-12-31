@@ -113,6 +113,9 @@ RE_TEST(display_performance_runs) {
 RE_TEST(display_performance_overlay) {
     constexpr int kW = 640, kH = 480;
     Window window("test", kW, kH, true);
+#ifdef _WIN32
+    check(keep_what_is_drawn(window.hwnd()), "the window keeps what is drawn");
+#endif
     std::vector<std::unique_ptr<Renderer>> renderers;
     renderers.push_back(make_gdi_renderer(window));
     if (kHasDirect3d) {
