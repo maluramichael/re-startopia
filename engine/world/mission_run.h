@@ -167,7 +167,13 @@ private:
     bool command(World& world, size_t block, const Words& w);
     void set(World& world, const std::string& name, const Words& value);
     void disaster(World& world, const std::string& name, const Words& w);  // meteor_shower, quake, evacuate
+    // Commands of their own.
+    void unsay(World& world, int id);
+    void incoming(const World& world, const Words& w);
+    void place_portable(World& world, const Words& w);
+    void evaporate(World& world, const Words& w);
     int value(const World& world, const Words& name) const;
+    int array_value(const World& world, const Words& w) const;
     int eval(const World& world, const Term& term) const;
     void post(Message message);
     void remove(World& world, size_t index);  // and runs what was waiting for it

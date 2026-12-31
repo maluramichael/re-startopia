@@ -6,6 +6,7 @@
 #include <cctype>
 #include <cstdio>
 #include <fstream>
+#include <map>
 #include <numeric>
 #include <stdexcept>
 
@@ -313,49 +314,11 @@ bool MissionRun::command(World& world, size_t block, const Words& w) {
     } else if (name == "say" || name == "say2" || name == "sayx") {
         say(world, w, 0, {});
     } else if (name == "unsayx" || name == "unsay") {  // one command in the exe (0x4E5BC0)
-        const int id = arg(1);
-        for (size_t i = 0; i < messages_.size();) {
-            Message& m = messages_[i];
-            if (m.id != id) {
-                ++i;
-                continue;
-            }
-            m.sticky = false;
-            if (m.hidden) {
-                remove(world, i);
-            } else {
-                m.expires = world.round() + 1;
-                ++i;
-            }
-        }
+        unsay(world, arg(1));
     } else if (name == "incoming") {
-        Message m;
-        for (size_t i = 2; i < w.size(); ++i) {
-            const std::string word = lower(w[i]);
-            if (word == "respond") {
-                m.answer = lower(w.at(++i));
-                m.choice = true;
-            } else if (word == "within") {
-                m.expires = world.round() + arg(++i) / kTurnsPerRound;
-            } else if (word == "icon" || word == "skill") {
-                one_value(w, ++i);
-            } else if (word != "broadcast") {
-                m.keys.push_back(word);
-            }
-        }
-        post(m);
+        incoming(world, w);
     } else if (name == "placeportable") {
-        PortablePlacement p = placed_portable(w);
-        // Where one stands already, the next goes beside it, as the original sets a sandbox's crates down.
-        const bool taken = std::any_of(world.portables.begin(), world.portables.end(), [&](const PortablePlacement& o) {
-            return o.deck == p.deck && o.x == p.x && o.y == p.y;
-        });
-        int x = p.x, y = p.y;
-        if (p.type != "litter" && taken && free_near(world, p.deck, x, y)) p.x = x, p.y = y;
-        if (p.type == "litter")
-            world.drop_litter(p.deck, p.x, p.y);
-        else
-            world.add_portable(p);
+        place_portable(world, w);
     } else if (name == "place_peep") {
         place_peep(world, w);
     } else if (name == "discover") {
@@ -404,23 +367,77 @@ bool MissionRun::command(World& world, size_t block, const Words& w) {
         // Assumption from its use: the number of crates in the pattern buffer goes into the variable.
         variables_[lower(w.at(1))] = static_cast<int>(world.buffer.size());
     } else if (name == "evaporate") {
-        const std::string type = lower(w.at(1));
-        for (int left = arg(2); left > 0; --left) {
-            const auto is = [&](const PortablePlacement& p) { return p.type == type; };
-            const auto floor = std::find_if(world.portables.begin(), world.portables.end(), is);
-            if (floor != world.portables.end()) {
-                world.remove_portable(static_cast<size_t>(floor - world.portables.begin()));
-                continue;
-            }
-            const auto held = std::find_if(world.buffer.begin(), world.buffer.end(), is);
-            if (held != world.buffer.end())
-                world.buffer.erase(held);
-            else
-                world.use_up(type, "");
-        }
+        evaporate(world, w);
     }
     // title, place_room, exterior_graphics and clear: the start of the mission reads them (load_mission).
     return true;
+}
+
+void MissionRun::unsay(World& world, int id) {
+    for (size_t i = 0; i < messages_.size();) {
+        Message& m = messages_[i];
+        if (m.id != id) {
+            ++i;
+            continue;
+        }
+        m.sticky = false;
+        if (m.hidden) {
+            remove(world, i);
+        } else {
+            m.expires = world.round() + 1;
+            ++i;
+        }
+    }
+}
+
+void MissionRun::incoming(const World& world, const Words& w) {
+    Message m;
+    for (size_t i = 2; i < w.size(); ++i) {
+        const std::string word = lower(w[i]);
+        if (word == "respond") {
+            m.answer = lower(w.at(++i));
+            m.choice = true;
+        } else if (word == "within") {
+            m.expires = world.round() + std::stoi(w.at(++i)) / kTurnsPerRound;
+        } else if (word == "icon" || word == "skill") {
+            one_value(w, ++i);
+        } else if (word != "broadcast") {
+            m.keys.push_back(word);
+        }
+    }
+    post(m);
+}
+
+void MissionRun::place_portable(World& world, const Words& w) {
+    PortablePlacement p = placed_portable(w);
+    // Where one stands already, the next goes beside it, as the original sets a sandbox's crates down.
+    const bool taken = std::any_of(world.portables.begin(), world.portables.end(), [&](const PortablePlacement& o) {
+        return o.deck == p.deck && o.x == p.x && o.y == p.y;
+    });
+    int x = p.x, y = p.y;
+    if (p.type != "litter" && taken && free_near(world, p.deck, x, y)) p.x = x, p.y = y;
+    if (p.type == "litter")
+        world.drop_litter(p.deck, p.x, p.y);
+    else
+        world.add_portable(p);
+}
+
+// So many crates of the type vanish: first from the floor, then from the buffer, then from the holds.
+void MissionRun::evaporate(World& world, const Words& w) {
+    const std::string type = lower(w.at(1));
+    for (int left = std::stoi(w.at(2)); left > 0; --left) {
+        const auto is = [&](const PortablePlacement& p) { return p.type == type; };
+        const auto floor = std::find_if(world.portables.begin(), world.portables.end(), is);
+        if (floor != world.portables.end()) {
+            world.remove_portable(static_cast<size_t>(floor - world.portables.begin()));
+            continue;
+        }
+        const auto held = std::find_if(world.buffer.begin(), world.buffer.end(), is);
+        if (held != world.buffer.end())
+            world.buffer.erase(held);
+        else
+            world.use_up(type, "");
+    }
 }
 
 // The exe, 0x4ED860, 0x4ED9C0 and 0x4EEB00: "meteor_shower 3 bio_deck 25", "quake 5 3 sub_deck" and "evacuate bio_deck
@@ -470,6 +487,46 @@ int MissionRun::variable(const std::string& name) const {
     return found == variables_.end() ? 0 : found->second;
 }
 
+namespace {
+
+// What the scripts read of the station by name.
+const std::map<std::string, int (*)(const World&)> kCounts{
+    {"energy", [](const World& world) { return world.energy.stored; }},
+    {"curedsofar", [](const World& world) { return world.cured(0); }},
+    {"deathssofar", [](const World& world) { return world.deaths(0); }},
+    {"arrivalssofar", [](const World& world) { return world.arrived(); }},
+    {"departuressofar", [](const World& world) { return world.departed(); }},
+    {"rehabssofar", [](const World& world) { return world.rehabilitated(); }},
+    {"escapessofar", [](const World& world) { return world.escaped(); }},
+    // The penitents made so far (the exe, 0x4F5230).
+    {"num_suited", [](const World& world) { return world.converted(); }},
+    {"convict_count", [](const World& world) { return world.convict_count(); }},
+    {"police_scutter_count", [](const World& world) { return world.police_count(); }},
+    {"segmentdecks", [](const World& world) { return world.segment_decks(); }},
+    // "peep_count" is a counter of its own in the exe ("Peep_Count", 0x4F4370), not a race; mission 6 waits for more
+    // than eight before Arona comes. assumption: it counts what normal_peep_count counts.
+    {"peep_count", [](const World& world) { return static_cast<int>(world.peeps().size()); }},
+    {"normal_peep_count", [](const World& world) { return static_cast<int>(world.peeps().size()); }},
+    {"resident_count", [](const World& world) { return world.resident_count(); }},
+    {"room_count", [](const World& world) { return world.room_count(); }},
+    // Hired zedem (the exe, 0x4F3F50).
+    {"residentmonkscount", [](const World& world) { return world.temple_monks(); }},
+    {"num_ascensions", [](const World& world) { return world.ascensions(); }},
+    {"scutter_count", [](const World& world) { return world.scutter_count(); }},
+    // Both kinds of rubbish (the exe, 0x4F3F40).
+    {"junk_count", [](const World& world) { return world.cargo("junk") + static_cast<int>(world.litter().size()); }},
+    {"litter_count", [](const World& world) { return static_cast<int>(world.litter().size()); }},
+    {"vermin_count",
+     [](const World& world) {
+         return static_cast<int>(
+             std::count_if(world.vermin().begin(), world.vermin().end(), [](const Vermin& v) { return !v.memau; }));
+     }},
+    {"blueprint_count", [](const World& world) { return world.sites(); }},
+    {"lift_count", [](const World& world) { return world.lifts(); }},
+};
+
+}  // namespace
+
 int MissionRun::value(const World& world, const Words& w) const {
     const std::string& name = w[0];
     if (name == "turn") return world.round() * kTurnsPerRound;
@@ -507,54 +564,10 @@ int MissionRun::value(const World& world, const Words& w) const {
         }
         return peep_statistic(stations, w);
     }
-    if (name == "array") {
-        const int i = std::stoi(w[2]);
-        if (w[1] == "ownsubdeck" || w[1] == "ownmiddeck" || w[1] == "ownbiodeck") {
-            const Deck deck = w[1] == "ownsubdeck" ? Deck::kSub : w[1] == "ownmiddeck" ? Deck::kMid : Deck::kBio;
-            // The number of the player that holds it, 0: nobody (the exe, 0x4F3E60).
-            const auto holds = [&](const World& of) { return of.span(deck).has(of.segment_numbered(i)); };
-            if (seats_.empty()) return holds(world) ? player_ : 0;
-            for (size_t k = 0; k < seats_.size(); ++k)
-                if (holds(*seats_[k].world)) return static_cast<int>(k) + 1;
-            return 0;
-        }
-        if (w[1] == "curedsofar") return world.cured(i);
-        if (w[1] == "deathssofar") return world.deaths(i);
-        if (w[1] == "arrivalssofar") return world.arrived(i);
-        if (w[1] == "departuressofar") return world.departed(i);
-        if (w[1] == "rehabssofar") return world.rehabilitated(i);
-        if (w[1] == "escapessofar") return world.escaped(i);
-        throw std::runtime_error("unknown array in a mission script: " + w[1]);
-    }
+    if (name == "array") return array_value(world, w);
     if (name[0] == '@') return world.level(name);
-    if (name == "energy") return world.energy.stored;
-    if (name == "curedsofar") return world.cured(0);
-    if (name == "deathssofar") return world.deaths(0);
-    if (name == "arrivalssofar") return world.arrived();
-    if (name == "departuressofar") return world.departed();
-    if (name == "rehabssofar") return world.rehabilitated();
-    if (name == "escapessofar") return world.escaped();
-    if (name == "num_suited") return world.converted();  // the penitents made so far (the exe, 0x4F5230)
-    if (name == "convict_count") return world.convict_count();
-    if (name == "police_scutter_count") return world.police_count();
     if (name == "rnd") return dice_.next();
-    if (name == "segmentdecks") return world.segment_decks();
-    // "peep_count" is a counter of its own in the exe ("Peep_Count", 0x4F4370), not a race; mission 6 waits for more
-    // than eight before Arona comes. assumption: it counts what normal_peep_count counts.
-    if (name == "peep_count" || name == "normal_peep_count") return static_cast<int>(world.peeps().size());
-    if (name == "resident_count") return world.resident_count();
-    if (name == "room_count") return world.room_count();
-    if (name == "residentmonkscount") return world.temple_monks();  // hired zedem (the exe, 0x4F3F50)
-    if (name == "num_ascensions") return world.ascensions();
-    if (name == "scutter_count") return world.scutter_count();
-    // Both kinds of rubbish (the exe, 0x4F3F40).
-    if (name == "junk_count") return world.cargo("junk") + static_cast<int>(world.litter().size());
-    if (name == "litter_count") return static_cast<int>(world.litter().size());
-    if (name == "vermin_count")
-        return static_cast<int>(
-            std::count_if(world.vermin().begin(), world.vermin().end(), [](const Vermin& v) { return !v.memau; }));
-    if (name == "blueprint_count") return world.sites();
-    if (name == "lift_count") return world.lifts();
+    if (const auto found = kCounts.find(name); found != kCounts.end()) return found->second(world);
     if (ends_with(name, "_crate_count")) return world.cargo(name.substr(0, name.size() - 6));
     if (ends_with(name, "_count")) {
         std::string what = name.substr(0, name.size() - 6);
@@ -565,6 +578,27 @@ int MissionRun::value(const World& world, const Words& w) const {
         return room_known(what) ? world.count(what) : world.peep_count(what) + world.fitted(what);
     }
     return variable(name);
+}
+
+// "array <name> <index>".
+int MissionRun::array_value(const World& world, const Words& w) const {
+    const int i = std::stoi(w[2]);
+    if (w[1] == "ownsubdeck" || w[1] == "ownmiddeck" || w[1] == "ownbiodeck") {
+        const Deck deck = w[1] == "ownsubdeck" ? Deck::kSub : w[1] == "ownmiddeck" ? Deck::kMid : Deck::kBio;
+        // The number of the player that holds it, 0: nobody (the exe, 0x4F3E60).
+        const auto holds = [&](const World& of) { return of.span(deck).has(of.segment_numbered(i)); };
+        if (seats_.empty()) return holds(world) ? player_ : 0;
+        for (size_t k = 0; k < seats_.size(); ++k)
+            if (holds(*seats_[k].world)) return static_cast<int>(k) + 1;
+        return 0;
+    }
+    if (w[1] == "curedsofar") return world.cured(i);
+    if (w[1] == "deathssofar") return world.deaths(i);
+    if (w[1] == "arrivalssofar") return world.arrived(i);
+    if (w[1] == "departuressofar") return world.departed(i);
+    if (w[1] == "rehabssofar") return world.rehabilitated(i);
+    if (w[1] == "escapessofar") return world.escaped(i);
+    throw std::runtime_error("unknown array in a mission script: " + w[1]);
 }
 
 int MissionRun::eval(const World& world, const Term& t) const {
