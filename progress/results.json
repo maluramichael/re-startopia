@@ -139,6 +139,7 @@
   "gfx_window_throws_on",
   "internal_menu_every_level_loads",
   "internal_menu_key_is_kept_by_the_window",
+  "internal_menu_teleports",
   "land_bio_deck_crater_without_hull_floor",
   "land_bio_deck_picture",
   "land_brush_command",
