@@ -180,13 +180,7 @@ void World::sway(Room& room) const {
 // A free place, looked for from another one each round on (0x465390).
 void World::enter_orophux(Peep& p) {
     p.act = Peep::kWaitsBelow;
-    for (int i = 0; i < Orophux::kPlaces; ++i) {
-        p.place = static_cast<int>((round_ + i) % Orophux::kPlaces);
-        if (std::none_of(peeps_.begin(), peeps_.end(), [&](const Peep& o) {
-                return o.number != p.number && o.job == Peep::Job::kUse && o.target == p.target && o.place == p.place;
-            }))
-            return;
-    }
+    p.place = free_place(p, static_cast<int>(round_ % Orophux::kPlaces), Orophux::kPlaces);
 }
 
 // To its place, up, around, down and out again. busy: rounds of the way in, below 0 on the way out.

@@ -1139,6 +1139,8 @@ private:
     std::vector<int> entrances(const Room& room) const;
     std::vector<int> ports(Deck deck) const;
     int places_of(const Room& room) const;
+    // The first place of so many in the peep's room that nobody uses, looked for from that one on.
+    int free_place(const Peep& p, int first, int places) const;
     // An empty dine-o-mat fills the foods it is switched to, from the store and the pattern buffer.
     void stock(Room& room);
     // A serving of the best food in stock for the peep's race. false: there is none.

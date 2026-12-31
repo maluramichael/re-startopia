@@ -43,14 +43,7 @@ bool World::watching(const Peep& p) const {
 // A free place, looked for from a random one on (0x45AD20), and how long it looks: twenty steps less the up to six it
 // starts with.
 void World::take_place(Peep& p) {
-    const int first = dice_.next() % kGalleryPlaces;
-    for (int i = 0; i < kGalleryPlaces; ++i) {
-        p.place = (first + i) % kGalleryPlaces;
-        if (std::none_of(peeps_.begin(), peeps_.end(), [&](const Peep& o) {
-                return o.number != p.number && o.job == Peep::Job::kUse && o.target == p.target && o.place == p.place;
-            }))
-            break;
-    }
+    p.place = free_place(p, dice_.next() % kGalleryPlaces, kGalleryPlaces);
     p.stride = (kLooks - dice_.next() % 7) * kRoundsPerLook;
 }
 

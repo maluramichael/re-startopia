@@ -390,6 +390,18 @@ int World::places_of(const Room& room) const {
     return love ? std::max(1, static_cast<int>(pieces)) : static_cast<int>(pieces);
 }
 
+int World::free_place(const Peep& p, int first, int places) const {
+    int place = first;
+    for (int i = 0; i < places; ++i) {
+        place = (first + i) % places;
+        if (std::none_of(peeps_.begin(), peeps_.end(), [&](const Peep& o) {
+                return o.number != p.number && o.job == Peep::Job::kUse && o.target == p.target && o.place == place;
+            }))
+            break;
+    }
+    return place;
+}
+
 // The cells of a room's queue, its head first: at the door of a berth, else in front of the room, then straight away
 // from it and round what stands in the way. The front is the side the model's +y looks to: the lavotron's door is
 // there, and the dine-o-mat's user looks back from it (the exe, 0x47DF30 and 0x42AA10).

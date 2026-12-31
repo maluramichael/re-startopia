@@ -32,6 +32,11 @@ ScriptOptions options_of(int number, const SandboxSettings& rules) {
     return number == kSandboxMission ? rules.options() : ScriptOptions{};
 }
 
+// How loud what happens in a room is.
+float volume_of(const Camera& camera, const Room& room) {
+    return room_volume(camera, room.at.x + room.size.along / 2.0f, room.at.y + room.size.across / 2.0f);
+}
+
 // STARTOPIA_SEED lays the floor as in an earlier run, which the autopilot names at its start.
 uint32_t fresh_seed() {
     const char* asked = std::getenv("STARTOPIA_SEED");
@@ -294,8 +299,7 @@ float StationPlay::room_loop_volume(const std::string& type) const {
     if (exterior) return out;
     for (const Room& room : world.rooms())
         if (room.at.type == type && room.at.deck == deck && room.working())
-            out = std::max(
-                out, room_volume(camera, room.at.x + room.size.along / 2.0f, room.at.y + room.size.across / 2.0f));
+            out = std::max(out, volume_of(camera, room));
     return out;
 }
 
@@ -405,8 +409,7 @@ void StationPlay::hear_holosuites() {
                                   : show.door_moved > 0 && before == 0                                  ? "OPENDOOR"
                                   : show.door_moved < 0 && before == HoloShow::kDoorOpen                ? "CLOSEDOOR"
                                                                                                         : nullptr;
-        if (sound &&
-            room_volume(camera, room.at.x + room.size.along / 2.0f, room.at.y + room.size.across / 2.0f) > 0.5f)
+        if (sound && volume_of(camera, room) > 0.5f)
             sounds_.push_back(std::string("data/sfx/hi/sfx/facilities/holosuite/") + sound + ".TFA");
     }
 }
@@ -415,8 +418,7 @@ void StationPlay::hear_holosuites() {
 void StationPlay::hear_orophuxes() {
     for (const Room& room : world.rooms()) {
         if (room.at.type != "orophux" || room.at.deck != deck || exterior) continue;
-        if (room_volume(camera, room.at.x + room.size.along / 2.0f, room.at.y + room.size.across / 2.0f) <= 0.5f)
-            continue;
+        if (volume_of(camera, room) <= 0.5f) continue;
         if (room.orophux.took == world.round()) sounds_.push_back("data/sfx/hi/sfx/facilities/orophux/suckup.TFA");
         if (room.orophux.let_go == world.round()) sounds_.push_back("data/sfx/hi/sfx/facilities/orophux/spewout.TFA");
     }
@@ -427,8 +429,7 @@ StationPlay::Film StationPlay::tossing() const {
     Film out;
     for (const Room& room : world.rooms()) {
         if (room.at.type != "orophux" || room.at.deck != deck || exterior || room.orophux.volume <= 0) continue;
-        const float volume = room.orophux.volume * room_volume(camera, room.at.x + room.size.along / 2.0f,
-                                                               room.at.y + room.size.across / 2.0f);
+        const float volume = room.orophux.volume * volume_of(camera, room);
         if (volume > out.volume)
             out = {"hi/sfx/facilities/orophux/undulateloop" + std::to_string(room.orophux.loop) + ".TFA", volume};
     }
@@ -440,8 +441,7 @@ StationPlay::Film StationPlay::film() const {
     for (const Room& room : world.rooms()) {
         if (room.at.type != "holosuite" || room.at.deck != deck || exterior || room.holo.state != HoloShow::kRuns)
             continue;
-        const float volume =
-            room_volume(camera, room.at.x + room.size.along / 2.0f, room.at.y + room.size.across / 2.0f);
+        const float volume = volume_of(camera, room);
         if (volume > out.volume)
             out = {std::string("hi/sfx/facilities/holosuite/") + holo_film(room.holo.film) + ".TFA", volume};
     }
