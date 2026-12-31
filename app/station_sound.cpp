@@ -21,8 +21,9 @@ std::string music_list(const std::string& sfx) {
     }
 }
 
-// Empty, and a line in the log, if it cannot be read.
-Audio sound(const std::string& file) {
+}  // namespace
+
+Audio load_sound(const std::string& file) {
     try {
         return decode_tfa(read_file(file));
     } catch (const std::exception& e) {
@@ -30,8 +31,6 @@ Audio sound(const std::string& file) {
         return {};
     }
 }
-
-}  // namespace
 
 StationSound::StationSound(const std::string& game_dir, Voice& music, uint32_t seed, bool wait)
     : sfx_(game_dir + "/data/sfx/"), music_(music), wait_(wait), plan_(music_list(sfx_), seed) {}
@@ -46,7 +45,7 @@ void StationSound::update(const StationPlay& station, double time) {
         // As in the original a hard cut.
         music_.stop();
         next_ = *track;
-        reading_ = std::async(wait_ ? std::launch::deferred : std::launch::async, sound, sfx_ + next_.file);
+        reading_ = std::async(wait_ ? std::launch::deferred : std::launch::async, load_sound, sfx_ + next_.file);
     }
     if (reading_.valid() && reading_.wait_for(std::chrono::seconds(0)) != std::future_status::timeout) {
         re::log_line("music: %s from %.0f s", next_.file.c_str(), next_.from);
@@ -60,7 +59,7 @@ void StationSound::update(const StationPlay& station, double time) {
         if (volume <= 0) return voice.stop();
         if (!voice.playing()) {
             auto [read, unread] = read_.try_emplace(file);
-            if (unread) read->second = sound(sfx_ + file);
+            if (unread) read->second = load_sound(sfx_ + file);
             voice.play(read->second, true);
         }
         voice.set_volume(std::min(1.0f, volume));
@@ -80,7 +79,7 @@ void StationSound::update(const StationPlay& station, double time) {
         if (wanted.file != playing) {
             voice.stop();
             playing = wanted.file;
-            if (!playing.empty()) voice.play(sound(sfx_ + playing), loops);
+            if (!playing.empty()) voice.play(load_sound(sfx_ + playing), loops);
         }
         voice.set_volume(wanted.volume), voice.set_pitch(wanted.pitch);
     };
@@ -97,7 +96,7 @@ void StationSound::update(const StationPlay& station, double time) {
         if (fresh) {
             // Read once: what is heard on the bio deck comes and goes as the camera moves.
             auto [read, unread] = read_.try_emplace(layer.file);
-            if (unread) read->second = sound(sfx_ + layer.file);
+            if (unread) read->second = load_sound(sfx_ + layer.file);
             at->second.play(read->second, layer.loop);
         }
         at->second.set_volume(layer.volume);

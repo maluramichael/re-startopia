@@ -10,7 +10,7 @@ namespace startopia {
 
 Bytes read_file(const std::string& path) {
     std::ifstream in(re::ci_path(path), std::ios::binary);
-    if (!in) throw std::runtime_error("cannot open " + path);
+    if (!in) throw CannotOpen("cannot open " + path);
     Bytes data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     if (in.bad()) throw std::runtime_error("cannot read " + path);
     return data;

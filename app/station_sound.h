@@ -52,6 +52,9 @@ constexpr const char* kRoomLoops[][2] = {{"beer_bar", "beer bar"},
                                          {"curio_gift_shop", "Curio Gift Shop"},
                                          {"sports_shop", "Sports Shop"}};
 
+// Empty, and a line in the log, if it cannot be read: a sound that a copy lacks never ends the game.
+Audio load_sound(const std::string& file);
+
 class StationSound {
 public:
     // music is the voice the menus play theirs with. A film wants each sound at its picture (wait); else a track is

@@ -1,16 +1,33 @@
 // Kinds of reports that players sent for one of the rebuilds: a case named report_... per thing that has to hold here.
 #include <algorithm>
+#include <cctype>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <fstream>
+#include <iterator>
 #include <string>
+#include <utility>
 #include <vector>
 
+#include <re/log.h>
 #include <re/test.h>
 
+#include "core/clock.h"
+#include "films.h"
+#include "gfx/layout.h"
+#include "gfx/renderer.h"
+#include "menu/own_text.h"
 #include "options.h"
 #include "platform.h"
 #include "platform/files.h"
+#include "platform/pacer.h"
+#include "platform/window.h"
 #include "re/launcher/system.h"
+#include "stand_in_game.h"
 #include "start_log.h"
+#include "station_sound.h"
 
 using namespace startopia;
 using re::test::check;
@@ -23,6 +40,52 @@ std::string case_folder(const std::string& name) {
     const std::string dir = temp_folder() + process_id() + "_" + name + std::to_string(++count) + "/";
     make_folder(dir);
     return dir;
+}
+
+std::string content_of(const std::string& file) {
+    std::ifstream in(file, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
+// The log of the test program goes into a file for as long as this lives.
+struct LogTo {
+    explicit LogTo(std::string file) : path(std::move(file)) { re::log_open(path); }
+    ~LogTo() { re::log_open(""); }  // closes it: nothing opens a file without a name
+    std::string path;
+};
+
+// The game itself, hidden, on that folder: its exit code and the lines of its log.
+struct HiddenStart {
+    re::launcher::RunResult result;
+    std::vector<std::string> log;
+    std::string last() const { return log.empty() ? "no log" : log.back(); }
+};
+
+HiddenStart start_hidden(const std::string& game) {
+    const std::string log = case_folder("log") + "startopia.log";
+    re::launcher::Run start;
+    start.exe = STARTOPIA_APP;
+    start.args = {"-data", game, "-background"};
+    start.wait = true;
+    start.timeout_ms = 6 * 60 * 1000;  // as generous as for the other runs of the engine
+    re::launcher::set_env("STARTOPIA_LOG", log);
+    HiddenStart out{re::launcher::run(start), {}};
+    re::launcher::set_env("STARTOPIA_LOG", "");
+    std::ifstream in(log);
+    for (std::string line; std::getline(in, line);) out.log.push_back(line);
+    return out;
+}
+
+// The films of a folder, as before the menu: they end as films that were watched, and the log names each.
+void films_are_left_out(const std::string& dir) {
+    Window window("test", 640, 480, true);
+    const auto renderer = make_gdi_renderer(window);
+    const LogTo log(case_folder("films") + "log.txt");
+    check(play_films({dir + "eidos.bik", dir + "startopia.bik"}, 0, window, *renderer), "as ended: " + dir);
+    const std::string said = content_of(log.path);
+    check(said.find("eidos.bik left out") != std::string::npos &&
+              said.find("startopia.bik left out") != std::string::npos,
+          "the log names them: " + said);
 }
 
 }  // namespace
@@ -73,26 +136,65 @@ RE_TEST(report_start_failure_log) {
               head.find("\nedition: GOG, languages: German") != std::string::npos,
           head);
 
-    // The game itself, hidden, on a folder without the game.
-    const std::string empty = case_folder("empty"), log = case_folder("log") + "startopia.log";
-    re::launcher::Run start;
-    start.exe = STARTOPIA_APP;
-    start.args = {"-data", empty, "-background"};
-    start.wait = true;
-    start.timeout_ms = 6 * 60 * 1000;  // as generous as for the other runs of the engine
-    re::launcher::set_env("STARTOPIA_LOG", log);
-    const re::launcher::RunResult result = re::launcher::run(start);
-    re::launcher::set_env("STARTOPIA_LOG", "");
-    check(result.started && !result.timed_out && result.exit_code == 1,
-          "exit code " + std::to_string(result.exit_code));
-
-    std::vector<std::string> lines;
-    std::ifstream in(log);
-    for (std::string line; std::getline(in, line);) lines.push_back(line);
+    // A folder without the game.
+    const std::string empty = case_folder("empty");
+    const HiddenStart start = start_hidden(empty);
+    check(start.result.started && !start.result.timed_out && start.result.exit_code == 1,
+          "exit code " + std::to_string(start.result.exit_code));
+    const std::vector<std::string>& lines = start.log;
     check(!lines.empty() && lines.front().rfind("RE Startopia ", 0) == 0, "the head comes first");
     check(std::find(lines.begin(), lines.end(), "game folder: " + empty) != lines.end(), "the folder is named");
     check(lines.size() >= 2 && lines[lines.size() - 2] == "start: pictures" &&
               lines.back().rfind("error: cannot open " + empty, 0) == 0 &&
               lines.back().find("backdrop") != std::string::npos,
-          "the last lines name the step and the missing file: " + (lines.empty() ? "no log" : lines.back()));
+          "the last lines name the step and the missing file: " + start.last());
+}
+
+RE_TEST(report_other_edition_missing_film) {
+    films_are_left_out(case_folder("nofilms"));
+}
+
+RE_TEST(report_other_edition_missing_language) {
+    const std::string dir = case_folder("languages");
+    make_folder(dir + "text");
+    for (const char* language : {"English", "German"}) {
+        make_folder(dir + "text/" + language);
+        std::ofstream(dir + "text/" + language + "/FrontEnd.txt") << "x";
+    }
+    {
+        const LogTo log(case_folder("said") + "log.txt");
+        check(pick_language(dir, "", "French") == "English", "English instead of what is not there");
+        check(content_of(log.path).find("French") != std::string::npos, "the log names it");
+    }
+    check(pick_language(dir, "German", "French") == "German" && pick_language(dir, "", "German") == "German",
+          "what is there");
+
+    // A copy without English.
+    const std::string german = case_folder("german");
+    make_folder(german + "text");
+    make_folder(german + "text/German");
+    std::ofstream(german + "text/German/FrontEnd.txt") << "x";
+    check(pick_language(german, "", "") == "German" && pick_language(german, "", "English") == "German",
+          "the one it has");
+    check(pick_language(case_folder("notext"), "", "") == "English", "none at all");
+}
+
+RE_TEST(report_other_edition_missing_sound) {
+    const std::string dir = case_folder("sound");
+    std::ofstream(dir + "noise.TFA") << "not a sound";
+    const LogTo log(case_folder("said") + "log.txt");
+    for (const char* name : {"menu.TFA", "noise.TFA"}) {
+        check(load_sound(dir + name).samples.empty(), std::string("silent: ") + name);
+        check(content_of(log.path).find(name) != std::string::npos, std::string("the log names ") + name);
+    }
+}
+
+RE_TEST(report_other_edition_missing_data) {
+    const std::string game = stand_in_game(case_folder("partial"));
+    const std::string needed = "backdrop texture.tga.ddt";
+    check(std::remove((game + "/data/Screens/" + needed).c_str()) == 0, "taken away");
+    const HiddenStart start = start_hidden(game);
+    check(start.result.exit_code == 1 && start.last().find(needed) != std::string::npos &&
+              start.last().find("-data <folder>") != std::string::npos,
+          "one message with the file and what to do: " + start.last());
 }

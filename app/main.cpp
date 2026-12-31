@@ -98,13 +98,6 @@ std::string default_profiles() {
     return user_folder() + "profiles.txt";
 }
 
-// The language asked for, else the one of the ini, as far as the installation has it.
-std::string pick_language(const std::string& dir, const std::string& asked, const std::string& stored) {
-    for (const std::string& language : {asked, stored})
-        if (!language.empty() && path_exists(dir + "/text/" + language + "/FrontEnd.txt")) return language;
-    return "English";
-}
-
 int run(const Options& o) {
     const std::string dir = game_folder(o.game, exe_folder());
     re::log_line("%s", log_head(dir).c_str());
@@ -418,25 +411,20 @@ int run(const Options& o) {
         const char* name = sound == Sound::kBack      ? "backbutton"
                            : sound == Sound::kForward ? "forwardbutton"
                                                       : "standardbutton";
-        effect.play(decode_tfa(read_file(sfx + "hi/sfx/panel/frontend/" + name + ".TFA")), false);
+        effect.play(load_sound(sfx + "hi/sfx/panel/frontend/" + name + ".TFA"), false);
     };
     const auto play_music = [&](const char* name) {
         // A background run stays silent, so nothing is loaded or opened for it.
         station_sound.leave();
         tune = name;
-        if (!silent) music.play(decode_tfa(read_file(sfx + "music/" + name + ".TFA")), true);
+        if (!silent) music.play(load_sound(sfx + "music/" + name + ".TFA"), true);
         music.set_volume(kMusicVolume);
     };
     size_t next_cue = 0;  // of the opening
     const auto play_cue = [&](const CreditsOpening::Cue& cue) {
         using Cue = CreditsOpening::Cue;
         Voice& voice = cue.voice == Cue::kSpeech ? speech : cue.voice == Cue::kPort ? effect : hum;
-        if (o.background) return;
-        try {
-            voice.play(decode_tfa(read_file(dir + "/" + cue.file)), cue.loop);
-        } catch (const std::exception& e) {
-            re::log_line("%s: %s", cue.file.c_str(), e.what());
-        }
+        if (!o.background) voice.play(load_sound(dir + "/" + cue.file), cue.loop);
     };
     // The music of the credits, or what is heard in the opening at that moment.
     const auto start_credits_sound = [&] {
@@ -444,8 +432,7 @@ int run(const Options& o) {
         const double seconds = credits_time();
         if (seconds >= opening_length()) return play_music("credits");
         if (!o.background && !tune.empty() && seconds < opening->risen()) {
-            music.play(faded(decode_tfa(read_file(sfx + "music/" + tune + ".TFA")), music.played(),
-                             opening->risen() - seconds),
+            music.play(faded(load_sound(sfx + "music/" + tune + ".TFA"), music.played(), opening->risen() - seconds),
                        false);
             music.set_volume(kMusicVolume);
         } else {
@@ -626,7 +613,7 @@ int run(const Options& o) {
         for (const std::string& file : station->take_sounds()) {
             if (silent) continue;
             const bool spoken = file.find("/Speech/") != std::string::npos;
-            Audio sound = decode_tfa(read_file(dir + "/" + file));
+            Audio sound = load_sound(dir + "/" + file);
             if (spoken && sound.rate > 0 && sound.channels > 0)
                 speech_until = run_time + static_cast<double>(sound.samples.size()) / sound.channels / sound.rate;
             (spoken ? speech : effect).play(std::move(sound), false);
@@ -991,6 +978,14 @@ int run(const Options& o) {
     });
 }
 
+// Into the log, and in front of the player unless nobody watches.
+int fail(const std::string& why, bool hidden) {
+    re::log_line("error: %s", why.c_str());
+    std::fprintf(stderr, "error: %s\n", why.c_str());
+    if (!hidden) show_error(why.c_str());
+    return 1;
+}
+
 int start(int argc, const char* const* argv) {
     const bool hidden = hidden_run(argc, argv);
     // STARTOPIA_LOG names another file, also for a hidden run: a test reads it.
@@ -1011,11 +1006,12 @@ int start(int argc, const char* const* argv) {
             setenv("STARTOPIA_BACKGROUND", "1", 1);
 #endif
         return run(o);
+    } catch (const CannotOpen& e) {
+        return fail(
+            std::string(e.what()) + " (choose the folder of StarTopia in the launcher, or start with -data <folder>)",
+            hidden);
     } catch (const std::exception& e) {
-        re::log_line("error: %s", e.what());
-        std::fprintf(stderr, "error: %s\n", e.what());
-        if (!hidden) show_error(e.what());
-        return 1;
+        return fail(e.what(), hidden);
     }
 }
 

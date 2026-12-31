@@ -10,7 +10,12 @@ namespace startopia {
 
 using Bytes = std::vector<uint8_t>;
 
-// Whole file into memory. Throws when it cannot be opened or read.
+// A file that is not there or may not be read. main() adds what the player can do about a file of the game.
+struct CannotOpen : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
+
+// Whole file into memory. Throws when it cannot be opened (CannotOpen) or read.
 Bytes read_file(const std::string& path);
 
 // Written beside and moved over, so that a failure leaves the old file. false if it could not be written.
