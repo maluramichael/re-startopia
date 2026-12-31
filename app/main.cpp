@@ -278,9 +278,9 @@ int run(const Options& o) {
     // The films' music is part of their sound.
     const std::string skip_intro = ini_line(ini, "skip_intro");
     const bool wants_films =
-        !o.showcase_nomusic && (o.play_intro >= 0 ||
-                                (!o.skip_intro && (skip_intro == "0" || (skip_intro.empty() && !hidden)) &&
-                                 !one_frame && !o.autopilot && o.credits < 0));
+        !o.showcase_nomusic &&
+        (o.play_intro >= 0 || (!o.skip_intro && (skip_intro == "0" || (skip_intro.empty() && !hidden)) && !one_frame &&
+                               !o.autopilot && o.credits < 0));
     if (menu && wants_films) {
         step("films");
         std::vector<std::string> films;

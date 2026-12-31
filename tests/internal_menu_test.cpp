@@ -51,7 +51,7 @@ InternalMenu::Choices choices(const std::string& dir) {
 }
 
 std::map<std::string, std::string> values() {
-    return {{"window", "windowed"}, {"width", "0"},          {"height", "0"},      {"ui_scale", "0"},
+    return {{"window", "windowed"}, {"width", "0"},          {"height", "0"},     {"ui_scale", "0"},
             {"menu_key", "F10"},    {"language", "English"}, {"renderer", "auto"}};
 }
 
@@ -81,8 +81,8 @@ RE_TEST_DATA(internal_menu_teleports) {
     menu.set_view(1280, 960, 2);
     check(!menu.input(down(keys::kUp)) && !menu.input(enter()) && !menu.input(escape()), "closed, it takes nothing");
     check(menu.input(down(keys::kF10)) && menu.is_open(), "F10 opens it");
-    tap(menu, keys::kPageUp);    // Picture to Game
-    tap(menu, keys::kDown);      // Language to Skip intro films
+    tap(menu, keys::kPageUp);  // Picture to Game
+    tap(menu, keys::kDown);    // Language to Skip intro films
     check(menu.selected() == "Game/Skip intro films=On", "missing skip_intro defaults to on");
     tap(menu, keys::kPageDown);  // Game to Teleporter
     check(menu.input(down(keys::kF10, true)) && menu.is_open(), "held down it stays open");
