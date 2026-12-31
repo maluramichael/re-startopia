@@ -1259,6 +1259,9 @@ private:
 
     // security.cpp
     void police(Scuzzer& s);  // a round of a security scuzzer
+    std::vector<int> free_around(Deck deck, int x, int y) const;
+    void catch_peep(Scuzzer& s);
+    void go_defuse(Scuzzer& s);
     // war.cpp
     bool work_lock(Scuzzer& s);  // false: there is no order for it
     // Takes peeps_[peep] out and puts it on the cell of `to`, with a number of that station.

@@ -237,6 +237,54 @@ void World::seize(Scuzzer& s, Peep& victim) {
     victim.job = Peep::Job::kLeave;
 }
 
+// The free cells beside that one on the player's part of the deck.
+std::vector<int> World::free_around(Deck deck, int x, int y) const {
+    std::vector<int> cells;
+    for (const auto& [dx, dy] : {std::array<int, 2>{0, -1}, {1, 0}, {0, 1}, {-1, 0}})
+        if (span(deck).has(segment_of(x + dx)) && y + dy >= 0 && y + dy < kSegmentCellsAcross &&
+            !blocked(deck, x + dx, y + dy))
+            cells.push_back(grid_cell(x + dx, y + dy));
+    return cells;
+}
+
+// To the peep it is to arrest or to lead to the brig.
+void World::catch_peep(Scuzzer& s) {
+    using Job = Scuzzer::Job;
+    Peep* const victim = peep(s.target);
+    const bool led = victim && victim->job == Peep::Job::kGo && brig(rooms_[static_cast<size_t>(victim->target)]);
+    // assumption: the temple is open, so a scuzzer that was sent for somebody fetches it out of there.
+    const bool indoors =
+        victim && victim->job == Peep::Job::kUse && rooms_[static_cast<size_t>(victim->target)].at.type != "temple";
+    if (!victim || victim->deck != s.deck || (s.job == Job::kEscort ? !led : led || !victim->crime) || indoors) {
+        s.job = Job::kIdle;
+        return;
+    }
+    std::vector<int> cells = free_around(s.deck, victim->x, victim->y);
+    cells.push_back(grid_cell(victim->x, victim->y));
+    const int there = approach(s, cells);
+    if (there < 0) s.job = Job::kIdle;
+    if (s.job != Job::kArrest) return;
+    victim->halted = round_ + kRoundsPerCell;  // it waits for the scuzzer
+    if (there > 0) seize(s, *victim);
+}
+
+// To the bomb, and a while beside it until it is safe.
+void World::go_defuse(Scuzzer& s) {
+    using Job = Scuzzer::Job;
+    const int x = grid_x(s.target), y = grid_y(s.target);
+    const auto bomb = std::find_if(portables.begin(), portables.end(), [&](const PortablePlacement& p) {
+        return p.fuse && p.deck == s.deck && p.x == x && p.y == y;
+    });
+    const int there = bomb == portables.end() ? -1 : approach(s, free_around(s.deck, x, y));
+    if (there < 0) s.job = Job::kIdle, s.busy = 0;
+    if (there <= 0) return;
+    if (x != s.x || y != s.y) s.heading = x > s.x ? 1536 : x < s.x ? 512 : y > s.y ? 0 : 1024;
+    if (++s.busy < kDefuseRounds) return;
+    bomb->fuse = 0;
+    ++revision_;
+    s.job = Job::kIdle, s.busy = 0;
+}
+
 void World::police(Scuzzer& s) {
     using Job = Scuzzer::Job;
     if ((s.job == Job::kIdle || s.job == Job::kPatrol) && low(s) && charger_ready(s.deck)) choose(s);
@@ -249,48 +297,8 @@ void World::police(Scuzzer& s) {
     if (work_lock(s)) return;
     if (s.job == Job::kIdle || s.job == Job::kPatrol) search(s);
 
-    const auto around = [&](int x, int y) {
-        std::vector<int> cells;
-        for (const auto& [dx, dy] : {std::array<int, 2>{0, -1}, {1, 0}, {0, 1}, {-1, 0}})
-            if (span(s.deck).has(segment_of(x + dx)) && y + dy >= 0 && y + dy < kSegmentCellsAcross &&
-                !blocked(s.deck, x + dx, y + dy))
-                cells.push_back(grid_cell(x + dx, y + dy));
-        return cells;
-    };
-    if (s.job == Job::kArrest || s.job == Job::kEscort) {
-        Peep* const victim = peep(s.target);
-        const bool led = victim && victim->job == Peep::Job::kGo && brig(rooms_[static_cast<size_t>(victim->target)]);
-        // assumption: the temple is open, so a scuzzer that was sent for somebody fetches it out of there.
-        const bool indoors =
-            victim && victim->job == Peep::Job::kUse && rooms_[static_cast<size_t>(victim->target)].at.type != "temple";
-        if (!victim || victim->deck != s.deck || (s.job == Job::kEscort ? !led : led || !victim->crime) || indoors) {
-            s.job = Job::kIdle;
-            return;
-        }
-        std::vector<int> cells = around(victim->x, victim->y);
-        cells.push_back(grid_cell(victim->x, victim->y));
-        const int there = approach(s, cells);
-        if (there < 0) s.job = Job::kIdle;
-        if (s.job != Job::kArrest) return;
-        victim->halted = round_ + kRoundsPerCell;  // it waits for the scuzzer
-        if (there > 0) seize(s, *victim);
-        return;
-    }
-    if (s.job == Job::kDefuse) {
-        const int x = grid_x(s.target), y = grid_y(s.target);
-        const auto bomb = std::find_if(portables.begin(), portables.end(), [&](const PortablePlacement& p) {
-            return p.fuse && p.deck == s.deck && p.x == x && p.y == y;
-        });
-        const int there = bomb == portables.end() ? -1 : approach(s, around(x, y));
-        if (there < 0) s.job = Job::kIdle, s.busy = 0;
-        if (there <= 0) return;
-        if (x != s.x || y != s.y) s.heading = x > s.x ? 1536 : x < s.x ? 512 : y > s.y ? 0 : 1024;
-        if (++s.busy < kDefuseRounds) return;
-        bomb->fuse = 0;
-        ++revision_;
-        s.job = Job::kIdle, s.busy = 0;
-        return;
-    }
+    if (s.job == Job::kArrest || s.job == Job::kEscort) return catch_peep(s);
+    if (s.job == Job::kDefuse) return go_defuse(s);
     // To some cell in the neighbourhood, and on to the next (the exe, 0x43B2D0).
     if (s.job == Job::kIdle) {
         const int x = s.x + watch_.next() % 11 - 5, y = s.y + watch_.next() % 11 - 5;
