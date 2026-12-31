@@ -206,3 +206,30 @@ RE_TEST(report_movies_broken_film_is_skipped) {
     for (const char* name : {"eidos.bik", "startopia.bik"}) std::ofstream(dir + name, std::ios::binary) << noise;
     films_are_left_out(dir);
 }
+
+// Window and full screen differ only in the size of the client area, which is all the layout knows.
+RE_TEST(report_wide_screen) {
+    for (const std::pair<int, int> size : {std::pair<int, int>{3440, 1440}, std::pair<int, int>{5120, 1440}}) {
+        const int w = size.first, h = size.second;
+        for (const bool integer : {true, false})
+            for (const bool menu : {true, false}) {
+                const std::string at = std::to_string(w) + "x" + std::to_string(h) + (menu ? " menu" : " station") +
+                                       (integer ? ", whole factor" : "");
+                const Layout l = make_layout(w, h, 0, integer, menu);
+                check(l.ui >= 1, at + ": the interface factor");
+                const re::ViewRect d = l.design();
+                check(d.x >= 0 && d.y >= 0 && d.x + d.w <= w && d.y + d.h <= h, at + ": the picture in the window");
+                check(std::abs(d.x - (w - d.x - d.w)) <= 1 && std::abs(d.y - (h - d.y - d.h)) <= 1, at + ": centred");
+                check(std::abs(d.w * 3 - d.h * 4) <= 4, at + ": 4:3");
+                for (const int x : {0, w / 2, w - 1})
+                    for (const int y : {0, h / 2, h - 1}) {
+                        // Left of the picture is the border, right of it too: nothing wraps into it or past it.
+                        const int sx = l.scene_x(x), sy = l.scene_y(y);
+                        check((x < d.x) == (sx < 0) && (x >= d.x + d.w) == (sx >= kScreenWidth), at + ": scene x");
+                        check((y < d.y) == (sy < 0) && (y >= d.y + d.h) == (sy >= kScreenHeight), at + ": scene y");
+                        check(l.ui_x(x) >= 0 && l.ui_x(x) <= l.ui_width && l.ui_y(y) >= 0 && l.ui_y(y) <= l.ui_height,
+                              at + ": interface");
+                    }
+            }
+    }
+}
