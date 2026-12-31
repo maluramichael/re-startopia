@@ -245,6 +245,9 @@ private:
     std::string rule_text(const std::string& key) const;
     const Control* find(const std::vector<Control>& list, int x, int y) const;
     Sound act(Id id, int row);
+    Sound confirm();  // Yes
+    void go_forward();
+    void go_back();
     void add_profile();
     void save_profiles() const;
     // What the names of the saved games' files begin with. Empty: nothing is kept.

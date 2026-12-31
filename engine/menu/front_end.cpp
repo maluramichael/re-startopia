@@ -471,6 +471,77 @@ Sound FrontEnd::release(int x, int y) {
     return sound;
 }
 
+Sound FrontEnd::confirm() {
+    if (screen_ == Screen::kPauseQuitMission || screen_ == Screen::kPauseQuitGame) {
+        choice_ = screen_ == Screen::kPauseQuitGame ? PauseChoice::kQuitGame : PauseChoice::kQuitMission;
+        return Sound::kForward;
+    }
+    if (screen_ == Screen::kQuit) {
+        quit_ = true;
+        return Sound::kForward;
+    }
+    if (screen_ == Screen::kOverwriteSave) {
+        if (const SaveSlot* found = slot(typed_)) {
+            chosen_ = found->file;
+            choice_ = PauseChoice::kSave;
+        }
+        screen_ = Screen::kSave;
+        return Sound::kForward;
+    }
+    if (screen_ == Screen::kDeleteSave) {
+        if (const SaveSlot* found = slot(typed_)) std::remove(found->file.c_str());
+        typed_.clear();
+        screen_ = Screen::kSave;
+        return Sound::kForward;
+    }
+    // Its saved games go with it: a new profile of that name starts anew.
+    if (const std::string base = save_base(profiles_[selected_profile_]); !base.empty())
+        for (const auto& saved : saved_files(base, "")) std::remove(saved.second.c_str());
+    open_.erase(profiles_[selected_profile_]);
+    profiles_.erase(profiles_.begin() + selected_profile_);
+    selected_profile_ = -1;
+    save_profiles();
+    screen_ = Screen::kProfile;
+    return Sound::kForward;
+}
+
+void FrontEnd::go_forward() {
+    if (screen_ == Screen::kSandbox) {
+        from_save_ = false;
+        started_ = kSandboxMission;
+    } else if (screen_ == Screen::kProfile) {
+        current_ = profiles_[selected_profile_];
+        screen_ = Screen::kMain;
+    } else if (screen_ == Screen::kSave) {
+        save_as();
+    } else if (screen_ == Screen::kLoad) {
+        chosen_ = slots_.at(static_cast<size_t>(selected_save_)).file;
+        if (paused_) {
+            choice_ = PauseChoice::kLoad;
+        } else {
+            from_save_ = true;
+            started_ = 0;
+        }
+    } else {
+        from_save_ = false;
+        started_ = missions()[selected_mission_].folder;
+    }
+}
+
+void FrontEnd::go_back() {
+    if (screen_ == Screen::kPause)
+        choice_ = PauseChoice::kResume;
+    else if (paused_)
+        screen_ = Screen::kPause;
+    else if (screen_ == Screen::kProfile)
+        quit_ = true;
+    else
+        screen_ = screen_ == Screen::kMissions || screen_ == Screen::kLoad || screen_ == Screen::kDisplay ||
+                          screen_ == Screen::kSandbox
+                      ? Screen::kMain
+                      : Screen::kProfile;
+}
+
 Sound FrontEnd::act(Id id, int row) {
     if (open_list_ >= 0 && id != Id::kEntry) {  // a click beside the list only closes it
         open_list_ = -1;
@@ -498,37 +569,7 @@ Sound FrontEnd::act(Id id, int row) {
             screen_ = Screen::kProfile;
             return Sound::kBack;
         case Id::kYes:
-            if (screen_ == Screen::kPauseQuitMission || screen_ == Screen::kPauseQuitGame) {
-                choice_ = screen_ == Screen::kPauseQuitGame ? PauseChoice::kQuitGame : PauseChoice::kQuitMission;
-                return Sound::kForward;
-            }
-            if (screen_ == Screen::kQuit) {
-                quit_ = true;
-                return Sound::kForward;
-            }
-            if (screen_ == Screen::kOverwriteSave) {
-                if (const SaveSlot* found = slot(typed_)) {
-                    chosen_ = found->file;
-                    choice_ = PauseChoice::kSave;
-                }
-                screen_ = Screen::kSave;
-                return Sound::kForward;
-            }
-            if (screen_ == Screen::kDeleteSave) {
-                if (const SaveSlot* found = slot(typed_)) std::remove(found->file.c_str());
-                typed_.clear();
-                screen_ = Screen::kSave;
-                return Sound::kForward;
-            }
-            // Its saved games go with it: a new profile of that name starts anew.
-            if (const std::string base = save_base(profiles_[selected_profile_]); !base.empty())
-                for (const auto& saved : saved_files(base, "")) std::remove(saved.second.c_str());
-            open_.erase(profiles_[selected_profile_]);
-            profiles_.erase(profiles_.begin() + selected_profile_);
-            selected_profile_ = -1;
-            save_profiles();
-            screen_ = Screen::kProfile;
-            return Sound::kForward;
+            return confirm();
         case Id::kNo:
             if (screen_ == Screen::kDeleteSave || screen_ == Screen::kOverwriteSave) {
                 typed_.clear();
@@ -538,39 +579,10 @@ Sound FrontEnd::act(Id id, int row) {
             }
             return Sound::kBack;
         case Id::kForward:
-            if (screen_ == Screen::kSandbox) {
-                from_save_ = false;
-                started_ = kSandboxMission;
-            } else if (screen_ == Screen::kProfile) {
-                current_ = profiles_[selected_profile_];
-                screen_ = Screen::kMain;
-            } else if (screen_ == Screen::kSave) {
-                save_as();
-            } else if (screen_ == Screen::kLoad) {
-                chosen_ = slots_.at(static_cast<size_t>(selected_save_)).file;
-                if (paused_) {
-                    choice_ = PauseChoice::kLoad;
-                } else {
-                    from_save_ = true;
-                    started_ = 0;
-                }
-            } else {
-                from_save_ = false;
-                started_ = missions()[selected_mission_].folder;
-            }
+            go_forward();
             return Sound::kForward;
         case Id::kBack:
-            if (screen_ == Screen::kPause)
-                choice_ = PauseChoice::kResume;
-            else if (paused_)
-                screen_ = Screen::kPause;
-            else if (screen_ == Screen::kProfile)
-                quit_ = true;
-            else
-                screen_ = screen_ == Screen::kMissions || screen_ == Screen::kLoad || screen_ == Screen::kDisplay ||
-                                  screen_ == Screen::kSandbox
-                              ? Screen::kMain
-                              : Screen::kProfile;
+            go_back();
             return Sound::kBack;
         case Id::kPlayMissions:
             selected_mission_ = -1;
