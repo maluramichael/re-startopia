@@ -238,56 +238,65 @@ bool World::stones_moving() const {
 
 // Visitors pray, penitents kneel and monks work: a round of somebody in the temple.
 void World::worship(Peep& p) {
-    const Room& temple = rooms_[static_cast<size_t>(p.target)];
     const bool walking = temple_walks(p);
     if (walking) ++p.stride;
     if (p.act == Peep::kLeaves) {
         if (!temple_walks(p)) p.job = Peep::Job::kIdle, p.place = -1, p.act = Peep::kVisits, p.stride = 0;
         return;
     }
-    const std::array<int, 2> middle = temple_spot(temple, 0, 0);
-    const auto somewhere = [&](int least, int wide) {
-        const int angle = dice_.next() % 1024, radius = least + dice_.next() % wide;
-        return temple_spot(temple, static_cast<float>(angle), radius);
-    };
     if (p.act == Peep::kKneels) {
         // They stay while they are twelve and the stones are (0x47B940).
         if (!stones_ready() && temple_.state < 2) return leave_temple(p);
-        if (!walking) turn_to(p, middle);
+        if (!walking) turn_to(p, temple_spot(rooms_[static_cast<size_t>(p.target)], 0, 0));
         return;
     }
-    if (p.act == Peep::kVisits) {
-        if (p.place == kBlessed) {
-            if (--p.busy > 0) return;
-            // Who gave it: no monk, no blessing.
-            if (const Peep* monk = peep(p.charge)) bless(p, *monk);
-            return leave_temple(p);
-        }
-        if (p.place == kAwaits) {
-            if (std::none_of(peeps_.begin(), peeps_.end(),
-                             [&](const Peep& o) { return temple_works(o) && o.charge == p.number; }))
-                p.place = 2;  // the monk did not come
-            return;
-        }
-        if (walking) return;
-        switch (p.place % 3) {
-            case 0:
-                step_to(p, somewhere(300, 600));
-                ++p.place;
-                break;
-            case 1:
-                turn_to(p, middle);
-                ++p.place;
-                break;
-            default:
-                if (dice_.next() % 256 == 0 && ++p.place >= 12) leave_temple(p);
-        }
-        return;
-    }
+    if (p.act == Peep::kVisits) return pray(p, walking);
     // A monk. He looks after himself first.
     if (!temple_works(p)) return leave_temple(p);
     if (p.act == Peep::kWanders && called_away(p)) return leave_temple(p);
     if (walking) return;
+    serve_temple(p);
+}
+
+// A spot somewhere around the middle of the temple, least to least + wide from it.
+std::array<int, 2> World::temple_somewhere(const Room& temple, int least, int wide) {
+    const int angle = dice_.next() % 1024, radius = least + dice_.next() % wide;
+    return temple_spot(temple, static_cast<float>(angle), radius);
+}
+
+// A visitor walks about, looks at the middle and waits for a monk to bless it.
+void World::pray(Peep& p, bool walking) {
+    const Room& temple = rooms_[static_cast<size_t>(p.target)];
+    if (p.place == kBlessed) {
+        if (--p.busy > 0) return;
+        // Who gave it: no monk, no blessing.
+        if (const Peep* monk = peep(p.charge)) bless(p, *monk);
+        return leave_temple(p);
+    }
+    if (p.place == kAwaits) {
+        if (std::none_of(peeps_.begin(), peeps_.end(),
+                         [&](const Peep& o) { return temple_works(o) && o.charge == p.number; }))
+            p.place = 2;  // the monk did not come
+        return;
+    }
+    if (walking) return;
+    switch (p.place % 3) {
+        case 0:
+            step_to(p, temple_somewhere(temple, 300, 600));
+            ++p.place;
+            break;
+        case 1:
+            turn_to(p, temple_spot(temple, 0, 0));
+            ++p.place;
+            break;
+        default:
+            if (dice_.next() % 256 == 0 && ++p.place >= 12) leave_temple(p);
+    }
+}
+
+// A round of a monk that stands in the temple.
+void World::serve_temple(Peep& p) {
+    const Room& temple = rooms_[static_cast<size_t>(p.target)];
     const auto peep_of = [&](int number) {
         for (Peep& o : peeps_)
             if (o.number == number && o.job == Peep::Job::kUse && o.act == Peep::kVisits && o.target == p.target)
@@ -295,41 +304,8 @@ void World::worship(Peep& p) {
         return static_cast<Peep*>(nullptr);
     };
     switch (p.act) {
-        case Peep::kWanders: {
-            for (Peep& o : peeps_) {
-                if (o.job != Peep::Job::kUse || o.act != Peep::kVisits || o.target != p.target || temple_walks(o) ||
-                    o.place >= kAwaits || o.place % 3 != 2)
-                    continue;
-                o.place = kAwaits;
-                p.charge = o.number;
-                p.act = Peep::kComes;
-                step_to(p, {o.spot[2] + 200, o.spot[3]});
-                return;
-            }
-            const int monks = std::min(temple_monks(), kMonksOnDuty);
-            int there = 0, taken = temple_.stones;
-            for (int i = 0; i < kTempleStones; ++i) there += (temple_.stones & ~temple_.removing) >> i & 1;
-            for (const Peep& o : peeps_)
-                if ((o.act == Peep::kFetches || o.act == Peep::kPuts) && o.job == Peep::Job::kUse)
-                    taken |= 1 << o.place, ++there;
-            if (there < monks && taken != kAllStones) {
-                int stone = dice_.next() % kTempleStones;
-                while (taken >> stone & 1) stone = (stone + 1) % kTempleStones;
-                p.place = stone;
-                p.act = Peep::kFetches;
-                step_to(p, temple_spot(temple, temple_stone_angle(stone), kStoneRadius - 200));
-                return;
-            }
-            if (temple_.state == 1) {
-                p.act = Peep::kPraises;
-                turn_to(p, middle);
-                return;
-            }
-            if (--p.busy > 0) return;
-            step_to(p, somewhere(900, 300));
-            p.busy = 2 * kRoundsPerSecond;
-            return;
-        }
+        case Peep::kWanders:
+            return find_temple_work(p);
         case Peep::kComes:
             if (const Peep* o = peep_of(p.charge)) turn_to(p, {o->spot[2], o->spot[3]});
             p.act = Peep::kBlesses, p.busy = 0;
@@ -360,6 +336,43 @@ void World::worship(Peep& p) {
             if (temple_.state == 1) return;
     }
     p.act = Peep::kWanders, p.busy = 0, p.charge = 0, p.place = 0;
+}
+
+// A monk with nothing in hand: a visitor to bless, a stone to set, the ritual, or a walk.
+void World::find_temple_work(Peep& p) {
+    const Room& temple = rooms_[static_cast<size_t>(p.target)];
+    for (Peep& o : peeps_) {
+        if (o.job != Peep::Job::kUse || o.act != Peep::kVisits || o.target != p.target || temple_walks(o) ||
+            o.place >= kAwaits || o.place % 3 != 2)
+            continue;
+        o.place = kAwaits;
+        p.charge = o.number;
+        p.act = Peep::kComes;
+        step_to(p, {o.spot[2] + 200, o.spot[3]});
+        return;
+    }
+    const int monks = std::min(temple_monks(), kMonksOnDuty);
+    int there = 0, taken = temple_.stones;
+    for (int i = 0; i < kTempleStones; ++i) there += (temple_.stones & ~temple_.removing) >> i & 1;
+    for (const Peep& o : peeps_)
+        if ((o.act == Peep::kFetches || o.act == Peep::kPuts) && o.job == Peep::Job::kUse)
+            taken |= 1 << o.place, ++there;
+    if (there < monks && taken != kAllStones) {
+        int stone = dice_.next() % kTempleStones;
+        while (taken >> stone & 1) stone = (stone + 1) % kTempleStones;
+        p.place = stone;
+        p.act = Peep::kFetches;
+        step_to(p, temple_spot(temple, temple_stone_angle(stone), kStoneRadius - 200));
+        return;
+    }
+    if (temple_.state == 1) {
+        p.act = Peep::kPraises;
+        turn_to(p, temple_spot(temple, 0, 0));
+        return;
+    }
+    if (--p.busy > 0) return;
+    step_to(p, temple_somewhere(temple, 900, 300));
+    p.busy = 2 * kRoundsPerSecond;
 }
 
 // What a blessing does, and whom it wins for Zedem (the exe, 0x47CB20 and 0x41F320). A criminal monk wins nobody;

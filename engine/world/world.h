@@ -1123,6 +1123,10 @@ private:
     void enter_temple(Peep& p);
     void leave_temple(Peep& p);
     void worship(Peep& p);
+    std::array<int, 2> temple_somewhere(const Room& temple, int least, int wide);
+    void pray(Peep& p, bool walking);
+    void serve_temple(Peep& p);
+    void find_temple_work(Peep& p);
     void bless(Peep& p, const Peep& monk);
     void tend_temple();
     Temple temple_;
