@@ -71,7 +71,7 @@ struct StationPlay {
     // Sound files below the game folder that are due: speech, chimes.
     std::vector<std::string> take_sounds();
     // What a round that has just passed makes felt and heard; run() calls it after each.
-    void feel_round() { feel_quake(), hear_meteors(); }
+    void feel_round() { feel_quake(), hear_meteors(), hear_holosuites(); }
     // How loud the loop of a quake and that of falling meteors are now, 0: not at all.
     float quake_volume() const { return exterior ? 0 : shake_.strength() / 255; }
     float meteor_volume() const { return on_bio_deck() && !world.rocks(deck, 0).empty() ? 1.0f : 0; }
@@ -81,6 +81,14 @@ struct StationPlay {
     float shutter_volume() const { return !exterior && world.shutters_moving(deck) ? 1.0f : 0; }
     // The loop of the working rooms of that type on the deck in view, as loud as the nearest is.
     float room_loop_volume(const std::string& type) const;
+
+    // The film that runs in the nearest HoloSuite of the deck in view, its file below the game folder's sfx, and how
+    // loud it is. Empty: none.
+    struct Film {
+        std::string file;
+        float volume = 0;
+    };
+    Film film() const;
 
     // Pauses, and goes on again. The mission's clock stands still meanwhile and the station takes no input: the pause
     // menu (menu/front_end) lies over it.
@@ -182,6 +190,7 @@ private:
     Camera shown_;   // the camera of the last picture
     CameraShake shake_;
     void hear_meteors();
+    void hear_holosuites();
     std::vector<std::string> sounds_;
     bool looking_ = false;
     bool left_down_ = false, right_down_ = false;  // the mouse buttons, for the brush: both smooth the land

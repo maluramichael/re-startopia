@@ -15,6 +15,7 @@
 #include "world/class_data.h"
 #include "world/disco.h"
 #include "world/floor.h"
+#include "world/holosuite.h"
 #include "world/land.h"
 #include "world/mission.h"
 #include "world/war.h"
@@ -196,6 +197,7 @@ struct Room {
     bool playing = false;
     int switched = -1000, played = 0;
     DiscoShow disco;  // disco only
+    HoloShow holo;    // HoloSuite only
     // Security Column: the number of the peep it has its eye on, 0: none, the round it came out or went back, the round
     // of its last shot.
     int watches = 0, roused = -1000, fired = -1000;
@@ -1055,6 +1057,9 @@ private:
     void take_place(Peep& p);
     bool watching(const Peep& p) const;  // stands before the window, and that is open
     void gaze(Peep& p);
+    // holosuite.cpp
+    void run_holosuite(size_t room);  // a round of its door and its show
+    void watch_show(Peep& p);         // and of its guest
     // bar.cpp
     enum class Seat { kAny, kTable, kCounter };
     std::array<float, 2> bar_position(const Peep& p) const;  // its seat, or the door on the way out

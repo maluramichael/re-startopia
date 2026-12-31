@@ -710,7 +710,8 @@ std::vector<Product> World::products() const {
           "workshop",   "cargo_bay",       "hotel_one",       "hotel_two",      "hotel_three", "shop_general",
           "shop_music", "love_nest",       "charger",         "collector_node", "collector",   "port",
           "recycler",   "laboratory",      "securitycontrol", "brig",           "gunner",      "plaza_bench",
-          "plaza_lamp", "viewing_gallery", "rough_bar",       "cocktail_bar",   "beer_bar",    "disco"})
+          "plaza_lamp", "viewing_gallery", "rough_bar",       "cocktail_bar",   "beer_bar",    "disco",
+          "holosuite"})
         if (knows("@" + tech_name(room))) out.push_back({"hard_plan_crate", room, 0});
     for (const char* piece : {"lab_bench", "workstation", "microscope", "health_charts", "dispenser", "medi_bed",
                               "bunk", "love_chair", "litter_bin", "rough_bar_bar", "rough_bar_table",
@@ -896,6 +897,8 @@ void World::step() {
         if (room.at.type == "vendor" && room.working()) stock(room);
     for (Room& room : rooms_)
         if (room.at.type == "disco") play_disco(room);
+    for (size_t i = 0; i < rooms_.size(); ++i)
+        if (rooms_[i].at.type == "holosuite") run_holosuite(i);
     end_auctions();
     arrive();
     tend_temple();

@@ -178,6 +178,7 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
     room_parts(parts_->lavotron, "refresh/", "refresh.SSM", parts_->lavotron_pictures);
     room_parts(parts_->temple, "temple/", "temple.SSM", parts_->temple_pictures);
     room_parts(parts_->gallery, "gallery/", "gallery.SSM", parts_->gallery_pictures);
+    room_parts(parts_->holo, "holo/", "holo.SSM", parts_->holo_pictures);
     // The model's plane of stars has no picture: here a fixed sprinkle of them. ponytail: the original draws it so
     // that they seem endlessly far.
     Image& stars = parts_->textures["stars"] = Image(256, 256);
@@ -318,6 +319,10 @@ void StationScene::dance(std::vector<DiscoPose> discos) {
     parts_->discos = std::move(discos);
 }
 
+void StationScene::project(std::vector<HoloPose> holosuites) {
+    parts_->shows = std::move(holosuites);
+}
+
 void StationScene::occupy(std::vector<Occupancy> rooms) {
     parts_->occupied = std::move(rooms);
 }
@@ -360,6 +365,7 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
     for (auto& list : parts->hotels) list.clear();
     parts->lavotrons.clear();
     parts->galleries.clear();
+    parts->holosuites.clear();
     parts->charts.clear();
     parts->doors.clear();
     parts->sites.clear();
@@ -573,6 +579,8 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
             parts->temples.push_back({room.x, room.y, static_cast<int>(parts->things.size()), at});
         if (built && room.type == "viewing_gallery")
             parts->galleries.push_back({room.x, room.y, static_cast<int>(parts->things.size()), at});
+        if (built && room.type == "holosuite")
+            parts->holosuites.push_back({room.x, room.y, static_cast<int>(parts->things.size()), at});
         if (built && (hotel_stars(room.type) || room.type == "lavotron"))
             (room.type == "lavotron" ? parts->lavotrons
                                      : parts->hotels[static_cast<size_t>(hotel_stars(room.type) - 1)])
@@ -915,6 +923,20 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
                 for (WorldCorner& c : posed[i].c) c.light = {1, 1, 1};  // no lamp dims a star
         }
     }
+    // The exe, 0x6196D0: the inner side of the windows goes before what is seen through them, the outer one after it.
+    const auto holo_part = [&](const Parts::Recycler& r, const char* name, float sunk) {
+        Transform at = r.at;
+        at.offset.z += sunk;
+        for (size_t m = 0; m < parts_->holo.meshes.size(); ++m)
+            if (parts_->holo.meshes[m].name == name)
+                room_part(parts_->holo.meshes[m], parts_->holo_pictures[m], at, r.thing);
+    };
+    for (const Parts::Recycler& r : parts_->holosuites) {
+        // assumption: the door sinks into the floor, by its height; the exe only says how far it goes.
+        constexpr float kDoorHeight = 286;
+        holo_part(r, "door", parts_->show_of(r).door * kDoorHeight);
+        holo_part(r, "windowinner", 0);
+    }
     // The exe, 0x627073.
     for (const Parts::Recycler& r : parts_->lavotrons) {
         const char* const lamp = parts_->occupancy_of(r).lit ? "refresh engaged" : "refresh vacant";
@@ -1069,6 +1091,9 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
                 load_texture(parts_->textures, parts_->data, parts_->data + "Cargo/", crate_skin(figure.crate));
             put(parts_->crate, {&skin}, {at.apply(kCarryAt), at.turn, kCarryScale}, "Stand", -1);
         }
+        if (figure.hologram >= 0)
+            hologram(posed, first, figure.hologram,
+                     load_glow(parts_->textures, parts_->data, parts_->data + "specialfx/", "hologrid.tga"));
         if (figure.disease && figure.strength > 0) {
             // Added to the skin and then lit, black in the picture is healthy (the exe, 0x64D430).
             const Image& rash = load_glow(parts_->textures, parts_->data, parts_->data + "disease/",
@@ -1260,6 +1285,12 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
     for (const DiscoPose& disco : parts_->discos)
         for (size_t i = 1; disco.playing && i < disco.at.size(); ++i)
             parts_->effects->spotlight(camera, disco.at[i], disco.spot[i], kSpots[i - 1], out);
+    // The dome's middle lies half a cell behind that of the room.
+    for (const Parts::Recycler& r : parts_->holosuites)
+        parts_->effects->holosuite(camera, parts_->show_of(r), r.at.apply({0, -128, 0}), out);
+    const size_t outside = posed.size();
+    for (const Parts::Recycler& r : parts_->holosuites) holo_part(r, "windowouter", 0);
+    for (size_t i = outside; i < posed.size(); ++i) add(posed[i]);
     for (const RangeRing& r : parts_->rings) parts_->effects->ring(camera, r, out);
     for (const SecurityPose::Shot& s : parts_->security.shots)
         parts_->effects->laser(camera, s.from, s.to, s.age, s.length, s.side, out);

@@ -15,6 +15,7 @@
 #include "world/disco.h"
 #include "world/effects.h"
 #include "world/floor.h"
+#include "world/holosuite.h"
 #include "world/mission.h"
 
 namespace startopia {
@@ -112,6 +113,7 @@ struct Figure {
     enum Ride { kLeavesUp, kLeavesDown, kArrivesUp, kArrivesDown };
     float suck = -1;
     Ride ride = kLeavesUp;
+    float hologram = -1;  // the round of the game for the guest of a running HoloSuite, below zero: it is solid
 };
 // The scuzzers, peeps and vermin of a deck, so far into the world's next round (0
 // to 1). Who is in the lavotron or a bunk is left out.
@@ -138,6 +140,21 @@ struct DiscoPose {
 };
 // Those of a deck, so far into the world's next round (0 to 1).
 std::vector<DiscoPose> discos(const World& world, float fraction, Deck deck = Deck::kSub);
+
+// A HoloSuite as it is drawn at one moment (station_holo.cpp).
+struct HoloPose {
+    struct Screen {
+        float angle, left;  // 2048 per turn, and the rounds it still lives
+        bool high;
+    };
+    int x = 0, y = 0;                         // of its room, by which it is found
+    float door = 0;                           // 0 shut to 1 open
+    HoloShow::State state = HoloShow::kFree;  // kFree: no light burns in it
+    float left = 0;                           // rounds of that state
+    std::vector<Screen> screens;
+};
+// Those of a deck, so far into the world's next round (0 to 1).
+std::vector<HoloPose> holosuites(const World& world, float fraction, Deck deck = Deck::kSub);
 
 // A tree, bush or water plant of the bio deck as it is drawn at one moment.
 struct PlantPose {
@@ -304,6 +321,7 @@ public:
     void occupy(std::vector<Occupancy> rooms);
     // The DJs and lights of the discos; none without it.
     void dance(std::vector<DiscoPose> discos);
+    void project(std::vector<HoloPose> holosuites);
     // The crates that move; place() is not given these.
     void unpack(std::vector<CratePose> crates);
     // Likewise the droids of the sick bays.

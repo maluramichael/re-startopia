@@ -36,6 +36,7 @@ add_library(startopia_engine STATIC
   world/floor.cpp
   world/land.cpp
   world/hand.cpp
+  world/holosuite.cpp
   world/hand_panels.cpp
   world/hand_plan.cpp
   world/hand_windows.cpp
@@ -61,6 +62,7 @@ add_library(startopia_engine STATIC
   world/sickbay.cpp
   world/station.cpp
   world/station_ghost.cpp
+  world/station_holo.cpp
   world/station_mesh.cpp
   world/station_poses.cpp
   world/station_rooms.cpp

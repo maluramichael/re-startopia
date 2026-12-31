@@ -82,6 +82,10 @@ struct StationScene::Parts {
     std::array<std::vector<Recycler>, 3> hotels;             // by their stars, and the rooms that show who is in
     std::vector<Recycler> lavotrons;
     std::vector<Recycler> galleries;
+    std::vector<Recycler> holosuites;
+    std::vector<HoloPose> shows;  // what goes on in them
+    Model holo;
+    std::vector<std::vector<const Image*>> holo_pictures;  // per mesh and submesh
     Model gallery;
     std::vector<std::vector<const Image*>> gallery_pictures;  // per mesh and submesh
     std::vector<Occupancy> occupied;
@@ -98,6 +102,11 @@ struct StationScene::Parts {
     Occupancy occupancy_of(const Recycler& r) const {
         for (const Occupancy& o : occupied)
             if (o.x == r.x && o.y == r.y) return o;
+        return {};
+    }
+    HoloPose show_of(const Recycler& r) const {
+        for (const HoloPose& p : shows)
+            if (p.x == r.x && p.y == r.y) return p;
         return {};
     }
     std::vector<HoldPose> sorting;
@@ -132,6 +141,9 @@ struct StationScene::Parts {
         return {};
     }
 };
+
+// Turns the figure whose triangles begin at first into a hologram.
+void hologram(std::vector<WorldTriangle>& posed, size_t first, float round, const Image& grid);
 
 // One colour, laid over the picture with so much of it.
 const Image& solid(std::map<std::string, Image>& textures, uint32_t colour, int alpha);

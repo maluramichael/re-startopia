@@ -27,6 +27,7 @@ constexpr const char* kRoomLoops[][2] = {{"beer_bar", "beer bar"},
                                          {"collector", "Collector"},
                                          {"collector_node", "Collector Node"},
                                          {"disco", "Disco"},
+                                         {"holosuite", "holosuite"},
                                          {"hotel_one", "one star hotel"},
                                          {"hotel_two", "two star hotel"},
                                          {"hotel_three", "three star hotel"},
@@ -47,7 +48,6 @@ constexpr const char* kRoomLoops[][2] = {{"beer_bar", "beer bar"},
                                          {"casino", "casino"},
                                          {"computer_shop", "Computer Shop"},
                                          {"curio_gift_shop", "Curio Gift Shop"},
-                                         {"holosuite", "holosuite"},
                                          {"orophux", "orophux"},
                                          {"slugpartment", "slugpartment"},
                                          {"sports_shop", "Sports Shop"}};
@@ -71,7 +71,8 @@ private:
     std::future<Audio> reading_;  // the track that comes next
     Soundscape::Track next_;
     std::map<std::string, Voice> ambient_;
-    Voice quake_, meteor_, temple_, stones_, shutters_;
+    Voice quake_, meteor_, temple_, stones_, shutters_, film_;
+    std::string film_file_;  // what film_ plays
     std::array<Voice, std::size(kRoomLoops)> room_loops_;
     std::map<std::string, Audio> read_;  // ambient sounds read so far
 };

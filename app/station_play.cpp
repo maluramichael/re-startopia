@@ -191,6 +191,7 @@ Frame StationPlay::view(double seconds, bool opening) {
         scene.plant(plant_poses(world, share));
         scene.shrine(world.temple());
         scene.unpack({}), scene.guard({}), scene.analyse({}), scene.treat({}), scene.range({}), scene.dance({});
+        scene.project({});
         scene.steam({}, 0);
         scene.sky(sky(world, share));
         std::vector<Figure> walking = figures(world, share, Deck::kBio);
@@ -216,6 +217,7 @@ Frame StationPlay::view(double seconds, bool opening) {
         std::vector<Figure> walking = figures(world, share, deck);
         std::vector<Occupancy> occupied = occupancies(world, share, deck);
         std::vector<DiscoPose> dancing = discos(world, share, deck);
+        std::vector<HoloPose> shows = holosuites(world, share, deck);
         std::vector<Rise> raised = rises(world, deck);
         SecurityPose guarded = security(world, share, deck);
         std::vector<CounterSteam> steams = counter_steams(world, deck);
@@ -223,6 +225,7 @@ Frame StationPlay::view(double seconds, bool opening) {
             add_figures(walking, b, share);
             const float along = static_cast<float>(b.shift) * kCellSize;
             for (Occupancy o : occupancies(*b.world, share, deck)) o.x += b.shift, occupied.push_back(o);
+            for (HoloPose h : holosuites(*b.world, share, deck)) h.x += b.shift, shows.push_back(std::move(h));
             for (Rise r : rises(*b.world, deck)) r.x += b.shift, raised.push_back(r);
             for (DiscoPose d : discos(*b.world, share, deck)) {
                 for (Vec3& at : d.at) at.x += along;
@@ -253,6 +256,7 @@ Frame StationPlay::view(double seconds, bool opening) {
                                           static_cast<float>(world.round()) + share});
         scene.occupy(std::move(occupied));
         scene.dance(std::move(dancing));
+        scene.project(std::move(shows));
         scene.raise(std::move(raised));
         scene.guard(std::move(guarded));
         scene.steam(std::move(steams), static_cast<float>(world.round()) + share);
@@ -383,6 +387,38 @@ void StationPlay::hear_meteors() {
     for (const Blast& b : world.blasts())
         if (b.meteor && b.round == world.round() && b.deck == deck && !exterior)
             sounds_.push_back("data/sfx/hi/sfx/explomulti2.TFA");
+}
+
+// The exe, 0x45E7B0 and 0x45EBC0: the door, and the show as it starts and ends. assumption: heard from half the volume
+// of the room's loop on, as these sounds have no volume of their own here.
+void StationPlay::hear_holosuites() {
+    for (const Room& room : world.rooms()) {
+        const HoloShow& show = room.holo;
+        if (room.at.type != "holosuite" || room.at.deck != deck || exterior) continue;
+        const int before = show.door - show.door_moved;
+        const char* const sound = show.state == HoloShow::kStarts && before == HoloShow::kDoorOpen && show.door_moved
+                                      ? "STARTUP"
+                                  : show.state == HoloShow::kEnds && show.timer == HoloShow::kEndRounds ? "SHUTDOWN"
+                                  : show.door_moved > 0 && before == 0                                  ? "OPENDOOR"
+                                  : show.door_moved < 0 && before == HoloShow::kDoorOpen                ? "CLOSEDOOR"
+                                                                                                        : nullptr;
+        if (sound &&
+            room_volume(camera, room.at.x + room.size.along / 2.0f, room.at.y + room.size.across / 2.0f) > 0.5f)
+            sounds_.push_back(std::string("data/sfx/hi/sfx/facilities/holosuite/") + sound + ".TFA");
+    }
+}
+
+StationPlay::Film StationPlay::film() const {
+    Film out;
+    for (const Room& room : world.rooms()) {
+        if (room.at.type != "holosuite" || room.at.deck != deck || exterior || room.holo.state != HoloShow::kRuns)
+            continue;
+        const float volume =
+            room_volume(camera, room.at.x + room.size.along / 2.0f, room.at.y + room.size.across / 2.0f);
+        if (volume > out.volume)
+            out = {std::string("hi/sfx/facilities/holosuite/") + holo_film(room.holo.film) + ".TFA", volume};
+    }
+    return out;
 }
 
 void StationPlay::run(Window& window) {

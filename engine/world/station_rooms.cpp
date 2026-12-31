@@ -66,6 +66,8 @@ const RoomModel& room_model(const std::string& type) {
         // One model holds all six shops, in the order of their numbers.
         {"shop_music", "shops/", "shops.SSM", {"shop01", "shop door01", "curb", "below"}},
         {"shop_general", "shops/", "shops.SSM", {"shop06", "shop door06", "curb", "below"}},
+        // Once built its door moves, and the windows go over what is seen through them: StationScene::view().
+        {"holosuite", "holo/", "holo.SSM", {}},
         {"plaza_bench", "plaza/", "bench.ssm", {}},
         {"plaza_lamp", "plaza/", "streetlamp.ssm", {}},
         {"litter_bin", "bin/", "bin.SSM", {}},
@@ -313,6 +315,7 @@ RigidRoom build_rigid(Builder& scene, const std::string& data, const RoomPlaceme
     if (hotel_stars(room.type) && room.stage >= kStageBuilt) only = {"hotel", "below"};
     if (room.type == "lavotron" && room.stage >= kStageBuilt)
         only = {"refresh door", "refresh", "refresh fan", "below"};
+    if (room.type == "holosuite" && room.stage >= kStageBuilt) only = {"holo", "below"};
     // Once built the gallery's shutters slide: view().
     if (room.type == "viewing_gallery" && room.stage >= kStageBuilt)
         only = {"gallery", "riser01", "riser02", "riser03", "below"};

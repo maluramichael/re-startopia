@@ -274,6 +274,28 @@ Not built: the droid's spinning in a wrecked bar, the sound of the beer bar's do
 
 Not built: a worn record does not sound slower or faster.
 
+### HoloSuite
+
+| Rule | Source |
+|---|---|
+| Room 18, entertainment deck, 6 x 6, researched with the technology `suites`; no hired worker | proven: room table of the exe, 0x45E740 |
+| One guest at a time. A bored one has the door opened (0.4 of it a round), walks to the middle and the door shuts behind it; the others queue | proven: 0x45E740, 0x45EBC0, 0x45EE60 |
+| The light builds up for 80 rounds, the show runs for 60, then the door opens (0.1 a round) and the guest leaves | proven: 0x45E7B0 |
+| It gets `MOOD_INC_HOLOSUITE` once, when the show is over, and pays when it is out | proven: 0x45EE60, moods file |
+| Without power the show breaks off at once, the door opens and the guest goes without paying | proven: 0x45E7B0, 0x45EE60 |
+| Which film runs, that is which sound, is drawn by the race of the guest: sirens like other ones than monks | proven: 0x45EFD0, 0x784A68 |
+| A guest that is beamed away or arrested ends the show, and the door shuts | assumption |
+
+| Looks and sound | Source |
+|---|---|
+| While the light builds up a disc goes up and down in the dome and leaves rings behind, four beams turn, then the rings fill to discs. During the show ten screens at most float around the guest, 12 rounds each; at the end the discs go out from the top down | proven: 0x6196D0, 0x45E7B0 |
+| Behind the shut door the guest is a hologram: `hologrid.tga` in shades from green to blue | proven: 0x60F740 |
+| How wide the grid lies on the guest, that all of this is added to the picture, and that the door sinks into the floor | assumption |
+| Sounds as the door opens and shuts, as the show starts and ends | proven: 0x45E7B0, 0x45EBC0 |
+| How far away they are heard | assumption |
+
+Not built: as the show starts the original plays the sound of the shutting door as well, here only the one of the start.
+
 ### Room loops
 
 | Rule | Source |

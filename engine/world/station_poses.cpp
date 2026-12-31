@@ -188,6 +188,24 @@ std::vector<PlantPose> plant_poses(const World& world, float fraction) {
     return out;
 }
 
+// Waits before the door of a HoloSuite, walks to the middle of the room and out again.
+static void into_show(const World& world, const Peep& p, float fraction, Figure& figure) {
+    const RoomPlacement& room = world.rooms()[static_cast<size_t>(p.target)].at;
+    const int way = std::max(1, world.walk_in(p));
+    float gone = 0;
+    if (p.busy > 0) gone = static_cast<float>(p.busy - 1) + fraction;
+    if (p.busy < 0) gone = -(static_cast<float>(p.busy) + fraction);
+    const float done = std::min(1.0f, gone / static_cast<float>(way));
+    const std::array<float, 2> to = world.inside(p);
+    std::array<float, 2> part{done, done};
+    // The door is in the middle of the front, between two cells: first sideways to it, then straight on.
+    part[room.quarter_turns & 1] = std::min(1.0f, done * 4);
+    figure.position = {(p.x + 0.5f + (to[0] - p.x - 0.5f) * part[0]) * kCellSize,
+                       (p.y + 0.5f + (to[1] - p.y - 0.5f) * part[1]) * kCellSize, 0};
+    figure.heading = ((p.busy < 0 ? 0 : 1024) + room.quarter_turns * 512) & 2047;
+    figure.take = p.busy && done < 1 ? "Walk" : "Stand";
+}
+
 std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
     std::vector<Figure> out;
     // Where it is between the cell it comes from and the one it walks to; true while under way.
@@ -303,7 +321,21 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
         Figure left;
         left.model = model_of(p.race), left.key = name_key(p.race), left.take = "Stand";
         leave(p, left);
-        if (p.deck != deck || hidden(world, p)) continue;
+        if (p.deck != deck) continue;
+        if (hidden(world, p)) {
+            // The guest of a HoloSuite shows as part of its show.
+            if (p.job != Peep::Job::kUse) continue;
+            const Room& room = world.rooms()[static_cast<size_t>(p.target)];
+            if (room.at.type != "holosuite" || !room.holo.glows()) continue;
+            const std::array<float, 2> at = world.inside(p);
+            Figure shown;
+            shown.model = model_of(p.race), shown.key = name_key(p.race), shown.take = "Stand";
+            shown.position = {at[0] * kCellSize, at[1] * kCellSize, 0};
+            shown.heading = (1024 + room.at.quarter_turns * 512) & 2047;
+            shown.hologram = static_cast<float>(world.round()) + fraction;
+            out.push_back(shown);
+            continue;
+        }
         Figure figure;
         const bool walking = stand(p, figure);
         figure.model = model_of(p.race);
@@ -353,6 +385,8 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
             in_bar(world, p, fraction, figure);
         } else if (room == "disco") {
             on_floor(world, p, fraction, figure);
+        } else if (room == "holosuite") {
+            into_show(world, p, fraction, figure);
         } else if (room == "securitycontrol" || room == "brig" || room == "love_nest" || room == "viewing_gallery") {
             // To its seat or into the cell, where it stays in sight until the door is shut, and out again.
             const std::array<float, 2> to = world.inside(p);

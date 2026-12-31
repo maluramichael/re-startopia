@@ -46,8 +46,12 @@ struct AnalyserPose {
     float found = 0;           // 0 to 1: how much of it has been found out
 };
 
+struct HoloPose;  // world/station.h
+
 class Effects {
 public:
+    // The light in a HoloSuite; foot: the middle of its dome on the floor (station_holo.cpp).
+    void holosuite(const Camera& camera, const HoloPose& pose, const Vec3& foot, std::vector<Triangle>& out) const;
     // A light of a disco: the spot it throws on the floor and the beam down to it.
     void spotlight(const Camera& camera, const Vec3& lamp, const Vec3& spot, const std::array<float, 3>& colour,
                    std::vector<Triangle>& out) const;
@@ -128,7 +132,7 @@ private:
 
     std::vector<Vec3> collectors_, nodes_;
     const Image *plasma_, *shine_, *bolt_, *beams_, *spark_, *dot_, *digits_, *flame_, *scan_, *glow_, *field_, *haze_,
-        *hum_, *blast_, *white_, *letters_, *words_, *smoke_, *fire_, *glare_, *solid_;
+        *hum_, *blast_, *white_, *letters_, *words_, *smoke_, *fire_, *glare_, *solid_, *clouds_, *screen_;
     // The colours of a spark, 0 to 1, by the rounds it has lived.
     static constexpr int kSparkLife = 28;
     std::array<std::array<float, 3>, kSparkLife> spark_colours_{};

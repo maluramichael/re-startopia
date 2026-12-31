@@ -251,6 +251,8 @@ Effects::Effects(const std::string& data, std::map<std::string, Image>& textures
     flame_ = &load_glow(textures, data, data + "specialfx/", "cloudcircular.tga");
     scan_ = &load_glow(textures, data, data + "specialfx/", "circular.tga");
     glow_ = &load_glow(textures, data, data, "glow.tga");
+    clouds_ = &load_glow(textures, data, data, "clouds.tga");
+    screen_ = &load_glow(textures, data, data + "specialfx/", "holoscreen.tga");
     field_ = &load_glow(textures, data, data + "prison/", "field01.tga");
     haze_ = &load_glow(textures, data, data + "prison/", "field02.tga");
     hum_ = &load_glow(textures, data, data + "prison/", "field03.tga");

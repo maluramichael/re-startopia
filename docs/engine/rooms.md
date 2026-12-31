@@ -52,3 +52,7 @@ Assumed: the disguise a spy arrives in. Missing: what was discovered in earlier 
 ## Disco
 
 `world/disco.cpp`: the record, the DJ and the lights (`World::play_disco`, state in `Room::disco`) and a guest's round (`World::dance`). The station draws a `DiscoPose` per disco, the lights and their spots come from `Effects::spotlight`. Rules in `docs/mechanik.md`, "Disco". Tests: `tests/disco_test.cpp`.
+
+## HoloSuite
+
+`world/holosuite.cpp`: door and show (`World::run_holosuite`, state in `Room::holo`) and a guest's round (`World::watch_show`, only `Peep::busy` counts it). `world/station_holo.cpp` draws it: a `HoloPose` per room, the light in the dome (`Effects::holosuite`) and the guest as a hologram (`Figure::hologram`). The outer side of the windows is drawn after the light, so that it lies over it. `StationPlay` hears the door and the show (`hear_holosuites`) and names the film (`film`). Rules in `docs/mechanik.md`, "HoloSuite". Tests: `tests/holosuite_test.cpp`; with `STARTOPIA_SHOTS` set they write pictures.

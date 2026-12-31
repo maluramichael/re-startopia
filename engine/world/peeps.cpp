@@ -28,6 +28,7 @@ constexpr Service kServices[] = {
     {"shop_music", kFun, "CUTOFF_BORED", "MOOD_INC_SHOPPING_MUSIC"},
     {"love_nest", kLove, "CUTOFF_HORNY", "MOOD_INC_LOVING"},
     {"disco", kFun, "CUTOFF_BORED", "MOOD_INC_DANCING"},
+    {"holosuite", kFun, "CUTOFF_BORED", "MOOD_INC_HOLOSUITE"},
     // Drinking is fun; by the missions' rows it takes nourishment rather than gives it.
     {"rough_bar", kFun, "CUTOFF_BORED", "MOOD_INC_ROUGH_BAR"},
     {"cocktail_bar", kFun, "CUTOFF_BORED", "MOOD_INC_COCKTAIL_BAR"},
@@ -63,7 +64,8 @@ bool shop(const std::string& room) {
 
 // These are gone into, the dine-o-mat is used from in front of it.
 bool enters(const Room& room) {
-    return room.at.type == "lavotron" || room.at.type == "berth" || hotel_stars(room.at.type) || shop(room.at.type);
+    return room.at.type == "lavotron" || room.at.type == "berth" || hotel_stars(room.at.type) || shop(room.at.type) ||
+           room.at.type == "holosuite";
 }
 
 bool siren(const Peep& p) {
@@ -131,6 +133,7 @@ bool hidden(const World& world, const Peep& p) {
     if (p.job != Peep::Job::kUse) return false;
     const Room& room = world.rooms()[static_cast<size_t>(p.target)];
     if (hotel_stars(room.at.type)) return p.place >= 0;  // behind its window
+    if (room.at.type == "holosuite") return p.busy > 0 && room.holo.shut();
     return enters(room) && p.busy >= world.walk_in(p);
 }
 
@@ -558,7 +561,7 @@ void World::feel(Peep& p) {
         if (workplace(room) || room == "satcom" || room == "securitycontrol" || room == "laboratory" ||
             (room == "sick_bay" && !p.patient && at_piece(p.target, p.place, true)))
             change(p, data_.mood("MOOD_INC_WORK", p.race));
-        // The machine and the shop pay out at the end, the Siren of a love nest works.
+        // The machine, the shop and the HoloSuite pay out at the end, the Siren of a love nest works.
         if (room == "love_nest" && p.resident && siren(p))
             change(p, data_.mood("MOOD_INC_WORK", p.race));
         else if (bar_room(room)) {
@@ -569,7 +572,8 @@ void World::feel(Peep& p) {
             }
         } else if (room == "disco") {
             feel_dancing(p);
-        } else if (used && used->need != kNourishment && !shop(room) && (room != "viewing_gallery" || watching(p))) {
+        } else if (used && used->need != kNourishment && !shop(room) && room != "holosuite" &&
+                   (room != "viewing_gallery" || watching(p))) {
             change(p, data_.mood(used->mood, p.race));
         }
     }
@@ -1107,6 +1111,10 @@ bool World::run(Peep& p) {
         gaze(p);
         return true;
     }
+    if (p.job == Peep::Job::kUse && rooms_[static_cast<size_t>(p.target)].at.type == "holosuite") {
+        watch_show(p);
+        return true;
+    }
     if (p.job == Peep::Job::kUse) {
         const Room& room = rooms_[static_cast<size_t>(p.target)];
         const Service& used = *service(room.at.type);
@@ -1345,10 +1353,10 @@ bool World::run(Peep& p) {
     if (p.since < 0) p.since = round_;
     if (!room_scalable(room.at.type)) face(p, room);
     if (spot > 0 || users >= places_of(room)) return true;
-    // A customer of a shop or the dine-o-mat pays when it has what it came for, that of a gallery, a bar or a disco
-    // when it goes.
-    if (!p.resident && !shop(room.at.type) && room.at.type != "vendor" && !gallery && !bar && !disco)
-        pay(p, room, visit_price(room));
+    // A customer of a shop or the dine-o-mat pays when it has what it came for, that of a gallery, a bar, a disco or a
+    // HoloSuite when it goes.
+    const bool later = gallery || bar || disco || room.at.type == "holosuite";
+    if (!p.resident && !shop(room.at.type) && room.at.type != "vendor" && !later) pay(p, room, visit_price(room));
     if (shop(room.at.type)) {
         if (!room.units) {  // the shelves are filled again (the exe, 0x476080)
             const bool music = room.at.type == "shop_music";
