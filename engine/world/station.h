@@ -156,6 +156,17 @@ struct HoloPose {
 // Those of a deck, so far into the world's next round (0 to 1).
 std::vector<HoloPose> holosuites(const World& world, float fraction, Deck deck = Deck::kSub);
 
+// The creature of an Orophux as it is drawn at one moment (station_orophux.cpp).
+struct OrophuxPose {
+    int x = 0, y = 0;  // of its room, by which it is found
+    const char* take = "stand";
+    float done = 0;                 // 0 to 1 through it
+    float turn = 0;                 // from how the room is turned, 2048 per turn
+    float lean = 0, direction = 0;  // of a worn one, in radians
+};
+// Those of a deck, so far into the world's next round (0 to 1).
+std::vector<OrophuxPose> orophuxes(const World& world, float fraction, Deck deck = Deck::kSub);
+
 // A tree, bush or water plant of the bio deck as it is drawn at one moment.
 struct PlantPose {
     Vec3 at;               // grid coordinates, on the land
@@ -322,6 +333,7 @@ public:
     // The DJs and lights of the discos; none without it.
     void dance(std::vector<DiscoPose> discos);
     void project(std::vector<HoloPose> holosuites);
+    void rouse(std::vector<OrophuxPose> orophuxes);
     // The crates that move; place() is not given these.
     void unpack(std::vector<CratePose> crates);
     // Likewise the droids of the sick bays.

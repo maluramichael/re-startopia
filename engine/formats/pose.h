@@ -36,6 +36,10 @@ Moment take_moment(const Animation& a, const std::string& take, double frame);
 // One transform per joint: bind pose to the pose of that moment. Throws if the model has no such frame.
 std::vector<Affine> pose(const Animation& a, const Moment& at);
 
+// Leans a joint and all that hangs on it over by an angle, in radians around where the joint is, towards a direction:
+// 0 is +y of the points, a quarter turn +x. Throws if there is no such joint.
+void lean(const Animation& a, std::vector<Affine>& pose, const std::string& joint, float angle, float direction);
+
 // A point of the mesh, or a normal at it, moved by the joints that carry that point.
 Vec3 skin_point(const Mesh& mesh, const std::vector<Affine>& joints, uint32_t point);
 Vec3 skin_normal(const Mesh& mesh, const std::vector<Affine>& joints, uint32_t point, const Vec3& normal);

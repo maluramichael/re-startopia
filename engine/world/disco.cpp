@@ -191,14 +191,16 @@ void World::dance(Peep& p) {
 // Once a second. A worn floor does less good: between the two rows by how worn it is (the exe, 0x4BDE10).
 void World::feel_dancing(Peep& p) {
     if (!dancing(p)) return;
-    const Room& room = rooms_[static_cast<size_t>(p.target)];
-    const std::vector<int>&sound = data_.mood("MOOD_INC_DANCING", p.race),
-          &broken = data_.mood("MOOD_INC_DANCING_DAMAGED", p.race);
+    change(p, worn_mood("MOOD_INC_DANCING", rooms_[static_cast<size_t>(p.target)], p.race));
+}
+
+std::vector<int> World::worn_mood(const std::string& name, const Room& room, const std::string& race) const {
+    const std::vector<int>&sound = data_.mood(name, race), &broken = data_.mood(name + "_DAMAGED", race);
     const float worn = static_cast<float>(room.wear) / kWearMost;
     std::vector<int> by(std::min(sound.size(), broken.size()));
     for (size_t i = 0; i < by.size(); ++i)
         by[i] = static_cast<int>(std::lround(sound[i] + (broken[i] - sound[i]) * worn));
-    change(p, by);
+    return by;
 }
 
 }  // namespace startopia

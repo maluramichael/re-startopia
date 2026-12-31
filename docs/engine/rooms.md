@@ -56,3 +56,7 @@ Assumed: the disguise a spy arrives in. Missing: what was discovered in earlier 
 ## HoloSuite
 
 `world/holosuite.cpp`: door and show (`World::run_holosuite`, state in `Room::holo`) and a guest's round (`World::watch_show`, only `Peep::busy` counts it). `world/station_holo.cpp` draws it: a `HoloPose` per room, the light in the dome (`Effects::holosuite`) and the guest as a hologram (`Figure::hologram`). The outer side of the windows is drawn after the light, so that it lies over it. `StationPlay` hears the door and the show (`hear_holosuites`) and names the film (`film`). Rules in `docs/mechanik.md`, "HoloSuite". Tests: `tests/holosuite_test.cpp`; with `STARTOPIA_SHOTS` set they write pictures.
+
+## Orophux
+
+`world/orophux.cpp`: the creature (`World::run_orophux`, state in `Room::orophux`) and a guest's round (`World::ride_orophux`; `Peep::act` says how far it is, `place` where it stands). The frames of the takes are in a table there, a test compares it with the model. `world/station_orophux.cpp` draws it, an `OrophuxPose` per room; `lean` in `formats/pose.cpp` bends a worn one. `StationPlay` hears the guests go up and down (`hear_orophuxes`) and names the loop (`tossing`). Rules in `docs/mechanik.md`, "Orophux". Tests: `tests/orophux_test.cpp`; with `STARTOPIA_SHOTS` set they write pictures.

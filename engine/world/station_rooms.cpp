@@ -68,6 +68,8 @@ const RoomModel& room_model(const std::string& type) {
         {"shop_general", "shops/", "shops.SSM", {"shop06", "shop door06", "curb", "below"}},
         // Once built its door moves, and the windows go over what is seen through them: StationScene::view().
         {"holosuite", "holo/", "holo.SSM", {}},
+        // Once built the creature moves in it: StationScene::view().
+        {"orophux", "orophux/", "orphuxenclosure.SSM", {}},
         {"plaza_bench", "plaza/", "bench.ssm", {}},
         {"plaza_lamp", "plaza/", "streetlamp.ssm", {}},
         {"litter_bin", "bin/", "bin.SSM", {}},

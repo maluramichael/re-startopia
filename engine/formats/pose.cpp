@@ -123,6 +123,27 @@ std::vector<Affine> pose(const Animation& a, const Moment& at) {
     return out;
 }
 
+void lean(const Animation& a, std::vector<Affine>& pose, const std::string& joint, float angle, float direction) {
+    const auto bent = std::find_if(a.joints.begin(), a.joints.end(), [&](const Joint& j) { return j.name == joint; });
+    if (bent == a.joints.end()) throw std::runtime_error("the model has no joint " + joint);
+    const int root = static_cast<int>(bent - a.joints.begin());
+    const std::array<float, 12>& bind = bent->matrix;
+    const Vec3 foot = apply(pose[static_cast<size_t>(root)], {bind[9], -bind[10], -bind[11]}, 1);
+    // Around the level axis across the direction; up is -z.
+    const float x = std::cos(direction), y = -std::sin(direction), c = std::cos(angle), s = std::sin(angle);
+    Affine turn{{{c + x * x * (1 - c), x * y * (1 - c), y * s, 0},
+                 {x * y * (1 - c), c + y * y * (1 - c), -x * s, 0},
+                 {-y * s, x * s, c, 0}}};
+    const Vec3 moved = apply(turn, foot, 1);
+    turn.m[0][3] = foot.x - moved.x, turn.m[1][3] = foot.y - moved.y, turn.m[2][3] = foot.z - moved.z;
+    for (size_t j = 0; j < a.joints.size(); ++j) {
+        int above = static_cast<int>(j);
+        for (size_t steps = 0; above >= 0 && above != root && steps < a.joints.size(); ++steps)
+            above = static_cast<size_t>(above) < a.joints.size() ? a.joints[static_cast<size_t>(above)].parent : -1;
+        if (above == root) pose[j] = multiply(turn, pose[j]);
+    }
+}
+
 Vec3 skin_point(const Mesh& mesh, const std::vector<Affine>& joints, uint32_t point) {
     Vec3 p{};
     for (const Weight& w : mesh.animation.weights[point]) {

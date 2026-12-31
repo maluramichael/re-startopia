@@ -1303,10 +1303,9 @@ RE_TEST_DATA(traders_furniture_plans_can_be_set_down) {
 // kNoRoom the engine does not have.
 RE_TEST_DATA(traders_room_plans_are_offered) {
     // The *_bar_bar ones are counters that a list writes as a room.
-    const std::set<std::string> kNoRoom{"army_surplus",  "beer_bar_bar",    "casino",        "cocktail_bar_bar",
-                                        "computer_shop", "curio_gift_shop", "fighting_pit",  "fountain",
-                                        "gyro",          "orophux",         "rough_bar_bar", "slugpartment",
-                                        "sports_shop"};
+    const std::set<std::string> kNoRoom{"army_surplus",  "beer_bar_bar",    "casino",       "cocktail_bar_bar",
+                                        "computer_shop", "curio_gift_shop", "fighting_pit", "fountain",
+                                        "gyro",          "rough_bar_bar",   "slugpartment", "sports_shop"};
     std::set<std::string> sold, unknown;
     for (const auto& entry : std::filesystem::recursive_directory_iterator(game_dir + "/app/missions")) {
         if (entry.path().extension() != ".csv" && entry.path().extension() != ".CSV") continue;

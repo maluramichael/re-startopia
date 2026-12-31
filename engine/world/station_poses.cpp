@@ -206,6 +206,21 @@ static void into_show(const World& world, const Peep& p, float fraction, Figure&
     figure.take = p.busy && done < 1 ? "Walk" : "Stand";
 }
 
+// To its place around an Orophux, where it looks at it, and out again.
+static void to_orophux(const World& world, const Peep& p, float fraction, Figure& figure) {
+    const Room& room = world.rooms()[static_cast<size_t>(p.target)];
+    const std::array<float, 2> from{p.x + 0.5f, p.y + 0.5f};
+    const float way = static_cast<float>(std::max(1, world.walk_in(p)));
+    const float done = std::min(1.0f, std::abs(static_cast<float>(p.busy) + fraction) / way);
+    const std::array<float, 2> at = orophux_way(room, from, p.place, done);
+    std::array<float, 2> looks{room.at.x + room.size.along / 2.0f, room.at.y + room.size.across / 2.0f};
+    if (p.busy < 0) looks = orophux_way(room, from, p.place, done - 0.02f);
+    if (p.busy >= 0 && done < 0.98f) looks = orophux_way(room, from, p.place, done + 0.02f);
+    figure.position = {at[0] * kCellSize, at[1] * kCellSize, 0};
+    figure.heading = static_cast<int>(std::lround(std::atan2(at[0] - looks[0], looks[1] - at[1]) * 1024 / kPi)) & 2047;
+    figure.take = done < 1 ? "Walk" : "Stand";
+}
+
 std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
     std::vector<Figure> out;
     // Where it is between the cell it comes from and the one it walks to; true while under way.
@@ -387,6 +402,8 @@ std::vector<Figure> figures(const World& world, float fraction, Deck deck) {
             on_floor(world, p, fraction, figure);
         } else if (room == "holosuite") {
             into_show(world, p, fraction, figure);
+        } else if (room == "orophux") {
+            to_orophux(world, p, fraction, figure);
         } else if (room == "securitycontrol" || room == "brig" || room == "love_nest" || room == "viewing_gallery") {
             // To its seat or into the cell, where it stays in sight until the door is shut, and out again.
             const std::array<float, 2> to = world.inside(p);

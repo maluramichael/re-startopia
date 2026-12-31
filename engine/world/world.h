@@ -18,6 +18,7 @@
 #include "world/holosuite.h"
 #include "world/land.h"
 #include "world/mission.h"
+#include "world/orophux.h"
 #include "world/war.h"
 
 namespace startopia {
@@ -198,6 +199,7 @@ struct Room {
     int switched = -1000, played = 0;
     DiscoShow disco;  // disco only
     HoloShow holo;    // HoloSuite only
+    Orophux orophux;  // Orophux only
     // Security Column: the number of the peep it has its eye on, 0: none, the round it came out or went back, the round
     // of its last shot.
     int watches = 0, roused = -1000, fired = -1000;
@@ -308,6 +310,8 @@ struct Peep : Talker {
     enum InBar { kBarSits, kBarOrders, kBarDrinks, kBarTalks, kBarAsleep, kBarLeaves };
     // What a guest of a disco is at (disco.cpp), in act.
     enum OnFloor { kDances, kGoesOff };
+    // How far the visit to an Orophux has got (orophux.cpp), in act.
+    enum WithOrophux { kWaitsBelow, kAboard, kHasRidden };
     // What somebody in the Star Temple is at (temple.cpp): a visitor, anybody on the way out, a monk, a penitent.
     enum Act { kVisits, kLeaves, kWanders, kComes, kBlesses, kFetches, kPuts, kPraises, kKneels };
     enum Spy { kNoSpy, kAssassin, kSaboteur };
@@ -1060,6 +1064,11 @@ private:
     // holosuite.cpp
     void run_holosuite(size_t room);  // a round of its door and its show
     void watch_show(Peep& p);         // and of its guest
+    // orophux.cpp
+    void run_orophux(size_t room);  // a round of the creature
+    void sway(Room& room) const;
+    void enter_orophux(Peep& p);
+    void ride_orophux(Peep& p);  // a round of a guest
     // bar.cpp
     enum class Seat { kAny, kTable, kCounter };
     std::array<float, 2> bar_position(const Peep& p) const;  // its seat, or the door on the way out
@@ -1077,6 +1086,8 @@ private:
     void enter_disco(Peep& p);
     void face_dancer(Peep& p);
     void dance(Peep& p);  // a round of a guest of a disco
+    // The row of that name for a race, on its way to the row "_DAMAGED" as far as the room is worn.
+    std::vector<int> worn_mood(const std::string& name, const Room& room, const std::string& race) const;
     void feel_dancing(Peep& p);
     // temple.cpp
     bool stones_ready() const;  // all twelve, and twelve penitents to kneel before them

@@ -296,6 +296,28 @@ Not built: a worn record does not sound slower or faster.
 
 Not built: as the show starts the original plays the sound of the shutting door as well, here only the one of the start.
 
+### Orophux
+
+| Rule | Source |
+|---|---|
+| Room 19, entertainment deck, 10 x 10, researched with the technology `alien_artifact`; no hired worker | proven: room table of the exe |
+| The creature grows once its room is built, by `OROPHUX_GROW_RATE` (0.01) a round, and serves nobody before | proven: 0x465580 |
+| Eight places on a circle three cells around the middle; a guest takes the first free one from another place each round on | proven: 0x4652E0, 0x465390 |
+| A guest asks to be picked up. The creature serves one wish after the other, first come first served; halfway through its take the guest is on board. Somebody who waits is idle (`MOOD_INC_IDLE`) | proven: 0x465A80, 0x466180 |
+| With somebody on board and nobody waiting it undulates in one of three ways, drawn anew each time. The first time feels `MOOD_INC_OROPHUXING`, on its way to the row `_DAMAGED` as far as the room is worn; then the guest asks to be put down, pays and goes | proven: 0x465580, 0x465B20, 0x466180 |
+| It rests while nobody is there | proven: 0x465580 |
+| `OROPHUX_PICK_TIME` and `OROPHUX_DROP_TIME` are registered and never read | proven: no reader in the exe |
+| Guests who are bored or look for love come | assumption: the original weighs every need the room raises |
+| Without power nobody waits any longer, who is on board is still put down; the creature itself does not ask for power (proven) | assumption |
+| A guest that is beamed away or arrested is forgotten | assumption |
+
+| Looks and sound | Source |
+|---|---|
+| It is turned towards the guest it serves; between two takes the model has one that leads over, but the one back from the first undulation has a misspelt name and is not played | proven: 0x465BE0, 0x5B9790, names in `orophux.SSM` |
+| From a wear of `OROPHUX_DAMAGE_DISPLAY` (10000) on it leans and circles, up to `OROPHUX_DAMAGE_MAX_AMP`, from `_MIN_FREQ` to `_MAX_FREQ` radians a round; it holds still while it reaches for somebody | proven: 0x465580, 0x626800 |
+| A sound as it takes a guest and as it lets go, and a loop for each undulation that swells and fades by a tenth a round | proven: 0x466180, 0x465580 |
+| The way of a guest around the circle, and how far away the sounds are heard | assumption |
+
 ### Room loops
 
 | Rule | Source |

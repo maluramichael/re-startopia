@@ -84,6 +84,10 @@ struct StationScene::Parts {
     std::vector<Recycler> galleries;
     std::vector<Recycler> holosuites;
     std::vector<HoloPose> shows;  // what goes on in them
+    std::vector<Recycler> orophuxes;
+    std::vector<OrophuxPose> creatures;
+    Model orophux;
+    std::vector<std::vector<const Image*>> orophux_pictures;  // per mesh and submesh
     Model holo;
     std::vector<std::vector<const Image*>> holo_pictures;  // per mesh and submesh
     Model gallery;
@@ -141,6 +145,10 @@ struct StationScene::Parts {
         return {};
     }
 };
+
+// The creature in the room placed at that transform.
+void draw_orophux(const Model& model, const std::vector<std::vector<const Image*>>& pictures, Transform room,
+                  const OrophuxPose& creature, const std::vector<Lamp>& lamps, std::vector<WorldTriangle>& out);
 
 // Turns the figure whose triangles begin at first into a hologram.
 void hologram(std::vector<WorldTriangle>& posed, size_t first, float round, const Image& grid);

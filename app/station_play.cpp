@@ -191,7 +191,7 @@ Frame StationPlay::view(double seconds, bool opening) {
         scene.plant(plant_poses(world, share));
         scene.shrine(world.temple());
         scene.unpack({}), scene.guard({}), scene.analyse({}), scene.treat({}), scene.range({}), scene.dance({});
-        scene.project({});
+        scene.project({}), scene.rouse({});
         scene.steam({}, 0);
         scene.sky(sky(world, share));
         std::vector<Figure> walking = figures(world, share, Deck::kBio);
@@ -218,6 +218,7 @@ Frame StationPlay::view(double seconds, bool opening) {
         std::vector<Occupancy> occupied = occupancies(world, share, deck);
         std::vector<DiscoPose> dancing = discos(world, share, deck);
         std::vector<HoloPose> shows = holosuites(world, share, deck);
+        std::vector<OrophuxPose> creatures = orophuxes(world, share, deck);
         std::vector<Rise> raised = rises(world, deck);
         SecurityPose guarded = security(world, share, deck);
         std::vector<CounterSteam> steams = counter_steams(world, deck);
@@ -226,6 +227,7 @@ Frame StationPlay::view(double seconds, bool opening) {
             const float along = static_cast<float>(b.shift) * kCellSize;
             for (Occupancy o : occupancies(*b.world, share, deck)) o.x += b.shift, occupied.push_back(o);
             for (HoloPose h : holosuites(*b.world, share, deck)) h.x += b.shift, shows.push_back(std::move(h));
+            for (OrophuxPose o : orophuxes(*b.world, share, deck)) o.x += b.shift, creatures.push_back(o);
             for (Rise r : rises(*b.world, deck)) r.x += b.shift, raised.push_back(r);
             for (DiscoPose d : discos(*b.world, share, deck)) {
                 for (Vec3& at : d.at) at.x += along;
@@ -257,6 +259,7 @@ Frame StationPlay::view(double seconds, bool opening) {
         scene.occupy(std::move(occupied));
         scene.dance(std::move(dancing));
         scene.project(std::move(shows));
+        scene.rouse(std::move(creatures));
         scene.raise(std::move(raised));
         scene.guard(std::move(guarded));
         scene.steam(std::move(steams), static_cast<float>(world.round()) + share);
@@ -406,6 +409,30 @@ void StationPlay::hear_holosuites() {
             room_volume(camera, room.at.x + room.size.along / 2.0f, room.at.y + room.size.across / 2.0f) > 0.5f)
             sounds_.push_back(std::string("data/sfx/hi/sfx/facilities/holosuite/") + sound + ".TFA");
     }
+}
+
+// The exe, 0x466180: as it takes a guest and as it lets go of it. assumption: heard as far as the HoloSuite's door.
+void StationPlay::hear_orophuxes() {
+    for (const Room& room : world.rooms()) {
+        if (room.at.type != "orophux" || room.at.deck != deck || exterior) continue;
+        if (room_volume(camera, room.at.x + room.size.along / 2.0f, room.at.y + room.size.across / 2.0f) <= 0.5f)
+            continue;
+        if (room.orophux.took == world.round()) sounds_.push_back("data/sfx/hi/sfx/facilities/orophux/suckup.TFA");
+        if (room.orophux.let_go == world.round()) sounds_.push_back("data/sfx/hi/sfx/facilities/orophux/spewout.TFA");
+    }
+}
+
+// The exe, 0x465580.
+StationPlay::Film StationPlay::tossing() const {
+    Film out;
+    for (const Room& room : world.rooms()) {
+        if (room.at.type != "orophux" || room.at.deck != deck || exterior || room.orophux.volume <= 0) continue;
+        const float volume = room.orophux.volume * room_volume(camera, room.at.x + room.size.along / 2.0f,
+                                                               room.at.y + room.size.across / 2.0f);
+        if (volume > out.volume)
+            out = {"hi/sfx/facilities/orophux/undulateloop" + std::to_string(room.orophux.loop) + ".TFA", volume};
+    }
+    return out;
 }
 
 StationPlay::Film StationPlay::film() const {
