@@ -37,12 +37,12 @@ Bring your own copy of the game, the engine does the rest.
 ## Status
 
 <!-- status:start -->
-**143 of 159 known features tested.** As of 31 Dec 2026, details in [docs/progress.md](docs/progress.md).
+**143 of 160 known features tested.** As of 31 Dec 2026, details in [docs/progress.md](docs/progress.md).
 
 <p align="center">
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="docs/progress-dark.svg">
-<img src="docs/progress.svg" alt="143 of 159 known features tested" width="100%">
+<img src="docs/progress.svg" alt="143 of 160 known features tested" width="100%">
 </picture>
 </p>
 <!-- status:end -->
