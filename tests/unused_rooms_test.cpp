@@ -2,6 +2,7 @@
 // cases hold the half of the proof that lies in the data.
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include <filesystem>
 #include <map>
 #include <set>
@@ -41,16 +42,14 @@ Missions missions_of(const std::string& game_dir) {
     return found;
 }
 
-// The names of the lists that "trader" commands call.
-std::set<std::string> called_lists(const std::string& script) {
-    std::set<std::string> names;
+// Adds the names of the lists that "trader" commands call.
+void add_called_lists(const std::string& script, std::set<std::string>& names) {
     std::istringstream lines(script);
     for (std::string line, command, name; std::getline(lines, line);) {
         std::istringstream words(line);
         if (words >> command >> name && command == "trader" && name.size() > 2)
             names.insert(name.substr(1, name.size() - 2));
     }
-    return names;
 }
 
 // Whether a list has a share in its stock, or one that is always there, for a plan or the technology of these rooms.
@@ -77,7 +76,7 @@ bool sells_unused(const std::string& list) {
 RE_TEST_DATA(no_trader_that_comes_sells_a_gyro_or_a_fighting_pit) {
     const Missions missions = missions_of(game_dir);
     std::set<std::string> called;
-    for (const auto& [path, script] : missions.scripts) called.merge(called_lists(script));
+    for (const auto& [path, script] : missions.scripts) add_called_lists(script, called);
     check(called.count("arona0001.csv") && called.count("grey0001a.csv"), "the lists of the sandbox are called");
     std::set<std::string> sellers;
     for (const auto& [path, list] : missions.lists)
