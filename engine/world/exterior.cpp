@@ -45,8 +45,31 @@ struct Face3 {
 // A blinking light of the hull (flat grid) or of the hub (from the ring's centre).
 struct OutsideLight {
     Blink rule;
-    bool hub;
     std::vector<Face3> faces;
+};
+
+// Part of a segment's hull on the flat grid, bent for every picture.
+struct HullPart {
+    std::vector<Face3> solid, glass;
+};
+
+// Whole where the segment is held, else derelict.
+struct HullState {
+    HullPart upper, lower;  // lower: the mesh "outer lower", the skin of the two decks below
+    // The floor plates lie just below the lowest land, but each is so long that its middle stays flat above the bent
+    // deck. The original draws them only in segments without an owner, where it draws no land (0x6A7FA2).
+    std::vector<Face3> floor;
+    std::vector<OutsideLight> lights;
+};
+
+// The lock panel at one end of a segment, facing into it.
+struct LockPanel {
+    HullPart panel, red, green;
+};
+
+struct Segment {
+    HullState whole, derelict;
+    std::array<LockPanel, 2> locks;  // at its lower end and at its upper
 };
 
 struct Planet {
@@ -98,17 +121,14 @@ void emit(const Mesh& mesh, const std::vector<const Image*>& pictures, const std
 
 struct Exterior::Parts {
     std::map<std::string, Image> textures;
-    std::vector<Face3> hull, hull_glass;  // on the flat grid, bent for every picture
-    // The floor plates lie just below the lowest land, but each is so long that its middle stays flat above the bent
-    // deck. The original draws them only in segments without an owner, where it draws no land (0x6A7FA2).
-    // ponytail: here all sixteen segments have land, so it is one or the other for the whole ring.
-    std::vector<Face3> floor;
+    std::array<Segment, kSegments> segments;
+    HullPart doors;  // all but their lock panels
     // What a click hits of a bulkhead at x = 0: the one at the lower end of a station and the one at the upper.
     std::array<std::vector<Face3>, 2> door;
-    std::vector<Face3> hub;       // counted from the ring's centre
+    HullPart hub;                 // counted from the ring's centre
     std::vector<Face3> stars;     // counted from the camera, the far ones first
     std::vector<Planet> planets;  // in front of the stars
-    std::vector<OutsideLight> lights;
+    std::vector<OutsideLight> hub_lights;
     std::array<const Image*, 9> soils{};  // the nine climates of Land, by climate_scores
     const Image *cold_bed = nullptr, *warm_bed = nullptr, *water = nullptr;
 };
@@ -137,15 +157,15 @@ Exterior::Exterior(const std::string& game_dir, const MissionStart& start) {
     // "name*50/100+33" are window lights that blink: unlit, added to the picture while their clock says so. The
     // original draws hull and hub at x = 0, so the place adds nothing to their clock.
     const auto blinking = [](const Mesh& mesh) { return mesh.name.find('*') != std::string::npos; };
-    const auto light = [&](const std::string& folder, const Mesh& mesh, bool on_hub, auto place, auto turned) {
+    const auto light = [&](const std::string& folder, const Mesh& mesh, auto place, auto turned) {
         std::vector<const Image*> glows;
         glows.reserve(mesh.submeshes.size());
         for (const Submesh& s : mesh.submeshes)
             glows.push_back(s.texture.empty() ? nullptr : &load_glow(parts->textures, data, folder, s.texture));
-        OutsideLight out{blink(mesh.name, 0), on_hub, {}};
+        OutsideLight out{blink(mesh.name, 0), {}};
         const std::vector<bool> blend(glows.size(), true);
         emit(mesh, glows, blend, nullptr, place, turned, out.faces, out.faces);
-        parts->lights.push_back(std::move(out));
+        return out;
     };
 
     // The hull is moved and stretched so that "outer lower" is one segment long.
@@ -159,37 +179,39 @@ Exterior::Exterior(const std::string& game_dir, const MissionStart& start) {
     if (high <= low) throw std::runtime_error("no hull part \"outer lower\" in " + torus);
     const float stretch = kSegmentLength / (high - low);
 
-    // The player's segment is whole, the others are the derelict model.
-    // ponytail: the first segment is the player's, as in every mission at its start; follow the owned ones once
-    // segments can be bought.
-    const Model derelict = load_ssm(read_file(torus + "singlehull inout messed.SSM"));
-    for (int segment = 0; segment < kSegments; ++segment) {
-        const float along = segment * kSegmentLength;
+    const Model wreck = load_ssm(read_file(torus + "singlehull inout messed.SSM"));
+    const auto hull = [&](const Model& model, float along, const std::array<float, 3>* inside) {
+        HullState out;
         const auto place = [&](const Vec3& p) {
             return Vec3{(p.x - low) * stretch + along, p.y * kAcross - kHullShift, p.z};
         };
         const auto turned = [](const Vec3& n, const Vec3& p) { return bent_normal(n, p.x); };
-        for (const Mesh& mesh : (segment == 0 ? shell : derelict).meshes) {
+        for (const Mesh& mesh : model.meshes) {
             if (blinking(mesh)) {
-                light(torus, mesh, false, place, turned);
+                out.lights.push_back(light(torus, mesh, place, turned));
                 continue;
             }
             std::vector<bool> blend;
             const auto seen = pictures(torus, mesh, blend);
-            const bool indoors = segment == 0 && (mesh.name == "inner" || mesh.name == "floor");
-            emit(mesh, seen, blend, indoors ? &kInside : &kOutside, place, turned,
-                 mesh.name == "floor" ? parts->floor : parts->hull, parts->hull_glass);
+            const bool floor = mesh.name == "floor";
+            HullPart& part = mesh.name == "outer lower" ? out.lower : out.upper;
+            emit(mesh, seen, blend, floor || mesh.name == "inner" ? inside : &kOutside, place, turned,
+                 floor ? out.floor : part.solid, part.glass);
         }
+        return out;
+    };
+    for (int i = 0; i < kSegments; ++i) {
+        const float along = static_cast<float>(i) * kSegmentLength;
+        parts->segments[i].whole = hull(shell, along, &kInside);
+        parts->segments[i].derelict = hull(wreck, along, &kOutside);
     }
 
     for (const Mesh& mesh : load_ssm(read_file(torus + "biodoorsJOHNS NEW.SSM")).meshes) {
-        // The doors to the neighbours are locked: "green" is for an open one.
-        if (mesh.name == "green") continue;
         std::vector<bool> blend;
         const auto seen = pictures(torus, mesh, blend);
-        const bool lock = mesh.name == "lock" || mesh.name == "red", lamp = mesh.name == "red";
+        const bool red = mesh.name == "red", green = mesh.name == "green", lamp = red || green;
         // side 1 is the same door turned half around.
-        const auto door = [&](float boundary, float side, std::vector<Face3>& solid) {
+        const auto door = [&](float boundary, float side, std::vector<Face3>& solid, std::vector<Face3>& glass) {
             emit(
                 mesh, seen, blend, lamp ? nullptr : &kOutside,
                 [&](const Vec3& p) {
@@ -197,18 +219,24 @@ Exterior::Exterior(const std::string& game_dir, const MissionStart& start) {
                                 p.z};
                 },
                 [&](const Vec3& n, const Vec3& p) { return bent_normal({side * n.x, side * n.y, n.z}, p.x); }, solid,
-                parts->hull_glass);
+                glass);
         };
-        if (lock) {
-            // The two lock panels of the player's segment.
-            door(kSegmentLength, 1, parts->hull);
-            door(0, -1, parts->hull);
-            door(0, -1, parts->door[0]);
-            door(0, 1, parts->door[1]);
+        std::vector<Face3> unused;  // the click takes solid faces only
+        if (lamp || mesh.name == "lock") {
+            for (int i = 0; i < kSegments; ++i)
+                for (const bool upper : {false, true}) {
+                    LockPanel& lock = parts->segments[i].locks[upper];
+                    HullPart& part = red ? lock.red : green ? lock.green : lock.panel;
+                    door(static_cast<float>(i + upper) * kSegmentLength, upper ? 1.0f : -1.0f, part.solid, part.glass);
+                }
+            if (green) continue;  // it lies in the red one's place
+            door(0, -1, parts->door[0], unused);
+            door(0, 1, parts->door[1], unused);
         } else {
-            for (int segment = 0; segment < kSegments; ++segment) door(segment * kSegmentLength, 1, parts->hull);
+            for (int i = 0; i < kSegments; ++i)
+                door(static_cast<float>(i) * kSegmentLength, 1, parts->doors.solid, parts->doors.glass);
             if (mesh.name.rfind("fan", 0) == 0)
-                for (std::vector<Face3>& faces : parts->door) door(0, 1, faces);
+                for (std::vector<Face3>& faces : parts->door) door(0, 1, faces, unused);
         }
     }
 
@@ -216,12 +244,12 @@ Exterior::Exterior(const std::string& game_dir, const MissionStart& start) {
         const auto place = [](const Vec3& p) { return Vec3{p.x, p.y + kHubAcross, p.z}; };
         const auto turned = [](const Vec3& n, const Vec3&) { return n; };
         if (blinking(mesh)) {
-            light(hub, mesh, true, place, turned);
+            parts->hub_lights.push_back(light(hub, mesh, place, turned));
             continue;
         }
         std::vector<bool> blend;
         const auto seen = pictures(hub, mesh, blend);
-        emit(mesh, seen, blend, &kOutside, place, turned, parts->hub, parts->hull_glass);
+        emit(mesh, seen, blend, &kOutside, place, turned, parts->hub.solid, parts->hub.glass);
     }
 
     // The sky around the camera: the far stars, the near ones, and the planets in front of both.
@@ -284,7 +312,8 @@ std::optional<float> Exterior::door_distance(const Camera& camera, int x, int y,
     return nearest > 0 ? std::optional<float>(1 / nearest) : std::nullopt;
 }
 
-std::vector<Triangle> Exterior::view(const Camera& camera, double seconds, const Land* land) const {
+std::vector<Triangle> Exterior::view(const Camera& camera, double seconds, const Land* land,
+                                     const RingHolders& holders) const {
     const Vec3 right = camera.right(), down = camera.down(), forward = camera.forward(), eye = camera.position;
     const auto radians = [](double degrees) { return static_cast<float>(std::fmod(degrees, 360.0)) * kPi / 180; };
     const float space = radians(seconds * kSpaceDegreesPerSecond);
@@ -324,11 +353,33 @@ std::vector<Triangle> Exterior::view(const Camera& camera, double seconds, const
         const Vec3 t = turn(p, place);
         return from_eye({t.x, t.y, t.z - kRingRadius});
     };
-    add(parts_->hub, axle, as_is);
+    add(parts_->hub.solid, axle, as_is);
     const auto ring = [&](const Vec3& p) { return from_eye(bend(p, eye.x)); };
-    add(parts_->hull, ring, as_is);
-    if (!land) add(parts_->floor, ring, as_is);
-    add(parts_->hull_glass, ring, as_is);
+    // The original asks the bio deck's owner for all of a segment's hull but its lower skin, which is whole when
+    // anybody holds one of the decks below (0x5EAF90). It does not matter whether that is the player.
+    std::vector<const HullPart*> hull;
+    std::vector<const OutsideLight*> lights;
+    for (size_t i = 0; i < kSegments; ++i) {
+        const Segment& segment = parts_->segments[i];
+        const int holder = holders.bio[i];
+        const HullState& state = holder ? segment.whole : segment.derelict;
+        hull.push_back(&state.upper);
+        hull.push_back(&(holders.below[i] ? segment.whole : segment.derelict).lower);
+        if (!land || !holder) add(state.floor, ring, as_is);
+        for (const OutsideLight& light : state.lights) lights.push_back(&light);
+        if (!holder) continue;
+        for (const bool upper : {false, true}) {
+            const LockPanel& lock = segment.locks[upper];
+            // A bulkhead between two segments of one holder is open (0x4F9110), any other counts as locked.
+            const bool open = holders.bio[(i + (upper ? 1 : kSegments - 1)) % kSegments] == holder;
+            hull.push_back(&lock.panel);
+            hull.push_back(open ? &lock.green : &lock.red);
+        }
+    }
+    hull.push_back(&parts_->doors);
+    for (const HullPart* part : hull) add(part->solid, ring, as_is);
+    for (const HullPart* part : hull) add(part->glass, ring, as_is);
+    add(parts_->hub.glass, axle, as_is);
     if (land) {
         // The ground: one quad of two triangles per spot, lit from above and from one side.
         constexpr Vec3 kUp{-0.35f, 0.25f, -0.9f};  // towards the light; z points down
@@ -363,6 +414,7 @@ std::vector<Triangle> Exterior::view(const Camera& camera, double seconds, const
         };
         for (int y = 0; y < kLandRows - 1; ++y)
             for (int x = 0; x < kLandColumns; ++x) {
+                if (!holders.bio[static_cast<size_t>(x / kSegmentCellsAlong)]) continue;
                 const LandCell& c = land->at(x, y);
                 const Vec3 corner[4] = {top(x, y), top(x + 1, y), top(x + 1, y + 1), top(x, y + 1)};
                 Vec3 p[4];
@@ -386,13 +438,10 @@ std::vector<Triangle> Exterior::view(const Camera& camera, double seconds, const
             }
     }
     // Lights last: added colour goes over what is already there.
-    for (const OutsideLight& light : parts_->lights) {
-        if (!light.rule.lit(seconds)) continue;
-        if (light.hub)
-            add(light.faces, axle, as_is);
-        else
-            add(light.faces, ring, as_is);
-    }
+    for (const OutsideLight* light : lights)
+        if (light->rule.lit(seconds)) add(light->faces, ring, as_is);
+    for (const OutsideLight& light : parts_->hub_lights)
+        if (light.rule.lit(seconds)) add(light.faces, axle, as_is);
     return out;
 }
 

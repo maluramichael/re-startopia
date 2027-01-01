@@ -966,6 +966,10 @@ public:
     int holder(Deck deck, int script) const {
         return holders_[static_cast<size_t>(deck)][static_cast<size_t>(script & 15)];
     }
+    // The same for our segment n, also on the far side of the ring, and with the player's own where all are 0.
+    int holder_of(Deck deck, int n) const {
+        return span(deck).has(((n + 8) & 15) - 8) ? player_ + 1 : holder(deck, first_segment_ + n);
+    }
     // What opening it costs: the mission's SEGMENT_FROM_SCRATCH_COST (exe 0x4FB3A0).
     int segment_price() const { return data_.number("SEGMENT_FROM_SCRATCH_COST"); }
     // The player's click on the bulkhead of that deck. false if it cannot be opened or the energy is short of the

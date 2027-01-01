@@ -76,21 +76,23 @@ The original draws the whole station when the camera is on the bio deck. Placeme
 
 | Seen | Model | Place |
 | --- | --- | --- |
-| hull of the player's segment | `torusN/singlehull inout.SSM` | x = (model x - smallest x of `outer lower`) x 4096 / its length, y = 1.02 x model y - 95, z = model z, then bent with the ring |
-| hull of the 15 other segments | `torusN/singlehull inout messed.SSM` | the same, 4096 further per segment |
+| hull of a held segment | `torusN/singlehull inout.SSM` | x = (model x - smallest x of `outer lower`) x 4096 / its length, y = 1.02 x model y - 95, z = model z, then bent with the ring |
+| hull of a segment nobody holds | `torusN/singlehull inout messed.SSM` | the same, 4096 further per segment |
 | bio doors | `torusN/biodoorsJOHNS NEW.SSM` | at every segment boundary: the same x, plus 125; y = 4096 + 1.02 x model y |
-| door locks (`lock`, `red`) | same file | only at the two doors of the player's segment, facing into it |
+| door locks (`lock`, `red`) | same file | at both ends of every held segment, facing into it; the lamp `green` instead of `red` where the same administrator holds the segment behind the bulkhead |
 | hub | `hubN/hub.SSM` | in the middle of the ring, not bent, not scaled: y = model y + 4001, z = model z - ring radius |
 | far and near stars | `space\N/space.SSM`, `space` and `space01` | around the camera, turning around the ring's axis |
 | planets | same file, `planetNN` with their atmospheres | around the camera, turning with the stars and spinning around their own vertical axis |
 
 The ring's radius is 65536 / 2 pi = 10430.
 
-- **Floor plates:** the hull mesh `floor` (`nanofloor`, z = 607) is not drawn where the land is. The lowest land is at z = 600, and the plates are long enough that their flat middles stand up to 14 units over the bent deck, so they showed through deep pits. The original draws them in a segment without an owner and the land in an owned one (exe `0x6A7FA2`, `0x5EAF00`, `0x5B3490`). The engine draws land in all sixteen segments, so it leaves the floor out on the whole ring.
+- **Who holds a segment** (`RingHolders`, filled from the world by `app/station_play.cpp`): the bio deck's owner decides about the hull, the floor, the window lights and the land, whichever administrator that is (exe `0x5EAF00`, `0x5EAF90`, `0x5EB100`, `0x5EB1A0`, each asking `0x4D50D0`). Only the lower skin (`outer lower`) is whole when somebody holds the sub or the entertainment deck there. The original also compares two numbers of the segment (`0x9B59E1`, `0x9B59E5`) and draws the derelict hull when they differ. assumption: they are always equal, no code that writes them was found.
+- **Lock lamps:** a bulkhead between two segments of one owner has the door value 1, open (exe `0x4F9110`), and the lamp follows that value (`0x5EA320`). assumption: 1 is the mesh `green`. The engine shows every other bulkhead locked, also one that is broken or unlocked between friends.
+- **Floor plates:** the hull mesh `floor` (`nanofloor`, z = 607) is drawn only in a segment nobody holds, the land only in a held one (exe `0x6A7FA2`, `0x5EAF00`, `0x5B3490`). Both together do not work: the lowest land is at z = 600, and the plates are long enough that their flat middles stand up to 14 units over the bent deck, so they showed through deep pits. `-outside` has no land and shows the floor of all sixteen.
 
-- **Window lights:** the meshes of the player's hull and of the hub named `name*A/B+C` blink by the rule of [What moves](#what-moves). The original draws hull and hub at x = 0, so their place adds nothing. They are added to the picture (`ONE`, `ONE`), `*100/100` included. Checked in eight traces for the hull: the groups drawn fit the rule, and the engine's picture of the same state differs in 0.1 percent of the pixels around the lights, another state in 0.9. The hub was out of sight there: its position is from the exe (`0x5EBBC0`), its blending assumed to be the hull's.
+- **Window lights:** the meshes of the whole hull and of the hub named `name*A/B+C` blink by the rule of [What moves](#what-moves). The original draws hull and hub at x = 0, so their place adds nothing. They are added to the picture (`ONE`, `ONE`), `*100/100` included. Checked in eight traces for the hull: the groups drawn fit the rule, and the engine's picture of the same state differs in 0.1 percent of the pixels around the lights, another state in 0.9. The hub was out of sight there: its position is from the exe (`0x5EBBC0`), its blending assumed to be the hull's.
 - **Turning:** stars, planets and the sun turn 2.25 degrees a second, a planet spins 1.884 times as far. Where they stand when a mission starts is not known; the engine starts at 0.
-- **Light:** one directional light, towards (0.583, -0.583, 0.583) before the turn, plus ambient (76, 25, 35)/255 outside and (76, 76, 76)/255 on the floor and inner walls of the player's segment: colour = ambient + max(0, normal . light), clamped to 1. Stars, window lights and the red lamps of the locks are unlit.
+- **Light:** one directional light, towards (0.583, -0.583, 0.583) before the turn, plus ambient (76, 25, 35)/255 outside and (76, 76, 76)/255 on the floor and inner walls of a held segment: colour = ambient + max(0, normal . light), clamped to 1. Stars, window lights and the red lamps of the locks are unlit.
 - **Blending:** window glass, the holed plating (`greeble messed`), atmospheres and the near stars lie over what is behind them (colour + rest x (1 - alpha)), the window lights are added to it. Neither writes depth.
 - **Camera:** on the bio deck the original's camera may go back to y = 107972, 3800 above the floor, far outside the tube ([camera.md](../camera.md), Start and limits). `Camera::go_outside` sets these limits and starts at y = 25808, a point on that way where the pictures were compared.
 

@@ -100,6 +100,16 @@ uint32_t fresh_seed() {
     return static_cast<uint32_t>(asked ? std::strtoull(asked, nullptr, 10) : clock_now() / 1000000);
 }
 
+RingHolders ring_holders(const World& world) {
+    RingHolders out;
+    for (int n = 0; n < 16; ++n) {
+        const size_t i = static_cast<size_t>(n);
+        out.bio[i] = world.holder_of(Deck::kBio, n);
+        out.below[i] = world.holder_of(Deck::kSub, n) || world.holder_of(Deck::kMid, n);
+    }
+    return out;
+}
+
 }  // namespace
 
 StationPlay::StationPlay(const std::string& game_dir, int number, bool outside, const std::string& language,
@@ -242,7 +252,7 @@ Frame StationPlay::view(double seconds, bool opening) {
     if (!exterior && !panel.end_shown()) hand.draw_door(world, out.layers);  // over the panels, as it takes the click
     if (!exterior && !panel.end_shown()) draw_pointer(out.layers);
     if (exterior)
-        out.triangles = exterior->view(shown_, seconds);
+        out.triangles = exterior->view(shown_, seconds, nullptr, ring_holders(world));
     else if (bio)
         view_bio(seconds, opening, out);
     else
@@ -255,7 +265,7 @@ Frame StationPlay::view(double seconds, bool opening) {
 }
 
 void StationPlay::view_bio(double seconds, bool opening, Frame& out) {
-    out.triangles = bio_view().view(shown_, seconds, &world.land());
+    out.triangles = bio_view().view(shown_, seconds, &world.land(), ring_holders(world));
     // What stands on the land: plants, crates and whoever is there.
     const double into = seconds * World::kRoundsPerSecond - world.round();
     const float share = static_cast<float>(std::max(0.0, std::min(1.0, into)));

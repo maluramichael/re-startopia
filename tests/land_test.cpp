@@ -407,13 +407,103 @@ RE_TEST_DATA(land_bio_deck_crater_without_hull_floor) {
         return count;
     };
     check(floors(hull.view(camera, 0)) > 0, "without land the floor is there");
-    const std::vector<Triangle> seen = hull.view(camera, 0, &land);
+    RingHolders all;  // the floor stays in segments that nobody holds
+    all.bio.fill(1);
+    const std::vector<Triangle> seen = hull.view(camera, 0, &land, all);
     check(floors(seen) == 0, "no floor plate where the land is drawn");
     if (shots_folder()) {
         Image picture(kSceneWidth, kSceneHeight);
         draw_scene(seen, picture);
         keep_shot("biodeck-crater", picture, "write the crater");
     }
+}
+
+// A held segment has the whole hull and land, one that nobody holds the derelict hull, its floor and no land. The lower
+// skin goes by the decks below.
+RE_TEST_DATA(land_bio_deck_follows_the_holders) {
+    const std::string dir = game_dir + "/app";
+    const MissionStart start = load_mission(dir, 1);
+    const Exterior hull(dir, start);
+    const Land land;
+    Camera camera;
+    camera.go_outside();
+    camera.position.x = 1.5f * 4096;  // before the second segment
+    std::map<std::string, Image> textures;
+    const std::string data = dir + "/data/", torus = dir + "/" + start.torus + "/";
+    // The textures in question: the upper skin whole and derelict, the lower one whole, floor and land.
+    const Image &skin = load_texture(textures, data, torus, "greeble02.tga"),
+                &wreck = load_texture(textures, data, torus, "greeble02 messed.tga"),
+                &lower = load_texture(textures, data, torus, "greeble.tga"),
+                &plates = load_texture(textures, data, torus, "nanofloor.tga");
+    std::vector<const Image*> soils;
+    for (const char* soil :
+         {"colddry", "moddry", "hotdry", "coldmed", "modmed", "hotmed", "coldwet", "modwet", "hotwet"})
+        soils.push_back(&load_texture(textures, data, data + "soils/", std::string(soil) + ".tga"));
+    struct Seen {
+        int whole = 0, derelict = 0, lower = 0, floor = 0, land = 0;
+        Image picture{kSceneWidth, kSceneHeight};
+    };
+    const auto look = [&](const RingHolders& holders) {
+        const std::vector<Triangle> triangles = hull.view(camera, 0, &land, holders);
+        std::map<const Image*, int> count;
+        for (const Triangle& t : triangles) ++count[t.texture];
+        Seen out;
+        for (const auto& [texture, n] : count) {
+            if (texture->px == skin.px) out.whole += n;
+            if (texture->px == wreck.px) out.derelict += n;
+            if (texture->px == lower.px) out.lower += n;
+            if (texture->px == plates.px) out.floor += n;
+            for (const Image* soil : soils)
+                if (texture->px == soil->px) out.land += n;
+        }
+        draw_scene(triangles, out.picture);
+        return out;
+    };
+    RingHolders nobody, second, skin_only, rival;
+    nobody.bio = {}, nobody.below = {};
+    second.bio[1] = 1, second.below[1] = true;
+    skin_only.below[1] = true;
+    rival.bio[1] = 2, rival.below[1] = true;
+    const Seen none = look(nobody), one = look({}), two = look(second), other = look(rival), below = look(skin_only);
+
+    check(none.whole == 0 && none.lower == 0 && none.derelict > 0, "without a holder all is derelict");
+    check(none.land == 0 && none.floor > 0, "without a holder there is the floor and no land");
+    check(one.whole > 0 && one.derelict < none.derelict, "the first segment is whole, its neighbours are derelict");
+    check(one.land > 0 && one.floor > 0 && one.floor < none.floor, "land in the first segment, the floor beside it");
+    check(two.whole > one.whole && two.lower > one.lower && two.derelict < one.derelict, "a bought segment is whole");
+    check(two.land > one.land && two.floor < one.floor, "land and no floor in a bought segment");
+    check(other.whole == two.whole && other.land == two.land, "another administrator's segment likewise");
+    check(below.lower == two.lower && below.whole == one.whole && below.land == one.land,
+          "the lower skin follows the decks below");
+    keep_shot("biodeck-holders-1", one.picture), keep_shot("biodeck-holders-2", two.picture);
+
+    // From inside the first segment towards the second: the lamps of the lock panels between them.
+    camera.use_bio_limits(true);
+    camera.position = {2500, 4096, -1500};
+    camera.yaw = 1536, camera.pitch = 120;
+    const Image &red = load_texture(textures, data, torus, "red.tga"),
+                &green = load_texture(textures, data, torus, "green.tga");
+    const auto lamps = [&](const RingHolders& holders, const Image& lamp) {
+        int count = 0;
+        for (const Triangle& t : hull.view(camera, 0, &land, holders)) count += t.texture->px == lamp.px;
+        return count;
+    };
+    check(lamps({}, red) > 0 && lamps({}, green) == 0, "the bulkhead to nobody's segment is locked");
+    check(lamps(rival, red) > 0 && lamps(rival, green) == 0, "the one to another administrator's too");
+    check(lamps(second, green) > 0, "the one between two segments of one holder is open");
+}
+
+// The world's spans as the picture asks for them.
+RE_TEST_DATA(land_holder_of_a_segment) {
+    const std::string dir = game_dir + "/app";
+    World world(dir, 1, load_mission(dir, 1), kOracleLevelSeed);
+    check(world.holder_of(Deck::kBio, 0) == 1 && world.holder_of(Deck::kBio, 1) == 0, "the first one at the start");
+    check(world.holder_of(Deck::kBio, 15) == 0, "not the one before it");
+    world.energy.stored = 1000000;
+    world.offer_segment(1), world.offer_segment(-1);
+    check(world.open_segment(Deck::kBio, 1) && world.open_segment(Deck::kBio, -1), "both neighbours are bought");
+    check(world.holder_of(Deck::kBio, 1) == 1 && world.holder_of(Deck::kBio, 15) == 1, "both are the player's");
+    check(world.holder_of(Deck::kSub, 1) == 0, "deck by deck");
 }
 
 // What the drawer is set to is the byte Land::command takes: tool, size, and raise or smooth.
