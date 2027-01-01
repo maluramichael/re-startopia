@@ -86,14 +86,15 @@ The pictures are from the engine itself and show data of the original game.
 ## What you need
 
 - **Windows.** 64 bit Windows 10 and 11 work. It is made for XP and later; XP is only checked statically, it has not been run on XP hardware.
-- **Linux and macOS:** no download yet, you build it yourself: [Linux](docs/linux.md), [macOS](docs/macos.md).
+- **Linux.** The x86_64 archive runs with glibc 2.28 or newer. [Linux setup and source build](docs/linux.md).
+- **macOS.** [Build from source](docs/macos.md).
 - **Your own copy of StarTopia**, installed. The English GOG release is the one tested. The setup and the launcher look for a Steam copy too, but nobody has tried one, and other releases are not tested either. A film, a language or a sound your copy lacks is left out and named in the log; a file the game cannot do without gives a message with its name.
 - **The log** is `startopia.log` beside the program.
 - **A problem?** [Open an issue](https://github.com/maluramichael/re-startopia/issues/new/choose) and attach the log.
 
 ## Get started
 
-1. Download `re-startopia-setup.exe` or the portable zip from the [latest release](https://github.com/maluramichael/re-startopia/releases/latest).
+1. On Windows, download `re-startopia-setup.exe` or the portable zip. On Linux, download and extract `re-startopia-linux-x86_64.tar.gz`. [Latest release](https://github.com/maluramichael/re-startopia/releases/latest).
 2. Point it to your game: an installed copy (it looks for a GOG or Steam one by itself).
 3. Start the launcher and press Play.
 

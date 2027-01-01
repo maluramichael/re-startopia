@@ -21,7 +21,7 @@ Für Tests: `/testroot <ordner>` legt Programm, Startmenü, Desktop und Apps-Ein
 
 ## Release
 
-`uv run --no-project python -I tools/release.py x.y.z` setzt auf `origin/master` das Tag und pusht es. `.github/workflows/build.yml` baut aus diesem Stand und legt das GitHub-Release mit Setup, Zip, `LICENSE` und `NOTICE` an, Text aus `tools/release-notes.md` (vor jedem Release neu schreiben).
+`uv run --no-project python -I tools/release.py x.y.z` setzt auf `origin/master` das Tag und pusht es, sobald der Build auf GitHub grün ist und alle drei Downloads vorliegen. `.github/workflows/build.yml` baut aus diesem Stand und legt das GitHub-Release mit Setup, Zip, Linux-Archiv, `LICENSE` und `NOTICE` an, Text aus `tools/release-notes.md` (vor jedem Release neu schreiben).
 
 ## Belegt und nicht belegt
 

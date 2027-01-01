@@ -38,7 +38,8 @@ What exists is listed in [docs/progress.md](https://github.com/maluramichael/re-
 ## What you need
 
 - 64 bit Windows 10 and 11 work. XP or newer; XP is checked statically (version and imports of the programs), this build has not been run on XP hardware.
-- Linux and macOS: no download yet, you build it yourself ([Linux](https://github.com/maluramichael/re-startopia/blob/master/docs/linux.md), [macOS](https://github.com/maluramichael/re-startopia/blob/master/docs/macos.md)).
+- Linux x86_64 with glibc 2.28 or newer: download `re-startopia-linux-x86_64.tar.gz` below. [Linux instructions](https://github.com/maluramichael/re-startopia/blob/master/docs/linux.md).
+- macOS: [build from source](https://github.com/maluramichael/re-startopia/blob/master/docs/macos.md).
 - StarTopia installed on your PC. The English GOG release is the one tested. The setup and the launcher look for a Steam copy too, but nobody has tried one, and other releases are not tested either. They should work if they have the same `data` and `missions` folders.
 - The log is `startopia.log` beside the program.
 - A problem? [Open an issue](https://github.com/maluramichael/re-startopia/issues/new/choose) and attach the log.
@@ -53,6 +54,10 @@ What exists is listed in [docs/progress.md](https://github.com/maluramichael/re-
 ## Portable
 
 Extract the portable zip to a folder you can write to (not into the StarTopia folder), start `re-startopia-launcher.exe` and press Play. The launcher finds a GOG or Steam installation by itself, otherwise choose your StarTopia folder. Profiles and saved games go into the folder `user` of the zip. If you have saved games from an earlier version, copy the content of `%APPDATA%\re-startopia` into `user`.
+
+## Linux archive
+
+Extract the archive into a writable folder and run `./re-startopia-launcher`. Choose your installed StarTopia folder or put it in `app` beside the programs, then press Play.
 
 ## Good to know
 

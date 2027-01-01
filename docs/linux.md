@@ -1,8 +1,16 @@
-# Linux build (native, SDL2)
+# Linux
 
-Engine and launcher build natively on Linux with clang and SDL2. Linux uses the same POSIX and SDL2 platform parts as macOS ([macos.md](macos.md)). There is no download yet, you build it yourself.
+Engine and launcher build natively on Linux with clang and SDL2. Linux uses the same POSIX and SDL2 platform parts as macOS ([macos.md](macos.md)).
 
-## Build and start
+## Download and start
+
+1. Download `re-startopia-linux-x86_64.tar.gz` from the [latest release](https://github.com/maluramichael/re-startopia/releases/latest) and unpack it to a folder you can write to.
+2. Run `./re-startopia-launcher` and choose the installed StarTopia folder (the one containing `data`, `missions` and `text`). The launcher also finds it in `app` beside the programs.
+3. Press Play, or start the engine directly with `./startopia -data /path/to/StarTopia`.
+
+The archive needs a 64-bit x86 Linux system with glibc 2.28 or newer and an X11 or Wayland desktop. It includes SDL2 and uses the software renderer.
+
+## Build from source
 
 Requirements: cmake 3.20 or newer, clang or gcc with C++17 (CI and checks use clang, gcc only prints its warnings), git, SDL2 with development headers. For Ubuntu 24.04 the list of the CI:
 
@@ -52,6 +60,6 @@ Nearly all of the time is drawing in software (about 50 ms and 80 ms a picture),
 
 Not tried: a window or fullscreen on a real desktop, Wayland, sound output, keyboard and mouse in a mission, the folder dialog, the test cases outside the launcher on this PC.
 
-## Open
+## Build the release archive
 
-- No setup, no package, no entry in the menu of the desktop.
+With Docker running, use `uv run --no-project python -I tools/linux_package.py build` and then `uv run --no-project python -I tools/linux_package.py try --image ubuntu:24.04`. The archive is in `.local/bin`. Pass `--data /path/to/StarTopia` to the second command to exercise the installed game and capture a frame.

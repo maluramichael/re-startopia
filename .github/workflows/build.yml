@@ -113,13 +113,45 @@ jobs:
           path: .local/bin/test-results.json
           if-no-files-found: ignore
 
-      - name: Release anlegen
-        if: github.ref_type == 'tag'
-        shell: pwsh
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the Linux archive and run launcher tests
+        run: |
+          case "$GITHUB_REF" in
+            refs/tags/v*) version=${GITHUB_REF_NAME#v} ;;
+            *) version=dev-${GITHUB_SHA:0:7} ;;
+          esac
+          python3 -I tools/linux_package.py build --version "$version"
+      - name: Check shared libraries and start the programs on Ubuntu 24.04
+        run: python3 -I tools/linux_package.py try --image ubuntu:24.04
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.PROJECT }}-linux
+          path: .local/bin/${{ env.PROJECT }}-linux-x86_64.tar.gz
+          if-no-files-found: error
+
+  release:
+    needs: [build, linux]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: ${{ env.PROJECT }}-*
+          path: .local/bin
+          merge-multiple: true
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $version = $env:GITHUB_REF_NAME.TrimStart("v")
-          # LICENSE and NOTICE as assets of their own: Apache-2.0 asks for both with every distribution.
-          gh release create $env:GITHUB_REF_NAME ".local/bin/$env:PROJECT-setup.exe" ".local/bin/$env:PROJECT-$version-portable.zip" LICENSE NOTICE --title "$env:PROJECT $version" --notes-file tools/release-notes.md
-          if ($LASTEXITCODE -ne 0) { throw "gh release create fehlgeschlagen" }
+          version=${GITHUB_REF_NAME#v}
+          gh release create "$GITHUB_REF_NAME" \
+            ".local/bin/$PROJECT-setup.exe" \
+            ".local/bin/$PROJECT-$version-portable.zip" \
+            ".local/bin/$PROJECT-linux-x86_64.tar.gz" LICENSE NOTICE \
+            --title "$PROJECT $version" --notes-file tools/release-notes.md

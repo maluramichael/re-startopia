@@ -7,6 +7,7 @@ from __future__ import annotations
 import contextlib
 import importlib.util
 import io
+import json
 import os
 import struct
 import subprocess
@@ -144,6 +145,20 @@ class Release(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "version like"):
                 release.main(["v1.2"])
             run.assert_not_called()
+
+    def test_release_requires_a_current_linux_archive(self):
+        builds = '[{"databaseId": 123}]'
+        stale = [{"name": name, "expired": name == "re-startopia-linux"} for name in release.RELEASE_FILES]
+        current = [{"name": name, "expired": False} for name in release.RELEASE_FILES]
+        with mock.patch.object(release, "git", return_value="git@github.com:owner/re-startopia.git"), \
+                mock.patch.object(release.subprocess, "check_output",
+                                  side_effect=[builds, json.dumps({"artifacts": stale}),
+                                               builds, json.dumps({"artifacts": current})]) as gh:
+            with self.assertRaisesRegex(SystemExit, "has no re-startopia-linux"):
+                release.check_artifacts("0123456789")
+            release.check_artifacts("0123456789")
+        self.assertIn("0123456789", gh.call_args_list[0].args[0])
+        self.assertIn("repos/owner/re-startopia/actions/runs/123/artifacts?per_page=100", gh.call_args_list[1].args[0])
 
 
 class Oracle(unittest.TestCase):
