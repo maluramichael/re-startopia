@@ -25,6 +25,8 @@ from machine import REPO, main_worktree
 RULES = (
     (("engine/world/land*", "engine/world/bio_brush.h", "engine/world/biodeck*", "engine/world/plants*"),
      ("land_test.cpp", "plants_test.cpp")),
+    (("engine/world/choice*", "engine/world/service.h"),
+     ("choice_test.cpp", "plants_test.cpp", "world_test.cpp", "mission_test.cpp")),
     (("engine/world/bar*",), ("bar_test.cpp",)),
     (("engine/world/disco*",), ("disco_test.cpp",)),
     (("engine/world/temple*",), ("temple_test.cpp",)),

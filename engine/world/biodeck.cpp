@@ -2,6 +2,8 @@
 // (docs/engine/biodeck.md, "Visits to the bio deck").
 #include <algorithm>
 #include <array>
+#include <optional>
+#include <vector>
 
 #include "world/world.h"
 
@@ -16,44 +18,41 @@ constexpr const char* kRompMoods[] = {"MOOD_BIOROMP_COLD_DRY", "MOOD_BIOROMP_MOD
 constexpr int kWater = 9;
 // The exe divides the sums of a segment by 17 x 32 spots of 255 (the float at 0x73E5D8).
 constexpr float kSegmentFull = 17 * 32 * 255;
-constexpr int kBadNeedScore = 3000;  // what getting a need out of the bad is worth
 
 }  // namespace
 
-// The exe, 0x433300, its end: every own segment scores the fun its climates would give that race, and more if that
-// gets it out of its bad mood about fun; only the best one above the threshold counts.
-// ponytail: the original draws by lot between this score times BIODECK_SCORE_SCALEUP and those of the rooms; here
-// the rooms are only scored by their need, so the bio deck gets who wants none of them. Its scaling by an entry
-// price is left out, the engine has no price for the bio deck.
-int World::romp_segment(const Peep& p) const {
-    if (locked(Deck::kBio) || !data_.moods.count(kRompMoods[kWater])) return -1;
+// The exe, 0x433300, its end: every own segment scores the fun its climates would give that race; only the best one
+// above the threshold counts, and then BIODECK_SCORE_SCALEUP times.
+// ponytail: its scaling by an entry price is left out, the engine has no price for the bio deck.
+std::optional<World::Option> World::romp_for(const Peep& p) const {
+    if (locked(Deck::kBio) || !data_.moods.count(kRompMoods[kWater])) return {};
     const int needed = tuned("PEEP_USE_BIODECK_SCORE_NEEDED", 300);
-    const int fun = p.needs[kFun], cutoff = data_.mood("CUTOFF_BAD_FUN", p.race)[0];
-    const int lacking = kNeedMost - fun;
-    if (lacking + (fun < cutoff ? kBadNeedScore : 0) <= needed) return -1;  // no segment can be worth it
+    std::vector<int> fun(kNeeds);
+    fun[kFun] = kNeedMost;
+    if (expected_gain(p, fun, 1) <= needed) return {};  // no segment can be worth it
     std::array<int, 10> liked{};
     for (size_t i = 0; i < liked.size(); ++i) liked[i] = data_.mood(kRompMoods[i], p.race).at(kFun);
-    const float uses = static_cast<float>(tuned("ROOM_AVERAGE_USE_COUNT_BIODECK", 1));
+    const int uses = tuned("ROOM_AVERAGE_USE_COUNT_BIODECK", 1);
     int best = -1, most = needed;
     for (int s = span(Deck::kBio).first; s < span(Deck::kBio).end(); ++s) {
         const SegmentLand land = land_.segment(s);
         float sum = static_cast<float>(land.wet) * static_cast<float>(liked[kWater]);
         for (size_t i = 0; i < land.climate.size(); ++i)
             sum += static_cast<float>(land.climate[i]) * static_cast<float>(liked[i]);
-        const int gain = std::clamp(static_cast<int>(sum / kSegmentFull * uses), 0, lacking);
-        const int score = gain + (fun < cutoff && fun + gain >= cutoff ? kBadNeedScore : 0);
+        fun[kFun] = static_cast<int>(sum / kSegmentFull);
+        const int score = static_cast<int>(expected_gain(p, fun, uses));
         if (score > most) best = s & (kRingSegments - 1), most = score;
     }
-    return best;
+    if (best < 0 || !reaches(p, Deck::kBio)) return {};
+    return Option{most * static_cast<double>(tuned_real("BIODECK_SCORE_SCALEUP", 10)), -1, best};
 }
 
-bool World::seek_romp(Peep& p) {
-    // Looked at every five seconds: the land of every segment is counted for it.
-    if ((round_ + p.number) % (5 * kRoundsPerSecond)) return false;
-    const int segment = romp_segment(p);
-    if (segment < 0) return false;
-    p.job = Peep::Job::kRomp, p.place = segment, p.target = -1, p.busy = 0;
-    return true;
+// On that deck already, or there is a way to a lift.
+bool World::reaches(const Peep& p, Deck deck) const {
+    if (p.deck == deck) return true;
+    const Ways from = ways(p.deck, p.x, p.y);
+    const std::vector<int> lifts = lift_cells(p.deck, deck);
+    return std::any_of(lifts.begin(), lifts.end(), [&](int cell) { return from.steps[cell] >= 0; });
 }
 
 // The exe, 0x4B55D0: one in four goes to the highest spot of the segment, the others to the best of four spots around

@@ -153,6 +153,7 @@ void World::command() {
         switch (p.job) {
             case Peep::Job::kIdle:
             case Peep::Job::kGarden:
+            case Peep::Job::kRomp:
             case Peep::Job::kAttack:
             case Peep::Job::kSmash:
             case Peep::Job::kMuster:

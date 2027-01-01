@@ -210,7 +210,6 @@ Raum 40, nur auf dem Biodeck, 12 × 12 Felder, kostet nichts und lässt sich nic
 | Die Gebühr je neuem Büßer zahlt das Missionsskript | belegt: Missionsordner `07` |
 
 Vermutet oder vereinfacht:
-- Besucher und Bewohner gehen mit Soul unter `CUTOFF_BORED` in den Tempel; das Original wägt ihn mit den anderen Räumen ab (`0x433300`).
 - Ritual und Geste des Mönchs dauern 3 s; das Original wartet das Ende der Animation ab.
 - Ist die Mitte belegt, nimmt die Engine den nächsten freien Platz.
 - Büßer tragen im Alienfenster das Porträt eines Zedem.
@@ -232,7 +231,6 @@ Vermutet oder vereinfacht:
 - Das Original sucht nur den Rand des Quadrats ab; die Engine nimmt das ganze Quadrat.
 - Ein großes Stück wird nur über sein mittleres Feld gesehen: vermutet, weil ein Möbel im Original wohl nur in der Liste eines Feldes steht.
 - Die Dauer vor einem Stück ist für alle Völker gleich (30 Runden); im Original hängt sie an der Länge der Animation `agree`.
-- Besucher mit Fun unter `CUTOFF_BORED` gehen hin, wie in die anderen Räume.
 - Hinter dem Fenster steht ein festes Sternenbild; das Original lässt die Sterne unendlich weit wirken.
 
 ### Bars

@@ -2,6 +2,7 @@
 // computer's attacks and saved games. Mission 7 (folder 06) has the player in segment 0 and an opponent in segment 3.
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -171,12 +172,15 @@ RE_TEST_DATA(war_the_computer_attacks_on_its_own_and_takes_a_segment) {
                    room_footprint({"lavotron", 0, 0, Deck::kSub, 0}));
     Front::guard(f.foe());
     int war = 0, broken = 0;
+    bool there = false;
     for (int i = 0; i < 90 * kMinute && world.span(Deck::kSub).count == 2; ++i) {
         f.step(1);
         if (!war && world.war().at(1, 0)) war = i;
-        // Some of the player's people are in that segment as the door opens; they stroll, so not all may stay.
-        if (!broken && world.war().breached) {
-            broken = i;
+        if (!broken && world.war().breached) broken = i;
+        // Some of the player's people are in that segment shortly before it falls; they stroll, so not all may stay.
+        const std::optional<LockOrder>& order = f.foe().lock_order();
+        if (!there && order && order->what == Lock::kCapture && order->worked > 50 * World::kRoundsPerSecond) {
+            there = true;
             for (int y = 8; y <= 24; y += 4) resident(world, "turakken", 1, y);
         }
     }
@@ -284,15 +288,19 @@ RE_TEST_DATA(war_the_players_fighters_cross_fight_and_come_back) {
     check(in.done() && loaded.span(Deck::kSub).forced == world.span(Deck::kSub).forced &&
               again.opponents()[0]->station().peeps().size() == foe.peeps().size(),
           "a saved game keeps it");
-    // Each leaves by the door towards the player, not at the far end of that station. They are kept on their feet: who
-    // is left over there may still shoot. Once it is shut again the rest is home at once.
+    // Each leaves by the door towards the player, not at the far end of that station. All are kept on their feet:
+    // who is left over there may still shoot. Once it is shut again the rest is home at once.
     const int door = foe.span(Deck::kSub).first_cell();
     std::vector<int> left_at;
     for (int i = 0; i < 10 * kMinute && over(); ++i) {
+        // Its Computer may want to shut the door while they still shoot back.
+        if (foe.lock_order()) foe.order_lock(foe.lock_order()->segment, foe.lock_order()->deck, Lock::kCancel);
         std::vector<std::pair<int, int>> there;
         for (const Peep& p : foe.peeps())
             if (p.side == side) there.emplace_back(p.number, p.x);
         for (const auto& [number, x] : there) foe.peep(number)->needs[kBody] = kNeedMost;
+        for (const Peep& p : world.peeps())
+            if (p.resident && !p.side) world.peep(p.number)->needs[kBody] = kNeedMost;
         f.step(1);
         for (const auto& [number, x] : there)
             if (!foe.peep(number) && world.open_to(Deck::kSub, world.span(Deck::kSub).end())) left_at.push_back(x);
@@ -657,7 +665,8 @@ RE_TEST_DATA(war_saved_game_keeps_a_running_breach) {
     loaded.archive(out);
     again.archive(out);
     check(state == saved, "loaded it is the same");
-    for (int i = 0; i < 2 * kMinute; ++i) {
+    // Only until then: the opponent takes the segment or shuts the door again soon after.
+    for (int i = 0; i < 2 * kMinute && !world.war().breached; ++i) {
         f.step(1);
         loaded.step();
         again.step(loaded);

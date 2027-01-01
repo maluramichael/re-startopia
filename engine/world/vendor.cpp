@@ -47,18 +47,28 @@ void World::stock(Room& room) {
     }
 }
 
-bool World::eat(Peep& p, Room& room) {
+// The food in stock that does the most for that race (the exe, 0x47DD70), -1: none.
+int World::favourite_food(const Room& room, const std::string& race) const {
     int best = -1, most = 0;
     for (int i = 0; i < kFoods; ++i) {
         if (!(room.feeds & 1 << i) || room.food[static_cast<size_t>(i)] <= 0) continue;
-        const std::vector<int>& mood = data_.mood(kSources[i].mood, p.race);
+        const std::vector<int>& mood = food_mood(i, race);
         const int sum = std::accumulate(mood.begin(), mood.end(), 0);
         if (best < 0 || sum > most) best = i, most = sum;
     }
+    return best;
+}
+
+const std::vector<int>& World::food_mood(int food, const std::string& race) const {
+    return data_.mood(kSources[food].mood, race);
+}
+
+bool World::eat(Peep& p, Room& room) {
+    const int best = favourite_food(room, p.race);
     if (best < 0) return false;
     --room.food[static_cast<size_t>(best)];
     if (room.faulty) change(p, data_.mood("MOOD_INC_FOOD_POISONING", p.race));
-    change(p, data_.mood(kSources[best].mood, p.race));
+    change(p, food_mood(best, p.race));
     return true;
 }
 

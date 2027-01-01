@@ -312,10 +312,38 @@ RE_TEST_DATA(biodeck_visitors_enjoy_the_climate_they_like) {
     check(after - before > 3000, "and has its fun there: " + std::to_string(before) + " to " + std::to_string(after));
     check(world.span(Deck::kBio).has(segment_of(peep_of(world, number).x)), "on an own segment");
 
-    const int hired = visitor(world, 3000);
+    const int hired = visitor(world, 500);  // hiring itself is worth 5000 of it
     for (int round = 0; round < 3000 && peep_of(world, hired).job != Peep::Job::kRomp; ++round) world.step();
     world.energy.stored = 100000;
     check(world.hire(hired) && peep_of(world, hired).job != Peep::Job::kRomp, "hiring ends the visit");
+    for (int round = 0; round < 600 && peep_of(world, hired).job != Peep::Job::kRomp; ++round) world.step();
+    check(peep_of(world, hired).job == Peep::Job::kRomp, "but residents go there too");
+}
+
+// The same wish for a lavotron each time: it comes first when there is little fun to gain, and second to the bio deck
+// when there is much.
+RE_TEST_DATA(biodeck_competes_with_a_wanted_room) {
+    const auto first_goal = [&](int fun) {
+        Station s(game_dir);
+        World& world = s.world;
+        world.land() = Land(world.land().tuning());
+        const int x = world.span(Deck::kSub).first_cell() + 9;
+        world.add_room({"lavotron", x, 15, Deck::kSub, 0}, room_footprint({"lavotron", x, 15, Deck::kSub, 0}));
+        Guest guest;
+        guest.race = "salt_hog";
+        guest.needs = {10000, 10000, 10000, 10000, 10000, 10000, fun, 3000, 0};
+        guest.at = {{x - 2, 15}};
+        world.add_peep(guest);
+        const int number = world.peeps().back().number;
+        for (int round = 0; round < 300; ++round) {
+            world.step();
+            const Peep::Job job = peep_of(world, number).job;
+            if (job == Peep::Job::kGo || job == Peep::Job::kRomp) return job;
+        }
+        return Peep::Job::kIdle;
+    };
+    check(first_goal(3000) == Peep::Job::kRomp, "the bio deck first");
+    check(first_goal(6900) == Peep::Job::kGo, "the lavotron first");
 }
 
 // Hot and wet is little to a Salt Hog: nothing there is worth the ride.

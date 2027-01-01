@@ -1043,13 +1043,28 @@ private:
 
     void run(Room& room);
     void draw_fault(Room& room);
+    // choice.cpp
+    struct Option {  // somewhere a peep may go
+        double score;
+        int room;     // an index into rooms_, -1: the bio deck
+        int segment;  // of the bio deck
+    };
+    double expected_gain(const Peep& p, const std::vector<int>& mood, double uses,
+                         const std::vector<int>* costs = nullptr, double off = 0) const;
+    double expected_uses(const Peep& p, const Room& room, const std::vector<int>& mood) const;
+    bool shuns(const Peep& p, const Room& room) const;
+    int squares_to(const Peep& p, const Room& room) const;
+    bool sees_places(const Peep& p, const Room& room) const;
+    std::vector<Option> rooms_for(const Peep& p) const;
+    bool wants(const Peep& p) const;  // something draws it, away from its work too
+    std::optional<Option> draw(const Peep& p);
     // plants.cpp
     void grow();
     void harvest(const Plant& plant);
     void garden(Peep& p);
     // biodeck.cpp
-    int romp_segment(const Peep& p) const;  // the segment of the bio deck that draws it, -1: none
-    bool seek_romp(Peep& p);
+    std::optional<Option> romp_for(const Peep& p) const;  // the segment of the bio deck that draws it
+    bool reaches(const Peep& p, Deck deck) const;
     std::array<int, 2> romp_spot(const Peep& p, int segment);
     void romp(Peep& p);
     // recycler.cpp
@@ -1158,8 +1173,6 @@ private:
     void seek_love_nest(Peep& p);
     void seek_comsensor(Peep& p);
     void seek_machine(Peep& p);
-    // The room for its lowest need that has one; -1: no need or no room.
-    int wish(const Peep& p) const;
     // Recycler and factory: whether there is something to do, where a worker goes in to a place, and a round of
     // its work.
     bool recycles(const Room& room) const;
@@ -1181,6 +1194,8 @@ private:
     int free_place(const Peep& p, int first, int places) const;
     // An empty dine-o-mat fills the foods it is switched to, from the store and the pattern buffer.
     void stock(Room& room);
+    int favourite_food(const Room& room, const std::string& race) const;  // of those in stock, -1: none
+    const std::vector<int>& food_mood(int food, const std::string& race) const;
     // A serving of the best food in stock for the peep's race. false: there is none.
     bool eat(Peep& p, Room& room);
     void count_use(Deck deck, int cell);

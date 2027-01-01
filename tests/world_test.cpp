@@ -57,6 +57,7 @@ std::string made_up_game() {
           "ROOM_ENERGY_USE_COST_0005                                            50\r\n"
           "ROOM_ENERGY_USE_COST_0013                                            50\r\n"
           "ROOM_ENERGY_USE_COST_0024                                            20\r\n"
+          "ROOM_AVERAGE_USE_COUNT_0024                                          15\r\n"
           "PLAYER_1_SEGMENT                                                      0\r\n"
           "SEGMENT_FROM_SCRATCH_COST                                           100\r\n"
           "PEEP_COST_HIRE_SCALER                                                25\r\n");
@@ -998,6 +999,10 @@ RE_TEST(world_a_visitor_weighs_the_price_of_a_place) {
     std::ofstream(dir + "/missions/00/moods in00.txt", std::ios::binary | std::ios::app)
         << "MOOD_COSTS_DOUBLE: dear\r\n-2000 0 0 0 0 0 0 0 0 (Salt hog)\r\n"
            "MOOD_COSTS_ZERO: free\r\n500 0 0 0 0 0 0 0 0 (Salt hog)\r\n";
+    // Scores above the fifteen bits of the draw, so that the best one always wins; and a place in sight is worth
+    // nothing.
+    std::ofstream(dir + "/missions/00/build changers in00.txt", std::ios::binary | std::ios::app)
+        << "ROOM_SCORE_BUILT   300\r\nROOM_SCORE_HAS_SPACE   1\r\n";
 
     struct Visit {
         bool nearer;
@@ -1007,9 +1012,9 @@ RE_TEST(world_a_visitor_weighs_the_price_of_a_place) {
     const auto visit = [&](int nearer, int farther, bool hired) {
         MissionStart start = two_rooms(5000);
         start.rooms.push_back({"port", 10, 24, Deck::kSub, 0});
-        // Where the visitor makes up its mind, one is two steps away and the other some twenty-five.
-        start.rooms.push_back({"lavotron", 10, 6, Deck::kSub, 0});
+        // From the port one is nine squares away as the crow flies and the other seventeen.
         start.rooms.push_back({"lavotron", 2, 27, Deck::kSub, 0});
+        start.rooms.push_back({"lavotron", 10, 6, Deck::kSub, 0});
         World world(dir, 1, start);
         for (const auto& [room, arrow] : {std::pair{3, nearer}, {4, farther}})
             while (arrow && world.step_price(static_cast<size_t>(room), arrow)) {
@@ -1035,7 +1040,7 @@ RE_TEST(world_a_visitor_weighs_the_price_of_a_place) {
     check(resident.nearer && resident.paid == 0, "a resident pays nothing and does not look at the price");
     // With a way that counts for more, the same walk is no longer worth it.
     std::ofstream(dir + "/missions/00/build changers in00.txt", std::ios::binary | std::ios::app)
-        << "ROOM_SCORE_SCALE_PER_SQUARE   0.95\r\n";
+        << "ROOM_SCORE_SCALE_PER_SQUARE   0.9\r\n";
     check(visit(1, 0, false).nearer, "too far: the dear one all the same");
 }
 

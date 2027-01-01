@@ -5,45 +5,12 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "world/service.h"
 #include "world/world.h"
 
 namespace startopia {
 namespace {
 
-// What serves which need.
-struct Service {
-    const char* room;
-    Need need;
-    const char* wanted;  // the cutoff below which a peep goes there
-    const char* mood;    // what it does to the peep
-};
-constexpr Service kServices[] = {
-    {"lavotron", kToilet, "CUTOFF_BURSTING", "MOOD_INC_LAVOTRONING"},
-    {"vendor", kNourishment, "CUTOFF_UNDERNOURISHED", "MOOD_INC_USE_VENDING_MACHINE"},
-    {"berth", kSleep, "CUTOFF_TIRED", "MOOD_INC_RESTING"},
-    {"hotel_one", kSleep, "CUTOFF_TIRED", "MOOD_INC_HOTEL_ONE"},
-    {"hotel_two", kSleep, "CUTOFF_TIRED", "MOOD_INC_HOTEL_TWO"},
-    {"hotel_three", kSleep, "CUTOFF_TIRED", "MOOD_INC_HOTEL_THREE"},
-    {"shop_general", kFun, "CUTOFF_BORED", "MOOD_INC_SHOPPING_GENERAL"},
-    {"shop_music", kFun, "CUTOFF_BORED", "MOOD_INC_SHOPPING_MUSIC"},
-    {"love_nest", kLove, "CUTOFF_HORNY", "MOOD_INC_LOVING"},
-    {"disco", kFun, "CUTOFF_BORED", "MOOD_INC_DANCING"},
-    {"holosuite", kFun, "CUTOFF_BORED", "MOOD_INC_HOLOSUITE"},
-    // assumption: the original weighs all needs a room raises; this one gives love most of all, then fun.
-    {"orophux", kFun, "CUTOFF_BORED", "MOOD_INC_OROPHUXING"},
-    {"orophux", kLove, "CUTOFF_HORNY", "MOOD_INC_OROPHUXING"},
-    {"casino", kFun, "CUTOFF_BORED", "MOOD_INC_GAMBLE_WIN"},
-    {"fountain", kFun, "CUTOFF_BORED", "MOOD_INC_FOUNTAIN"},
-    // Drinking is fun; by the missions' rows it takes nourishment rather than gives it.
-    {"rough_bar", kFun, "CUTOFF_BORED", "MOOD_INC_ROUGH_BAR"},
-    {"cocktail_bar", kFun, "CUTOFF_BORED", "MOOD_INC_COCKTAIL_BAR"},
-    {"beer_bar", kFun, "CUTOFF_BORED", "MOOD_INC_BEER_BAR"},
-    // Neither food nor a bed: by the missions' rows it is fun for gem slugs, and nothing at all for the others.
-    {"slugpartment", kFun, "CUTOFF_BORED", "MOOD_INC_SLUG_BAR"},
-    {"viewing_gallery", kFun, "CUTOFF_BORED", "MOOD_INC_GALLERY"},
-    // assumption: the original weighs the temple with the other rooms; here a soul below CUTOFF_BORED seeks it.
-    {"temple", kSoul, "CUTOFF_BORED", "MOOD_INC_TEMPLE"},
-};
 // The diseases in the order of the exe's numbers (0x5C44D0), from 1 on, as the moods files name them.
 constexpr const char* kDiseaseNames[kDiseases] = {"EXPLODYHEAD", "BLOTCHYGREEN",      "SPACEPLAGUE", "ALIENSPAWN",
                                                   "COMMONCOLD",  "RADIATIONSICKNESS", "SOLARFEVER",  "LUNAPSYCHOSIS",
@@ -110,12 +77,6 @@ constexpr Bad kBad[] = {
     {kSleep, "CUTOFF_BAD_SLEEP", "MOOD_BAD_SLEEP"},    {kSoul, "CUTOFF_BAD_SOUL", "MOOD_BAD_SOUL"},
     {kToilet, "CUTOFF_BAD_TOILET", "MOOD_BAD_TOILET"},
 };
-
-const Service* service(const std::string& room) {
-    for (const Service& s : kServices)
-        if (room == s.room) return &s;
-    return nullptr;
-}
 
 }  // namespace
 
@@ -621,60 +582,15 @@ void World::feel(Peep& p) {
         if (p.needs[bad.need] < data_.mood(bad.cutoff, p.race)[0]) change(p, data_.mood(bad.mood, p.race));
 }
 
-int World::wish(const Peep& p) const {
-    const Ways from = ways(p.deck, p.x, p.y);
-    int lowest = kNeedMost + 1, best = -1;
-    int shortest = 0;
-    double most = 0;
-    // The exe, 0x433300: every square of the way takes a share of a place's score, so a better price is worth a walk.
-    const double per_square = tuned_real("ROOM_SCORE_SCALE_PER_SQUARE", 0.99f);
-    for (const Service& s : kServices) {
-        const int need = p.needs[s.need];
-        if (need > lowest) continue;
-        // A Siren does not seek love where she would be the one to give it.
-        if (s.need == kLove && p.resident && siren(p)) continue;
-        // A hired monk works in the temple.
-        if (s.need == kSoul && p.resident && p.race == "zedem_monk") continue;
-        // Who has something urgent to do would leave a bar or a disco again at once.
-        if ((bar_room(s.room) || std::string(s.room) == "disco") && in_a_hurry(p)) continue;
-        for (int i = 0; i < static_cast<int>(rooms_.size()); ++i) {
-            const Room& r = rooms_[static_cast<size_t>(i)];
-            // The cutoff is only looked up where there is such a room.
-            if (r.at.type != s.room || need >= data_.mood(s.wanted, p.race)[0] || !offers(i)) continue;
-            // Nor to a bed that does nothing for its race, as a gem slug in the motel: it would never leave.
-            // Nor a monk to an Orophux, who has no fun with it, nor anybody but a gem slug to a Slugpartment.
-            const bool picky = s.need == kSleep || r.at.type == "orophux" || r.at.type == "slugpartment" ||
-                               r.at.type == "casino" || r.at.type == "fountain";
-            if (picky && data_.mood(s.mood, p.race)[s.need] <= 0) continue;
-            const int steps = way_to(from, p.deck, r);
-            if (steps < 0) continue;
-            // The shortest queue for its size, then the best score: with the usual prices the nearest. A resident pays
-            // nothing.
-            const int queue =
-                static_cast<int>(std::count_if(peeps_.begin(), peeps_.end(),
-                                               [&](const Peep& other) {
-                                                   return other.target == i &&
-                                                          (other.job == Peep::Job::kGo || other.job == Peep::Job::kUse);
-                                               })) /
-                std::max(1, places_of(r));
-            const double score = (p.resident ? 1.0 : price_weight(r)) * std::pow(per_square, steps);
-            if (need < lowest || queue < shortest || (queue == shortest && score > most))
-                lowest = need, best = i, shortest = queue, most = score;
-        }
-    }
-    return best;
-}
-
-// The steps to the room's door; to one on another deck those to the lift and what the original adds for the change,
-// -1: no way there. ponytail: the way from the lift to the room is not looked at.
+// The steps to the room's door; to one on another deck those to the lift, -1: no way there.
+// ponytail: the way from the lift to the room is not looked at.
 int World::way_to(const Ways& from, Deck deck, const Room& room) const {
     if (room.at.deck != deck && locked(room.at.deck)) return -1;
     const std::vector<int> goals = room.at.deck == deck ? entrances(room) : lift_cells(deck, room.at.deck);
     int steps = -1;
     for (const int cell : goals)
         if (from.steps[cell] >= 0 && (steps < 0 || from.steps[cell] < steps)) steps = from.steps[cell];
-    if (steps < 0 || room.at.deck == deck) return steps;
-    return entrances(room).empty() ? -1 : steps + tuned("ROOM_SCORE_DISTANCE_FOR_CHANGE_DECK", 32);
+    return room.at.deck != deck && entrances(room).empty() ? -1 : steps;
 }
 
 bool World::staffed(int room) const {
@@ -759,7 +675,7 @@ void World::manufacture(Peep& p) {
         use(static_cast<size_t>(p.target));
         if (room.labour >= needed) deliver(room);
     }
-    if (!p.resident || (p.disease && bay_for(p, true) >= 0) || !makes(room) || wish(p) >= 0) p.busy = -std::max(1, way);
+    if (!p.resident || (p.disease && bay_for(p, true) >= 0) || !makes(room) || wants(p)) p.busy = -std::max(1, way);
 }
 
 // The middle of the side its place is on, else another free cell of that side, else any.
@@ -807,11 +723,11 @@ void World::recycle(Peep& p) {
         p.thieving = tempted(p);  // every take is work of its own
     }
     if (worked % kRecycleRounds == 0 &&
-        ((!p.resident && !p.thieving) || (p.disease && bay_for(p, true) >= 0) || !recycles(room) || wish(p) >= 0))
+        ((!p.resident && !p.thieving) || (p.disease && bay_for(p, true) >= 0) || !recycles(room) || wants(p)))
         p.busy = -std::max(1, way);
 }
 
-// What to do next: leave, or go to the room for the lowest need that has one.
+// What to do next: leave, or go to what draws it most (choice.cpp).
 void World::choose(Peep& p) {
     if (p.crime < 0 || p.spy) return plot(p);
     if (p.race == kPenitent) {
@@ -833,25 +749,28 @@ void World::choose(Peep& p) {
         p.job = Peep::Job::kLeave;
         return;
     }
-    const int best = wish(p);
-    if (best < 0) return pass_time(p);
-    if (!p.resident && p.money < visit_price(rooms_[static_cast<size_t>(best)])) {
+    const std::optional<Option> drawn = draw(p);
+    if (!drawn) return pass_time(p);
+    if (drawn->room < 0) {
+        p.job = Peep::Job::kRomp, p.place = drawn->segment, p.target = -1, p.busy = 0;
+        return;
+    }
+    if (!p.resident && p.money < visit_price(rooms_[static_cast<size_t>(drawn->room)])) {
         p.job = Peep::Job::kLeave;  // out of money
         return;
     }
     p.job = Peep::Job::kGo;
-    p.target = best;
+    p.target = drawn->room;
     p.since = -1;
 }
 
-// No need to see to: the work of its race, a crime or a romp.
+// Nothing draws it: the work of its race or a crime.
 void World::pass_time(Peep& p) {
     // A visiting monk that is at a crime goes to work in the temple (the exe, 0x428010 and 0x41E690).
     if (!p.resident && p.race == "zedem_monk" && temple_room() >= 0) {
         p.thieving = tempted(p);
         if (p.thieving && seek_temple(p)) return;
     }
-    if (!p.resident && seek_romp(p)) return;
     if (p.resident && p.race == "zedem_monk") {
         seek_temple(p);
         return;
@@ -968,7 +887,7 @@ bool World::ill(const Peep& p) const {
 // The same terms as in choose(): the ill without a sick bay to go to would come straight back and start over.
 bool World::called_away(const Peep& p) const {
     if ((round_ + p.number) % kRoundsPerSecond) return false;
-    if (wish(p) >= 0) return true;
+    if (wants(p)) return true;
     return ill(p) && bay_for(p, true) >= 0;
 }
 

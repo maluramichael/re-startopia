@@ -333,8 +333,8 @@ bool World::call_back(int side, Deck deck, int n) {
         const bool busy = p.job == Peep::Job::kGo || p.job == Peep::Job::kUse;
         const std::string job_room = busy ? rooms_[static_cast<size_t>(p.target)].at.type : std::string();
         if (p.side != side || (!side && !p.resident) || p.deck != deck || !fights(p) || p.spy || p.crime || p.patient ||
-            (!busy && p.job != Peep::Job::kIdle && p.job != Peep::Job::kGarden) || job_room == "brig" ||
-            job_room == "sick_bay")
+            (!busy && p.job != Peep::Job::kIdle && p.job != Peep::Job::kGarden && p.job != Peep::Job::kRomp) ||
+            job_room == "brig" || job_room == "sick_bay")
             continue;
         const int away = std::max(std::abs(way_along(x, p.x)), std::abs(p.y - y));
         if (!best || away < far) best = &p, far = away;

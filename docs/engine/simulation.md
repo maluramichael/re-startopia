@@ -83,7 +83,7 @@ Offen: ob das Original eine Kiste als Hindernis zählt, ließ sich nicht prüfen
 
 **Price of a room** (`World::visit_price`, saved with the room): at first `ROOM_ENERGY_USE_COST_*` of its type (the sick bay's 200 is named by no file). An arrow moves it by 1, by 2 above 50, by 5 above 100 and by 10 above 200 (exe `0x557BA0`), between 0 and `ROOM_ENERGY_MAXIMUM_MULTIPLIER` (2) times that first price (exe `0x556E80`); the field shows five digits (exe `0x641940`). A visitor pays what is set when it goes in, in a shop when it leaves, and who cannot pay goes home. Nobody pays at a port: its panel has the field, but no routine of the port calls the payment (`0x426810`). With a price other than the first one, paying also changes the visitor's mood: `MOOD_COSTS_DOUBLE` or, below it, `MOOD_COSTS_ZERO`, each times how far the price is off (1 at double and at free), then the tip is counted from that mood (exe `0x426810`).
 
-The price also counts when a visitor picks a place (`World::wish`). The exe (`0x433300`) scores every place and draws one by lot: what `0x433A00` expects it to do for the needs, times `ROOM_SCORE_SCALE_PER_SQUARE` (0.99) for every square of the way, and for a visitor times 1 at the first price, `ROOM_SCORE_COST_DOUBLE` (0.7) at double and `ROOM_SCORE_COST_ZERO` (1.4) for free, linear in between; a resident ignores the price. Built of that are the last two factors: among places for the same need with queues alike, the best one is taken, so a place at double price is passed over for one up to 35 squares further off. With the first prices that is the nearest, as before. Not built: the lot, the expected gain (and with it the price's share in it) and the other factors of the score. Also not built: an arrow that is held down.
+The price also counts when a visitor picks a place, see [What a peep does next](#what-a-peep-does-next): times 1 at the first price, `ROOM_SCORE_COST_DOUBLE` (0.7) at double and `ROOM_SCORE_COST_ZERO` (1.4) for free, linear in between, and what paying does to its mood belongs to what it expects of the room. A resident ignores the price. Not built: an arrow that is held down.
 
 **Demolish** (`World::demolish`, exe `0x523750`):
 
@@ -156,6 +156,31 @@ Not built: the beams themselves and their sounds.
 | Farbe der Pfeile: ein Braungelb, die Seitenflächen dunkler | an Bildern des Originals gemessen, die Beleuchtung der Exe ist nicht nachgesehen |
 
 Für den ersten Durchgang schreibt ein durchsichtiges Dreieck mit `Triangle::deep` trotzdem seine Tiefe. Welche Felder verboten sind, sagt `World::blocked_cells`.
+
+## What a peep does next
+
+`world/choice.cpp`. A visitor or resident with nothing to do scores every room that does something for its needs, and the bio deck, then draws one (exe `0x4272A0`, rooms `0x433300`, expected gain `0x433A00`).
+
+**Gain.** What the room does for each need (its row in the moods file) times the uses to be expected, and for a visitor what the price does to the mood. Only what rises counts, up to a full need. Every limit this gets a need over is worth 3000 more: `CUTOFF_HORNY`, `_UNDERNOURISHED`, `_TIRED`, `_DEPRESSION`, `_BORED`, `_LEAVE`, `_ILLNESS`, `_DIE`, `_CORRUPTION`, `_PSYCHOTIC`, `_BURSTING`, `_MUSTGO`; the moods files name the need each one tests. The uses are `ROOM_AVERAGE_USE_COUNT_<type>` (1 if nothing names it), in a bed as many as it takes to have slept. A dine-o-mat counts with the food in stock the race likes most, the temple with the blessing. Below `PEEP_USE_ROOM_SCORE_NEEDED_PURE` (3000 in the files) a room is out.
+
+**Score.** The gain times
+
+| Factor | Value | When |
+| --- | --- | --- |
+| `ROOM_SCORE_SCALE_PER_SQUARE` | 0.99 | per square as the crow flies: the longer side and half the shorter one. Another deck adds `ROOM_SCORE_DISTANCE_FOR_CHANGE_DECK`, which no file sets and the exe has at 0 |
+| `ROOM_SCORE_BUILT`, `ROOM_SCORE_POWERED` | 3, 2 | the room stands and runs |
+| `ROOM_SCORE_HAS_SPACE` | 2 | the peep is within some six cells of it and sees a free place |
+| the price | 0.7 to 1.4 | visitors only |
+
+It has to be above `PEEP_USE_ROOM_SCORE_NEEDED` (10000 in the files). [The bio deck](biodeck.md#visits-to-the-bio-deck) has a score of its own.
+
+**Draw.** By weight, the best first. The exe draws only fifteen bits while most scores lie above 32768, so the best one nearly always wins; a second one only has a chance where the best is lower than that. With nothing to draw the peep works, chats or strolls. Work that can wait ends as soon as something could be drawn (`0x427AF0`).
+
+Different from the original:
+
+- There a full room turns guests away and scores `ROOM_PRESSURE_PENALTY` (0.3) for `ROOM_PRESSURE_PERSISTENCE` seconds. Here guests queue: a full room scores 0.3 times as much, so only those with a pressing need line up, and once more for every time all its places are taken, so the shorter queue is preferred.
+- There somebody may walk to a room without power for nothing, and one that cannot be reached is replaced by the next in the list. Here only rooms that run and can be reached are scored.
+- The factor for the rooms of an enemy (`ROOM_SCORE_ENEMYS`) is not built. A sick bay and the work in a love nest are chosen apart from the draw.
 
 ## Handel und Fabrik
 

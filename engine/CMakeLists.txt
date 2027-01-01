@@ -60,6 +60,7 @@ add_library(startopia_engine STATIC
   world/plants.cpp
   world/price.cpp
   world/biodeck.cpp
+  world/choice.cpp
   world/security.cpp
   world/combat.cpp
   world/war.cpp

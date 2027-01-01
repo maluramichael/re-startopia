@@ -28,9 +28,13 @@ Lage der offenen Schublade und die hellen Bilder sind an einem Video des Tutoria
 
 ## Visits to the bio deck
 
-`world/biodeck.cpp`. A visitor who wants no room looks every five seconds for a segment (`0x433300`): for every own segment the share of each climate (and of water) times the fun that climate gives the race (`MOOD_BIOROMP_*`), plus 3000 if that lifts its fun above `CUTOFF_BAD_FUN`. The best segment above `PEEP_USE_BIODECK_SCORE_NEEDED` wins; it rides up, one in four walks to the highest spot, the others to the best of four spots around the middle of the segment by the climate the race likes most (`0x4B55D0`; a race that likes water takes a wet one). After `PEEP_BIODECKING_HANG_TIME` rounds its needs move by the moods of that spot, each climate by its share, in water by `MOOD_BIOROMP_WATER` alone.
+`world/biodeck.cpp`. The bio deck competes with the rooms in one draw ([What a peep does next](simulation.md#what-a-peep-does-next)). Its score (`0x433300`): for every own segment the share of each climate (and of water) times the fun that climate gives the race (`MOOD_BIOROMP_*`), no more than the peep lacks, plus 3000 if that lifts its fun above `CUTOFF_BORED`. The best segment above `PEEP_USE_BIODECK_SCORE_NEEDED` (3000 in the files) goes into the draw, `BIODECK_SCORE_SCALEUP` (15) times its score. That is 45000 at the least, so who lacks much fun mostly prefers a deck it likes to a disco or a bar. The way there does not count, but there has to be one.
 
-`assumption:` differences to the original, which draws by lot between the bio deck (score times `BIODECK_SCORE_SCALEUP`) and the rooms: here the rooms are only chosen by need, so the bio deck gets the visitors who want none of them, and residents never go. The scaling by an entry price is left out, there is none.
+Whoever is drawn there rides up; one in four walks to the highest spot, the others to the best of four spots around the middle of the segment by the climate the race likes most (`0x4B55D0`; a race that likes water takes a wet one). After `PEEP_BIODECKING_HANG_TIME` rounds its needs move by the moods of that spot, each climate by its share, in water by `MOOD_BIOROMP_WATER` alone.
+
+Residents go as well: the same routine chooses for both (`0x4272A0`), and the bio deck calls them away from their work like a room does (`0x427AF0`). Who is called to fight comes from there.
+
+Left out: the scaling by an entry price, the engine has no price for the bio deck. Who wants no room looks at the bio deck only every five seconds, because the land of every segment is counted for it.
 
 ## Pflanzen und Ernte
 

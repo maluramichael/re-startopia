@@ -36,8 +36,6 @@ float World::price_factor(const Room& room) const {
 }
 
 // The exe, 0x433300: what a visitor's score of a place is multiplied by for its price.
-// ponytail: the price also shifts what 0x433A00 expects the place to do for the mood; the engine ranks by the need,
-// not by that gain.
 float World::price_weight(const Room& room) const {
     const float off = price_factor(room) - 1;
     const float at_the_end = off > 0 ? tuned_real("ROOM_SCORE_COST_DOUBLE", 0.7f)  // at twice the usual price

@@ -29,7 +29,7 @@ struct Sold {
     const char* guest;
 };
 constexpr Sold kBars[] = {{"rough_bar", 6000, 1000, 500, "salt_hog"},
-                          {"cocktail_bar", 10000, 2000, 1000, "salt_hog"},
+                          {"cocktail_bar", 10000, 2000, 1000, "grey"},
                           {"beer_bar", 8000, 1500, 750, "salt_hog"},
                           {"slugpartment", 20000, 3000, 1000, "gem_slug"}};
 
@@ -112,6 +112,7 @@ RE_TEST_DATA(bars_are_bought_built_and_serve_their_guests) {
         StationPlay play(game_dir + "/app", 7, false, "English", 3u);
         World& world = play.world;
         world.lock(Deck::kMid, false);
+        world.lock(Deck::kBio, true);  // more fun than any bar
         world.energy.stored = 200000;
         const RoomPlacement plan = planned(world, type);
         check(world.list_price("hard_plan_crate", type) == bar.room, "the plans of the " + type);
@@ -237,6 +238,7 @@ RE_TEST_DATA(a_faulty_bar_sparks_in_place_of_the_steam) {
         StationPlay play(game_dir + "/app", 7, false, "English", 3u);
         World& world = play.world;
         world.lock(Deck::kMid, false);
+        world.lock(Deck::kBio, true);  // more fun than any bar
         world.energy.stored = 200000;
         const RoomPlacement plan = planned(world, type);
         world.add_room(plan, room_footprint(plan));
@@ -267,6 +269,7 @@ RE_TEST_DATA(the_pianist_plays_and_the_counters_steam_while_the_bar_works) {
         StationPlay play(game_dir + "/app", 7, false, "English", 3u);
         World& world = play.world;
         world.lock(Deck::kMid, false);
+        world.lock(Deck::kBio, true);  // more fun than any bar
         world.energy.stored = 200000;
         const RoomPlacement plan = planned(world, type);
         world.add_room(plan, room_footprint(plan));
