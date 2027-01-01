@@ -71,7 +71,10 @@ int wanted(const StationPlay& play, const std::string& type) {
         for (const char* never : {"collector_node", "recycler", "workshop", "gunner", "love_nest", "dry_dock",
                                   "cargo_bay", "hotel_two", "hotel_three"})
             if (type == never) return 0;
-        return type == "berth" ? 14 : type == "collector" ? 1 : 3;
+        if (type == "berth") return 14;
+        if (type == "collector") return 1;
+        // Three of each fall one room short of the twelfth monk when the traders bring nothing new: then more of them.
+        return play.world.rooms().size() < 20 ? 3 : 5;
     }
     if (play.mission == kRent) {
         // Stay small and outlast the others: what the visitors pay at, and the rent goes by the deck.
@@ -891,12 +894,11 @@ bool Autopilot::start_something(const StationPlay& play) {
     if (play.mission == kSiren && siren_war(play)) return true;
     // Mission 8 is a race for the twelfth monk: whoever steps off is hired before anything else.
     if (play.mission == kConclave && hire_somebody(play)) return true;
+    // The war once the base stands. It is a race as well: a bulkhead that is broken open belongs to who orders first.
+    if (play.mission == kKingdom && world.standing("port") && world.count("collector") && conquer(play)) return true;
     if (collect_crate(play) || use_buffer(play) || order_from_factory(play) || order_room(play)) return true;
     // Salt hogs to work, Greys for the sick bays.
-    if (hire_somebody(play)) return true;
-    // The war once the base stands.
-    if (play.mission == kKingdom && world.standing("port") && world.count("collector")) return conquer(play);
-    return false;
+    return hire_somebody(play);
 }
 
 bool Autopilot::open_segment(const StationPlay& play) {
