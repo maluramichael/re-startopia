@@ -452,6 +452,29 @@ class Settings(Repo):
             codes["cycle_holds"] = 1  # every other failure still makes the record fail
             self.assertEqual(self.engine.main(["--record"]), 1)
 
+    def test_a_record_holds_after_a_rebase(self):
+        """Its commit is no longer an ancestor: what differs from it counts as changed, a commit git lost does not."""
+        def commit(*files):
+            for name, text in files:
+                self.write(name, text)
+            git(self.repo, "add", ".")
+            git(self.repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x")
+        commit(("docs/old.md", "recorded here\n"))
+        recorded = git(self.repo, "rev-parse", "HEAD").strip()
+        folder = self.repo / ".git/affected"
+        folder.mkdir()
+        for name in (recorded, "0" * 40):
+            (folder / f"record-{name}.json").write_text(json.dumps(
+                {"commit": name, "cases": {"ship_flies": ["src/ship.cpp"], "menu_opens": ["src/menu.cpp"]}, "failed": [],
+                 "linked": ["src/ship.cpp", "src/menu.cpp"], "data": []}), encoding="utf-8")
+        git(self.repo, "checkout", "-q", "-b", "rebased", self.base)
+        commit(("src/menu.cpp", '#include "menu.h"\nint menu() { return 4; }\n'))
+        self.assertEqual(self.engine.nearest_record().commit, recorded)
+        selection, _, paths = self.engine.selection_for("HEAD", None)
+        self.assertIn("src/menu.cpp", paths)
+        self.assertIn("menu_opens", selection.cases)
+        self.assertNotIn("ship_flies", selection.cases)
+
     def test_an_over_case_does_not_hide_a_change_no_test_knows(self):
         self.record({"ship_flies": []}, ["src/ship.cpp"])
         record = self.engine.nearest_record()

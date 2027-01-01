@@ -386,12 +386,13 @@ def records() -> Path:
 
 
 def nearest_record(head: str = "HEAD") -> Record | None:
-    """The record of the nearest commit that `head` contains."""
+    """The record whose commit differs from `head` in the fewest files. `head` need not contain it: every difference
+    counts as a change (selection_for), so a record also holds after a rebase, as long as git still has its commit."""
     best = None
     for file in records().glob("record-*.json"):
         commit = file.stem.removeprefix("record-")
-        if subprocess.run(["git", "merge-base", "--is-ancestor", commit, head], cwd=ROOT).returncode == 0:
-            distance = int(git("rev-list", "--count", f"{commit}..{head}").strip() or 0)
+        if subprocess.run(["git", "cat-file", "-e", commit + "^{commit}"], cwd=ROOT, capture_output=True).returncode == 0:
+            distance = len(changed(commit, head))
             if best is None or distance < best[0]:
                 best = (distance, file)
     return Record(json.loads(best[1].read_text(encoding="utf-8"))) if best else None
