@@ -54,7 +54,7 @@ private:
     std::thread thread_;  // after what it writes to
 };
 
-bool play(const std::string& name, Loaded loaded, double seconds, Window& window, Renderer& renderer) {
+bool play(const std::string& name, Loaded loaded, double seconds, float level, Window& window, Renderer& renderer) {
     BinkFilm& film = *loaded.film;
     const bool has_sound = !loaded.sound.samples.empty();
     const double length = film.pictures() / film.rate();
@@ -63,6 +63,7 @@ bool play(const std::string& name, Loaded loaded, double seconds, Window& window
     int shown = 0;
     bool left = false;
     Voice voice;
+    voice.set_level(level);
     voice.play(std::move(loaded.sound), false);
     const double start = clock_seconds();
     while (window.is_open() && !left) {
@@ -107,7 +108,8 @@ bool leaves_film(const Input& input) {
            (input.kind == Input::Kind::kChar && (input.c == '\r' || input.c == ' '));
 }
 
-bool play_films(const std::vector<std::string>& files, double seconds, Window& window, Renderer& renderer) {
+bool play_films(const std::vector<std::string>& files, double seconds, Window& window, Renderer& renderer,
+                float level) {
     bool all_heard = true;
     std::unique_ptr<Reading> next;
     for (size_t i = 0; i < files.size() && window.is_open(); ++i) {
@@ -116,7 +118,7 @@ bool play_films(const std::vector<std::string>& files, double seconds, Window& w
         next = i + 1 < files.size() ? std::make_unique<Reading>(files[i + 1]) : nullptr;
         if (!now.film) continue;
         const std::string name = files[i].substr(files[i].find_last_of('/') + 1);
-        all_heard = play(name, std::move(now), seconds, window, renderer) && all_heard;
+        all_heard = play(name, std::move(now), seconds, level, window, renderer) && all_heard;
     }
     return all_heard;
 }

@@ -194,6 +194,31 @@ RE_TEST(voice_starts_in_the_middle_and_takes_a_volume) {
     recording_mixer() = nullptr;
 }
 
+// The player's volume counts for what already sounds and for what comes after.
+RE_TEST(voice_keeps_the_players_level) {
+    recording_mixer() = std::make_unique<Mixer>();
+    Audio audio;
+    audio.channels = 1, audio.rate = 100;
+    audio.samples = {1000, 1000, 1000, 1000};
+    Voice voice;
+    voice.set_level(0.5f);
+    int16_t out[2] = {};
+    voice.play(audio, true);
+    recording_mixer()->render(out, 1, 100);
+    check(out[0] == 500, "a new sound starts with it");
+    voice.set_volume(0.5f);
+    recording_mixer()->render(out, 1, 100);
+    check(out[0] == 250, "on top of the volume");
+    voice.set_level(0);
+    recording_mixer()->render(out, 1, 100);
+    check(out[0] == 0, "heard at once");
+    voice.set_level(1);
+    recording_mixer()->render(out, 1, 100);
+    check(out[0] == 500, "and the volume is still there");
+    voice.stop();
+    recording_mixer() = nullptr;
+}
+
 // -showcase-nomusic: a muted voice adds nothing, and runs as before.
 RE_TEST(muted_voice_plays_without_a_sound) {
     recording_mixer() = std::make_unique<Mixer>();

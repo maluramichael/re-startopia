@@ -53,6 +53,16 @@ bool set(Settings& s, const std::string& key, const std::string& value) {
             }
         return false;
     }
+    const auto percent = [&](int& out) {
+        const int n = number(value);
+        if (n < 0 || n > 100) return false;
+        out = n;
+        return true;
+    };
+    if (key == "master_volume") return percent(s.master_volume);
+    if (key == "music_volume") return percent(s.music_volume);
+    if (key == "sfx_volume") return percent(s.sfx_volume);
+    if (key == "voice_volume") return percent(s.voice_volume);
     if (key == "width") return count(s.width);
     if (key == "height") return count(s.height);
     if (key == "ui_scale") return count(s.ui_scale);
@@ -78,6 +88,11 @@ bool set(Settings& s, const std::string& key, const std::string& value) {
     return false;
 }
 
+Levels levels(const Settings& s) {
+    const auto level = [&](int percent) { return static_cast<float>(s.master_volume * percent) / 10000.0f; };
+    return {level(s.music_volume), level(s.sfx_volume), level(s.voice_volume)};
+}
+
 bool parse_size(const std::string& text, int& width, int& height) {
     const size_t x = text.find('x');
     if (x == std::string::npos) return false;
@@ -96,7 +111,11 @@ std::vector<std::pair<std::string, std::string>> entries(const Settings& s) {
             {"borders", s.blur_borders ? "blur" : "black"},
             {"mouse_capture", s.mouse_capture ? "1" : "0"},
             {re::perf::kLevelKey, re::perf::kLevelNames[static_cast<int>(s.performance_display)]},
-            {re::perf::kCornerKey, re::perf::kCornerNames[static_cast<int>(s.performance_corner)]}};
+            {re::perf::kCornerKey, re::perf::kCornerNames[static_cast<int>(s.performance_corner)]},
+            {"master_volume", std::to_string(s.master_volume)},
+            {"music_volume", std::to_string(s.music_volume)},
+            {"sfx_volume", std::to_string(s.sfx_volume)},
+            {"voice_volume", std::to_string(s.voice_volume)}};
 }
 
 std::vector<std::pair<std::string, std::string>> load_lines(const std::string& path) {

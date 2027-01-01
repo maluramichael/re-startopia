@@ -288,6 +288,20 @@ RE_TEST(display_settings_file) {
 }
 
 #ifdef _WIN32
+RE_TEST(display_settings_volumes) {
+    const std::string path = temp_folder() + process_id() + "_volumes.ini";
+    std::ofstream(path) << "master_volume=50\nmusic_volume=0\nsfx_volume=101\nvoice_volume=loud\n";
+    Settings s = load_settings(path);
+    check(s.master_volume == 50 && s.music_volume == 0, "read");
+    check(s.sfx_volume == 100 && s.voice_volume == 100, "refused values leave the default");
+    check(!set(s, "voice_volume", "-1") && !set(s, "voice_volume", ""), "and are refused");
+    const Levels now = levels(s);
+    check(now.music == 0 && now.sfx == 0.5f && now.voice == 0.5f, "master counts for each kind");
+    s.voice_volume = 35;
+    check(save_settings(path, s) && load_settings(path).voice_volume == 35, "written and read back");
+    std::remove(path.c_str());
+}
+
 RE_TEST(display_window_modes) {
     Window window("test", 640, 480, true);
     const auto client = [&] { return window.client_size(); };

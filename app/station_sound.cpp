@@ -97,6 +97,7 @@ void StationSound::update(const StationPlay& station, double time) {
             // Read once: what is heard on the bio deck comes and goes as the camera moves.
             auto [read, unread] = read_.try_emplace(layer.file);
             if (unread) read->second = load_sound(sfx_ + layer.file);
+            at->second.set_level(level_);
             at->second.play(read->second, layer.loop);
         }
         at->second.set_volume(layer.volume);
@@ -106,6 +107,14 @@ void StationSound::update(const StationPlay& station, double time) {
                                         [&](const Soundscape::Layer& layer) { return layer.file == at->first; });
         at = wanted ? std::next(at) : ambient_.erase(at);
     }
+}
+
+void StationSound::set_level(float sfx) {
+    level_ = sfx;
+    for (Voice* voice : {&quake_, &meteor_, &temple_, &stones_, &shutters_, &film_, &tossing_, &whirring_})
+        voice->set_level(sfx);
+    for (Voice& loop : room_loops_) loop.set_level(sfx);
+    for (auto& [file, voice] : ambient_) voice.set_level(sfx);
 }
 
 void StationSound::leave() {

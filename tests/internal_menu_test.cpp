@@ -146,6 +146,15 @@ RE_TEST_DATA(internal_menu_teleports) {
         "the words of the performance display");
 
     // Another key for the menu counts at once, and the menu stays.
+    tap(menu, keys::kPageDown);  // Sound
+    for (const char* row : {"Sound/Master=100", "Sound/Music=100", "Sound/Effects=100", "Sound/Voices=100"}) {
+        check(menu.selected() == row, menu.selected());
+        tap(menu, keys::kDown);
+    }
+    tap(menu, keys::kDown);
+    tap(menu, keys::kLeft);
+    check(menu.take_changes() == std::vector<std::pair<std::string, std::string>>{{"music_volume", "95"}},
+          "a step of five, as startopia.ini says it");
     tap(menu, keys::kPageDown);  // Controls
     tap(menu, keys::kDown);
     tap(menu, keys::kRight);
@@ -173,10 +182,11 @@ RE_TEST_DATA(internal_menu_teleports) {
         shown.set_view(1280, 960, 2);
         shown.set_developer(true);
         shown.input({Kind::kMove, 1100, 700});
-        if (name == "f10-settings")
-            tap(shown, keys::kF10);
-        else
+        if (name == "f10-teleporter-main-menu" || name == "f10-teleporter-mission")
             to_teleporter(shown);
+        else
+            tap(shown, keys::kF10);
+        if (name == "f10-sound") tap(shown, keys::kPageDown);
         shown.draw(frame);
         Image image(1280, 960);
         compose(frame, image);
@@ -185,6 +195,7 @@ RE_TEST_DATA(internal_menu_teleports) {
     const Layout menus = make_layout(1280, 960, 0, true, true);
     front.move(menus.scene_x(1100), menus.scene_y(700));
     shot(front.frame(menus), "f10-settings");
+    shot(front.frame(menus), "f10-sound");
     shot(front.frame(menus), "f10-teleporter-main-menu");
     play.set_layout(make_layout(1280, 960, 0, true, false));
     play.point(1100, 700);

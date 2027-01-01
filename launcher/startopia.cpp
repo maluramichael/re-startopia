@@ -128,6 +128,11 @@ void Launcher::declare() {
 
     add_performance_display(model, "picture", "game", "");
 
+    model.add_page("sound", "Sound");
+    for (const auto& [key, label] : {std::pair{"master_volume", "Master"}, std::pair{"music_volume", "Music"},
+                                     std::pair{"sfx_volume", "Effects"}, std::pair{"voice_volume", "Voices"}})
+        kept("sound", Kind::Slider, key, label).with_default("100").with_range(0, 100, 5);
+
     model.add_page("controls", "Controls");
     kept("controls", Kind::Check, "mouse_capture", "Keep the mouse in the window").with_default("1");
     Control& menu_key = kept("controls", Kind::Choice, "menu_key", "Key of the settings menu");

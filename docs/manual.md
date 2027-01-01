@@ -17,9 +17,11 @@ Uninstall through "Installed apps" of Windows. Settings, profiles and saved game
 
 ![The launcher with the title picture and Play](images/launcher.png)
 
-`re-startopia-launcher.exe` has a control for every setting and start switch of the engine, on the pages Game, Picture, Controls, Autopilot and Workshop (the switches for one start). It finds a GOG or Steam copy of the game, otherwise choose the game folder. **Play** writes `startopia.ini` next to the programs and starts the game. Without the launcher: `startopia.exe -data "C:\path\to\StarTopia"`.
+`re-startopia-launcher.exe` has a control for every setting and start switch of the engine, on the pages Game, Picture, Sound, Controls, Autopilot and Workshop (the switches for one start). It finds a GOG or Steam copy of the game, otherwise choose the game folder. **Play** writes `startopia.ini` next to the programs and starts the game. Without the launcher: `startopia.exe -data "C:\path\to\StarTopia"`.
 
 Intro films are skipped by default, both from the launcher and when starting the game directly. Turn off **Skip intro films** in the launcher or F10 menu, or set `skip_intro=0` in `startopia.ini`, to play them.
+
+**Sound** has four volumes from 0 to 100 in steps of 5: Master, Music (with the intro films), Effects and Voices. Master counts for all of them, and 100 sounds as the game does without them. The keys in `startopia.ini` are `master_volume`, `music_volume`, `sfx_volume` and `voice_volume`.
 
 ## Controls
 
@@ -38,7 +40,7 @@ Intro films are skipped by default, both from the launcher and when starting the
 
 ## Settings menu and teleporter
 
-F10 opens a small menu in the main menu and in a level, which stands still meanwhile. It holds the settings of the launcher (tabs Picture, Controls, Game). Arrows, Enter or the mouse change a value, Page Up and Page Down the tab, Esc or F10 closes it. The original has no such menu.
+F10 opens a small menu in the main menu and in a level, which stands still meanwhile. It holds the settings of the launcher (tabs Picture, Sound, Controls, Game); a volume is heard as soon as it changes. Arrows, Enter or the mouse change a value, Page Up and Page Down the tab, Esc or F10 closes it. The original has no such menu.
 
 With "Teleporter for testers" on (launcher, page Game) there is one more tab, Teleporter: choose any mission, tutorial or the sandbox of your copy and "Go there". "At the start" either starts it as a new game does, or with every room known and the energy store full. A mission reached this way does not count for the campaign and writes no saved game by itself.
 

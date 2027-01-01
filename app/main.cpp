@@ -291,7 +291,7 @@ int run(const Options& o) {
         step("films");
         std::vector<std::string> films;
         for (const std::string& film : intro_films()) films.push_back(dir + "/Intro/" + film);
-        const bool heard = play_films(films, std::max(0.0, o.play_intro), window, *renderer);
+        const bool heard = play_films(films, std::max(0.0, o.play_intro), window, *renderer, levels(settings).music);
         if (o.play_intro >= 0 && !heard) throw std::runtime_error("the sound of a film was not played");
         if (!window.is_open()) return 0;
         settings.window = stored.window = window.mode();  // Alt+Enter during a film
@@ -386,6 +386,13 @@ int run(const Options& o) {
     // In a mission the music voice plays the decks' tracks.
     StationSound station_sound(dir, music, static_cast<uint32_t>(static_cast<uint64_t>(clock_seconds() * 1000)),
                                filmed);
+    // The player's volumes, also of what already sounds.
+    const auto apply_volumes = [&] {
+        const Levels now = levels(settings);
+        music.set_level(now.music), speech.set_level(now.voice);
+        effect.set_level(now.sfx), hum.set_level(now.sfx), station_sound.set_level(now.sfx);
+    };
+    apply_volumes();
     // The mission that runs, for Restart Mission. Quit Mission goes back to the choice of a mission; without menus
     // (-station) it ends the program.
     int running = o.station;
@@ -670,6 +677,7 @@ int run(const Options& o) {
         }
         if (keeps_ini && !lines.empty() && !save_lines(ini, lines)) re::log_line("cannot write %s", ini.c_str());
         show_performance();
+        apply_volumes();
         if (!resized) {
             save();
             return;

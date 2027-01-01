@@ -20,9 +20,10 @@ public:
     void play(Audio audio, bool loop, double from = 0);
     void stop();
     void set_volume(float volume);  // 1 is the sound as it is, and every new sound starts with it
+    void set_level(float level);    // the player's setting: a factor on the volume that new sounds keep
     void set_pitch(float pitch);    // 1 likewise, 2 twice as fast
     // From now on silent. It still plays, so that whoever waits for it or asks how far it is sees no difference.
-    void mute() { muted_ = true, set_volume(0); }
+    void mute() { muted_ = true, set_volume(volume_); }
     // Not yet at its end; a loop has none.
     bool playing() const;
     // Seconds of the present sound that the output has taken, also in background mode, where nothing is heard.
@@ -30,6 +31,7 @@ public:
 
 private:
     std::shared_ptr<Track> track_;  // in the mixer
+    float volume_ = 1, level_ = 1;
     bool muted_ = false;
 };
 

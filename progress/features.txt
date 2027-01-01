@@ -26,6 +26,7 @@ Graphics | Any resolution and UI scaling | display_interface_factor,display_hits
 Graphics | Fullscreen, borderless and window | display_window_modes,display_settings_file
 
 Interface | Pause menu in a mission | app_pause_menu,front_end_pause_menu
+Interface | Volume for master, music, effects and voices, in the launcher and the F10 menu | display_settings_volumes,voice_keeps_the_players_level,internal_menu_teleports
 Interface | F10 menu with a teleporter for testers | internal_menu_teleports,internal_menu_every_level_loads,app_internal_menu_teleports,internal_menu_key_is_kept_by_the_window
 Interface | Main menu | front_end_click_to_mission_1,saved_games_and_progress_of_a_profile
 Interface | Player profiles | front_end_click_to_mission_1

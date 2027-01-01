@@ -265,7 +265,8 @@ RE_TEST(launcher_box_shows_every_page) {
     Rig rig;
     std::vector<std::string> pages;
     for (const re::launcher::Page& page : rig.launcher.model.visible_pages()) pages.push_back(page.id);
-    check(pages == std::vector<std::string>{"game", "picture", "controls", "autopilot", "workshop"}, "the pages");
+    check(pages == std::vector<std::string>{"game", "picture", "sound", "controls", "autopilot", "workshop"},
+          "the pages");
     for (const std::pair<int, int> size : {std::pair<int, int>{960, 640}, {640, 480}}) {
         rig.view.resize(size.first, size.second, 1);
         for (const std::string& page : pages) {
@@ -288,6 +289,7 @@ RE_TEST(launcher_saves_what_its_controls_say) {
                         "-set",  "mouse_capture=0",
                         "-set",  "skip_intro=0",
                         "-set",  "profiles=p q.txt",
+                        "-set",  "music_volume=35",
                         "-save", "-quit"}) == 0,
           "launcher -save");
     const Settings s = load_settings(ini);
@@ -296,6 +298,7 @@ RE_TEST(launcher_saves_what_its_controls_say) {
           "display settings written, a size that is no display mode kept");
     check(stored(ini, "renderer") == "gdi" && stored(ini, "skip_intro") == "0" && stored(ini, "profiles") == "p q.txt",
           "own keys written");
+    check(s.music_volume == 35 && s.sfx_volume == 100, "the volume that was set, the others as before");
     check(run_launcher({"-ini", ini, "-set", "nonsense=1", "-quit"}) == 2, "an unknown setting");
 }
 
@@ -348,7 +351,7 @@ RE_TEST_DATA(launcher_starts_the_game) {
     check(read_text(shot).compare(0, 2, "BM") == 0, "the game drew a picture");
     check(stored(ini, "language") == "German", "the choice is kept");
     if (const char* folder = shots_folder())
-        for (const std::string tab : {"", "game", "picture", "controls", "autopilot", "workshop"}) {
+        for (const std::string tab : {"", "game", "picture", "sound", "controls", "autopilot", "workshop"}) {
             std::vector<std::string> args = {"-data", dir, "-size", "960x640"};
             if (!tab.empty()) args.insert(args.end(), {"-tab", tab});
             args.insert(

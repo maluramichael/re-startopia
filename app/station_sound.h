@@ -65,12 +65,15 @@ public:
     void update(const StationPlay& station, double time);
     // Before the menus take the voice.
     void leave();
+    // Of all sounds but the music, whose voice is the caller's.
+    void set_level(float sfx);
 
 private:
     std::string sfx_;
     Voice& music_;
     const bool wait_;
     Soundscape plan_;
+    float level_ = 1;
     std::future<Audio> reading_;  // the track that comes next
     Soundscape::Track next_;
     std::map<std::string, Voice> ambient_;

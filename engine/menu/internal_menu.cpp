@@ -75,6 +75,10 @@ InternalMenu::InternalMenu(const std::string& game_dir, Choices choices,
                {"blur", "Blurred picture"},
                {"black", "Black"},
                {"renderer", "Renderer"},
+               {"master_volume", "Master"},
+               {"music_volume", "Music"},
+               {"sfx_volume", "Effects"},
+               {"voice_volume", "Voices"},
                {"auto", "Automatic"},
                {"d3d9", "Direct3D 9"},
                {"gdi", "Software (GDI)"},
@@ -124,6 +128,11 @@ InternalMenu::InternalMenu(const std::string& game_dir, Choices choices,
     static const auto renderers = renderer_choices();
     choice("renderer", "Picture", renderers);
     for (const re::menu::Entry& e : re::perf::menu_entries("Picture", "")) entries_.push_back(e);
+    // Numbers, not words: "0" and "1" are already labels of the interface scale.
+    for (const char* id : {"master_volume", "music_volume", "sfx_volume", "voice_volume"}) {
+        row(id, "Sound", Kind::Number, nullptr, 101, 100);  // 0 to 100
+        entries_.back().step = 5;
+    }
     toggle("mouse_capture", "Controls", 1);
     choice("menu_key", "Controls", kKeys, 9);
     choice("language", "Game", language_words_);
@@ -184,7 +193,7 @@ void InternalMenu::open() {
 void InternalMenu::changed(const char* id, int value) {
     for (const re::menu::Entry& e : entries_) {
         if (std::string_view(e.id) != id || !e.key) continue;
-        const std::string word = e.names[value];
+        const std::string word = e.names ? e.names[value] : std::to_string(value);
         if (std::string_view(id) != "resolution") {
             changes_.emplace_back(id, word);
             return;
