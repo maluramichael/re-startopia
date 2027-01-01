@@ -27,7 +27,8 @@ int short_way(int turn) {
 Camera Camera::between(const Camera& a, const Camera& b, float t) {
     Camera c = b;
     const auto mix = [t](float x, float y) { return x + (y - x) * t; };
-    c.position = {mix(a.position.x, b.position.x), mix(a.position.y, b.position.y), mix(a.position.z, b.position.z)};
+    c.position = {mix(a.position.x, beside(b.position.x, a.position.x)), mix(a.position.y, b.position.y),
+                  mix(a.position.z, b.position.z)};
     const float turned = a.yaw + short_way(b.yaw - a.yaw) * t,
                 tilted = mix(static_cast<float>(a.pitch), static_cast<float>(b.pitch));
     c.yaw = static_cast<int>(std::floor(turned)) & 2047;
@@ -54,18 +55,24 @@ Vec3 Camera::down() const {
 
 void Camera::glide_to(const std::array<int, 5>& cam_pos) {
     // x and y in tenths of a cell, the height in percent of the highest.
-    target_ = Target{{cam_pos[0] * 25.6f, cam_pos[2] * 25.6f, -max_height * cam_pos[1] / 100}, cam_pos[3], cam_pos[4]};
+    target_ = Target{
+        {reachable(cam_pos[0] * 25.6f), cam_pos[2] * 25.6f, -max_height * cam_pos[1] / 100}, cam_pos[3], cam_pos[4]};
 }
 
 void Camera::glide_over(float x, float y) {
     Camera there = *this;
-    there.position.x = x, there.position.y = y;
+    there.position.x = reachable(x), there.position.y = y;
     there.keep_inside();
     target_ = Target{there.position, yaw, pitch};
 }
 
+float Camera::reachable(float x) const {
+    return beside(x, goes_round() ? position.x : (min_x + max_x) / 2);
+}
+
 bool Camera::glide(const Target& to) {
-    const Vec3 d{to.position.x - position.x, to.position.y - position.y, to.position.z - position.z};
+    const float along = goes_round() ? beside(to.position.x, position.x) : to.position.x;
+    const Vec3 d{along - position.x, to.position.y - position.y, to.position.z - position.z};
     const float distance = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
     const float part = distance > kGlideSpeed ? kGlideSpeed / distance : 1.0f;
     position = {position.x + d.x * part, position.y + d.y * part, position.z + d.z * part};
@@ -104,7 +111,10 @@ void Camera::tick(const CameraInput& in) {
 }
 
 void Camera::keep_inside() {
-    position.x = std::max(min_x, std::min(max_x, position.x));
+    if (goes_round())
+        position.x = beside(position.x, (min_x + max_x) / 2);
+    else if (position.x < min_x || position.x > max_x)
+        position.x = std::max(min_x, std::min(max_x, reachable(position.x)));
     position.y = std::max(kMinY, std::min(max_y, position.y));
     position.z = std::max(-max_height, std::min(-kLowest, position.z));
 }
@@ -112,7 +122,7 @@ void Camera::keep_inside() {
 void CameraShake::start(const Vec3& place, const Vec3& eye, float strength) {
     // The exe's CAMERA_SHAKE_MAX and CAMERA_SHAKE_END.
     constexpr float kMost = 256, kFarthest = 4096;
-    const float away = std::hypot(place.x - eye.x, place.y - eye.y, place.z - eye.z);
+    const float away = std::hypot(beside(place.x, eye.x) - eye.x, place.y - eye.y, place.z - eye.z);
     if (away > kFarthest) return;
     const float more = (std::clamp(strength, 0.0f, 1.0f) + 0.25f) * (kMost - kMost / kFarthest * away);
     strength_ = std::min(kMost, strength_ + more);

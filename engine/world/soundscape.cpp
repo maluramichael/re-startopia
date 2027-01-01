@@ -80,7 +80,7 @@ Vec3 to_ears(const Camera& camera) {
 // assumption: the original leaves the falloff to its 3D sound; full up to six cells here, gone at sixteen.
 float room_volume(const Camera& camera, float x, float y) {
     const Vec3 eye = camera.position, ears = to_ears(camera);
-    const float dx = x * 256 - eye.x - ears.x, dy = y * 256 - eye.y - ears.y, dz = -eye.z - ears.z;
+    const float dx = beside(x * 256, eye.x) - eye.x - ears.x, dy = y * 256 - eye.y - ears.y, dz = -eye.z - ears.z;
     return unit((4096 - std::sqrt(dx * dx + dy * dy + dz * dz)) / (4096 - 1536));
 }
 

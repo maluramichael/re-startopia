@@ -37,19 +37,15 @@ int heading_to(int dx, int dy, int before) {
 // cell: mission 10 spent about four fifths of its time in here.
 World::Ways World::ways(Deck deck, int x, int y) const {
     Ways out{std::vector<int>(kGridCells, -1), std::vector<int>(kGridCells, -1)};
-    // Per column of the grid and the one beyond either end: its segment, and whether the deck has that.
-    std::array<int, kGridAlong + 2> segment{};
-    std::array<bool, kGridAlong + 2> open{};
-    const auto column = [](int cx) { return static_cast<size_t>(cx - kGridFirst + 1); };
-    for (int cx = kGridFirst - 1; cx <= kGridFirst + kGridAlong; ++cx) {
-        segment[column(cx)] = segment_of(cx);
-        open[column(cx)] = span(deck).has(segment_of(cx));
-    }
+    // Per column of the grid: whether the deck has its segment.
+    std::array<bool, kRingCells> open{};
+    const auto column = [](int cx) { return static_cast<size_t>(grid_cell(cx, 0)); };
+    for (int cx = 0; cx < kRingCells; ++cx) open[column(cx)] = span(deck).has(segment_of(cx));
     // blocked() of every cell a walk can reach.
     std::vector<char> taken(kGridCells, 0);
     for (const PortablePlacement& p : portables)
         if (p.type != kDeadBody && p.deck == deck) taken[at(p.x, p.y)] = 1;
-    for (int cx = kGridFirst; cx < kGridFirst + kGridAlong; ++cx)
+    for (int cx = 0; cx < kRingCells; ++cx)
         if (open[column(cx)])
             for (int cy = 0; cy < kDeep; ++cy)
                 if (room_at(deck, cx, cy)) taken[at(cx, cy)] = 1;
@@ -66,7 +62,7 @@ World::Ways World::ways(Deck deck, int x, int y) const {
         for (const auto& side : kSides) {
             const int nx = fx + side[0], ny = fy + side[1], to = at(nx, ny);
             if (!open[column(nx)] || ny < 0 || ny >= kDeep) continue;
-            if (segment[column(nx)] != segment[column(fx)] && !passes(deck, fx, nx, ny)) continue;
+            if (segment_of(nx) != segment_of(fx) && !passes(deck, fx, nx, ny)) continue;
             if (out.steps[to] >= 0) continue;
             out.steps[to] = out.steps[from] + 1;
             out.previous[to] = from;
@@ -78,6 +74,7 @@ World::Ways World::ways(Deck deck, int x, int y) const {
 }
 
 bool World::blocked(Deck deck, int x, int y) const {
+    x = cell_on_ring(x);
     return room_at(deck, x, y) || std::any_of(portables.begin(), portables.end(), [&](const PortablePlacement& p) {
                return p.type != kDeadBody && p.deck == deck && p.x == x && p.y == y;
            });
@@ -86,9 +83,10 @@ bool World::blocked(Deck deck, int x, int y) const {
 // From one segment into the next only between the leaves of the bulkhead; they clear the cells from the middle outwards
 // while they open (the exe, 0x4F9110).
 bool World::passes(Deck deck, int x, int to_x, int y) const {
+    to_x = x + way_along(x, to_x);
     const int behind = segment_of(std::max(x, to_x));
     if (behind == segment_of(std::min(x, to_x))) return true;
-    const int clear = (behind == span(deck).moving ? span(deck).opened : kBulkheadOpen) / kCellUnits;
+    const int clear = (span(deck).opening(behind) ? span(deck).opened : kBulkheadOpen) / kCellUnits;
     return y >= kDeep / 2 - clear && y < kDeep / 2 + clear;
 }
 
@@ -143,11 +141,13 @@ std::vector<int> World::beside(const Room& room) const {
 
 std::vector<int> World::lift_cells(Deck from, Deck to) const {
     std::vector<int> out;
-    const int end = std::min(span(from).end_cell(), span(to).end_cell());
-    for (int base = std::max(span(from).first_cell(), span(to).first_cell()); base < end; base += kSegmentCellsAlong)
+    for (int segment = span(from).first; segment < span(from).end(); ++segment) {
+        if (!span(to).has(segment)) continue;
+        const int base = segment * kSegmentCellsAlong;
         for (const Area& lift : kLifts)
             for (int y = lift.y; y < lift.y + lift.across; ++y)
                 for (int x = base + lift.x; x < base + lift.x + lift.along; ++x) out.push_back(at(x, y));
+    }
     return out;
 }
 
@@ -163,7 +163,7 @@ int World::ride(Walker& w, Deck to) {
 }
 
 void World::face(Walker& w, const Room& room) {
-    const int dx = (w.x >= room.at.x + room.size.along) ? -1 : (w.x < room.at.x) ? 1 : 0;
+    const int in = way_along(room.at.x, w.x), dx = in >= room.size.along ? -1 : in < 0 ? 1 : 0;
     w.heading = heading_to(dx, dx ? 0 : w.y < room.at.y ? 1 : -1, w.heading);
 }
 
@@ -178,7 +178,7 @@ int World::approach(Walker& w, const std::vector<int>& goals) {
     while (from.previous[goal] != here) goal = from.previous[goal];
     w.from_x = w.x, w.from_y = w.y;
     w.x = grid_x(goal), w.y = grid_y(goal);
-    w.heading = heading_to(w.x - w.from_x, w.y - w.from_y, w.heading);
+    w.heading = heading_to(way_along(w.from_x, w.x), w.y - w.from_y, w.heading);
     w.walked = 0;
     return 0;
 }
@@ -578,7 +578,7 @@ void World::draw_fault(Room& room) {
 
 void World::drop_litter(Deck deck, int x, int y) {
     if (!span(deck).has(segment_of(x)) || y < 0 || y >= kDeep || room_at(deck, x, y)) return;
-    litter_.push_back({++numbers_, deck, x, y});
+    litter_.push_back({++numbers_, deck, cell_on_ring(x), y});
     ++revision_;
 }
 
@@ -586,7 +586,7 @@ bool World::carry(size_t portable, Deck deck, int x, int y) {
     if (portable >= portables.size() || portables[portable].deck != deck || !free_cell(deck, x, y)) return false;
     const PortablePlacement& p = portables[portable];
     forget_orders(p);  // the newest order counts
-    orders_.push_back({++numbers_, deck, p.x, p.y, x, y});
+    orders_.push_back({++numbers_, deck, p.x, p.y, cell_on_ring(x), y});
     return true;
 }
 

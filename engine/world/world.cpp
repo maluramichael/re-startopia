@@ -37,8 +37,7 @@ int pull(const Room& room, const Room& source) {
                          : source.at.type == "collector_node" ? kNodeStrength
                                                               : 0;
     if (!strength || source.at.deck != room.at.deck || !source.built()) return 0;
-    int dx = std::abs((room.at.x + room.size.along / 2) - (source.at.x + source.size.along / 2)) % kRingCells;
-    if (dx > kRingCells / 2) dx = kRingCells - dx;
+    const int dx = way_along(room.at.x + room.size.along / 2, source.at.x + source.size.along / 2);
     const int dy = std::abs((room.at.y + room.size.across / 2) - (source.at.y + source.size.across / 2));
     const int distance = static_cast<int>(std::sqrt(static_cast<double>(dx * dx + dy * dy)));
     return (strength << 16) / std::max(distance, 1);
@@ -213,6 +212,13 @@ std::vector<std::string> room_furniture(const std::string& room) {
     return {};
 }
 
+RoomPlacement moved_along(RoomPlacement room, int cells) {
+    const int by = cell_on_ring(room.x + cells) - room.x;
+    room.x += by;
+    for (Fitting& piece : room.fittings) piece.x += by;
+    return room;
+}
+
 World::World(const std::string& game_dir, int mission, const MissionStart& start, uint32_t level_seed, int player)
     : portables(start.portables),
       data_(load_class_data(game_dir, mission, start.loads)),
@@ -229,14 +235,15 @@ World::World(const std::string& game_dir, int mission, const MissionStart& start
     for (const RoomPlacement& room : start.rooms) add_room(room, room_footprint(room));
 }
 
-void World::add_room(const RoomPlacement& at, Footprint size) {
+void World::add_room(const RoomPlacement& placement, Footprint size) {
+    const RoomPlacement at = moved_along(placement, 0);
     Room room;
     room.at = at;
     room.size = size;
     room.running_cost = size.along * size.across * data_.room(at.type).running_cost_per_square;
 
-    if (at.x < kGridFirst || at.x >= kRingCells || at.y < 0 || at.y + size.across > kSegmentCellsAcross ||
-        size.along <= 0 || size.along > kRingCells || size.across <= 0)
+    if (at.y < 0 || at.y + size.across > kSegmentCellsAcross || size.along <= 0 || size.along > kRingCells ||
+        size.across <= 0)
         throw std::runtime_error("room outside the deck: " + at.type);
     std::vector<int>& deck = cells_[static_cast<size_t>(at.deck)];
     for (int y = at.y; y < at.y + size.across; ++y)
@@ -273,7 +280,8 @@ void World::reorder() {
 // hold stands right at a long wall instead, turned with its back to it.
 // ponytail: around such a room the original lets the corners of two outlines meet.
 // ponytail: without the original's checks for people, their paths and a free side; they matter once anybody walks.
-bool World::can_place(const RoomPlacement& at) const {
+bool World::can_place(const RoomPlacement& placement) const {
+    const RoomPlacement at = moved_along(placement, 0);
     if (!room_allowed(at.type, at.deck) || std::find(locked_.begin(), locked_.end(), at.deck) != locked_.end())
         return false;
     const Footprint f = room_footprint(at);
@@ -291,7 +299,7 @@ bool World::can_place(const RoomPlacement& at) const {
 
     std::vector<Area> taken;
     for (int base = span(at.deck).first_cell(); base < span(at.deck).end_cell(); base += kSegmentCellsAlong)
-        for (const Area& lift : kLifts) taken.push_back({base + lift.x, lift.y, lift.along, lift.across});
+        for (const Area& lift : kLifts) taken.push_back({cell_on_ring(base + lift.x), lift.y, lift.along, lift.across});
     for (const Room& room : rooms_)
         if (room.at.deck == at.deck) taken.push_back({room.at.x, room.at.y, room.size.along, room.size.across});
     const auto inside = [](const Area& a, int x, int y, int margin) {
@@ -336,6 +344,7 @@ std::vector<std::array<int, 2>> World::blocked_cells(const RoomPlacement& at) co
 }
 
 bool World::free_cell(Deck deck, int x, int y) const {
+    x = cell_on_ring(x);
     if (!span(deck).has(segment_of(x)) || y < 0 || y >= kSegmentCellsAcross || room_at(deck, x, y)) return false;
     for (const Area& lift : kLifts) {
         const int lx = within_segment(x);
@@ -357,6 +366,7 @@ bool World::beam_in(size_t portable) {
 
 bool World::put_down(size_t slot, Deck deck, int x, int y, int quarter_turns) {
     if (slot >= buffer.size()) return false;
+    x = cell_on_ring(x);
     // Whatever is dropped onto a recycler waits in it for the salt hogs, whether it has energy or not (the exe,
     // 0x4D6B90).
     const Room* under = room_at(deck, x, y);
@@ -433,7 +443,7 @@ bool World::put_down(size_t slot, Deck deck, int x, int y, int quarter_turns) {
 
 void World::add_scuzzer(Deck deck, int x, int y, bool police) {
     Scuzzer s;
-    s.deck = deck, s.x = s.from_x = x, s.y = s.from_y = y;
+    s.deck = deck, s.x = s.from_x = cell_on_ring(x), s.y = s.from_y = y;
     s.battery = s.condition = data_.number("SCUTTER_BATTERY_SIZE");
     s.police = police;
     s.number = droid_numbers_++;
@@ -772,7 +782,7 @@ int World::segment_decks() const {
 
 int World::segments() const {
     int out = 0;
-    for (int n = -kGridSegmentsBefore; n < kGridSegments - kGridSegmentsBefore; ++n)
+    for (int n = 0; n < kRingSegments; ++n)
         out += std::any_of(spans_.begin(), spans_.end(), [n](const Span& s) { return s.has(n); });
     return out;
 }
@@ -787,6 +797,7 @@ bool World::may_advance(Deck deck, int n) const {
 
 void World::add_portable(const PortablePlacement& p) {
     portables.push_back(p);
+    portables.back().x = cell_on_ring(p.x);
     portables.back().landed = round_;
     ++revision_;
 }
@@ -842,7 +853,7 @@ bool World::open_segment(Deck deck, int n) {
 }
 
 const Room* World::room_at(Deck deck, int x, int y) const {
-    if (x < kGridFirst || x >= kRingCells || y < 0 || y >= kSegmentCellsAcross) return nullptr;
+    if (y < 0 || y >= kSegmentCellsAcross) return nullptr;
     const int room =
         cells_[static_cast<size_t>(deck)][static_cast<size_t>(y) * kRingCells + static_cast<size_t>(ring(x))];
     return room < 0 ? nullptr : &rooms_[static_cast<size_t>(room)];

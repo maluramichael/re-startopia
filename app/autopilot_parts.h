@@ -22,7 +22,7 @@ inline int cell_of(float v) {
 // A click on that cell of the bio deck would not beam up a crate.
 inline bool clear_of_crates(const World& world, int x, int y) {
     return std::none_of(world.portables.begin(), world.portables.end(), [&](const PortablePlacement& p) {
-        return p.deck == Deck::kBio && std::abs(p.x - x) < 3 && std::abs(p.y - y) < 3;
+        return p.deck == Deck::kBio && std::abs(way_along(x, p.x)) < 3 && std::abs(p.y - y) < 3;
     });
 }
 

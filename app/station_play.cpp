@@ -45,21 +45,22 @@ struct RoomPoses {
     // shift: cells from the neighbour's x to the player's.
     void add(const World& theirs, float share, Deck deck, int shift) {
         const float along = static_cast<float>(shift) * kCellSize;
-        for (Occupancy o : occupancies(theirs, share, deck)) o.x += shift, occupied.push_back(o);
-        for (HoloPose h : holosuites(theirs, share, deck)) h.x += shift, shows.push_back(std::move(h));
-        for (OrophuxPose o : orophuxes(theirs, share, deck)) o.x += shift, creatures.push_back(o);
-        for (CasinoPose c : casinos(theirs, share, deck)) c.x += shift, wheels.push_back(c);
-        for (DoorPose d : door_poses(theirs, share, deck)) d.x += shift, doors.push_back(d);
-        for (Rise r : rises(theirs, deck)) r.x += shift, raised.push_back(r);
+        for (Occupancy o : occupancies(theirs, share, deck)) o.x = cell_on_ring(o.x + shift), occupied.push_back(o);
+        for (HoloPose h : holosuites(theirs, share, deck))
+            h.x = cell_on_ring(h.x + shift), shows.push_back(std::move(h));
+        for (OrophuxPose o : orophuxes(theirs, share, deck)) o.x = cell_on_ring(o.x + shift), creatures.push_back(o);
+        for (CasinoPose c : casinos(theirs, share, deck)) c.x = cell_on_ring(c.x + shift), wheels.push_back(c);
+        for (DoorPose d : door_poses(theirs, share, deck)) d.x = cell_on_ring(d.x + shift), doors.push_back(d);
+        for (Rise r : rises(theirs, deck)) r.x = cell_on_ring(r.x + shift), raised.push_back(r);
         for (DiscoPose d : discos(theirs, share, deck)) {
             for (Vec3& at : d.at) at.x += along;
             for (Vec3& spot : d.spot) spot.x += along;
-            d.floor.x += shift;
+            d.floor.x = cell_on_ring(d.floor.x + shift);
             dancing.push_back(d);
         }
         SecurityPose their_security = security(theirs, share, deck);
-        for (SecurityPose::Cell& c : their_security.cells) c.piece.x += shift;
-        for (SecurityPose::Field& f : their_security.fields) f.x += shift;
+        for (SecurityPose::Cell& c : their_security.cells) c.piece.x = cell_on_ring(c.piece.x + shift);
+        for (SecurityPose::Field& f : their_security.fields) f.x = cell_on_ring(f.x + shift);
         for (SecurityPose::Shot& s : their_security.shots) s.from.x += along, s.to.x += along;
         for (SecurityPose::Blast& blast : their_security.blasts) blast.at.x += along;
         for (SecurityPose::Razed& r : their_security.razed) r.at.x += along;
@@ -354,15 +355,15 @@ float StationPlay::room_loop_volume(const std::string& type) const {
 std::vector<StationPlay::Beyond> StationPlay::beyond() {
     std::vector<Beyond> out;
     const Span& own = world.span(deck);
-    int left = kGridSegments - own.count;  // the ring has no more
+    int left = kRingSegments - own.count;  // the ring has no more
     for (int side = 0; side < 2; ++side) {
         if (!(own.broken >> side & 1)) continue;
         const int n = side ? own.end() : own.first - 1;
         const int player = world.neighbour(deck, n);
         if (player < 1 || player >= script.players()) continue;
         World& theirs = script.part(player);
-        const int there = theirs.segment_numbered(world.first_segment() + n);
         const Span& part = theirs.span(deck);
+        const int there = part.number_of(theirs.segment_numbered(world.first_segment() + n));
         if (!part.has(there)) continue;
         const int count = std::min(left, side ? part.end() - there : there - part.first + 1);
         left -= count;
@@ -398,8 +399,9 @@ void StationPlay::redraw() {
     docked_ = merchant_docked();
     hand.docked(docked_);
     stale_ = true;  // put together when a picture is asked for: every click on a panel comes here
-    camera.max_x = world.span(deck).end_cell() * kCellSize - 356;
-    camera.min_x = world.span(deck).first_cell() * kCellSize + 512;
+    const Span& own = world.span(deck);
+    camera.max_x = own.end_cell() * kCellSize - (own.closed() ? 0 : 356);
+    camera.min_x = own.first_cell() * kCellSize + (own.closed() ? 0 : 512);
 }
 
 void StationPlay::build() {
@@ -412,14 +414,12 @@ void StationPlay::build() {
     for (const Beyond& b : beyond()) {
         for (const Room& r : b.world->rooms()) {
             if (!b.shows(r.at.x + r.size.along / 2)) continue;
-            rooms.push_back(r.at);
-            rooms.back().x += b.shift;
-            for (Fitting& piece : rooms.back().fittings) piece.x += b.shift;
+            rooms.push_back(moved_along(r.at, b.shift));
         }
         for (PortablePlacement p : b.world->portables)
-            if (b.shows(p.x)) p.x += b.shift, crates.push_back(std::move(p));
+            if (b.shows(p.x)) p.x = cell_on_ring(p.x + b.shift), crates.push_back(std::move(p));
         for (Litter l : b.world->litter())
-            if (b.shows(l.x)) l.x += b.shift, litter.push_back(l);
+            if (b.shows(l.x)) l.x = cell_on_ring(l.x + b.shift), litter.push_back(l);
         span.first = std::min(span.first, b.seen.first);
         span.count += b.seen.count;
     }

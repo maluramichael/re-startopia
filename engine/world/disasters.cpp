@@ -118,7 +118,7 @@ void World::quake(int strength, std::optional<int> segment, std::optional<Deck> 
     for (const Deck d : {Deck::kSub, Deck::kMid, Deck::kBio}) {
         if (deck && d != *deck) continue;
         for (int s = span(d).first; s < span(d).end(); ++s) {
-            if (segment && s != *segment) continue;
+            if (segment && segment_on_ring(s - *segment)) continue;
             LevelRandom dice{static_cast<uint32_t>(((first_segment_ + s) & 15) + static_cast<int>(d) + round_)};
             for (int y = 0; y < kSegmentCellsAcross; ++y)
                 for (int x = s * kSegmentCellsAlong; x < (s + 1) * kSegmentCellsAlong; ++x)
@@ -178,9 +178,11 @@ void World::tick_disasters() {
 // A meteor hits: the full force of a bomb on every cell of the square, so a room gets it once for each of its cells.
 void World::strike(Deck deck, int x, int y) {
     const int power = tuned("BLAST_AMT_BOMB", 10);
+    x = cell_on_ring(x);
     const int left = x - kReachBefore, top = y - kReachBefore;
     const auto within = [&](Deck d, int cx, int cy) {
-        return d == deck && cx >= left && cx < left + kReach && cy >= top && cy < top + kReach;
+        const int in = way_along(left, cx);
+        return d == deck && in >= 0 && in < kReach && cy >= top && cy < top + kReach;
     };
     for (int cy = std::max(0, top); cy < std::min(kSegmentCellsAcross, top + kReach); ++cy)
         for (int cx = left; cx < left + kReach; ++cx)

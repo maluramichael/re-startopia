@@ -42,7 +42,7 @@ bool StationPlay::call_beyond(int by) {
             }
         }
         if (!cell || !b.seen.has(segment_of((*cell)[0]))) continue;
-        const int x = (*cell)[0] - b.shift, y = (*cell)[1];
+        const int x = cell_on_ring((*cell)[0] - b.shift), y = (*cell)[1];
         for (const Muster& m : theirs.musters())
             if (m.side == side && m.deck == deck && m.x == x && m.y == y) {
                 theirs.mark_muster(m.number, by);

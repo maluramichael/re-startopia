@@ -841,12 +841,12 @@ RE_TEST_DATA(world_free_furniture_is_beamed) {
     World world(dir, 1, start);
     // Where the player may build a bench, found: from that column on.
     const auto spot = [&](int from) {
-        for (int x = from; x < kRingCells - 8; ++x)
+        for (int x = from; x < kRingCells / 2; ++x)
             for (int y = 3; y < 26; ++y)
                 if (world.can_place({"plaza_bench", x, y, Deck::kSub, 0})) return std::array<int, 2>{x, y};
         return std::array<int, 2>{-1, -1};
     };
-    const auto [x, y] = spot(kGridFirst);
+    const auto [x, y] = spot(-kRingCells / 2);
     check(x >= 0, "free floor");
     const size_t rooms = world.rooms().size();
     world.buffer.assign(1, {"furniture_plan_crate", "plaza_bench", 0, 0, Deck::kSub, 0});
@@ -870,7 +870,8 @@ RE_TEST_DATA(world_free_furniture_is_beamed) {
     check(world.buffer.size() == 1 && world.buffer[0].content == "plaza_bench", "it is still in the buffer");
     const RoomPlacement taken = world.rooms().front().at;
     check(!world.put_down(0, Deck::kSub, taken.x, taken.y, 0), "not onto a room");
-    check(!world.put_down(0, Deck::kSub, kRingCells, y, 0) && !world.put_down(0, Deck::kSub, x, kSegmentCellsAcross, 0),
+    check(!world.put_down(0, Deck::kSub, world.span(Deck::kSub).end_cell(), y, 0) &&
+              !world.put_down(0, Deck::kSub, x, kSegmentCellsAcross, 0),
           "not off the deck");
     check(world.put_down(0, Deck::kSub, x, y, 1) && world.buffer.empty() && world.rooms().size() == rooms + 1,
           "set down");

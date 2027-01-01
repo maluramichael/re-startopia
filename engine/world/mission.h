@@ -24,10 +24,25 @@ constexpr int segment_of(int x) {
 constexpr int within_segment(int x) {
     return x - segment_of(x) * kSegmentCellsAlong;
 }
+// Sixteen segments close the ring. A cell or segment has one number, those on the far side count down from the start:
+// segments -8 to 7. What is counted on across the seam between 7 and -8 comes back to it here.
+constexpr int kRingSegments = 16, kRingCells = kRingSegments * kSegmentCellsAlong;
+constexpr int segment_on_ring(int segment) {
+    return ((segment + kRingSegments / 2) & (kRingSegments - 1)) - kRingSegments / 2;
+}
+constexpr int cell_on_ring(int x) {
+    return ((x + kRingCells / 2) & (kRingCells - 1)) - kRingCells / 2;
+}
+// The short way round from one cell to another, negative towards the lower ones.
+constexpr int way_along(int from, int to) {
+    return cell_on_ring(to - from);
+}
 // Each leaf of a bulkhead slides this far to its side, 16 a round (the exe, 0x4F9110); a cell is 256.
 constexpr int kBulkheadOpen = 3534;
 
 // A player's segments of one deck along the ring. 0 is the one the mission starts with, whatever is opened later.
+// first and end() count on across the seam of the ring, so that end() is never below first, and so do the numbers of
+// the segments behind the two ends: with one segment missing that is the same one, by a bulkhead each.
 struct Span {
     int first = 0, count = 1;
     int moving = 0;              // the bulkhead opened last: the one between the segments moving - 1 and moving
@@ -38,7 +53,16 @@ struct Span {
     int end() const { return first + count; }  // the segment behind the last one
     int first_cell() const { return first * kSegmentCellsAlong; }
     int end_cell() const { return end() * kSegmentCellsAlong; }
-    bool has(int segment) const { return segment >= first && segment < end(); }
+    // The number of a segment of the ring as first and end() count, the first one from first on.
+    int number_of(int segment) const { return first + ((segment - first) & (kRingSegments - 1)); }
+    bool has(int segment) const { return number_of(segment) < end(); }
+    bool closed() const { return count == kRingSegments; }  // the whole ring: no end is left
+    // Whether the bulkhead between the segments behind - 1 and behind is the one that is opening. The last segment of
+    // the ring opens on both sides.
+    bool opening(int behind) const {
+        return opened < kBulkheadOpen &&
+               (number_of(behind) == number_of(moving) || (closed() && number_of(behind) == first));
+    }
 };
 
 // A door or a piece of furniture in a room of free size. quarter_turns: a door's wall (north 0, east 1, south 2,

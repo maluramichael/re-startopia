@@ -26,21 +26,19 @@
 
 namespace startopia {
 
-constexpr int kRingCells = 16 * kSegmentCellsAlong;
-// The numbers of the cells walkers go to, over a grid of the whole ring: a player takes segments on either side of
-// the first one, mission 6 three of them before it.
-constexpr int kGridSegmentsBefore = 8, kGridSegments = 16;
-constexpr int kGridAlong = kGridSegments * kSegmentCellsAlong, kGridFirst = -kGridSegmentsBefore * kSegmentCellsAlong;
-constexpr int kGridCells = kGridAlong * kSegmentCellsAcross;
+// The numbers of the cells walkers go to, over a grid of the whole ring. x may count on across its seam.
+constexpr int kGridCells = kRingCells * kSegmentCellsAcross;
 constexpr int grid_cell(int x, int y) {
-    return y * kGridAlong + x - kGridFirst;
+    return y * kRingCells + cell_on_ring(x) + kRingCells / 2;
 }
 constexpr int grid_x(int cell) {
-    return cell % kGridAlong + kGridFirst;
+    return cell % kRingCells - kRingCells / 2;
 }
 constexpr int grid_y(int cell) {
-    return cell / kGridAlong;
+    return cell / kRingCells;
 }
+// The room with its pieces so many cells on along the ring.
+RoomPlacement moved_along(RoomPlacement room, int cells);
 constexpr int kBufferSlots = 10;  // of the pattern buffer
 // A room takes this much work a cell of its floor; a scuzzer does SCUTTER_BUILD_RATE (15) x 4 of it a round.
 constexpr int kWorkPerCell = 255, kWorkPerRound = 60;
@@ -938,24 +936,18 @@ public:
     // What the scripts call the first of them: they count around the whole ring, and not every mission starts at 0.
     int first_segment() const { return first_segment_; }
     // The script's number of a segment as ours, the short way round the ring.
-    int segment_numbered(int script) const { return ((script - first_segment_ + 8) % 16 + 16) % 16 - 8; }
-    // ponytail: a station is a straight strip of the ring, -8 to 7 from its start, so nothing is bought, breached or
-    // taken across the seam opposite the start, only from the other side. The original goes round; it would take a
-    // grid that wraps.
-    static constexpr bool on_grid(int n) {
-        return n >= -kGridSegmentsBefore && n < kGridSegments - kGridSegmentsBefore;
-    }
+    int segment_numbered(int script) const { return segment_on_ring(script - first_segment_); }
     // The script's "unlock n", for our segment n: it can be opened from its neighbour.
     void offer_segment(int n) { offered_ |= 1 << (n & 15); }
     // Whether that deck of it can be opened now: it is offered, lies beside the player's on that deck and nobody else
     // holds it. A sandbox's tuning offers them all (UNLOCK_ALL_SEGS, the exe, Segment::DoorState 0x4FAC80).
     bool can_open(Deck deck, int n) const {
-        return beyond(deck, n) && on_grid(n) && (offered_ >> (n & 15) & 1 || tuned("UNLOCK_ALL_SEGS", 0)) &&
+        return beyond(deck, n) && (offered_ >> (n & 15) & 1 || tuned("UNLOCK_ALL_SEGS", 0)) &&
                !holder(deck, first_segment_ + n) && may_advance(deck, n);
     }
-    // Segment n is the first behind the player's on that deck, at either end.
+    // Segment n is the first behind the player's on that deck, at either end, as Span counts.
     bool beyond(Deck deck, int n) const {
-        return span(deck).count > 0 && (n == span(deck).first - 1 || n == span(deck).end());
+        return span(deck).count > 0 && !span(deck).closed() && (n == span(deck).first - 1 || n == span(deck).end());
     }
     // With the tuning's SEGMENT_MUST_OWN_ALL nothing leads on from a segment while one of its other decks that the
     // player may use is not theirs (the exe, Segment::MayAdvance 0x4FAF20).
@@ -967,9 +959,7 @@ public:
         return holders_[static_cast<size_t>(deck)][static_cast<size_t>(script & 15)];
     }
     // The same for our segment n, also on the far side of the ring, and with the player's own where all are 0.
-    int holder_of(Deck deck, int n) const {
-        return span(deck).has(((n + 8) & 15) - 8) ? player_ + 1 : holder(deck, first_segment_ + n);
-    }
+    int holder_of(Deck deck, int n) const { return span(deck).has(n) ? player_ + 1 : holder(deck, first_segment_ + n); }
     // What opening it costs: the mission's SEGMENT_FROM_SCRATCH_COST (exe 0x4FB3A0).
     int segment_price() const { return data_.number("SEGMENT_FROM_SCRATCH_COST"); }
     // The player's click on the bulkhead of that deck. false if it cannot be opened or the energy is short of the
@@ -1025,7 +1015,7 @@ public:
     bool collector_lost() const { return collector_lost_; }
     void shut_down();  // eliminated: the droids stop and the residents are nobody's
 
-    // x counts along the whole ring, y across the tube; nullptr if the cell is free.
+    // x counts along the whole ring and on across its seam, y across the tube; nullptr if the cell is free.
     const Room* room_at(Deck deck, int x, int y) const;
     int round() const { return round_; }
     // The bio deck's land: heights, water, humidity and temperature, shaped with the brushes of Land.

@@ -216,7 +216,8 @@ void World::raise_temple(Peep& p) {
     if (!free) return;  // something has come to stand there
     plants_.erase(std::remove_if(plants_.begin(), plants_.end(),
                                  [&](const Plant& plant) {
-                                     return plant.x >= at.x && plant.x < at.x + size.along && plant.y >= at.y &&
+                                     const int in = way_along(at.x, plant.x);
+                                     return in >= 0 && in < size.along && plant.y >= at.y &&
                                             plant.y < at.y + size.across;
                                  }),
                   plants_.end());

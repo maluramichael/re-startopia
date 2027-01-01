@@ -107,6 +107,11 @@ void sprite(const Vec3& middle, float half, const std::array<float, 3>& colour, 
     clip_and_project({c[0], c[2], c[3]}, picture, out, true);
 }
 
+// From a place to the camera, the short way round the ring.
+Vec3 towards_eye(const Camera& camera, const Vec3& at) {
+    return Vec3{beside(camera.position.x, at.x), camera.position.y, camera.position.z} - at;
+}
+
 // A point of the grid in view coordinates.
 Vec3 seen_from(const Camera& camera, const Vec3& p) {
     const Vec3 eye = camera.position, b = bend(p, eye.x), d{b.x, b.y - eye.y, b.z - eye.z};
@@ -556,7 +561,7 @@ void Effects::shot(const Camera& camera, const Vec3& from, const Vec3& collector
                    std::vector<Triangle>& out) const {
     if (age < 0 || age >= kShotRounds + kShotTrail) return;
     const Vec3 eye = camera.position;
-    const Vec3 way = Vec3{collector.x, collector.y, collector.z - kBallHeight} - from;
+    const Vec3 way = Vec3{beside(collector.x, from.x), collector.y, collector.z - kBallHeight} - from;
     for (int step = 0; step < static_cast<int>(kShotRounds) && static_cast<float>(step) <= age; ++step) {
         const float old = age - static_cast<float>(step);
         const Vec3 at = from + way * (static_cast<float>(step) / kShotRounds);
@@ -615,7 +620,7 @@ void Effects::badge(const Camera& camera, const Vec3& middle, int side, std::vec
 void Effects::laser(const Camera& camera, const Vec3& from, const Vec3& to, float age, float length, int side,
                     std::vector<Triangle>& out) const {
     constexpr float kStep = 680, kHalf = 10;
-    const Vec3 way = to - from;
+    const Vec3 way = Vec3{beside(to.x, from.x), to.y, to.z} - from;
     const float steps = std::floor(std::sqrt(dot(way, way)) / kStep) + 1;
     if (age < 0 || age >= std::min(steps, kLaserRounds)) return;
     const Vec3 tail = from + way * (age / steps);
@@ -761,7 +766,7 @@ void Effects::meteor(const Camera& camera, const Vec3& at, float round, uint32_t
                     kBack = 0.458f, kBurn = 271, kBurnSpread = 4.4f;
     constexpr int kPuffs = 75, kSides = 16;
     // Where it comes from.
-    const Vec3 back{1, -1, -1}, near = unit(camera.position - at);
+    const Vec3 back{1, -1, -1}, near = unit(towards_eye(camera, at));
     draw_cone(camera, {at, near * kRock, 0, kRock, kSides, 0, 0}, {0, 0, 0}, solid_, out);
     // The colour of a puff by its place in the tail, as 0xAARRGGBB: fire at the head, smoke behind.
     static constexpr uint32_t kColours[] = {0x00000000, 0x804b4b4b, 0xff323232, 0xff191919, 0xff000000, 0xff220e07,
@@ -811,7 +816,7 @@ void Effects::impact(const Camera& camera, const Vec3& at, float age, uint32_t s
     constexpr float kStart = 512, kPull = 0.04f, kBall = 65, kDeep = 25;
     const float left = 1 - age / kImpactRounds;
     const std::array<float, 3> colour{left, left, left}, none{0, 0, 0};
-    const Vec3 near = unit(camera.position - at);
+    const Vec3 near = unit(towards_eye(camera, at));
     Random random{seed};
     for (int ring = 0; ring < kRings; ++ring) {
         const float up = static_cast<float>(ring) * kPi / 6;

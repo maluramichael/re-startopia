@@ -704,7 +704,7 @@ void MissionPanel::draw_map(const World& world, std::vector<Layer>& out) {
                                             holder ? kPlayers[static_cast<size_t>(holder - 1)] : kNobody);
                             }
                             const float past =
-                                std::fmod(at.segment - camera + 0.5f + kMapSegments, float{kMapSegments});
+                                std::fmod(at.segment - camera + 0.5f + 2 * kMapSegments, float{kMapSegments});
                             point = lay(point, dot, past, at.deck * 3 - static_cast<float>(camera_deck_), kWhereAmI);
                         }
                         for (size_t i = 0; i < 4; ++i) sum[i] += point >> (8 * i) & 255;

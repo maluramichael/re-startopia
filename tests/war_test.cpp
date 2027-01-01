@@ -284,10 +284,27 @@ RE_TEST_DATA(war_the_players_fighters_cross_fight_and_come_back) {
     check(in.done() && loaded.span(Deck::kSub).forced == world.span(Deck::kSub).forced &&
               again.opponents()[0]->station().peeps().size() == foe.peeps().size(),
           "a saved game keeps it");
-    for (int i = 0; i < 10 * kMinute && over(); ++i) f.step(1);
-    check(over() == 0 && residents(world) > ours - 3, "and are home again: " + std::to_string(over()) +
-                                                          " over there, " + std::to_string(residents(world)) + " of " +
-                                                          std::to_string(ours));
+    // Each leaves by the door towards the player, not at the far end of that station. They are kept on their feet: who
+    // is left over there may still shoot. Once it is shut again the rest is home at once.
+    const int door = foe.span(Deck::kSub).first_cell();
+    std::vector<int> left_at;
+    for (int i = 0; i < 10 * kMinute && over(); ++i) {
+        std::vector<std::pair<int, int>> there;
+        for (const Peep& p : foe.peeps())
+            if (p.side == side) there.emplace_back(p.number, p.x);
+        for (const auto& [number, x] : there) foe.peep(number)->needs[kBody] = kNeedMost;
+        f.step(1);
+        for (const auto& [number, x] : there)
+            if (!foe.peep(number) && world.open_to(Deck::kSub, world.span(Deck::kSub).end())) left_at.push_back(x);
+    }
+    check(over() == 0 && residents(world) == ours, "and are home again: " + std::to_string(over()) + " over there, " +
+                                                       std::to_string(residents(world)) + " of " +
+                                                       std::to_string(ours));
+    std::string columns;
+    for (const int x : left_at) columns += " " + std::to_string(x);
+    check(left_at.size() > 1 &&
+              std::all_of(left_at.begin(), left_at.end(), [&](int x) { return std::abs(x - door) <= 1; }),
+          "through the door they came by, at column " + std::to_string(door) + ":" + columns);
 }
 
 // Two friends who each unlock their door share the way, the visitors and the plans; war locks both doors again.

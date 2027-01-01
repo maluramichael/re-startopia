@@ -358,8 +358,8 @@ static Figure column_figure(const World& world, const Room& room, float fraction
     }
     for (const Peep& p : world.peeps())
         if (p.number == room.watches)
-            figure.heading =
-                towards((p.x + 0.5f) * kCellSize - figure.position.x, (p.y + 0.5f) * kCellSize - figure.position.y);
+            figure.heading = towards(beside((p.x + 0.5f) * kCellSize, figure.position.x) - figure.position.x,
+                                     (p.y + 0.5f) * kCellSize - figure.position.y);
     if (held < 1.4f)
         once("offtostand", held);
     else if (shot < 0.6f)
@@ -555,7 +555,7 @@ static Figure burst_figure(const World& world, const Burst& b, float fraction) {
 static bool stand_at(const World& world, Deck deck, float fraction, const Walker& w, Figure& figure) {
     const bool walking = (w.x != w.from_x || w.y != w.from_y) && w.walked < World::kRoundsPerCell;
     const float done = walking ? std::min(1.0f, (w.walked + fraction) / World::kRoundsPerCell) : 1;
-    figure.position = {(w.from_x + (w.x - w.from_x) * done + 0.5f) * kCellSize,
+    figure.position = {(w.from_x + way_along(w.from_x, w.x) * done + 0.5f) * kCellSize,
                        (w.from_y + (w.y - w.from_y) * done + 0.5f) * kCellSize, 0};
     figure.heading = w.heading;
     if (deck == Deck::kBio) figure.position.z = -ground_height(world.land(), figure.position.x, figure.position.y);
@@ -842,8 +842,8 @@ SecurityPose security(const World& world, float fraction, Deck deck) {
         if (room.at.type != "gunner" || room.at.deck != deck || age >= kShotRounds) continue;
         for (const Peep& victim : world.peeps()) {
             if (victim.number != room.watches) continue;
-            const Vec3 to = chest(victim);
-            Vec3 from = room_position(room.at);
+            Vec3 from = room_position(room.at), to = chest(victim);
+            to.x = beside(to.x, from.x);
             const float length = std::max(1.0f, std::hypot(to.x - from.x, to.y - from.y));
             from.x += (to.x - from.x) / length * kColumnMuzzle, from.y += (to.y - from.y) / length * kColumnMuzzle;
             from.z = -kColumnGun;

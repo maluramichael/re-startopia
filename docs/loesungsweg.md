@@ -200,7 +200,7 @@ W and G share text and count as one source. "Deck" is one deck of one segment (4
   - Opponents take trade ships first (V1, V2, V3).
 - **Time:** long. Fastest listed run about 68 minutes (speedrun.com, read from a search result only); full videos run 3.5 to 4.5 hours.
 - **From the scripts:** every administrator starts with one segment, the player at 0 and the opponents at 4, 8 and 12, with all segments unlocked. The opponents fight the player only, never each other, and an administrator who loses the collector is out.
-- **In this engine:** a station reaches 8 segments one way from its own start and 7 the other, so nothing is bought or taken across the seam opposite the start.
+- **In this engine:** the opponent at 8 can be reached from both sides, also across the seam opposite the start.
 - **Gaps:** no video read here reaches the win, so the attack triggers of the original are not compared.
 
 ## Known bugs of the original

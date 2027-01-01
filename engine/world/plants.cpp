@@ -98,6 +98,7 @@ bool World::plantable(int x, int y) const {
     if (blocked(Deck::kBio, x, y) || blocked(Deck::kBio, x - 1, y) || blocked(Deck::kBio, x + 1, y) ||
         blocked(Deck::kBio, x, y - 1) || blocked(Deck::kBio, x, y + 1))
         return false;
+    x = cell_on_ring(x);
     return std::none_of(plants_.begin(), plants_.end(), [&](const Plant& p) { return p.x == x && p.y == y; });
 }
 
@@ -105,7 +106,7 @@ bool World::sow(int type, int x, int y, int heading) {
     if (type < 0 || type >= kPlantTypes || !plantable(x, y)) return false;
     Plant p;
     p.number = ++numbers_;
-    p.type = type, p.x = x, p.y = y, p.heading = heading;
+    p.type = type, p.x = cell_on_ring(x), p.y = y, p.heading = heading;
     const float spread = tuned_real("TREE_SIZE_VARIATION", 0.2f);
     p.full = 1 - spread + spread * static_cast<float>(sow_.next() % 0x4000) / 0x3FFF;
     plants_.push_back(p);

@@ -11,7 +11,7 @@ namespace {
 
 // How far a security scuzzer looks on its patrol, and how far one hears of a deed it did not see (the exe, 0x43AEC0 and
 // 0x433F70), in cells.
-constexpr int kSight = 3, kHearing = 9, kWholeDeck = kGridAlong + kSegmentCellsAcross;
+constexpr int kSight = 3, kHearing = 9, kWholeDeck = kRingCells + kSegmentCellsAcross;
 // How far one is sent to a bomb: without anybody at the security control, and with it (the exe, 0x404420).
 constexpr int kBombNear = 3, kBombFar = 5;
 // assumption: a second to talk somebody into coming along, two for a bomb; the original waits for the takes to end.
@@ -29,7 +29,7 @@ constexpr int kColumnRise = 8, kColumnShot = 8;
 constexpr double kCellUnits = 256;  // of the model
 
 int apart(const Walker& a, int x, int y) {
-    return std::max(std::abs(a.x - x), std::abs(a.y - y));
+    return std::max(std::abs(way_along(x, a.x)), std::abs(a.y - y));
 }
 
 bool brig(const Room& room) {
@@ -42,8 +42,8 @@ std::optional<RoomPlacement> brig_plan(const World& world, int cells_a_row) {
     RoomPlacement room{"brig", 0, 0, Deck::kSub, 0};
     room.along = 2 * cells_a_row, room.across = 7;
     for (room.y = 1; room.y < kSegmentCellsAcross - 1; ++room.y)
-        for (room.x = world.span(Deck::kSub).first_cell() + 1; room.x < world.span(Deck::kSub).end_cell() - 1;
-             ++room.x) {
+        for (int x = world.span(Deck::kSub).first_cell() + 1; x < world.span(Deck::kSub).end_cell() - 1; ++x) {
+            room.x = cell_on_ring(x);
             if (!world.can_place(room)) continue;
             room.fittings = {{"door", room.x, room.y + 3, 3}, {"door", room.x + room.along - 1, room.y + 3, 1}};
             for (int i = 0; i < cells_a_row; ++i) {
@@ -278,7 +278,7 @@ void World::go_defuse(Scuzzer& s) {
     const int there = bomb == portables.end() ? -1 : approach(s, free_around(s.deck, x, y));
     if (there < 0) s.job = Job::kIdle, s.busy = 0;
     if (there <= 0) return;
-    if (x != s.x || y != s.y) s.heading = x > s.x ? 1536 : x < s.x ? 512 : y > s.y ? 0 : 1024;
+    if (x != s.x || y != s.y) s.heading = way_along(s.x, x) > 0 ? 1536 : x != s.x ? 512 : y > s.y ? 0 : 1024;
     if (++s.busy < kDefuseRounds) return;
     bomb->fuse = 0;
     ++revision_;
@@ -410,7 +410,8 @@ bool World::attack(Peep& p) {
     }
     const double kTurn = 1024 / 3.14159265358979;
     if (victim->x != p.x || victim->y != p.y)
-        p.heading = static_cast<int>(std::lround(std::atan2(p.x - victim->x, victim->y - p.y) * kTurn)) & 2047;
+        p.heading =
+            static_cast<int>(std::lround(std::atan2(way_along(victim->x, p.x), victim->y - p.y) * kTurn)) & 2047;
     if (since_shot(p.race, ++p.busy) != 0) return true;
     hurt(*victim, laser_power(p, victim->x, victim->y));
     react(*victim, Peep::Job::kAttack, p.number);
@@ -496,6 +497,7 @@ double World::laser_power(const Peep& p, int x, int y) const {
     const double least = data_.real("PEEP_LASER_POWER_UNSKILLED"), most = data_.real("PEEP_LASER_POWER_SKILLED");
     double power = least + (most - least) * p.talent[0] / kRankMost;
     if (p.spy) return power;
+    x = p.x + way_along(p.x, x);
     const auto holds = [&](int n) {
         return p.side ? (held_[static_cast<size_t>(p.side)] >> (n & 15) & 1) != 0 : span(p.deck).has(n);
     };
@@ -536,8 +538,9 @@ int World::column_range() const {
 void World::watch(size_t index) {
     Room& room = rooms_[index];
     const int range = column_range(), hold = range * static_cast<int>(tuned("GUNNER2_SHOOTING_RANGE", 2));
-    const double cx = room.at.x + room.size.along / 2.0 - 0.5, cy = room.at.y + room.size.across / 2.0 - 0.5;
-    const auto away = [&](const Peep& p) { return std::hypot(p.x - cx, p.y - cy); };
+    const double cx = room.size.along / 2.0 - 0.5,  // from the room's first cell
+        cy = room.at.y + room.size.across / 2.0 - 0.5;
+    const auto away = [&](const Peep& p) { return std::hypot(way_along(room.at.x, p.x) - cx, p.y - cy); };
     const auto in_sight = [&](const Peep& p, int within) {
         const bool led = p.job == Peep::Job::kGo && brig(rooms_[static_cast<size_t>(p.target)]);
         return p.deck == room.at.deck && !led && !hidden(*this, p) && away(p) <= within;
@@ -625,7 +628,7 @@ void World::blast(const PortablePlacement& bomb) {
     const double radius = tuned("BLAST_RADIUS_BOMB", 1300) / kCellUnits;
     const int power = tuned("BLAST_AMT_BOMB", 10);
     const auto part = [&](int x, int y) {
-        const double away = std::hypot(x - bomb.x, y - bomb.y);
+        const double away = std::hypot(way_along(bomb.x, x), y - bomb.y);
         return away >= radius ? 0.0 : (1 - away / radius);
     };
     for (Peep& p : peeps_)

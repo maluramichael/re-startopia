@@ -265,7 +265,7 @@ void World::archive(Archive& a) {
     for (auto& deck : cells_) deck.assign(deck.size(), -1);
     for (size_t i = 0; i < rooms_.size(); ++i) {
         const Room& r = rooms_[i];
-        if (r.at.deck < Deck::kSub || r.at.deck > Deck::kBio || r.at.x < kGridFirst || r.at.y < 0 ||
+        if (r.at.deck < Deck::kSub || r.at.deck > Deck::kBio || r.at.x != cell_on_ring(r.at.x) || r.at.y < 0 ||
             r.at.y + r.size.across > kSegmentCellsAcross)
             a.fail("a room outside the deck");
         for (int y = r.at.y; y < r.at.y + r.size.across; ++y)

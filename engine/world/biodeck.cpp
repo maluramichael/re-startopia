@@ -42,7 +42,7 @@ int World::romp_segment(const Peep& p) const {
             sum += static_cast<float>(land.climate[i]) * static_cast<float>(liked[i]);
         const int gain = std::clamp(static_cast<int>(sum / kSegmentFull * uses), 0, lacking);
         const int score = gain + (fun < cutoff && fun + gain >= cutoff ? kBadNeedScore : 0);
-        if (score > most) best = s, most = score;
+        if (score > most) best = s & (kRingSegments - 1), most = score;
     }
     return best;
 }

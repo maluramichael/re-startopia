@@ -282,8 +282,10 @@ std::optional<Autopilot::Point> Autopilot::find(const StationPlay& play, float h
         rays_.clear();
         for (int y = area.y; y < area.y + area.h; y += 6)
             for (int x = area.x; x < area.x + area.w; x += 6)
-                if (const std::optional<Vec3> at = pick(c, l.scene_x(x), l.scene_y(y), height))
+                if (std::optional<Vec3> at = pick(c, l.scene_x(x), l.scene_y(y), height)) {
+                    at->x = beside(at->x, 0);  // the cells of the station are numbered so
                     rays_.push_back({{x, y}, *at});
+                }
     }
     std::vector<Point> hits;
     for (const Seen& s : rays_) {
@@ -312,7 +314,7 @@ bool Autopilot::click_floor(const StationPlay& play, float height, float x, floa
     const Camera& camera = play.seen();
     const std::optional<Vec3> look = pick(camera, kSceneWidth / 2, kSceneHeight * 3 / 10);
     if (!look) return false;
-    const float dx = x * kCellSize - look->x, dy = y * kCellSize - look->y;
+    const float dx = camera.reachable(x * kCellSize) - look->x, dy = y * kCellSize - look->y;
     const float angle = camera.yaw * kPi / 1024;
     const float ahead = -std::sin(angle) * dx - std::cos(angle) * dy,
                 aside = std::cos(angle) * dx - std::sin(angle) * dy;
@@ -618,7 +620,7 @@ bool Autopilot::tend(const StationPlay& play) {
                 return click(play, play.panel.brush_button(tool)), true;
             const float height = kLandRise * cell.height;
             const auto spot = [&](const Vec3& at) {
-                return std::abs(cell_of(at.x) - x) < 2 && std::abs(cell_of(at.y) - y) < 2 &&
+                return std::abs(way_along(x, cell_of(at.x))) < 2 && std::abs(cell_of(at.y) - y) < 2 &&
                        clear_of_crates(world, cell_of(at.x), cell_of(at.y));
             };
             click_floor(play, height, x + 0.5f, y + 0.5f, spot);
@@ -911,7 +913,7 @@ bool Autopilot::open_segment(const StationPlay& play) {
         say("round " + std::to_string(world.round()) + ": opens a segment");
         return true;
     }
-    const int end = own.end_cell() - 1;
+    const int end = cell_on_ring(own.end_cell() - 1);
     if (const std::optional<Point> door = find(play, 0, [=](const Vec3& at) {
             return cell_of(at.x) == end && cell_of(at.y) >= 2 && cell_of(at.y) < 14;
         })) {
@@ -1027,8 +1029,9 @@ bool Autopilot::order_from_factory(const StationPlay& play) {
         click_floor(play, 0, room.at.x + f.along / 2.0f, room.at.y + f.across / 2.0f, [&](const Vec3& at) {
             const int x = cell_of(at.x), y = cell_of(at.y);
             return world.room_at(Deck::kSub, x, y) == &room &&
-                   std::none_of(world.peeps().begin(), world.peeps().end(),
-                                [&](const Peep& p) { return std::abs(p.x - x) < 3 && std::abs(p.y - y) < 3; });
+                   std::none_of(world.peeps().begin(), world.peeps().end(), [&](const Peep& p) {
+                       return std::abs(way_along(x, p.x)) < 3 && std::abs(p.y - y) < 3;
+                   });
         });
         return true;
     }
@@ -1047,7 +1050,7 @@ bool Autopilot::order_room(const StationPlay& play) {
         const std::optional<Point> beside = find(play, 0, [&](const Vec3& at) {
             return world.free_cell(Deck::kSub, cell_of(at.x), cell_of(at.y)) &&
                    std::none_of(world.portables.begin(), world.portables.end(), [&](const PortablePlacement& p) {
-                       return std::abs(p.x - cell_of(at.x)) < 2 && std::abs(p.y - cell_of(at.y)) < 2;
+                       return std::abs(way_along(cell_of(at.x), p.x)) < 2 && std::abs(p.y - cell_of(at.y)) < 2;
                    });
         });
         step_ = "Choosing what to build";

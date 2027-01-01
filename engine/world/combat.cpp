@@ -12,7 +12,7 @@ namespace {
 constexpr int kOtherDeck = 4;
 
 int reach(const Peep& p, Deck deck, int x, int y) {
-    return std::max(std::abs(p.x - x), std::abs(p.y - y)) + (p.deck == deck ? 0 : kOtherDeck);
+    return std::max(std::abs(way_along(x, p.x)), std::abs(p.y - y)) + (p.deck == deck ? 0 : kOtherDeck);
 }
 
 // Something fighters of a side are called to.
@@ -113,6 +113,7 @@ int World::called(int side) const {
 // The exe, 0x41FB50: any number of them, one a cell.
 int World::place_muster(int side, Deck deck, int x, int y) {
     if (!span(deck).has(segment_of(x)) || y < 0 || y >= kSegmentCellsAcross || blocked(deck, x, y)) return 0;
+    x = cell_on_ring(x);
     for (const Muster& m : musters_)
         if (m.side == side && m.deck == deck && m.x == x && m.y == y) return 0;
     musters_.push_back({++muster_numbers_, side, deck, x, y, 0});
@@ -192,6 +193,7 @@ void World::command() {
 bool World::line_of_fire(Deck deck, int x0, int y0, int x1, int y1) const {
     const Room* const from = room_at(deck, x0, y0);
     const Room* const to = room_at(deck, x1, y1);
+    x1 = x0 + way_along(x0, x1);
     const int steps = 2 * std::max(std::abs(x1 - x0), std::abs(y1 - y0));  // half a cell each
     for (int i = 1, x = x0; i <= steps; ++i) {
         const double part = static_cast<double>(i) / steps;
@@ -210,7 +212,7 @@ bool World::march(Peep& p) {
         std::find_if(musters_.begin(), musters_.end(), [&](const Muster& o) { return o.number == p.target; });
     if (m == musters_.end()) return false;
     if (p.deck != m->deck) return ride(p, m->deck) >= 0;
-    if (std::max(std::abs(p.x - m->x), std::abs(p.y - m->y)) <= 1) return true;
+    if (std::max(std::abs(way_along(m->x, p.x)), std::abs(p.y - m->y)) <= 1) return true;
     return approach(p, {grid_cell(m->x, m->y)}) >= 0;
 }
 

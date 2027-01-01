@@ -49,7 +49,7 @@ void draw_jet(const Camera& camera, Vec3 mouth, const FountainPose& pose, const 
     const Vec3 pool{mouth.x, mouth.y, mouth.z + 16 * std::cos(pose.level * kUnit) - 10};
     draw_spout(camera, {pool, 5, kPool, kJet, slid(pose.round, 6), pose.level / 255}, picture, out);
     // The nearer the camera, the more shells the dome has, and the darker is each.
-    const Vec3 away = mouth - camera.position;
+    const Vec3 away = Vec3{beside(mouth.x, camera.position.x), mouth.y, mouth.z} - camera.position;
     const float near_by = std::clamp((4096 - std::sqrt(dot(away, away))) / (4096 - 256), 0.0f, 1.0f);
     const int shells = static_cast<int>(std::lround(32 * near_by)) + 3;
     float bright = static_cast<float>(std::min(255, 870 / shells));

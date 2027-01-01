@@ -90,9 +90,9 @@ bool World::beam_free(size_t room) {
 }
 
 bool World::can_stand(const RoomPlacement& at) const {
-    if (!room_is_furniture(at.type) || at.x < kGridFirst || at.x >= kRingCells) return false;
+    if (!room_is_furniture(at.type)) return false;
     const Footprint f = room_footprint(at);
-    if (at.y < 0 || at.y + f.across > kSegmentCellsAcross || at.x + f.along > kRingCells) return false;
+    if (at.y < 0 || at.y + f.across > kSegmentCellsAcross) return false;
     for (int y = at.y; y < at.y + f.across; ++y)
         for (int x = at.x; x < at.x + f.along; ++x)
             if (!free_cell(at.deck, x, y)) return false;

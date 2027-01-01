@@ -409,12 +409,25 @@ struct StationScene::Placing {
     const std::string hull;
     Builder scene;
     std::vector<Vec3> collectors, nodes;
-    const int low, high, wide;  // the cells of the floor along the ring
+    const int low, high, wide;  // the cells of the floor along the ring, as Span counts them
     std::vector<bool> covered;  // a cell of the floor under a room that has its own
     // The building site whose work takes away the floor of a cell, -1: none.
     std::vector<int> under;
     // What gets a red line around it: every room and the lifts.
     std::vector<Area> outlined;
+
+    // Where a cell of the floor is in those two lists, nothing beside the floor.
+    std::optional<size_t> floor_index(int x, int y) const {
+        const int along = (x - low) & (kRingCells - 1);
+        if (along >= wide || y < 0 || y >= kSegmentCellsAcross) return std::nullopt;
+        return static_cast<size_t>(y * wide + along);
+    }
+
+    void cover(const RoomPlacement& room, const Footprint& f) {
+        for (int y = room.y; y < room.y + f.across; ++y)
+            for (int x = room.x; x < room.x + f.along; ++x)
+                if (const std::optional<size_t> cell = floor_index(x, y)) covered[*cell] = true;
+    }
 
     // What has been built since these sizes belongs to the thing.
     void tag(Thing thing, std::vector<WorldTriangle>& list, size_t first, size_t moving) {
@@ -450,8 +463,9 @@ struct StationScene::Placing {
         // Where a cargo hold stands before it, the original hangs no flag (seen in play, not read in the exe).
         const int middle = segment * kSegmentCellsAlong + kSegmentCellsAlong / 2;
         if (std::any_of(rooms.begin(), rooms.end(), [&](const RoomPlacement& room) {
-                return room.deck == deck && room_at_wall(room.type) && room.y == 0 && room.x <= middle &&
-                       room.x + room_footprint(room).along >= middle;
+                const int in = way_along(room.x, middle);
+                return room.deck == deck && room_at_wall(room.type) && room.y == 0 && in >= 0 &&
+                       in <= room_footprint(room).along;
             }))
             return;
         Transform flag;
@@ -459,10 +473,18 @@ struct StationScene::Placing {
         scene.model(data + "wallflag/", "wallflag.SSM", flag, {"pod", "flag"}, "flagflap", kFlagFrameRate);
     }
 
+    // Whether the two ends of what is drawn meet and are open to each other: the player's own ring is closed, or the
+    // bulkhead there is one of theirs that was broken open.
+    static bool ring_open(const Span& segments, const Span& own) {
+        return segments.closed() && (own.closed() || (own.first == segments.first && own.broken & 1) ||
+                                     (own.end() == segments.end() && own.broken & 2));
+    }
+
     void bulkhead(int segment, const Transform& at, const Span& segments, const Span& own) {
         // Towards a neighbour of the player's the bulkhead stands open, else the doors are shut and locked. The
         // blinking windows are one model half each, so they come once.
-        const bool open = segments.has(at.turn == 0 ? segment + 1 : segment - 1);
+        const bool open = at.turn == 0 ? segment + 1 < segments.end() || ring_open(segments, own)
+                                       : segment > segments.first || ring_open(segments, own);
         // The bulkhead at an end of the player's part that was broken open slides like a new one, onto what is drawn
         // of the neighbour's (the exe: door state 9, 0x4F9110).
         const int forced = at.turn == 0 ? (own.broken & 2 && segment == own.end() - 1 ? 1 : -1)
@@ -476,12 +498,11 @@ struct StationScene::Placing {
         }
         // The leaves slide apart along the wall (the exe, 0x5E7FE0). The short ones of the model are for the end of the
         // way, where the long ones would stick out of the hull (assumed).
-        const bool opening = forced >= 0
-                                 ? own.forced[static_cast<size_t>(forced)] < kBulkheadOpen
-                                 : segments.opened < kBulkheadOpen && segment + (at.turn == 0) == segments.moving;
+        const bool opening = forced >= 0 ? own.forced[static_cast<size_t>(forced)] < kBulkheadOpen
+                                         : segments.opening(segment + (at.turn == 0));
         // The other side of a forced bulkhead is the same pair of leaves seen from behind.
-        const int back = at.turn == 0 ? (own.broken & 1 && segment == own.first - 1 ? 0 : -1)
-                                      : (own.broken & 2 && segment == own.end() ? 1 : -1);
+        const int back = at.turn == 0 ? (own.broken & 1 && !segment_on_ring(segment + 1 - own.first) ? 0 : -1)
+                                      : (own.broken & 2 && !segment_on_ring(segment - own.end()) ? 1 : -1);
         const bool forcing = back >= 0 && own.forced[static_cast<size_t>(back)] < kBulkheadOpen;
         const int pair = forced >= 0 ? 1 + forced : forcing ? 1 + back : 0;
         for (const bool left : {true, false}) {
@@ -585,15 +606,15 @@ struct StationScene::Placing {
         }
         tag({{text_key(room.type)}, room.x, room.y, f.along, f.across}, site.grows, 0, parts.moving.size());
         for (WorldTriangle& t : site.pieces) t.thing = static_cast<int>(parts.things.size()) - 1;
-        for (int cy = room.y; floorless && cy < room.y + f.across && cy < kSegmentCellsAcross; ++cy)
-            for (int cx = room.x; cx < room.x + f.along && cx < high; ++cx)
-                under.at(cy * wide + cx - low) = static_cast<int>(parts.sites.size());
+        for (int cy = room.y; floorless && cy < room.y + f.across; ++cy)
+            for (int cx = room.x; cx < room.x + f.along; ++cx)
+                if (const std::optional<size_t> cell = floor_index(cx, cy))
+                    under[*cell] = static_cast<int>(parts.sites.size());
         parts.sites.push_back(std::move(site));
     }
 
     void free_room(const RoomPlacement& room, const Footprint& f, bool built) {
-        for (int cy = room.y; built && cy < room.y + f.across; ++cy)
-            for (int cx = room.x; cx < room.x + f.along; ++cx) covered.at(cy * wide + cx - low) = true;
+        if (built) cover(room, f);
         const bool plan = room.stage == kStagePlan;
         const FreeParts shown{!plan, !plan, true, true, !built};
         if (room.type == "brig") {
@@ -624,8 +645,7 @@ struct StationScene::Placing {
 
     Transform rigid_room(const RoomPlacement& room, const Footprint& f, bool built) {
         const auto [at, pit] = build_rigid(scene, data, room);
-        for (int cy = room.y; built && pit && cy < room.y + f.across && cy < kSegmentCellsAcross; ++cy)
-            for (int cx = room.x; cx < room.x + f.along && cx < high; ++cx) covered.at(cy * wide + cx - low) = true;
+        if (built && pit) cover(room, f);
         if (std::vector<Parts::Recycler>* const list = built ? animated(room.type) : nullptr)
             list->push_back({room.x, room.y, static_cast<int>(parts.things.size()), at});
         for (const StoredCrate& stored : room.cargo) {
@@ -658,8 +678,8 @@ struct StationScene::Placing {
                 const size_t laid = parts.triangles.size();
                 FloorPiece piece;
                 for (const Area& a : outlined)
-                    if (!piece.name) piece = outline(x - a.x, y - a.y, a.along, a.across);
-                const FloorCell& cell = parts.floor[y * kDeckCellsAlong + (x + kDeckCellsAlong) % kDeckCellsAlong];
+                    if (!piece.name) piece = outline(way_along(a.x, x), y - a.y, a.along, a.across);
+                const FloorCell& cell = parts.floor[y * kDeckCellsAlong + (x & (kDeckCellsAlong - 1))];
                 // The entertainment deck has its own pictures, the plain one among them is the 13th.
                 const std::string number = std::to_string(fun && !cell.tile ? 13 : cell.tile);
                 const std::string tile = "deck" + std::string(2 - number.size(), '0') + number + ".tga";
@@ -795,7 +815,7 @@ public:
             const Vec3 b = bend(in.p, eye_.x), d{b.x, b.y - eye_.y, b.z - eye_.z};
             std::array<float, 3> light = in.light;
             for (const auto& [at, strength] : flashes_) {
-                const Vec3 gap{at.x - in.p.x, at.y - in.p.y, at.z - in.p.z};
+                const Vec3 gap{beside(at.x, in.p.x) - in.p.x, at.y - in.p.y, at.z - in.p.z};
                 const float fade = strength * (1 - std::sqrt(dot(gap, gap)) / 384);
                 if (fade <= 0 || t.blend) continue;
                 constexpr std::array<float, 3> kColour{0.5f, 0.9f, 1.0f};
@@ -1417,14 +1437,15 @@ struct StationScene::Posing {
         aim.thing.reset();
         std::optional<std::array<int, 2>> cell;
         if (const std::optional<Vec3> floor = pick(camera, static_cast<int>(aim.x), static_cast<int>(aim.y)))
-            cell = {static_cast<int>(std::floor(floor->x / kCellSize)),
+            cell = {cell_on_ring(static_cast<int>(std::floor(floor->x / kCellSize))),
                     static_cast<int>(std::floor(floor->y / kCellSize))};
         if (found >= 0) aim.thing = at(found);
         for (size_t i = 0; cell && !aim.thing && i < parts.things.size() + walking.size(); ++i) {
             const Thing& thing = at(static_cast<int>(i));
             const bool crate = thing.keys.front().find("crate") != std::string::npos;
-            if ((*cell)[0] >= thing.x && (*cell)[0] < thing.x + thing.along && (*cell)[1] >= thing.y &&
-                (*cell)[1] < thing.y + thing.across && (opening || !crate))
+            const int in = way_along(thing.x, (*cell)[0]);
+            if (in >= 0 && in < thing.along && (*cell)[1] >= thing.y && (*cell)[1] < thing.y + thing.across &&
+                (opening || !crate))
                 aim.thing = thing;
         }
         // Free floor: one cell of the segments the player has.

@@ -57,10 +57,10 @@ std::optional<RoomPlacement> Hand::reshaped(const Camera& camera) const {
     if (!grab_ || !draft_) return std::nullopt;
     const std::optional<Vec3> at = pick(camera, x_, y_, kBlueprintHeight);
     if (!at) return std::nullopt;
-    const int x = cell_of(at->x), y = cell_of(at->y);
+    const int x = column_of(at->x), y = cell_of(at->y);
     RoomPlacement room = *draft_;
     if (!grab_->sides) {
-        room.x += x - grab_->x, room.y += y - grab_->y;
+        room.x = cell_on_ring(room.x + way_along(grab_->x, x)), room.y += y - grab_->y;
         return room;
     }
     // A side follows the pointer, the one opposite stays; drawn past it, they change places.
@@ -69,7 +69,7 @@ std::optional<RoomPlacement> Hand::reshaped(const Camera& camera) const {
         const int stays = low ? from + length - 1 : from;
         from = std::min(pointer, stays), length = std::abs(pointer - stays) + 1;
     };
-    follow(room.x, room.along, x, grab_->sides & 1, grab_->sides & 4);
+    follow(room.x, room.along, room.x + way_along(room.x, x), grab_->sides & 1, grab_->sides & 4);
     follow(room.y, room.across, y, grab_->sides & 2, grab_->sides & 8);
     return room;
 }
@@ -86,7 +86,8 @@ int Hand::plan_arrows(const Camera& camera, const World& world) const {
     const auto side = [](int stays, int pointer, int low, int high, int grabbed) {
         return pointer < stays ? low : pointer > stays ? high : grabbed;
     };
-    const int x = cell_of(at->x), y = cell_of(at->y);
+    const int stays = drawing ? (*corner_)[0] : draft_->x;
+    const int x = stays + way_along(stays, column_of(at->x)), y = cell_of(at->y);
     if (drawing) return side((*corner_)[1], y, 1, 4, 0) | side((*corner_)[0], x, 8, 2, 0);
     const int sides = grab_->sides;
     int out = 0;
@@ -107,7 +108,7 @@ bool Hand::adjust(const Camera& camera, const World& world) {
     }
     const std::optional<Vec3> at = pick(camera, x_, y_, kBlueprintHeight);
     if (!at) return false;
-    const int x = cell_of(at->x), y = cell_of(at->y);
+    const int x = draft_->x + way_along(draft_->x, column_of(at->x)), y = cell_of(at->y);
     // As in the original, a click beyond a side takes that side too.
     const int right = draft_->x + draft_->along - 1, far = draft_->y + draft_->across - 1;
     grab_ = Grab{x, y, (x >= right ? 4 : x <= draft_->x ? 1 : 0) | (y >= far ? 8 : y <= draft_->y ? 2 : 0)};
@@ -123,7 +124,9 @@ std::optional<RoomPlacement> Hand::target(const Camera& camera, const World& wor
     RoomPlacement room{type, 0, 0, deck_, turns_};
     if (drawing_plan(world)) {
         // From the first corner to the pointer; before that, the one cell under it.
-        const std::array<int, 2> here{cell_of(at->x), cell_of(at->y)}, from = corner_.value_or(here);
+        std::array<int, 2> here{column_of(at->x), cell_of(at->y)};
+        const std::array<int, 2> from = corner_.value_or(here);
+        here[0] = from[0] + way_along(from[0], here[0]);
         room.x = std::min(from[0], here[0]), room.y = std::min(from[1], here[1]);
         room.along = std::abs(here[0] - from[0]) + 1, room.across = std::abs(here[1] - from[1]) + 1;
         room.quarter_turns = 0;
@@ -133,7 +136,7 @@ std::optional<RoomPlacement> Hand::target(const Camera& camera, const World& wor
     const bool wall = room_at_wall(type);
     if (wall) room.quarter_turns = at->y < kSegmentCellsAcross * kCellSize / 2 ? 0 : 2;
     const Footprint f = room_footprint(room);
-    room.x = cell_of(at->x - (f.along - 1) * kCellSize / 2);
+    room.x = column_of(at->x - (f.along - 1) * kCellSize / 2);
     room.y = cell_of(at->y - (f.across - 1) * kCellSize / 2);
     const int against = room.quarter_turns ? kSegmentCellsAcross - f.across : 0;
     if (wall && std::abs(room.y - against) <= 2) room.y = against;
@@ -191,7 +194,7 @@ std::optional<Ghost> Hand::ghost(const Camera& camera, const World& world) const
     if (unpacking_ && crate_selected(world, "scutter_crate")) {
         const std::optional<Vec3> at = pick(camera, x_, y_);
         if (!at) return std::nullopt;
-        const int x = cell_of(at->x), y = cell_of(at->y);
+        const int x = column_of(at->x), y = cell_of(at->y);
         return Ghost{x, y, 1, 1, world.free_cell(deck_, x, y)};
     }
     const std::optional<RoomPlacement> room = target(camera, world);

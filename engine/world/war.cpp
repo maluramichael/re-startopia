@@ -19,7 +19,7 @@ int before_door(const World& world, Deck deck, int x) {
 
 // The column of the station beside the bulkhead towards segment n.
 int door_column(const Span& own, int n) {
-    return n < own.first ? own.first_cell() : own.end_cell() - 1;
+    return cell_on_ring(n < own.first ? own.first_cell() : own.end_cell() - 1);
 }
 
 }  // namespace
@@ -51,7 +51,7 @@ bool World::open_to(Deck deck, int n) const {
 
 // The exe, 0x4FAC80.
 std::vector<Lock> World::locks(Deck deck, int n) const {
-    if (war_.is_out(player_) || !beyond(deck, n) || !on_grid(n)) return {};
+    if (war_.is_out(player_) || !beyond(deck, n)) return {};
     if (lock_ && lock_->segment == n && lock_->deck == deck) return {Lock::kCancel};
     const int other = neighbour(deck, n);
     if (other < 0) return can_open(deck, n) ? std::vector<Lock>{Lock::kBuy} : std::vector<Lock>{};
@@ -110,7 +110,7 @@ bool World::work_lock(Scuzzer& s) {
     }
     const Span& own = span(lock_->deck);
     const bool below = lock_->segment < own.first;
-    const int x = below ? own.first_cell() : own.end_cell() - 1, y = kSegmentCellsAcross / 2;
+    const int x = door_column(own, lock_->segment), y = kSegmentCellsAcross / 2;
     const int there = approach(s, {grid_cell(x, y - 1), grid_cell(x, y), grid_cell(x, y + 1)});
     if (there > 0) {
         s.heading = below ? 512 : 1536;
@@ -125,7 +125,7 @@ void World::hand_over(size_t peep, World& to, int x, int y) {
     Peep p = peeps_[peep];
     peeps_.erase(peeps_.begin() + static_cast<std::ptrdiff_t>(peep));
     p.number = ++to.numbers_;
-    p.x = p.from_x = x, p.y = p.from_y = y;
+    p.x = p.from_x = cell_on_ring(x), p.y = p.from_y = y;
     p.walked = kRoundsPerCell, p.lift = {};
     p.job = Peep::Job::kIdle;
     p.target = p.place = p.came = p.since = p.detour = p.noticed = -1;
@@ -144,8 +144,10 @@ void World::lose_collector() {
 
 // The exe, 0x4F8BD0.
 void World::cede(Deck deck, int n, World& to) {
+    n = span(deck).number_of(n);
     const int there = to.segment_numbered(first_segment_ + n), dx = (there - n) * kSegmentCellsAlong;
-    const auto in = [&](const auto& it, int x) { return it.deck == deck && segment_of(x) == n; };
+    const int here = segment_on_ring(n);
+    const auto in = [&](const auto& it, int x) { return it.deck == deck && segment_of(x) == here; };
     lock_.reset();
 
     // A room goes with the segment its middle lies in. Collectors and energy nodes stay as they are and a collector
@@ -155,9 +157,7 @@ void World::cede(Deck deck, int n, World& to) {
         if (!in(rooms_[i].at, rooms_[i].at.x + rooms_[i].size.along / 2)) continue;
         const Room old = rooms_[i];
         erase_room(i);
-        RoomPlacement at = old.at;
-        at.x += dx;
-        to.add_room(at, old.size);
+        to.add_room(moved_along(old.at, dx), old.size);
         Room& room = to.rooms_.back();
         room.at.stage = old.at.stage, room.work = old.work, room.work_needed = old.work_needed;
         room.wear = old.wear, room.faulty = old.faulty, room.fault_wait = old.fault_wait, room.uses = old.uses,
@@ -177,21 +177,21 @@ void World::cede(Deck deck, int n, World& to) {
         if (!in(portables[i], portables[i].x)) continue;
         PortablePlacement crate = portables[i];
         remove_portable(i);
-        crate.x += dx;
+        crate.x = cell_on_ring(crate.x + dx);
         to.portables.push_back(std::move(crate));
     }
     for (size_t i = litter_.size(); i-- > 0;) {
         Litter l = litter_[i];
         if (!in(l, l.x)) continue;
         litter_.erase(litter_.begin() + static_cast<std::ptrdiff_t>(i));
-        l.number = ++to.numbers_, l.x += dx;
+        l.number = ++to.numbers_, l.x = cell_on_ring(l.x + dx);
         to.litter_.push_back(l);
     }
     for (size_t i = plants_.size(); i-- > 0;) {
         Plant p = plants_[i];
-        if (deck != Deck::kBio || segment_of(p.x) != n) continue;
+        if (deck != Deck::kBio || segment_of(p.x) != here) continue;
         plants_.erase(plants_.begin() + static_cast<std::ptrdiff_t>(i));
-        p.number = ++to.numbers_, p.x += dx;
+        p.number = ++to.numbers_, p.x = cell_on_ring(p.x + dx);
         to.plants_.push_back(p);
     }
     for (size_t i = peeps_.size(); i-- > 0;) {
@@ -206,7 +206,7 @@ void World::cede(Deck deck, int n, World& to) {
         Scuzzer& s = scuzzers_[i];
         if (!in(s, s.x)) continue;
         if (s.load) {
-            s.load->x = s.x + dx, s.load->y = s.y;
+            s.load->x = cell_on_ring(s.x + dx), s.load->y = s.y;
             to.portables.push_back(std::move(*s.load));
         }
         scuzzers_.erase(scuzzers_.begin() + static_cast<std::ptrdiff_t>(i));
@@ -222,7 +222,10 @@ void World::cede(Deck deck, int n, World& to) {
     Span &own = spans_[d], &theirs = to.spans_[d];
     if (n == own.first) ++own.first;
     --own.count;
-    theirs.first = std::min(theirs.first, there);
+    if (!theirs.count)
+        theirs.first = there;
+    else if (theirs.number_of(there) != theirs.end())
+        --theirs.first;
     ++theirs.count;
     own.opened = theirs.opened = kBulkheadOpen;
     if (collector) lose_collector();
@@ -284,7 +287,7 @@ bool World::send_visitor(Deck deck, int n) {
     for (Peep& p : peeps_) {
         if (p.resident || p.side || p.spy || p.crime || p.patient || p.deck != deck || p.job != Peep::Job::kIdle)
             continue;
-        const int away = std::max(std::abs(p.x - x), std::abs(p.y - y));
+        const int away = std::max(std::abs(way_along(x, p.x)), std::abs(p.y - y));
         if (!best || away < far) best = &p, far = away;
     }
     if (!best) return false;
@@ -313,7 +316,7 @@ bool World::let_through(int number, World& to, int n) {
 
 bool World::at_door(const Peep& p) const {
     if (p.job != Peep::Job::kThrough) return false;
-    return std::max(std::abs(p.x - grid_x(p.target)), std::abs(p.y - grid_y(p.target))) <= 1;
+    return std::max(std::abs(way_along(grid_x(p.target), p.x)), std::abs(p.y - grid_y(p.target))) <= 1;
 }
 
 bool World::call_over(Deck deck, int n) {
@@ -333,7 +336,7 @@ bool World::call_back(int side, Deck deck, int n) {
             (!busy && p.job != Peep::Job::kIdle && p.job != Peep::Job::kGarden) || job_room == "brig" ||
             job_room == "sick_bay")
             continue;
-        const int away = std::max(std::abs(p.x - x), std::abs(p.y - y));
+        const int away = std::max(std::abs(way_along(x, p.x)), std::abs(p.y - y));
         if (!best || away < far) best = &p, far = away;
     }
     if (!best) return false;
@@ -390,8 +393,8 @@ void MissionRun::resolve(int player) {
     war_.breached &= ~bit;
     if (order.what == Lock::kRelock) return;
     World& from = *seats_[static_cast<size_t>(other)].world;
-    const int theirs = from.segment_numbered(own.first_segment() + n);
     const Span& part = from.span(order.deck);
+    const int theirs = part.number_of(from.segment_numbered(own.first_segment() + n));
     if (part.has(theirs) && (theirs == part.first || theirs == part.end() - 1)) from.cede(order.deck, theirs, own);
 }
 
@@ -524,11 +527,13 @@ void MissionRun::campaign(World& world, int other, const std::vector<int>& arriv
     theirs.stay(side);
     if (wanted) return;
     for (const auto& [deck, n] : doors) {
+        const Span& part_of = theirs.span(deck);
+        const int towards_us = n < world.span(deck).first ? part_of.end() : part_of.first - 1;
         for (const int number : home) {
             const Peep* const p = theirs.peep(number);
             if (p && p->deck == deck) theirs.come_back(number, world, n);
         }
-        while (theirs.call_back(side, deck, theirs.segment_numbered(world.first_segment() + n))) {
+        while (theirs.call_back(side, deck, towards_us)) {
         }
     }
 }

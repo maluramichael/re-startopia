@@ -1786,9 +1786,9 @@ RE_TEST_DATA(mission_9_is_won_when_the_opponents_cannot_pay) {
           "the last one wins: " + script.result_key());
 }
 
-// Mission 10, folder 09. A station is a strip of the ring, -8 to 7 from its start: across the seam opposite the start
-// nothing is bought or taken, only from the other side.
-RE_TEST_DATA(mission_10_nothing_is_taken_across_the_seam) {
+// Mission 10, folder 09. The third opponent sits right behind the seam opposite the start, where the numbers of the
+// player's segments go from 7 to -8: its bulkhead is broken open and its segment taken like any other.
+RE_TEST_DATA(mission_10_takes_a_segment_across_the_seam) {
     const std::string dir = game_dir + "/app";
     World world(dir, 9, Play::without_crates(load_mission(dir, 9)));
     MissionRun script(dir, 9);
@@ -1802,8 +1802,63 @@ RE_TEST_DATA(mission_10_nothing_is_taken_across_the_seam) {
     for (int n = 5; n < 8; ++n) check(world.open_segment(Deck::kSub, n), "segment " + std::to_string(n));
     check(world.span(Deck::kSub).end() == 8 && world.neighbour(Deck::kSub, 8) > 0,
           "the third opponent behind the seam");
-    check(world.locks(Deck::kSub, 8).empty() && !world.order_lock(8, Deck::kSub, Lock::kUnlock), "nothing to do there");
+    check(world.locks(Deck::kSub, 8) == std::vector<Lock>{Lock::kUnlock}, "a friend's door");
     check(world.can_open(Deck::kSub, -1), "the other way round is open");
+    const auto holders = [&] {
+        std::string out;
+        for (int n = 0; n < 16; ++n) out += std::to_string(world.neighbour(Deck::kSub, n) + 1);
+        return out;
+    };
+    world.step(), script.step(world);
+    const int third = world.neighbour(Deck::kSub, 8);
+    World& theirs = script.part(third);
+    std::string wanted = holders();
+    check(wanted.substr(0, 8) == "11111111" && wanted[8] == static_cast<char>('1' + third), "before: " + wanted);
+
+    script.set_foe(world, third, true);
+    world.step(), script.step(world);
+    check(world.locks(Deck::kSub, 8) == std::vector<Lock>{Lock::kBreach}, "a foe's can be broken open");
+    world.buffer.assign(1, {"scutter_crate", kPoliceScutter, 0, 0, Deck::kSub, 0});
+    for (int x = 7 * kSegmentCellsAlong + 2; x < 8 * kSegmentCellsAlong && !world.buffer.empty(); ++x)
+        world.unpack(0, x, 16, Deck::kSub, 0);
+    check(world.police_count() == 1, "a security scuzzer at the seam");
+    const auto work = [&](Lock what) {
+        if (!world.order_lock(8, Deck::kSub, what)) return false;
+        for (int round = 0; round < 10 * 60 * World::kRoundsPerSecond && world.lock_order(); ++round)
+            world.step(), script.step(world);
+        return !world.lock_order();
+    };
+    check(work(Lock::kBreach) && world.open_to(Deck::kSub, 8) && world.span(Deck::kSub).broken == 2, "broken open");
+
+    // A fighter goes over and lands just behind the door.
+    Guest guest;
+    guest.race = "gor", guest.resident = true, guest.at = {7 * kSegmentCellsAlong + 12, 16};
+    world.add_peep(guest);
+    const int gor = world.peeps().back().number;
+    check(world.send_over(gor, theirs, 8) && theirs.peeps().back().side == theirs.side_for(0), "an intruder there");
+    check(segment_on_ring(theirs.first_segment() + segment_of(theirs.peeps().back().x) - world.first_segment()) == -8,
+          "in the segment behind the seam");
+
+    const size_t rooms = theirs.rooms().size();
+    const int had = theirs.span(Deck::kSub).count;
+    check(rooms > 0 && work(Lock::kCapture), "taken");
+    const Span& own = world.span(Deck::kSub);
+    check(own.first == 0 && own.count == 9 && own.has(-8) && theirs.span(Deck::kSub).count == had - 1,
+          "the segment changes hands");
+    wanted[8] = '1';
+    check(holders() == wanted, "all sixteen: " + holders() + " for " + wanted);
+    for (int k = 0; k < script.players(); ++k)
+        for (int n = 0; n < 16; ++n) {
+            const World& of = script.part(k);
+            check(of.span(Deck::kSub).has(of.segment_numbered(world.first_segment() + n)) ==
+                      (wanted[static_cast<size_t>(n)] == static_cast<char>('1' + k)),
+                  "player " + std::to_string(k) + " and segment " + std::to_string(n));
+        }
+    check(
+        std::any_of(world.rooms().begin(), world.rooms().end(), [](const Room& r) { return segment_of(r.at.x) == -8; }),
+        "with the rooms in it");
+    check(world.neighbour(Deck::kSub, 9) != 0 && world.beyond(Deck::kSub, 9), "and the next one lies behind it");
+    for (int round = 0; round < 60 * World::kRoundsPerSecond; ++round) world.step(), script.step(world);
     // Furniture and penitents are counted as the peeps are.
     check(script.read(world, "love_chair_count") == 0 && script.read(world, "num_suited") == 0, "none yet");
 }

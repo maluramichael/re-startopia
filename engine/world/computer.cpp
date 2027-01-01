@@ -109,8 +109,9 @@ std::optional<RoomPlacement> room_plan(const World& world, const std::string& ty
     if (type == "laboratory") room.along = 8;
     // One that stands at a long wall may have the near one, at row 0.
     for (room.y = room_at_wall(type) ? 0 : std::max(1, from_row); room.y < kSegmentCellsAcross - 1; ++room.y)
-        for (room.x = world.span(deck).first_cell() + 1; room.x < world.span(deck).end_cell() - 1; ++room.x)
-            for (room.quarter_turns = 0; room.quarter_turns < (room_scalable(type) ? 1 : 4); ++room.quarter_turns) {
+        for (int x = world.span(deck).first_cell() + 1; x < world.span(deck).end_cell() - 1; ++x)
+            for (room.x = cell_on_ring(x), room.quarter_turns = 0; room.quarter_turns < (room_scalable(type) ? 1 : 4);
+                 ++room.quarter_turns) {
                 if (!world.can_place(room)) continue;
                 if (!room_scalable(type)) return room;
                 const std::string piece = room_furniture(type).at(0);
@@ -466,7 +467,7 @@ void Computer::arm(World& world, Deck deck, int x) {
         world.standing("gunner") > 2 * span.count)
         return;
     std::vector<RoomPlacement> spots;
-    for (int i = std::max(span.first_cell(), x - 10); i < std::min(span.end_cell(), x + 11); ++i)
+    for (int i = x - 10; i < x + 11; ++i)
         for (int y = 1; y < kSegmentCellsAcross - 1; ++y)
             if (const RoomPlacement at{"gunner", i, y, deck, 0}; world.can_place(at)) spots.push_back(at);
     // assumption: the exe's "more than three" is the number of free spots.

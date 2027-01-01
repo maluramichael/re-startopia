@@ -453,7 +453,7 @@ bool World::in_sight(const Peep& p, const Room& room) const {
     const int drawn = ((p.number + round_) & 0x3F) * 2 + 1, reach = (drawn > 11 ? 3 : drawn) / 2;
     // A piece is found at its middle cell.
     const Footprint size = room_footprint(room.at);
-    return room.at.deck == p.deck && std::abs(room.at.x + size.along / 2 - p.x) <= reach &&
+    return room.at.deck == p.deck && std::abs(way_along(p.x, room.at.x + size.along / 2)) <= reach &&
            std::abs(room.at.y + size.across / 2 - p.y) <= reach;
 }
 

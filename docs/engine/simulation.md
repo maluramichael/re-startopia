@@ -189,9 +189,11 @@ Assumed: the row "<<" that leads back to the five kinds (the recording does not 
 
 The segments (`World::span`, one run per deck): 0 is the one the mission starts with, those before it count down from -1, and so do their cells. The script's numbers go around the whole ring; `World::segment_numbered` turns them into ours the short way round. Either neighbour can be opened once `unlock` has offered it, with the button a right click on the bulkhead brings up.
 
+A cell has one number on the ring, -128 to 127, and a segment one from -8 to 7 (`cell_on_ring`, `segment_on_ring` in `world/mission.h`); everything stored and saved has that one. Only `Span` counts on across the seam between 7 and -8, so that its end is never below its start: `Span::has` takes any number of a segment, `Span::number_of` gives the one the span uses. A difference along the ring is always `way_along` (cells) or `beside` (model units, `world/camera.h`), never a subtraction. With all sixteen segments of a deck no end is left (`Span::closed`) and the camera goes round and round.
+
 ## Scuzzers
 
-`world/scuzzers.cpp`. Ein Scuzzer steht auf einem Feld seines Decks, geht in vier Richtungen um Räume und Kisten herum (Breitensuche über das Raster, der Ring schließt sich nicht: durch ein offenes Schott geht es ins nächste Segment) und sucht sich Arbeit in dieser Reihenfolge, bei gleicher Art die nächste: sich laden, eine Kiste tragen, bauen, reparieren, Müll zum Recycler bringen, Müll und Leichen aufheben, einen Mülleimer leeren oder eine Kiste in den Frachtraum bringen. An einem Raum wird von den freien Feldern daneben gearbeitet, mehrere Scuzzer bauen am selben Raum.
+`world/scuzzers.cpp`. Ein Scuzzer steht auf einem Feld seines Decks, geht in vier Richtungen um Räume und Kisten herum (Breitensuche über das Raster, über die Naht des Rings wie überall: durch ein offenes Schott geht es ins nächste Segment) und sucht sich Arbeit in dieser Reihenfolge, bei gleicher Art die nächste: sich laden, eine Kiste tragen, bauen, reparieren, Müll zum Recycler bringen, Müll und Leichen aufheben, einen Mülleimer leeren oder eine Kiste in den Frachtraum bringen. An einem Raum wird von den freien Feldern daneben gearbeitet, mehrere Scuzzer bauen am selben Raum.
 
 | Regel | Beleg |
 | --- | --- |

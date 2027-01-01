@@ -59,7 +59,7 @@ bool World::chats(Talker& t) {
     if (round_ - t.idle < kBored || round_ < t.wait) return false;
     const auto ready = [&](const Talker& o) {
         return o.number != t.number && !o.partner && o.idle && round_ - o.idle >= kBored && round_ >= o.wait &&
-               o.deck == t.deck && std::abs(o.x - t.x) <= 1 && std::abs(o.y - t.y) <= 1 &&
+               o.deck == t.deck && std::abs(way_along(t.x, o.x)) <= 1 && std::abs(o.y - t.y) <= 1 &&
                room_at(o.deck, o.x, o.y) == room_at(t.deck, t.x, t.y);
     };
     Talker* found = nullptr;
@@ -71,7 +71,7 @@ bool World::chats(Talker& t) {
     if (!found) return false;
     t.partner = found->number, found->partner = t.number;
     t.chat = found->chat = round_ + (chance_.next() % 120 + 120) / 4;
-    const int dx = found->x - t.x, dy = found->y - t.y;
+    const int dx = way_along(t.x, found->x), dy = found->y - t.y;
     t.heading = dx || dy ? heading_of(dx, dy) : t.heading;
     found->heading = (t.heading + 1024) & 2047;
     return true;
@@ -146,7 +146,7 @@ void World::add_memau(Deck deck, int x, int y) {
     v.memau = true;
     v.number = --vermin_born_;
     v.deck = deck;
-    v.x = v.from_x = x, v.y = v.from_y = y;
+    v.x = v.from_x = cell_on_ring(x), v.y = v.from_y = y;
     v.walked = kRoundsPerCell;
     v.age = kClimbRounds;  // it does not come out of the floor
     vermin_.push_back(v);
@@ -168,7 +168,7 @@ bool World::graze(Vermin& v) {
     if (v.target < 0 && round_ % kRoundsPerSecond == 0) {
         int nearest = 0;
         for (const Litter& l : litter_) {
-            const int far = std::abs(l.x - v.x) + std::abs(l.y - v.y);
+            const int far = std::abs(way_along(v.x, l.x)) + std::abs(l.y - v.y);
             if (l.deck == v.deck && (v.target < 0 || far < nearest)) v.target = grid_cell(l.x, l.y), nearest = far;
         }
     }
@@ -236,13 +236,13 @@ bool World::run(Vermin& v) {
         return true;
     }
     // ponytail: it goes straight at the spot and gives up behind an obstacle; the original finds a way around.
-    const int dx = grid_x(v.target) - v.x, dy = grid_y(v.target) - v.y;
+    const int dx = way_along(v.x, grid_x(v.target)), dy = grid_y(v.target) - v.y;
     const int along[2] = {dx ? (dx > 0 ? 1 : -1) : 0, 0}, across[2] = {0, dy ? (dy > 0 ? 1 : -1) : 0};
     const bool wide = std::abs(dx) >= std::abs(dy);
     for (const int* step : {wide ? along : across, wide ? across : along}) {
         const int x = v.x + step[0], y = v.y + step[1];
         if ((!step[0] && !step[1]) || blocked(v.deck, x, y) || !passes(v.deck, v.x, x, y)) continue;
-        v.from_x = v.x, v.from_y = v.y, v.x = x, v.y = y;
+        v.from_x = v.x, v.from_y = v.y, v.x = cell_on_ring(x), v.y = y;
         v.walked = 0, v.heading = heading_of(step[0], step[1]);
         return true;
     }

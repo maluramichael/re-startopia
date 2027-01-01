@@ -27,6 +27,11 @@ inline int cell_of(float v) {
     return static_cast<int>(std::floor(v / kCellSize));
 }
 
+// The cell of the ring along x: the view may have counted on across its seam.
+inline int column_of(float v) {
+    return cell_on_ring(cell_of(v));
+}
+
 // The one with that number, nullptr once it has left.
 const Peep* numbered(const World& world, int number);
 

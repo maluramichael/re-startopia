@@ -72,8 +72,9 @@ of the tuning forbids it (folders 05 and 07).
 A hand-over moves walkers, rooms and things from one `World` into the other and shifts them, since each counts its cells
 from its own first segment. Simplified: a segment is held on all three decks at once (STP-6218), so it is taken with
 all of them; both locks of a bulkhead are worked from one side; a bulkhead that is shut again closes at once; on the bio deck only who walks in a
-neighbour's part is drawn, not its plants; a station reaches 8 segments one way from its own start and 7 the other
-(`World::on_grid`), so nothing is bought, breached or taken across the seam opposite the start.
+neighbour's part is drawn, not its plants. The ring closes: at the seam opposite the start, where a station's segments
+go from 7 to -8, a segment is bought, broken into, taken and walked into as at any other bulkhead, and the sixteenth
+segment of a deck opens on both sides.
 
 **Beyond an open bulkhead** (`StationPlay::beyond`, `MissionRun::campaign`, `MissionRun::share`). Rooms, crates, rubbish and walkers of the
 neighbour are drawn behind it, and the player calls its fighters onto people, rooms and muster points there as in its own

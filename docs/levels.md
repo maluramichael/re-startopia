@@ -134,7 +134,7 @@ Weniger als zwei Scuzzer oder abgerissene Grundbauten: einmal Ersatz (berichtet)
 - Startlage: jeder ein Segment, der Spieler bei 0, die drei Gegner bei 4, 8 und 12; alle Segmente sind freigegeben (`build changers`). Die Gegner führen nur gegen den Spieler Krieg (`AI_FIGHT_*`). Sie teilen ein Skript (`mish09-2.txt`).
 - Gewonnen bei `players = 1` und `segmentdecks = 48`: jedes Deck, das übrig ist, wird gekauft oder am Schott übernommen (Skript). Danach folgt der Abspann.
 - In der Engine spielbar: der Autopilot wirbt Kämpfer an, erklärt den Gegnern nacheinander den Krieg und übernimmt ihre Segmente, kauft dann die restlichen Decks aus dem, was Sammler und Verkaufsräume einbringen (`peepenergy00.txt`).
-- In der Engine nicht wie im Original: eine Station reicht vom eigenen Start 8 Segmente in die eine und 7 in die andere Richtung, über die Naht gegenüber wird nichts gekauft oder erobert (`World::on_grid`).
+- Der Gegner bei 8 sitzt für den Spieler hinter der Naht gegenüber dem Start: auch dort wird gekauft, aufgebrochen und erobert, von beiden Seiten.
 
 ## Tutorials
 

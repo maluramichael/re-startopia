@@ -56,7 +56,7 @@ bool Autopilot::at_bulkhead(const StationPlay& play, int side, Lock what) {
         return true;
     }
     const Span& own = world.span(play.deck);
-    const int end = side < 0 ? own.first_cell() : own.end_cell() - 1;
+    const int end = cell_on_ring(side < 0 ? own.first_cell() : own.end_cell() - 1);
     const std::optional<Point> door = play.deck == Deck::kBio
                                           ? find_bio_door(play, side < 0 ? own.first - 1 : own.end())
                                           : find(play, 0, [=](const Vec3& at) {
@@ -80,10 +80,10 @@ bool Autopilot::conquer(const StationPlay& play) {
     Deck deck = Deck::kSub;
     if (play.mission == kSiren && opponents_left(world) == 0) {
         for (const Deck other : {Deck::kBio, Deck::kMid, Deck::kSub})
-            if (world.span(other).count < 16) deck = other;
+            if (!world.span(other).closed()) deck = other;
         // What the beaten still hold is had for the lock alone: that comes before anything that is bought.
         for (const Deck other : {Deck::kBio, Deck::kMid, Deck::kSub})
-            for (int n = -kGridSegmentsBefore; n < kGridSegments - kGridSegmentsBefore; ++n) {
+            for (int n = 0; n < kRingSegments; ++n) {
                 const int holder = world.neighbour(other, n);
                 if (holder >= 0 && holder != world.player()) deck = other;
             }
@@ -98,10 +98,10 @@ bool Autopilot::conquer(const StationPlay& play) {
     }
     const Span& own = world.span(deck);
     // The nearer of the two opponents, over the segments that nobody holds.
-    int side = 0, gap = 16;
+    int side = 0, gap = kRingSegments;
     for (const int way : {1, -1}) {
         const int next = way > 0 ? own.end() : own.first - 1;
-        for (int k = 0; k < gap && World::on_grid(next + way * k); ++k) {
+        for (int k = 0; k < gap; ++k) {
             const int other = world.neighbour(deck, next + way * k);
             if (other < 0) continue;
             if (other != world.player()) side = way, gap = k;
@@ -169,8 +169,9 @@ bool Autopilot::switch_on(const StationPlay& play) {
         const std::optional<Point> at = find(play, 0, [&](const Vec3& spot) {
             const int x = cell_of(spot.x), y = cell_of(spot.y);
             return world.room_at(Deck::kSub, x, y) == &*room &&
-                   std::none_of(world.peeps().begin(), world.peeps().end(),
-                                [&](const Peep& p) { return std::abs(p.x - x) < 3 && std::abs(p.y - y) < 3; });
+                   std::none_of(world.peeps().begin(), world.peeps().end(), [&](const Peep& p) {
+                       return std::abs(way_along(x, p.x)) < 3 && std::abs(p.y - y) < 3;
+                   });
         });
         if (at) {
             send_({Input::Kind::kMove, (*at)[0], (*at)[1]});

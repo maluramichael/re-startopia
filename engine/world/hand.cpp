@@ -244,7 +244,7 @@ int Hand::crate_under(const Camera& camera, const World& world) const {
         if (!at) continue;
         for (size_t i = 0; i < world.portables.size(); ++i) {
             const PortablePlacement& p = world.portables[i];
-            if (p.deck == deck_ && p.x == cell_of(at->x) && p.y == cell_of(at->y)) return static_cast<int>(i);
+            if (p.deck == deck_ && p.x == column_of(at->x) && p.y == cell_of(at->y)) return static_cast<int>(i);
         }
     }
     return -1;
@@ -255,7 +255,8 @@ int Hand::peep_under(const Camera& camera, const World& world, int shift) const 
         const std::optional<Vec3> at = pick(camera, x_, y_, height);
         if (!at) continue;
         for (const Peep& p : world.peeps())
-            if (p.deck == deck_ && !hidden(world, p) && p.x + shift == cell_of(at->x) && p.y == cell_of(at->y))
+            if (p.deck == deck_ && !hidden(world, p) && cell_on_ring(p.x + shift) == column_of(at->x) &&
+                p.y == cell_of(at->y))
                 return p.number;
     }
     return -1;
@@ -264,7 +265,7 @@ int Hand::peep_under(const Camera& camera, const World& world, int shift) const 
 std::optional<std::array<int, 2>> Hand::floor_under(const Camera& camera) const {
     const std::optional<Vec3> at = pick(camera, x_, y_);
     if (!at) return std::nullopt;
-    return std::array<int, 2>{cell_of(at->x), cell_of(at->y)};
+    return std::array<int, 2>{column_of(at->x), cell_of(at->y)};
 }
 
 bool Hand::idle() const {
@@ -278,7 +279,7 @@ int Hand::scuzzer_under(const Camera& camera, const World& world) const {
         if (!at) continue;
         for (size_t i = 0; i < world.scuzzers().size(); ++i) {
             const Scuzzer& s = world.scuzzers()[i];
-            if (s.deck == deck_ && s.x == cell_of(at->x) && s.y == cell_of(at->y)) return static_cast<int>(i);
+            if (s.deck == deck_ && s.x == column_of(at->x) && s.y == cell_of(at->y)) return static_cast<int>(i);
         }
     }
     return -1;
@@ -292,7 +293,7 @@ std::optional<RoomPlacement> Hand::free_piece(const Camera& camera, const World&
     // Centred on the cell under the pointer, as a rigid room is.
     RoomPlacement piece{crate(world)->content, 0, 0, deck_, turns_};
     const Footprint f = room_footprint(piece);
-    piece.x = cell_of(at->x - (f.along - 1) * kCellSize / 2);
+    piece.x = column_of(at->x - (f.along - 1) * kCellSize / 2);
     piece.y = cell_of(at->y - (f.across - 1) * kCellSize / 2);
     return piece;
 }
@@ -308,8 +309,8 @@ std::optional<Fitting> Hand::beamed_piece(const Camera& camera, const World& wor
         return std::nullopt;
     const std::optional<Vec3> at = pick(camera, x_, y_);
     if (!at) return std::nullopt;
-    const Fitting piece = held_fitting({crate(world)->content, cell_of(at->x), cell_of(at->y), turns_});
-    const Room* const room = world.room_at(deck_, cell_of(at->x), cell_of(at->y));
+    const Fitting piece = held_fitting({crate(world)->content, column_of(at->x), cell_of(at->y), turns_});
+    const Room* const room = world.room_at(deck_, column_of(at->x), cell_of(at->y));
     return room && room_scalable(room->at.type) ? against_wall(room->at, piece) : piece;
 }
 
@@ -352,7 +353,7 @@ void Hand::menu_press(const Camera& camera, const World& world) {
         }
     }
     if (const std::optional<Vec3> at = pick(camera, x_, y_)) {
-        const Room* room = world.room_at(deck_, cell_of(at->x), cell_of(at->y));
+        const Room* room = world.room_at(deck_, column_of(at->x), cell_of(at->y));
         // Every room has its window, a building site too; the cargo hold's also shows what lies in it (tutorial 3).
         if (room && !room_is_furniture(room->at.type)) {
             const int index = static_cast<int>(room - world.rooms().data());
@@ -428,7 +429,7 @@ std::optional<Fitting> Hand::piece(const Camera& camera) const {
     if (!draft_ || tool_.empty()) return std::nullopt;
     const std::optional<Vec3> at = pick(camera, x_, y_, kBlueprintHeight);
     if (!at) return std::nullopt;
-    return against_wall(*draft_, held_fitting({tool_, cell_of(at->x), cell_of(at->y), turns_}));
+    return against_wall(*draft_, held_fitting({tool_, column_of(at->x), cell_of(at->y), turns_}));
 }
 
 void Hand::unpack(World& world) {
@@ -549,8 +550,7 @@ std::optional<bool> Hand::press_window(World& world) {
     // The rest of an open window takes the click.
     if ((draft_ && !grab_) || menu_)
         if (const std::optional<bool> done = press_list(world)) return done;
-    if (door_)
-        if (const std::optional<bool> done = press_door(world)) return done;
+    if (const std::optional<bool> done = press_door(world)) return done;
     if (room_ >= 0) {
         if (const std::optional<bool> done = press_room_panel(world)) return done;
         if (panel_at(ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_)) return false;
@@ -596,6 +596,7 @@ std::optional<bool> Hand::press_list(World& world) {
 }
 
 std::optional<bool> Hand::press_door(World& world) {
+    if (!door_) return std::nullopt;
     const int segment = *door_;
     const std::vector<std::pair<Rect, Lock>> buttons = door_buttons(world);
     door_.reset();
@@ -649,7 +650,7 @@ std::optional<bool> Hand::press_buffer(World& world) {
 std::optional<bool> Hand::press_floor(const Camera& camera, World& world) {
     if (unpacking_ && crate_selected(world, "scutter_crate")) {
         const std::optional<Vec3> at = pick(camera, x_, y_);
-        if (!at || !world.unpack(static_cast<size_t>(selected_), cell_of(at->x), cell_of(at->y), deck_, 0))
+        if (!at || !world.unpack(static_cast<size_t>(selected_), column_of(at->x), cell_of(at->y), deck_, 0))
             return false;
         cancel(world);
         return true;
@@ -679,7 +680,7 @@ std::optional<bool> Hand::press_floor(const Camera& camera, World& world) {
     if (selected_ < 0) return std::nullopt;
     const std::optional<Vec3> at = pick(camera, x_, y_);
     const std::optional<RoomPlacement> stood = free_piece(camera, world);
-    if (!at || !world.put_down(static_cast<size_t>(selected_), deck_, stood ? stood->x : cell_of(at->x),
+    if (!at || !world.put_down(static_cast<size_t>(selected_), deck_, stood ? stood->x : column_of(at->x),
                                stood ? stood->y : cell_of(at->y), turns_))
         return false;
     cancel(world);
@@ -703,7 +704,7 @@ bool Hand::press_station(const Camera& camera, World& world) {
     }
     const std::optional<Vec3> at = pick(camera, x_, y_);
     if (!at) return false;
-    const Room* room = world.room_at(deck_, cell_of(at->x), cell_of(at->y));
+    const Room* room = world.room_at(deck_, column_of(at->x), cell_of(at->y));
     if (!room) return false;
     const size_t index = static_cast<size_t>(room - world.rooms().data());
     if (room_is_furniture(room->at.type)) {
@@ -715,7 +716,7 @@ bool Hand::press_station(const Camera& camera, World& world) {
         return false;
     }
     if (room_scalable(room->at.type)) {
-        const std::array<int, 2> here{cell_of(at->x), cell_of(at->y)};
+        const std::array<int, 2> here{column_of(at->x), cell_of(at->y)};
         bool refused = false;
         for (size_t i = 0; i < room->at.fittings.size(); ++i) {
             const auto cells = fitting_cells(room->at.fittings[i]);

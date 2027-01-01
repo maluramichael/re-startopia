@@ -2,6 +2,7 @@
 // y across the tube, z pointing down. Angles count 2048 per turn.
 #pragma once
 #include <array>
+#include <cmath>
 #include <optional>
 
 #include "formats/ssm.h"
@@ -10,6 +11,13 @@
 namespace startopia {
 
 class Archive;
+
+// The whole ring in model units. A place has an image at every turn of it; beside() gives the one nearest to another
+// place.
+constexpr float kRingLength = kDeckCellsAlong * 256.0f;
+inline float beside(float x, float place) {
+    return x + kRingLength * std::round((place - x) / kRingLength);
+}
 
 // What the player holds during one tick.
 struct CameraInput {
@@ -29,7 +37,7 @@ public:
     float yaw_part = 0, pitch_part = 0;
     // How far across and how high it may go: the sub deck's limits.
     float max_y = 7972, max_height = 2350;
-    // How far along the ring: 356 short of the end of the player's last segment.
+    // How far along the ring: 356 short of the end of the player's last segment. A whole ring apart: round and round.
     float max_x = 3740;
     float min_x = 512;  // two cells in from the start of the first one
 
@@ -51,6 +59,8 @@ public:
     void glide_to(const std::array<int, 5>& cam_pos);
     // Glides to that place of the grid as high as it is and looking the same way; it stays inside the limits.
     void glide_over(float x, float y);
+    // The image of that place along the ring that lies where the camera may go.
+    float reachable(float x) const;
     bool gliding() const { return target_.has_value(); }
     // The camera a share t (0 to 1) of the way from a to b: pictures between two ticks move smoothly.
     static Camera between(const Camera& a, const Camera& b, float t);
@@ -68,6 +78,7 @@ private:
     };
     // One tick towards the target; true once it is reached.
     bool glide(const Target& to);
+    bool goes_round() const { return max_x - min_x >= kRingLength; }
     void keep_inside();
 
     Vec3 velocity_{};
