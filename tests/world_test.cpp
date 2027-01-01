@@ -1102,6 +1102,23 @@ RE_TEST(world_scuzzers_stay_out_of_the_segment_before_the_first) {
           "the junk lies where it is");
 }
 
+// Crates and junk on the floor block the way: a scuzzer walled in by them does not get to the junk outside. The junk
+// of the wall was just put down, so it is no job of its own.
+RE_TEST(world_scuzzers_do_not_walk_through_crates_and_junk) {
+    World world(made_up_game(), 1, two_rooms(1000));
+    add_scuzzer(world, 8, 20);
+    const int alone = 1000000;
+    world.add_portable({"hard_plan_crate", "vendor", 7, 20, Deck::kSub, 0});
+    world.add_portable({"ore_crate", "", 8, 19, Deck::kSub, 0});
+    world.add_portable({"junk", "", 9, 20, Deck::kSub, 0, -1000, alone});
+    world.add_portable({"junk", "", 8, 21, Deck::kSub, 0, -1000, alone});
+    world.add_portable({"junk", "", 8, 25, Deck::kSub, 0});
+    steps(world, 300);
+    const Scuzzer& s = world.scuzzers()[0];
+    check(s.x == 8 && s.y == 20, "the scuzzer stays inside, at " + std::to_string(s.x) + "," + std::to_string(s.y));
+    check(world.portables.size() == 5, "the junk outside lies where it is");
+}
+
 // The segment before the first one: its cells count down from -1, and the scripts' number for it goes the other way
 // round the ring.
 RE_TEST(world_segment_before_the_first_is_used) {
