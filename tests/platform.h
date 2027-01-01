@@ -14,6 +14,7 @@
 #include <re/test.h>
 
 #include "gfx/image.h"
+#include "platform/window.h"
 
 #ifdef _WIN32
 constexpr bool kHasDirect3d = true;
@@ -64,8 +65,11 @@ inline bool keep_what_is_drawn(HWND window) {
     return hidden;
 }
 
-// What the window of a hidden run shows, the performance display included.
+// What the window of a hidden run shows, the performance display included. The game is DPI aware: measured from a
+// process that is not, its client area comes scaled down by the display's scale, while PrintWindow still draws every
+// pixel, so the picture held only its upper left part.
 inline startopia::Image window_picture(HWND window) {
+    startopia::set_dpi_aware();
     RECT rc = {};
     GetClientRect(window, &rc);
     startopia::Image out(rc.right, rc.bottom);
