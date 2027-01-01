@@ -183,5 +183,27 @@ class Parallel(unittest.TestCase):
                                               mock.call(program, Path("game"), ["fast"], 2, record=False)])
 
 
+class RealCase(unittest.TestCase):
+    """run_case with a real child process: its exit code and its output must reach read_outcome."""
+
+    def run_child(self, code: str) -> test_select.Outcome:
+        exit_code, output = test_select.run_case([sys.executable, "-c", code])
+        return test_select.read_outcome("child", 0.1, exit_code, output)
+
+    def test_the_exit_code_of_the_child_gets_through(self):
+        outcome = self.run_child("import sys; print('== child'); sys.exit(3)")
+        self.assertEqual((outcome.code, outcome.failures, outcome.output), (3, 1, "== child\n"))
+
+    def test_the_fail_lines_of_the_child_get_through(self):
+        outcome = self.run_child("import sys; print('FAIL one'); print('FAIL two'); sys.exit(1)")
+        self.assertEqual((outcome.code, outcome.failures), (1, 2))
+
+    def test_a_child_that_dies_without_output_is_a_failure(self):
+        # 0xC0000005 is the exit code of a crash on Windows; elsewhere only its lowest byte arrives.
+        outcome = self.run_child("import os; os._exit(-1073741819)")
+        self.assertEqual((outcome.code, outcome.failures, outcome.output),
+                         (0xC0000005 if sys.platform == "win32" else 5, 1, ""))
+
+
 if __name__ == "__main__":
     unittest.main()
