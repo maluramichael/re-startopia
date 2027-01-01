@@ -912,7 +912,8 @@ int World::bay_for(const Peep& p, bool patient) const {
         const auto charts = std::count_if(r.at.fittings.begin(), r.at.fittings.end(),
                                           [](const Fitting& f) { return f.type == "health_charts"; });
         if (!patient && doctors >= charts) continue;
-        const int crowd = patient ? patients * 100 / doctors : doctors;
+        // has_doctor has left a patient only rooms with a doctor; clang-tidy cannot see that.
+        const int crowd = patient ? patients * 100 / std::max(doctors, 1) : doctors;
         if (best < 0 || crowd < fewest || (crowd == fewest && steps < nearest))
             best = i, fewest = crowd, nearest = steps;
     }
