@@ -26,8 +26,9 @@ PROGRAM = {"win32": ".local/bin/startopia_test.exe", "darwin": ".local/bin-mac/s
 BUILD = {"win32": [["uv", "run", "--no-project", "python", "-I", "tools/build.py", "--no-test"]],
          "darwin": [["sh", "tools/build-mac.sh"]], "linux": [["sh", "tools/build-linux.sh"]]}
 # The test frame keeps its temp folder beside the program, and cases use folders and saves of fixed names there and
-# beside it (tools/test_select.py does the same): each case at once runs a hard link of the program of its own.
-WORKER_LINKS = True
+# beside it (tools/test_select.py does the same): each case at once runs the program in a folder of its own. The other
+# programs are started where the build puts them (STARTOPIA_APP), so they need not lie beside it.
+SLOT_FILES = ()
 # --record, Windows only: a Release build of its own with a linker map, which tells what each case ran.
 RECORD_DIR = ".local/build-record"
 RECORD_PROGRAM = f"{RECORD_DIR}/bin/Release/startopia_test.exe"
