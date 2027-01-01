@@ -2,6 +2,7 @@
 // this order: charge itself, carry a crate, build, repair, dump its rubbish, then sweep up (rubbish and the dead),
 // empty a litter bin or stow cargo; among equals the nearest one.
 #include <algorithm>
+#include <array>
 #include <utility>
 
 #include "world/world.h"
@@ -31,31 +32,46 @@ int heading_to(int dx, int dy, int before) {
 }  // namespace
 
 // Breadth first over the deck. A blocked cell can be reached, to take a crate, but not walked through, except to get
-// out of a room that was placed over a scuzzer.
+// out of a room that was placed over a scuzzer. Every walker searches on every step, over up to 8192 cells of a big
+// station, so segments, open columns and blocked cells are looked up once per search and not for each side of every
+// cell: mission 10 spent about four fifths of its time in here.
 World::Ways World::ways(Deck deck, int x, int y) const {
     Ways out{std::vector<int>(kGridCells, -1), std::vector<int>(kGridCells, -1)};
-    std::vector<char> inside(kGridCells, 0);  // reached from the start through blocked cells only
-    // blocked() over every cell, with the things on the floor looked up once: a big station has thousands of cells.
-    std::vector<char> things(kGridCells, 0);
+    // Per column of the grid and the one beyond either end: its segment, and whether the deck has that.
+    std::array<int, kGridAlong + 2> segment{};
+    std::array<bool, kGridAlong + 2> open{};
+    const auto column = [](int cx) { return static_cast<size_t>(cx - kGridFirst + 1); };
+    for (int cx = kGridFirst - 1; cx <= kGridFirst + kGridAlong; ++cx) {
+        segment[column(cx)] = segment_of(cx);
+        open[column(cx)] = span(deck).has(segment_of(cx));
+    }
+    // blocked() of every cell a walk can reach.
+    std::vector<char> taken(kGridCells, 0);
     for (const PortablePlacement& p : portables)
-        if (p.type != kDeadBody && p.deck == deck) things[at(p.x, p.y)] = 1;
-    const auto taken = [&](int bx, int by) { return things[at(bx, by)] || room_at(deck, bx, by); };
-    std::vector<int> queue{at(x, y)};
+        if (p.type != kDeadBody && p.deck == deck) taken[at(p.x, p.y)] = 1;
+    for (int cx = kGridFirst; cx < kGridFirst + kGridAlong; ++cx)
+        if (open[column(cx)])
+            for (int cy = 0; cy < kDeep; ++cy)
+                if (room_at(deck, cx, cy)) taken[at(cx, cy)] = 1;
+    std::vector<char> inside(kGridCells, 0);  // reached from the start through blocked cells only
+    std::vector<int> queue;
+    queue.reserve(kGridCells);
+    queue.push_back(at(x, y));
     out.steps[queue[0]] = 0;
-    inside[queue[0]] = taken(x, y);
+    inside[queue[0]] = taken[queue[0]] || room_at(deck, x, y);
     for (size_t next = 0; next < queue.size(); ++next) {
         const int from = queue[next], fx = grid_x(from), fy = grid_y(from);
-        if (next && !inside[from] && taken(fx, fy)) continue;
+        if (next && !inside[from] && taken[from]) continue;
         constexpr int kSides[4][2] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
         for (const auto& side : kSides) {
-            const int nx = fx + side[0], ny = fy + side[1];
-            if (!span(deck).has(segment_of(nx)) || ny < 0 || ny >= kDeep || !passes(deck, fx, nx, ny) ||
-                out.steps[at(nx, ny)] >= 0)
-                continue;
-            out.steps[at(nx, ny)] = out.steps[from] + 1;
-            out.previous[at(nx, ny)] = from;
-            inside[at(nx, ny)] = inside[from] && taken(nx, ny);
-            queue.push_back(at(nx, ny));
+            const int nx = fx + side[0], ny = fy + side[1], to = at(nx, ny);
+            if (!open[column(nx)] || ny < 0 || ny >= kDeep) continue;
+            if (segment[column(nx)] != segment[column(fx)] && !passes(deck, fx, nx, ny)) continue;
+            if (out.steps[to] >= 0) continue;
+            out.steps[to] = out.steps[from] + 1;
+            out.previous[to] = from;
+            inside[to] = inside[from] && taken[to];
+            queue.push_back(to);
         }
     }
     return out;
