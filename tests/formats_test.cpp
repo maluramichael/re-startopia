@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdio>
 #include <functional>
+#include <numeric>
 
 #include <re/test.h>
 
@@ -184,12 +185,53 @@ RE_TEST(formats_ssm_mesh) {
     check(throws([&] { load_ssm(cut); }), "truncated file");
 }
 
+RE_TEST(formats_ssm_cleans_up_bone_weights) {
+    Writer w;
+    w.put<uint8_t>(4).put<uint32_t>(4);
+    for (int i = 0; i < 12; ++i) w.put(0.0f);
+    w.put<uint8_t>(1).put<uint32_t>(3);
+    for (int joint = 0; joint < 3; ++joint) {
+        w.str("joint");
+        for (int i = 0; i < 15; ++i) w.put(0.0f);
+        w.put<int32_t>(-1).put<int32_t>(-1).put<int32_t>(-1);
+    }
+    w.put<uint32_t>(0).put(30.0f);
+    w.put<int32_t>(0).put(1.0f).put<int32_t>(1).put(0.09f).put<int32_t>(2).put(0.1f).put<int32_t>(-1);
+    w.put<int32_t>(0).put(0.05f).put<int32_t>(1).put(0.2f).put<int32_t>(2).put(0.6f);
+    w.put<int32_t>(0).put(0.01f).put<int32_t>(-1);
+    w.put<int32_t>(1).put(0.05f).put<int32_t>(2).put(0.01f).put<int32_t>(-1);
+    w.put<int32_t>(2).put(0.0f).put<int32_t>(-1).put<int32_t>(-1);
+
+    const Model model = load_ssm(w.data);
+    const auto& weights = model.meshes.at(0).animation.weights;
+    const auto& first = weights.at(0);
+    check(first.size() == 2 && first[0].joint == 0 && first[1].joint == 2, "keep the extra at the threshold");
+    check(std::abs(first.at(1).weight - 1.0f / 11.0f) < 0.00001f, "apply the threshold before normalization");
+    const auto& replaced = weights.at(1);
+    check(replaced.size() == 2 && replaced[0].joint == 2 && replaced[1].joint == 1, "promote the last surviving extra");
+    check(std::abs(replaced.at(0).weight - 0.75f) < 0.00001f && std::abs(replaced.at(1).weight - 0.25f) < 0.00001f,
+          "divide by the sum of the survivors");
+    const auto& single = weights.at(2);
+    check(single.size() == 1 && single[0].joint == 1 && single[0].weight == 1.0f, "keep a lone small main weight");
+    check(weights.at(3).at(0).weight == 0.0f, "keep a zero sum");
+}
+
 RE_TEST_DATA(data_textures_all) {
     read_all(game_dir, ".ddt", [](const Bytes& b) { decode_dds(b); });
 }
 
 RE_TEST_DATA(data_models_all) {
-    read_all(game_dir, ".ssm", [](const Bytes& b) { load_ssm(b); });
+    read_all(game_dir, ".ssm", [](const Bytes& b) {
+        const Model model = load_ssm(b);
+        for (const Mesh& mesh : model.meshes) {
+            for (const auto& weights : mesh.animation.weights) {
+                const double sum = std::accumulate(weights.begin(), weights.end(), 0.0,
+                                                   [](double total, const Weight& w) { return total + w.weight; });
+                if (!(std::abs(sum - 1.0) < 0.00001))
+                    throw std::runtime_error("bone weights do not sum to one in mesh " + mesh.name);
+            }
+        }
+    });
 }
 
 // Every sound, music and speech file decodes to its announced length.

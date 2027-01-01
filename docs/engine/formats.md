@@ -22,6 +22,7 @@ Little endian. A file is a list of objects up to its end, each starting with a t
 | 0, 4, 5 | mesh: `u32` point count, that many float triples, then optional animation (marker 1) and optional geometry (marker 0) |
 
 Animation: joints (name, 3x4 matrix stored by columns, position, next, parent, child), frame count and rate, one matrix and position per joint and frame, per point a list of (joint, weight) pairs closed by a negative number and one more negative number after the last list, then named takes with their first frame.
+The loader drops extra weights below 0.1, replaces a main weight below 0.1 with the last surviving extra when there is one, and divides the remaining weights by their sum when that sum is nonzero.
 
 The joints are stored in another space than the points: y and z run the other way (half a turn around x). A point therefore moves by `R * key * inverse(joint matrix) * R` with `R = diag(1, -1, -1)`, summed over its weights (`formats/pose`). Seen on every animated model (the points lie at negative z, the joints at positive z) and confirmed with the wall flag against the original. Without `R` a model still looks right in its bind pose and falls apart in any other.
 
