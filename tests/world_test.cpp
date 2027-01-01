@@ -1088,6 +1088,20 @@ RE_TEST(world_second_segment_is_used) {
           "open after 221 rounds");
 }
 
+// Only the player's segments are walked in: junk in the segment before the first one, which the player does not own,
+// stays out of reach. Its cells count down from -1, where a plain division would put the first fifteen in segment 0.
+RE_TEST(world_scuzzers_stay_out_of_the_segment_before_the_first) {
+    World world(made_up_game(), 1, two_rooms(1000));
+    add_scuzzer(world, 8, 20);
+    world.add_portable({"junk", "", -3, 20, Deck::kSub, 0});
+    int lowest = world.scuzzers()[0].x;
+    for (int round = 0; round < 300; ++round, world.step()) lowest = std::min(lowest, world.scuzzers()[0].x);
+    check(lowest >= 0, "the scuzzer stays in the first segment, lowest cell " + std::to_string(lowest));
+    check(std::any_of(world.portables.begin(), world.portables.end(),
+                      [](const PortablePlacement& p) { return p.type == "junk" && p.x == -3; }),
+          "the junk lies where it is");
+}
+
 // The segment before the first one: its cells count down from -1, and the scripts' number for it goes the other way
 // round the ring.
 RE_TEST(world_segment_before_the_first_is_used) {
