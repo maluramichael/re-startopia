@@ -108,5 +108,31 @@ class Cases(unittest.TestCase):
         self.assertEqual([call.args[0] for call in run.call_args_list], commands)
 
 
+class Parallel(unittest.TestCase):
+    def test_a_case_reads_its_failures_skip_and_progress(self):
+        output = "== a\nok   one\nFAIL two\nFAIL three\n     Fortschritt doors: 3 von 7\n     1.0 s\n"
+        outcome = test_select.read_outcome("a", 1.0, 1, output)
+        self.assertEqual((outcome.failures, outcome.skipped, outcome.progress), (2, False, {"doors": [3, 7]}))
+        skipped = test_select.read_outcome("b", 0.1, 0, "== b (übersprungen, braucht Spieldaten)\n")
+        self.assertEqual((skipped.failures, skipped.skipped), (0, True))
+
+    def test_a_crash_without_fail_line_is_a_failure(self):
+        self.assertEqual(test_select.read_outcome("a", 1.0, 0xC0000005, "== a\n").failures, 1)
+        self.assertEqual(test_select.read_outcome("a", 1.0, 124, "== a\nFAIL Zeitgrenze\n").failures, 1)
+
+    def test_results_keep_the_order_of_the_program_and_the_later_progress(self):
+        outcomes = [test_select.read_outcome("first", 1, 0, "     Fortschritt k: 1 von 9\n"),
+                    test_select.read_outcome("skipped", 0, 0, "== skipped (übersprungen, braucht Spieldaten)\n"),
+                    test_select.read_outcome("second", 1, 1, "FAIL x\n     Fortschritt k: 2 von 9\n")]
+        self.assertEqual(test_select.results_json(outcomes),
+                         {"failures": 1, "cases": {"first": True, "second": False}, "skipped": ["skipped"],
+                          "progress": {"k": [2, 9]}})
+        self.assertEqual(list(test_select.results_json(outcomes)["cases"]), ["first", "second"])
+
+    def test_the_longest_and_the_unknown_cases_start_first(self):
+        self.assertEqual(test_select.longest_first(["short", "new", "long"], {"short": 1.0, "long": 90.0}),
+                         ["new", "long", "short"])
+
+
 if __name__ == "__main__":
     unittest.main()
