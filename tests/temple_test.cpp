@@ -190,6 +190,13 @@ RE_TEST_DATA(a_memau_eats_litter) {
     check(until(world, 600, [&] { return world.litter().empty(); }), "the litter is gone");
     check(world.vermin().size() == 1 && world.vermin()[0].eaten == 1, "into the memau");
     check(play.script.read(world, "memau_count") == 1 && play.script.read(world, "vermin_count") == 0, "counted");
+    const int meals = world.tuned("MEMAU_TARGET_LEVEL", 15);
+    for (int i = 1; i < meals; ++i) world.drop_litter(first.deck, first.x, first.y);
+    check(until(world, 600, [&] { return !world.vermin().empty() && world.vermin().front().eaten == meals; }),
+          "it eats its fill");
+    world.drop_litter(first.deck, first.x, first.y);
+    for (int i = 0; i < 10 * World::kRoundsPerSecond; ++i) world.step();
+    check(world.litter().size() == 1, "it leaves the extra piece");
 }
 
 // A monk who is not the player's and up to no good curses whom he is to bless, and the police come for him. Hired, the

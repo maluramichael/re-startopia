@@ -452,7 +452,7 @@ bool World::unpack(const PortablePlacement& crate, int x, int y, Deck deck, int 
     } else if (crate.type == "furniture_plan_crate") {
         discover("@" + tech_name(crate.content));
     } else if (crate.type == "scutter_crate" && crate.content == kMemauCrate) {
-        add_memau(deck, x, y);  // assumption: one to a crate, the script's place_peep fills up to four
+        add_memau(deck, x, y);  // One per crate (0x407790). The mission script supplies the others.
     } else if (crate.type == "scutter_crate") {
         add_scuzzer(deck, x, y, crate.content == kPoliceScutter);
     } else {

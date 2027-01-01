@@ -67,6 +67,22 @@ struct Battle {
 
 }  // namespace
 
+RE_TEST_DATA(combat_vermin_and_memaus_cannot_be_marked) {
+    Battle battle(game_dir);
+    World& world = battle.world;
+    world.drop_litter(Deck::kSub, 8, 20);
+    battle.steps(185 * World::kRoundsPerSecond);
+    world.add_peep({"memau"});
+    check(world.vermin().size() == 2 && !world.vermin().front().memau && world.vermin().back().memau,
+          "one vermin and one memau");
+    const int intruder = battle.put("gor", 2, 17, 1);
+    const Bytes before = battle.state();
+    for (const Vermin& animal : world.vermin()) world.mark_peep(animal.number, 0, 1);
+    check(battle.state() == before, "neither animal takes a mark");
+    world.mark_peep(intruder, 0, 1);
+    check(world.peep(intruder)->marked[0] == 1, "an intruder takes the same mark");
+}
+
 // An intruder is a target at once; the fighters of the station go for it, it shoots back, and the stronger side wins.
 // Who falls leaves a body, everybody else runs.
 RE_TEST_DATA(combat_two_sides_meet_the_stronger_wins) {

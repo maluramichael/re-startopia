@@ -114,7 +114,7 @@ Weniger als zwei Scuzzer oder abgerissene Grundbauten: einmal Ersatz (berichtet)
 - Der Gegner wirbt keine Besucher an: für jeden Büßer des Spielers bekommt er 5000 Energie, und bei jedem neuen Büßer stehen bei ihm ein Salt Hog und ein Targ mehr bereit (`:Fees200` in beiden Skripten). Wer Büßer sammelt und keine Mönche einstellt, verliert (im Test nach rund 38000 Runden).
 - Ohne Sammler, Sammlerkiste im Puffer und Energie greift vorher die allgemeine Niederlage (`losenocollector00.txt`).
 - Der Autopilot stellt jeden Mönch sofort ein, kauft bei den Händlern Baupläne für Räume, die aufs Startdeck passen, dazu Scuzzer und Security Scuzzer, und gewinnt nach 8000 bis 17000 Runden (16 Würfelfolgen).
-- Offen: das Memau frisst nur herumliegenden Müll, das Anstecken und die Alienbrut fehlen.
+- Arona's crate contains one memau. Once the wait expires and there is no crate left, the script can add one memau at a time until there are four (`mish07.txt`, `Memau200` and `memau300`). In the engine a memau stops after five pieces of litter. Infection and alien spawn are still missing.
 
 ### 9: The Polvakian Aristocracy (Vergnügungsstation, drei Gegner)
 

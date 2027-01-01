@@ -106,7 +106,7 @@ Assumed: price of a medical crate (1000), that the patient of the x-ray machine 
 | Litter and junk that lie for 120 to 183 s bring forth vermin, then every 360 to 423 s, at most `VERMIN_PER_SEGMENT_DECK` (25) a deck of a segment. The mission's `vermin_count` counts them | exe `0x41B2C0` |
 | It climbs out of the floor, runs about and dives under again when its mind is used up | mood file |
 | It stands, then runs to a spot up to four cells away in each direction, the near ones likelier | exe `0x429340`; that it decides once a second and goes straight at the spot is assumed |
-| A memau (mission 8: a crate of Arona, content 20, or `place_peep memau`) is kept with the vermin. It eats litter until `MEMAU_TARGET_LEVEL`, does not chat and does not tire; the scripts count it as `memau_count`, not as vermin | exe `0x41D6D0`; one to a crate and the length of a meal are assumed |
+| Arona's crate (content 20) releases one memau. Mission 8 can add more through `place_peep memau`. The engine keeps them with vermin and counts them separately as `memau_count`. A memau neither chats nor tires. It eats litter up to `MEMAU_TARGET_LEVEL` (5 in mission 8). | exe `0x407790`, `0x4375B0`, `0x41D6D0` and mission data. The length of a meal is assumed. |
 | Of a hundred visitors who arrive, `DISEASE_DOCKING_CHANCE` come ill, with a disease drawn by `VerminRatio`. 10 in missions 3 and 6, 5 in mission 5, 0 in 1 and 2. Guests of the script never do | exe `0x435650` |
 | A meal leaves a wrapper: the peep drops it on the next cell without anything on it, not before round 600 and at most `LITTER_PER_SEGMENT_DECK` (50) a deck of a segment. After a shop it holds on to the wrapper for 36 to 48 rounds first | exe `0x428410`, `0x47751E` |
 | Every 8 rounds a peep with a wrapper looks around, mostly a square of 3 x 3 cells and now and then of up to 11 x 11. A litter bin there that nobody else is at gets the wrapper (10 E) | exe `0x428550`, `0x429630` |
@@ -114,6 +114,8 @@ Assumed: price of a medical crate (1000), that the patient of the x-ray machine 
 | A scuzzer empties a bin with more than `LITTER_BIN_WORTH_EMPTYING` (3) in it, all at once; if it is full already the contents are lost | exe `0x43F2F0`, `0x442020` |
 | Scuzzers carry the dead off like rubbish, a body being worth its `RecycleValue` | exe `0x43F2F0`, `0x442020` |
 
-Missing: the lid of the litter bin does not move (`LITTER_BIN_OPEN_RATE`). A full memau does not infect anybody, so no alien spawn comes of it.
+The original passes disease 4 (`ALIENSPAWN`) to a susceptible peep when a full memau finishes the encounter. The disease creates a spawn when the host dies. The player can mark a living spawn as a target. Vermin and memaus cannot be marked (exe `0x41DB40`, `0x49E540`, `0x426320`, `0x5C4A00`, `0x521390`).
+
+The engine stops at the last meal. Even a peep that arrives with disease 4 dies without producing a spawn. The litter bin lid also remains stationary (`LITTER_BIN_OPEN_RATE`).
 
 The scripts' `room_count` is the built rooms of the player without benches, lamps and bins (assumed; the exe keeps a counter `Room_Count`).
