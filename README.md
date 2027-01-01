@@ -133,6 +133,8 @@ AI tools are welcome, for code, texts and research. The same rules hold as witho
 </tr>
 </table>
 
+- [StartopiaPlus](https://github.com/dbrown1986/StartopiaPlus) by dbrown1986: its notes helped us find and fix a few bugs
+
 ## More games
 
 StarTopia is one of the classics we write fan engines for. You can find all of them on [games.devnetik.de](https://games.devnetik.de). The [roadmap](https://github.com/maluramichael/re-games) shows what works in which game and what is planned.

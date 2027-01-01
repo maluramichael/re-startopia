@@ -1,6 +1,8 @@
 #include "formats/ssm.h"
 
+#include <algorithm>
 #include <cctype>
+#include <numeric>
 
 namespace startopia {
 namespace {
@@ -52,6 +54,22 @@ Submesh submesh(Reader& r, size_t points) {
     return s;
 }
 
+void clean_weights(std::vector<Weight>& weights) {
+    constexpr float kMinimumWeight = 0.1f;
+    weights.erase(
+        std::remove_if(weights.begin() + 1, weights.end(), [](const Weight& w) { return w.weight < kMinimumWeight; }),
+        weights.end());
+    if (weights.front().weight < kMinimumWeight && weights.size() > 1) {
+        // The original inserts each extra at the head of its list (1.01, 0x5B7490).
+        weights.front() = weights.back();
+        weights.pop_back();
+    }
+    const double sum = std::accumulate(weights.begin(), weights.end(), 0.0,
+                                       [](double total, const Weight& w) { return total + w.weight; });
+    if (sum == 0) return;
+    for (Weight& w : weights) w.weight = static_cast<float>(w.weight / sum);
+}
+
 Animation animation(Reader& r, size_t points) {
     Animation a;
     a.joints.resize(r.count(73));
@@ -74,6 +92,7 @@ Animation animation(Reader& r, size_t points) {
             if (static_cast<size_t>(joint) >= a.joints.size()) r.fail("joint index out of range");
             list.push_back({joint, r.get<float>()});
         }
+        clean_weights(list);
         a.weights.push_back(std::move(list));
     }
     if (a.weights.size() != points) r.fail("weight lists do not match the points");
