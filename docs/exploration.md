@@ -4,12 +4,12 @@ Stand: 18.12.2026. Gemessen an der GOG-Fassung (`setup_startopia_2.0.0.17.exe`, 
 
 ## Empfehlung
 
-**Nachbau:** eine neue C++-Engine, die die Daten einer eigenen Installation liest. Das Original läuft daneben als Prüfmaßstab (Orakel), Funktion für Funktion wird nur dort gehookt, wo eine Regel sonst nicht zu belegen ist.
+**Fan-Engine:** eine neue C++-Engine, die die Daten einer eigenen Installation liest. Das Original läuft daneben als Prüfmaßstab (Orakel), Funktion für Funktion wird nur dort gehookt, wo eine Regel sonst nicht zu belegen ist.
 
 Gründe:
 
 - Der eigene Code ist rund 2,5 MB groß, etwa das Neunfache von Funk Flitzer (268 KB Spielcode). Byte-genaues Nachbauen liefert erst sehr spät etwas Spielbares.
-- Ziel der Nachbauten sind native Builds auf jeder Plattform. Dekompilierter Code bleibt an x86, Windows und DirectX 7 gebunden.
+- Ziel der Fan-Engines sind native Builds auf jeder Plattform. Dekompilierter Code bleibt an x86, Windows und DirectX 7 gebunden.
 - Viel Spielinhalt liegt außerhalb der Exe: Missionsskripte, Stellwerte und Handelstabellen sind Textdateien, Texturen sind DDS, das Modellformat ist überschaubar.
 - Das Repo bleibt veröffentlichbar, ohne Code oder Daten des Originals.
 
@@ -54,7 +54,7 @@ Die Grenzen zwischen den Bereichen sind grob aus den Fundstellen der Quellpfade 
 
 ### Der Patch 1.02
 
-`StarTopia.exe` aus dem halboffiziellen 1.02 (2004) ist ein Neubau mit Visual C++ .NET (Linker 7.0, `.text` 4,76 MB) aus demselben Quelltext mit Schattenpuffern. Ziel des Nachbaus ist er nicht. Als zweite Übersetzung derselben Quellen kann er beim Lesen einer unklaren Funktion helfen.
+`StarTopia.exe` aus dem halboffiziellen 1.02 (2004) ist ein Neubau mit Visual C++ .NET (Linker 7.0, `.text` 4,76 MB) aus demselben Quelltext mit Schattenpuffern. Ziel der Engine ist er nicht. Als zweite Übersetzung derselben Quellen kann er beim Lesen einer unklaren Funktion helfen.
 
 ## Ghidra-Projekt
 
@@ -83,7 +83,7 @@ Stand 22.12.2026. Das Projekt zur Exe liegt in einem eigenen privaten Repo `re-s
 | `.tfb` | 21 | 0,02 | zu den Musikstücken | offen |
 | `.tom`, `.nam`, `.pal`, `.dat` | 5 | < 0,1 | Grafikkarten-Tweaks, Hobbys, Palette, Kleinkram | offen |
 
-**Missionen** (`missions/<nr>/`): `mish*.txt` sind Skripte aus `if ... then ... end`-Blöcken mit Befehlen wie `set`, `placeportable`, `exterior_graphics` und Ausdrücken (`rnd%5000`, `turn`). `build changers`, `Class Data`, `Economy` und `moods` sind Stellwerte mit Klartextnamen. Der Interpreter steckt in der Exe und gehört zum Nachbau.
+**Missionen** (`missions/<nr>/`): `mish*.txt` sind Skripte aus `if ... then ... end`-Blöcken mit Befehlen wie `set`, `placeportable`, `exterior_graphics` und Ausdrücken (`rnd%5000`, `turn`). `build changers`, `Class Data`, `Economy` und `moods` sind Stellwerte mit Klartextnamen. Der Interpreter steckt in der Exe und gehört zur Engine.
 
 Nicht angesehen: Spielstände und Profile, Netzprotokoll.
 

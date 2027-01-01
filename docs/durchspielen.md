@@ -1,7 +1,7 @@
 # Durchspielen: der Autopilot
 
 Stand 2026-12-22. `startopia.exe -autopilot` spielt vom ersten Menü bis zum Siegbild der Mission 1 (Handbuch für
-Nachbauten, Abschnitt 30), mit `-station <Ordner>` die Mission 2 bis 7 von ihrem Start an (Ordner `2`, `3`, `11`, `12`, `5`, `6`). Weiter spielt er nicht. **Hilfen: keine.**
+Fan-Engines, Abschnitt 30), mit `-station <Ordner>` die Mission 2 bis 7 von ihrem Start an (Ordner `2`, `3`, `11`, `12`, `5`, `6`). Weiter spielt er nicht. **Hilfen: keine.**
 
 | Aufruf | Wirkung |
 | --- | --- |

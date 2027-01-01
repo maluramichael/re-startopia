@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/images/banner.jpg" alt="StarTopia, open-source engine written in C++. The crew of a space station" width="100%">
+<img src="docs/images/banner.jpg" alt="StarTopia, unofficial fan-made engine written in C++. The crew of a space station" width="100%">
 
 # re-startopia
 
@@ -9,7 +9,9 @@
 <!-- links:end -->
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-**An open-source engine for StarTopia (2001), written from scratch in C++.**
+**An unofficial fan-made engine for StarTopia (2001), open source and written from scratch in C++.**
+
+Built by fans of the game, with no connection to the original developers or publishers.
 
 You run a run-down space station: build the rooms, hire the aliens, keep them happy, throw out the neighbours.<br>
 Bring your own copy of the game, the engine does the rest.
@@ -17,6 +19,11 @@ Bring your own copy of the game, the engine does the rest.
 **[Download](https://github.com/maluramichael/re-startopia/releases/latest)** · [Manual](docs/manual.md) · [Help test](docs/testing.md) · [Build it](docs/building.md) · [Progress](docs/progress.md) · [Roadmap](https://github.com/maluramichael/re-games) · [All our games](https://games.devnetik.de)
 
 </div>
+
+> [!NOTE]
+> **This is an unofficial fan project.** It is not affiliated with or endorsed by the original developers or publishers. All game names and trademarks belong to their owners.
+>
+> The engine is new C++ code, written from scratch. This repository contains no game files: the engine reads your own copy of the game.
 
 > [!WARNING]
 > **Brand new and barely tested.** We are pushing hard to get this playable, so expect bugs, crashes and things that feel wrong.
@@ -128,7 +135,7 @@ AI tools are welcome, for code, texts and research. The same rules hold as witho
 
 ## More games
 
-StarTopia is one of the classics we are rebuilding. You can find all of them on [games.devnetik.de](https://games.devnetik.de). The [roadmap](https://github.com/maluramichael/re-games) shows what works in which game and what is planned.
+StarTopia is one of the classics we write fan engines for. You can find all of them on [games.devnetik.de](https://games.devnetik.de). The [roadmap](https://github.com/maluramichael/re-games) shows what works in which game and what is planned.
 
 ## Legal
 

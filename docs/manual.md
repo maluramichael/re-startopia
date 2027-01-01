@@ -1,5 +1,7 @@
 # Manual
 
+re-startopia is an unofficial fan-made engine for StarTopia. It brings no game files, you play with your own copy of the game.
+
 ## Install
 
 You need your own installed copy of StarTopia and Windows XP or newer. No compiler needed. On Linux there is no download yet, you build it yourself: [linux.md](linux.md).

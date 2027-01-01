@@ -1,6 +1,6 @@
 # Spielmechanik
 
-Stand 18.12.2026, aus Handbuch und Spielberichten in eigenen Worten. **(doppelt)** heißt von zwei unabhängigen Stellen berichtet, **(einfach)** von einer. Nichts davon ist am Spiel gemessen: vor dem Nachbau an den Dateien, der Exe oder mit dem Orakel prüfen.
+Stand 18.12.2026, aus Handbuch und Spielberichten in eigenen Worten. **(doppelt)** heißt von zwei unabhängigen Stellen berichtet, **(einfach)** von einer. Nichts davon ist am Spiel gemessen: vor der Umsetzung an den Dateien, der Exe oder mit dem Orakel prüfen.
 
 ## Grundlagen
 
@@ -214,7 +214,7 @@ Vermutet oder vereinfacht:
 - Ritual und Geste des Mönchs dauern 3 s; das Original wartet das Ende der Animation ab.
 - Ist die Mitte belegt, nimmt die Engine den nächsten freien Platz.
 - Büßer tragen im Alienfenster das Porträt eines Zedem.
-- Bilder, Tempo und Takt der Feuerwolke und ihr Licht am Boden sind nach den Aufnahmen nachgebaut, nicht aus der Exe.
+- Bilder, Tempo und Takt der Feuerwolke und ihr Licht am Boden sind nach den Aufnahmen umgesetzt, nicht aus der Exe.
 
 ### Viewing Gallery und Statue des Father Zeodorus
 

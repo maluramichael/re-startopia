@@ -1,6 +1,6 @@
 # Help us test
 
-You need your own copy of StarTopia and an evening. No code, no tools. The best testers are people who remember how the game felt.
+re-startopia is an unofficial fan-made engine for StarTopia, and it gets better with every fan who tries it. You need your own copy of StarTopia and an evening. No code, no tools. The best testers are people who remember how the game felt.
 
 The automated tests know that a mission can be won. They do not know whether the station feels right. That is what we ask you for.
 

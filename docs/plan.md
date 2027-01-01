@@ -8,7 +8,7 @@ Eigene Engine, die die Daten einer eigenen Installation liest. Kein Code aus der
 
 | Thema | Entscheidung | Warum |
 | --- | --- | --- |
-| Sprache, Ziel | C++17, CMake, Win32, `v141_xp` | Playbook Abschnitt 1: alle Nachbauten laufen ab XP |
+| Sprache, Ziel | C++17, CMake, Win32, `v141_xp` | Playbook Abschnitt 1: alle unsere Engines laufen ab XP |
 | Gemeinsamer Code | anvil, fester Tag | Abschnitt 27 |
 | Renderer | Direct3D 9 mit Software-Rückfall | Abschnitt 3, das Spiel ist echtes 3D |
 | Daten | Originaldateien direkt lesen, keine Umwandlung | 586 MB, offene Formate oder Klartext |

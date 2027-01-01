@@ -1,6 +1,6 @@
 # Architecture
 
-An own engine that reads the data of the player's StarTopia installation. No code from the original programs.
+An unofficial fan-made engine that reads the data of the player's StarTopia installation. No code from the original programs.
 
 ## Modules
 

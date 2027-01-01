@@ -1,5 +1,7 @@
 # Building
 
+How to build re-startopia, an unofficial fan-made engine for StarTopia, from source.
+
 ## Requirements
 
 Visual Studio 2022 with the components "MSVC v141 x86/x64" and "C++ Windows XP Support", CMake 3.20 or newer, git, [uv](https://docs.astral.sh/uv/). The tests with game data need your own installation of StarTopia under `.local/game/app`.

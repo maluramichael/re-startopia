@@ -223,6 +223,6 @@ Die Vorgaben der Tuning-Werte, die keine Datei nennt, stehen in der Exe an der S
 | Letztes Drittel: unter der Höhe das fertige Modell, darüber Innenleben und Gerüst | Exe `0x5BCA40` |
 | Möbel eines Raums mit freiem Grundriss bleiben blau (`0x80000080`), bis der Raum steht; der Raumboden wächst auch unter ihnen | Video; der Boden darunter vermutet |
 
-Die Höhe wird an den Dreiecken geschnitten; die Zeile des Originals, die je nach Dreieck das zweite Gerüstbild `2.tga` wählt (`0x5BCE30`), ist nicht nachgebaut.
+Die Höhe wird an den Dreiecken geschnitten; die Zeile des Originals, die je nach Dreieck das zweite Gerüstbild `2.tga` wählt (`0x5BCE30`), ist nicht umgesetzt.
 
 Nicht gebaut: Scuzzer MkII und MkIII, Security Scuzzer, die Oberfläche zum Befehlen (Kisten tragen geht über `World::carry`), Abnutzung durch Benutzer und neuer Müll (kommen mit den Bewohnern, Schritt 5), andere Decks als das Technikdeck.

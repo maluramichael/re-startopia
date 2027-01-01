@@ -77,7 +77,7 @@ W and G share text and count as one source. "Deck" is one deck of one segment (4
   - The ring over a convict turns from green to red; when it is red they leave with the next ship. Beam a Security Scuzzer next to them (F, G).
   - No free cell means no arrest (A, G).
   - Agents and bombs (A, L, V1).
-- **Trick:** pack up the port while the cells are full, unpack it later (F, S1, W). The rebuild must allow this.
+- **Trick:** pack up the port while the cells are full, unpack it later (F, S1, W). The engine must allow this.
 - **Contradiction:** open both neighbouring decks (F) or keep the third closed so convicts stay near the port (A).
 
 ## 5: The Turakken Committee
@@ -205,7 +205,7 @@ W and G share text and count as one source. "Deck" is one deck of one segment (4
 
 ## Known bugs of the original
 
-For the rebuild: do not copy these without a decision.
+For the engine: do not copy these without a decision.
 
 | Bug | Where | Source |
 | --- | --- | --- |

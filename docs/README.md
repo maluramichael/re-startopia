@@ -1,5 +1,7 @@
 # Documentation index
 
+The documentation of re-startopia, an unofficial fan-made engine for StarTopia.
+
 A map of the project documentation. The engine notes are split by topic under `engine/`. Run `uv run --no-project tools/doc_check.py` to check the index, document lengths and references.
 
 | File | What it covers |
