@@ -1,7 +1,11 @@
 """uv run --no-project python -I tools/test_test_select.py"""
 
+import contextlib
+import io
+import json
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -132,6 +136,49 @@ class Parallel(unittest.TestCase):
     def test_the_longest_and_the_unknown_cases_start_first(self):
         self.assertEqual(test_select.longest_first(["short", "new", "long"], {"short": 1.0, "long": 90.0}),
                          ["new", "long", "short"])
+
+    def run_parallel(self, codes: dict[str, int], record: bool) -> tuple[int, Path, list[list[str]]]:
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        program = folder / "startopia_test.exe"
+        program.write_bytes(b"")
+        lines = {"passes": "== passes\nok   x\n", "fails": "== fails\nFAIL x\n",
+                 "skipped": "== skipped (übersprungen, braucht Spieldaten)\n"}
+        with mock.patch.object(test_select, "limit_this_process"), \
+                mock.patch.object(test_select, "run_case",
+                                  side_effect=lambda command: (codes[command[2][1:]], lines[command[2][1:]])) as run, \
+                contextlib.redirect_stdout(io.StringIO()):
+            code = test_select.run_parallel(program, Path("game"), list(codes), 2, record)
+        return code, folder, [call.args[0] for call in run.call_args_list]
+
+    def test_a_failed_case_fails_the_run_and_the_results(self):
+        code, folder, commands = self.run_parallel({"passes": 0, "fails": 1, "skipped": 0}, record=True)
+        self.assertEqual(code, 1)
+        self.assertEqual(sorted(command[2] for command in commands), ["=fails", "=passes", "=skipped"])
+        workers = {Path(command[0]).parent for command in commands}
+        self.assertTrue(workers <= {folder / "test-workers" / "0", folder / "test-workers" / "1"}, workers)
+        self.assertTrue(all(command[1] == "game" for command in commands))
+        results = json.loads((folder / "test-results.json").read_text(encoding="utf-8"))
+        self.assertEqual(results, {"failures": 1, "cases": {"passes": True, "fails": False}, "skipped": ["skipped"],
+                                   "progress": {}})
+        self.assertEqual(set(json.loads((folder / "test-times.json").read_text(encoding="utf-8"))),
+                         {"passes", "fails"})
+
+    def test_a_green_run_passes_and_a_selection_writes_no_results(self):
+        code, folder, _ = self.run_parallel({"passes": 0, "skipped": 0}, record=False)
+        self.assertEqual(code, 0)
+        self.assertFalse((folder / "test-results.json").exists())
+
+    def test_jobs_hand_the_cases_and_the_exit_code_of_the_parallel_run(self):
+        listing = "slow\nfast\n"
+        with mock.patch.object(test_select, "game_folder", return_value=Path("game")), \
+                mock.patch.object(test_select, "SLOW", {"slow"}), \
+                mock.patch.object(subprocess, "check_output", return_value=listing), \
+                mock.patch.object(test_select, "run_parallel", return_value=1) as run:
+            self.assertEqual(test_select.main(["--tier", "full", "--jobs", "4"]), 1)
+            self.assertEqual(test_select.main(["--tier", "fast", "--jobs", "2"]), 1)
+        program = test_select.executable_path()
+        self.assertEqual(run.call_args_list, [mock.call(program, Path("game"), ["slow", "fast"], 4, record=True),
+                                              mock.call(program, Path("game"), ["fast"], 2, record=False)])
 
 
 if __name__ == "__main__":

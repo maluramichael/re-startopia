@@ -191,6 +191,21 @@ def worker_programs(program: Path, jobs: int) -> list[Path]:
     return programs
 
 
+def limit_this_process(jobs: int) -> None:
+    """Windows: a job that ends every case still running when this script ends."""
+    if sys.platform != "win32":
+        return
+    import guard
+    # 4 GB a process as the test frame's own limit (anvil re/mem_limit.h), which -showcase-record gives the game too:
+    # a lower one would fail cases here that pass in one process.
+    guard.limit(4, 4 * jobs)
+    import ctypes
+    kernel = ctypes.windll.kernel32
+    kernel.GetCurrentProcess.restype = ctypes.c_void_p
+    # Below normal as tools/build.py: guard's idle priority starves the cases' own time limits on a busy machine.
+    kernel.SetPriorityClass(ctypes.c_void_p(kernel.GetCurrentProcess()), 0x4000)
+
+
 def run_case(command: list[str]) -> tuple[int, str]:
     """Exit code and output of one case. On Windows the case runs in a job of its own that ends with it: the frame's
     time limit ends only the test program, and the game it started would run on beside the next cases."""
@@ -242,16 +257,7 @@ def run_case(command: list[str]) -> tuple[int, str]:
 
 def run_parallel(program: Path, game: Path, names: list[str], jobs: int, record: bool) -> int:
     """Every case in a process of its own, `jobs` at once. record: names are all cases, write test-results.json."""
-    if sys.platform == "win32":
-        import guard
-        # 4 GB a process as the test frame's own limit (anvil re/mem_limit.h), which -showcase-record gives the game
-        # too: a lower one would fail cases here that pass in one process.
-        guard.limit(4, 4 * jobs)  # the job ends every case that is still running when this script ends
-        import ctypes
-        kernel = ctypes.windll.kernel32
-        kernel.GetCurrentProcess.restype = ctypes.c_void_p
-        # Below normal as tools/build.py: guard's idle priority starves the cases' own time limits on a busy machine.
-        kernel.SetPriorityClass(ctypes.c_void_p(kernel.GetCurrentProcess()), 0x4000)
+    limit_this_process(jobs)
     times_file = program.parent / "test-times.json"
     times = json.loads(times_file.read_text(encoding="utf-8")) if times_file.is_file() else {}
     results_file = program.parent / "test-results.json"
