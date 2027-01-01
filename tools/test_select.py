@@ -191,6 +191,55 @@ def worker_programs(program: Path, jobs: int) -> list[Path]:
     return programs
 
 
+def run_case(command: list[str]) -> tuple[int, str]:
+    """Exit code and output of one case. On Windows the case runs in a job of its own that ends with it: the frame's
+    time limit ends only the test program, and the game it started would run on beside the next cases."""
+    if sys.platform != "win32":
+        done = subprocess.run(command, cwd=REPO, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
+        return done.returncode, done.stdout
+    import ctypes
+    from ctypes import wintypes
+    import guard
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateJobObjectW.restype = kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    kernel.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+    kernel.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    ntdll = ctypes.WinDLL("ntdll")
+    ntdll.NtResumeProcess.argtypes = [wintypes.HANDLE]
+    info = guard.Limits(flags=guard.KILL_ON_CLOSE)
+    job = kernel.CreateJobObjectW(None, None)
+    if not (job and kernel.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info))):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        # Suspended until it is in the job, so that nothing it starts escapes.
+        with subprocess.Popen(command, cwd=REPO, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, encoding="utf-8", errors="replace",
+                              creationflags=0x4) as case:  # CREATE_SUSPENDED
+            process = kernel.OpenProcess(0x0800 | 0x0100 | 0x0001, False, case.pid)  # suspend-resume, quota, terminate
+            placed = bool(process) and kernel.AssignProcessToJobObject(job, process)
+            error = ctypes.get_last_error()
+            if placed:
+                ntdll.NtResumeProcess(process)
+            if process:
+                kernel.CloseHandle(process)
+            if not placed:
+                case.kill()
+                raise ctypes.WinError(error)
+            output = []
+            reader = threading.Thread(target=lambda: output.append(case.stdout.read()))
+            reader.start()
+            case.wait()
+            # What the case left running, such as the game after the frame's time limit, also holds its output open.
+            kernel.TerminateJobObject(job, 124)
+            reader.join()
+        return case.returncode, output[0]
+    finally:
+        kernel.CloseHandle(job)
+
+
 def run_parallel(program: Path, game: Path, names: list[str], jobs: int, record: bool) -> int:
     """Every case in a process of its own, `jobs` at once. record: names are all cases, write test-results.json."""
     if sys.platform == "win32":
@@ -222,9 +271,8 @@ def run_parallel(program: Path, game: Path, names: list[str], jobs: int, record:
                     return
                 name = waiting.pop() if shortest else waiting.popleft()
             start = time.monotonic()
-            done = subprocess.run([str(worker), str(game), f"={name}"], cwd=REPO, stdin=subprocess.DEVNULL,
-                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
-            outcome = read_outcome(name, time.monotonic() - start, done.returncode, done.stdout)
+            code, output = run_case([str(worker), str(game), f"={name}"])
+            outcome = read_outcome(name, time.monotonic() - start, code, output)
             with lock:
                 outcomes[name] = outcome
                 if outcome.failures:
