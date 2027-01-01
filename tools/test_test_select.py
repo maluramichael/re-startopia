@@ -138,7 +138,9 @@ class Parallel(unittest.TestCase):
                          ["new", "long", "short"])
 
     def run_parallel(self, codes: dict[str, int], record: bool) -> tuple[int, Path, list[list[str]]]:
-        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)  # not enterContext: that needs Python 3.11, and CI takes the runner's python
+        folder = Path(temp.name)
         program = folder / "startopia_test.exe"
         program.write_bytes(b"")
         lines = {"passes": "== passes\nok   x\n", "fails": "== fails\nFAIL x\n",
