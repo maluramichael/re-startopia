@@ -195,7 +195,9 @@ def run_parallel(program: Path, game: Path, names: list[str], jobs: int, record:
     """Every case in a process of its own, `jobs` at once. record: names are all cases, write test-results.json."""
     if sys.platform == "win32":
         import guard
-        guard.limit(3, 4 * jobs)  # the job ends every case that is still running when this script ends
+        # 4 GB a process as the test frame's own limit (anvil re/mem_limit.h), which -showcase-record gives the game
+        # too: a lower one would fail cases here that pass in one process.
+        guard.limit(4, 4 * jobs)  # the job ends every case that is still running when this script ends
         import ctypes
         kernel = ctypes.windll.kernel32
         kernel.GetCurrentProcess.restype = ctypes.c_void_p
