@@ -35,7 +35,7 @@ CC=clang CXX=clang++ sh tools/build-linux.sh -t              # builds and runs s
 CC=clang CXX=clang++ sh tools/build-linux.sh -t launcher_    # only the cases with this in their name
 ```
 
-The game folder of the tests is the one that holds `app`: `STARTOPIA_GAME_DIR`, then `.local/game`, then `~/Games/startopia`. The original `startopia.exe` must lie in `app`, the tests recognise an installation by it. Without game data the cases that need it are skipped. No test shows a window or makes a sound. The CI (`.github/workflows/platforms.yml`) builds everything with clang on Ubuntu 24.04 and runs the launcher tests without game data.
+The game folder of the tests is the one that holds `app`: `STARTOPIA_GAME_DIR`, then `.local/game`, then `~/Games/startopia`. The original `startopia.exe` must lie in `app`, the tests recognise an installation by it. Without game data the cases that need it are skipped. No test shows a window or makes a sound. The CI (`.github/workflows/platforms.yml`) builds everything with clang on Ubuntu 24.04 and runs all test cases without game data, once plain and once with AddressSanitizer, LeakSanitizer and UndefinedBehaviorSanitizer (job `sanitizers`).
 
 Tried on 2026-12-29: the launcher tests with game data on Ubuntu 24.04 (WSL) and on Arch Linux (container, clang 23, sdl2-compat over SDL3). In the Arch container, on a virtual X screen with software OpenGL, the launcher found the data beside it and a click on Play started the game in the main menu with the chosen resolution. gcc 16 on Arch builds too, with warnings, and the launcher tests pass.
 
