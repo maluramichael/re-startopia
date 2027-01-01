@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <deque>
+#include <filesystem>
 #include <fstream>
 #include <string>
 
@@ -46,8 +47,9 @@ void print_end(const std::string& output) {
 // Runs the program with these arguments and says whether it exited with 0. The limit is generous on purpose:
 // check.py runs at BelowNormal priority, and on a loaded machine starting an exe has taken over 80 s. Under
 // AddressSanitizer a mission takes several times as long; that limit stays under the 30 min of the test frame.
-bool run_app(const std::string& arguments, [[maybe_unused]] int at_most = 5) {  // minutes, Windows only
-    std::string command = std::string("\"") + STARTOPIA_APP + "\" " + arguments;
+bool run_program(const std::string& program, const std::string& arguments,
+                 [[maybe_unused]] int at_most) {  // minutes, Windows only
+    std::string command = "\"" + program + "\" " + arguments;
 #ifdef _WIN32
     // What the game prints goes to a file of this test process, to be shown when the run fails.
     const std::string output = temp_folder() + "startopia-run-" + std::to_string(GetCurrentProcessId()) + ".txt";
@@ -94,6 +96,10 @@ bool run_app(const std::string& arguments, [[maybe_unused]] int at_most = 5) {  
     return won;
 }
 
+bool run_app(const std::string& arguments, int at_most = 5) {
+    return run_program(STARTOPIA_APP, arguments, at_most);
+}
+
 }  // namespace
 
 // -shot of the program itself: one texture of the game, drawn invisibly, equal to the software picture.
@@ -127,23 +133,31 @@ RE_TEST_DATA(app_plays_the_films) {
     check(!a.empty() && a == b, "the menu comes after them");
 }
 
+// startopia.ini lies beside the program, and skip_intro=0 there plays the films also in hidden runs. Cases that run at
+// the same time (tools/test_select.py --jobs) share the built program, so this case writes it beside a link of its own.
 RE_TEST_DATA(app_skips_films_by_default) {
-    const std::string app = STARTOPIA_APP;
-    const size_t slash = app.find_last_of("/\\");
-    const std::string settings = app.substr(0, slash + 1) + "startopia.ini";
-    std::remove(settings.c_str());
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::path(temp_folder()) / ("startopia-films-" + process_id());
+    std::error_code ignored;
+    fs::remove_all(folder, ignored);
+    fs::create_directories(folder, ignored);
+    const fs::path program = folder / fs::path(STARTOPIA_APP).filename();
+    std::error_code linked;
+    fs::create_hard_link(STARTOPIA_APP, program, linked);
+    check(!linked || fs::copy_file(STARTOPIA_APP, program, ignored), "a program of its own");
+    const std::string app = program.string(), settings = (folder / "startopia.ini").string();
     const std::string temp = temp_folder(), plain = temp + "menu-default.bmp", after = temp + "menu-with-films.bmp";
     std::remove(plain.c_str());
     std::remove(after.c_str());
     const std::string base = "-game \"" + game_dir + "/app\" -shot ";
-    check(run_app("-game \"" + game_dir + "/app\" -background -shot \"" + plain + "\""),
+    check(run_program(app, "-game \"" + game_dir + "/app\" -background -shot \"" + plain + "\"", 5),
           "hidden run without setting keeps films skipped");
     std::ofstream(settings) << "skip_intro=0\n";
     const auto start = std::chrono::steady_clock::now();
-    check(run_app(base + "\"" + after + "\" -playintro 2"), "explicit playintro still plays films");
+    check(run_program(app, base + "\"" + after + "\" -playintro 2", 5), "explicit playintro still plays films");
     const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - start;
     check(seconds.count() >= 4, "explicit playintro shows both films");
-    std::remove(settings.c_str());
+    fs::remove_all(folder, ignored);
     check(!read_file(plain).empty() && read_file(plain) == read_file(after), "the menu picture is unchanged");
 }
 
