@@ -52,7 +52,7 @@ Offen: Greys kommen in Mission 1 erst in der zweiten Etappe (`set grey_every 20`
 
 ## Arrivals at the port
 
-The ports of a player share two queues (`world/port.cpp`). A `place_peep` with coordinates takes effect immediately. Without coordinates the script adds a guest description to the priority queue (`0x4375B0`). Interval visitors join the standard queue by race (`0x4372B0`). The script reads only that second count through `portqueuestandard` (`0x4F4F17`, `0x4F3EB0`).
+The ports of a player share two queues (`world/port.cpp`). A `place_peep` with coordinates takes effect immediately. Without coordinates the script adds a guest description to the priority queue (`0x4375B0`). Interval visitors join the standard queue by race (`0x4372B0`). The script reads the length of the priority queue as `portqueuepriority` and that of the standard queue as `portqueuestandard` (`0x4F4F17`, `0x4F3EB0`).
 
 For each free place, the port draws a race in proportion to the number waiting (`0x4DCE60`). It takes the oldest script guest of the chosen race. Only when that queue is empty does it draw regular visitors, skipping those whose race has reached its limit (`0x437410`, `0x4210D0`).
 

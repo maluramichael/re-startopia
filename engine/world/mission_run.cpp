@@ -496,6 +496,7 @@ const std::map<std::string, int (*)(const World&)> kCounts{
     {"deathssofar", [](const World& world) { return world.deaths(0); }},
     {"arrivalssofar", [](const World& world) { return world.arrived(); }},
     {"portqueuestandard", [](const World& world) { return world.port_queue_standard(); }},
+    {"portqueuepriority", [](const World& world) { return world.port_queue_priority(); }},
     {"departuressofar", [](const World& world) { return world.departed(); }},
     {"rehabssofar", [](const World& world) { return world.rehabilitated(); }},
     {"escapessofar", [](const World& world) { return world.escaped(); }},
@@ -517,6 +518,9 @@ const std::map<std::string, int (*)(const World&)> kCounts{
     // Both kinds of rubbish (the exe, 0x4F3F40).
     {"junk_count", [](const World& world) { return world.cargo("junk") + static_cast<int>(world.litter().size()); }},
     {"litter_count", [](const World& world) { return static_cast<int>(world.litter().size()); }},
+    // Cargo, though its name has no "crate" (the exe, 0x403400, kind 13). Reads 0 in a game: the gem slugs that drop
+    // it there (0x419360) do not do so here yet.
+    {"turdite_count", [](const World& world) { return world.cargo("turdite"); }},
     {"vermin_count",
      [](const World& world) {
          return static_cast<int>(

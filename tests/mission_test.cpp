@@ -1077,6 +1077,35 @@ RE_TEST_DATA(port_queue_length_reads_in_script) {
           "the last two script guests go first");
 }
 
+RE_TEST_DATA(mission_reads_portqueuepriority) {
+    const std::string dir = game_dir + "/app";
+    MissionStart start;
+    start.rooms.push_back({"port", 9, 24});
+    start.energy = 100000;
+    World world(dir, 1, start);
+    MissionRun script(dir, 1);
+    check(script.read(world, "portqueuepriority") == 0, "nobody waits at first");
+    for (int i = 0; i < 9; ++i) world.add_peep({"salt_hog", true});
+    Guest placed{"grey"};
+    placed.at = {{14, 20}};
+    world.add_peep(placed);
+    check(script.read(world, "portqueuepriority") == 9 && script.read(world, "portqueuestandard") == 0,
+          "script guests without a place wait, apart from the regular visitors");
+    world.step();
+    check(script.read(world, "portqueuepriority") == 5, "the port has taken four");
+}
+
+RE_TEST_DATA(mission_reads_turdite_count) {
+    const std::string dir = game_dir + "/app";
+    World world(dir, 1, MissionStart{});
+    MissionRun script(dir, 1);
+    check(script.read(world, "turdite_count") == 0, "none at first");
+    world.portables.push_back({"turdite", "", 14, 20});
+    world.buffer.push_back({"turdite", ""});
+    world.buffer.push_back({"ore_crate", ""});
+    check(script.read(world, "turdite_count") == 2, "on the deck and in the pattern buffer");
+}
+
 RE_TEST_DATA(port_queue_saved_and_loaded) {
     const std::string dir = game_dir + "/app";
     MissionStart start;

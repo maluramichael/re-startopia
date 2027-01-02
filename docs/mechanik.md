@@ -272,7 +272,13 @@ The fourth bar: it runs like the three others above, with these differences.
 | The two leaves of the door hang in the line of the wall, 112 units left and right of its middle | proven: 0x627A90 |
 | Of the takes of a seated guest the slug's model has only those for ordering, drinking and waiting at the counter; for the others it shows the first frame of its file, see [people.md](engine/people.md#takes-a-model-lacks) | proven: 0x450E00, 0x5B7490 |
 
-Not built: what a gem slug that has had enough leaves behind (`data/slugpoo`). It does that anywhere on the station, not only here.
+Not built: the turdite a gem slug leaves behind (`data/slugpoo`). It does that anywhere on the station, not only here:
+
+| What | State |
+|---|---|
+| Turdite is cargo, kind 13 of the table of goods. `turdite_count` counts it like crates; mission 8 reads it | proven: exe `0x403400`, `0x4F4370` |
+| An idle slug whose mind, body and soul all lack less than `GEMSLUG_CONTENTED_POOPINESS` percent (1) drops one where it stands, with a chance of one in `GEMSLUG_ANAL_RETENTIVENESS`. It has a take of its own for that and drops it at 0.71 of it | proven: exe `0x4192F0`, `0x4BDD00`, `0x419360` |
+| The engine counts turdite, but nothing makes any, so `turdite_count` reads 0 in a game | as built |
 
 ### Disco
 

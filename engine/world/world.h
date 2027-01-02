@@ -775,6 +775,7 @@ public:
     void add_peep(const Guest& guest);
     void admit(const Guest& guest, int cell = -1);  // on deck now, by default beside the first port
     int port_queue_standard() const;
+    int port_queue_priority() const { return static_cast<int>(priority_.size()); }
     const Temple& temple() const { return temple_; }
     bool stones_moving() const;             // of the temple
     bool shutters_moving(Deck deck) const;  // of a Viewing Gallery
