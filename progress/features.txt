@@ -83,6 +83,7 @@ Station | Engineering deck facilities | -
 Station | Motel, shops, Love Nest, plaza bench and lamp on the entertainment deck | mission_2_entertainment_deck,mission_2_traders_offer_all_their_goods,mission_2_decks_in_view,script_room_names,mission_5_opponent_names_its_motel
 Station | The ride in the lift: sucked away on one deck, appearing on the other | mission_2_lift_ride_takes_its_time
 Station | Criminals steal in shops | mission_2_criminals_shoplift
+Station | An empty shop fills its shelves from a crate of its goods, else with energy | shop_restocks_from_a_crate
 Station | Motel door and windows, the lamp of the lavotron | mission_2_motel_doors_and_windows,mission_2_lavotron_lamp
 Station | Two and three star hotels with their doors and windows | mission_2_two_and_three_star_hotels
 Station | Rough, Cocktail and Beer Bar with counter, tables and drunk guests | bars_are_bought_built_and_serve_their_guests,a_drunk_sleeps_it_off_at_the_table
