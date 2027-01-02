@@ -43,6 +43,7 @@ Graphics | A worn out room goes off when it is torn down | station_room_window_s
 Interface | Room window: the price of a room, set with its arrows and paid by visitors | station_room_window_sets_the_price
 Aliens | Visitors weigh the price of a place against the way to it, and paying a dear or cheap one changes their mood | world_a_visitor_weighs_the_price_of_a_place
 Interface | Room window: who sleeps in which pod and the food of the dine-o-mat | station_room_panels_feed_and_eject
+Interface | A sleeper thrown out of bed stays out of bed for a while | eject_slaps_the_sleeper
 Interface | Room window of the laboratory: the tech tree | station_room_panels_lab_opens_the_tech_tree
 Interface | Alien information window | world_applications,station_mission_1_crates_become_rooms
 Interface | Messages and VAL the advisor | mission_1_is_won
@@ -87,7 +88,7 @@ Station | An empty shop fills its shelves from a crate of its goods, else with e
 Station | Motel door and windows, the lamp of the lavotron | mission_2_motel_doors_and_windows,mission_2_lavotron_lamp
 Station | Two and three star hotels with their doors and windows | mission_2_two_and_three_star_hotels
 Station | Rough, Cocktail and Beer Bar with counter, tables and drunk guests | bars_are_bought_built_and_serve_their_guests,a_drunk_sleeps_it_off_at_the_table
-Station | Worn rooms are faulty now and then: bad drinks, food poisoning | world_worn_rooms_are_faulty_now_and_then,a_faulty_bar_spoils_the_mood
+Station | Worn rooms are faulty now and then: bad drinks, food poisoning | world_worn_rooms_are_faulty_now_and_then,a_faulty_bar_spoils_the_mood,a_faulty_dine_o_mat_poisons
 Station | Bars come alive: pianist droid, steam over the counters, their sounds | the_pianist_plays_and_the_counters_steam_while_the_bar_works
 Station | A faulty bar sparks over its counter in place of the steam | a_faulty_bar_sparks_in_place_of_the_steam
 Station | Disco with dancing guests, flying DJ, lights and beat | a_disco_is_bought_built_and_danced_in
