@@ -221,6 +221,47 @@ RE_TEST_DATA(a_faulty_bar_spoils_the_mood) {
     }
 }
 
+// A meal from a faulty dine-o-mat does what one from a sound machine does and MOOD_INC_FOOD_POISONING on top.
+RE_TEST_DATA(a_faulty_dine_o_mat_poisons) {
+    const ClassData data = load_class_data(game_dir + "/app", 7);
+    const std::vector<int>& poison = data.mood("MOOD_INC_FOOD_POISONING", "salt_hog");
+    check(std::any_of(poison.begin(), poison.end(), [](int v) { return v != 0; }), "the row does something");
+
+    StationPlay play(game_dir + "/app", 7, false, "English", 3u);
+    World& world = play.world;
+    const int x = world.span(Deck::kSub).first_cell();
+    RoomPlacement plan{"vendor", x, 0, Deck::kSub, 0};
+    for (int cell = 0; cell < 20 * 40 && !world.can_place(plan); ++cell) plan.x = x + cell % 20, plan.y = cell / 20;
+    check(world.can_place(plan), "somewhere the dine-o-mat fits");
+    world.add_room(plan, room_footprint(plan));
+    const size_t index = world.rooms().size() - 1;
+    const int guest = add_guest(world, "salt_hog");
+
+    std::array<int, kNeeds> sound{};
+    for (const bool faulty : {false, true}) {
+        while (faulty && world.rooms()[index].wear < 60000) world.use(index);
+        bool served = false;
+        for (int i = 0; i < 20000 && !served; ++i) {
+            Peep& p = *world.peep(guest);
+            const Room& machine = world.rooms()[index];
+            const bool there = p.job == Peep::Job::kUse && p.target == static_cast<int>(index);
+            p.needs.fill(there ? kNeedMost / 2 : kNeedMost), p.money = 1000;
+            p.needs[kNourishment] = 100;
+            if (!there) p.needs[kDrunkness] = 0;
+            const bool as_wanted = there && machine.faulty == faulty;
+            const int left = machine.food[World::kEnergyFood];
+            world.energy.stored = 100000, world.step();
+            // Not in the round in which the needs of everybody go down.
+            served = as_wanted && machine.food[World::kEnergyFood] < left && world.round() % World::kRoundsPerSecond;
+        }
+        check(served, faulty ? "a faulty meal" : "a sound meal");
+        const auto& needs = world.peep(guest)->needs;
+        if (!faulty) sound = needs;
+        for (size_t i = 0; faulty && i < needs.size(); ++i)
+            check(needs[i] == std::min(kNeedMost, sound[i] + poison.at(i)), "need " + std::to_string(i));
+    }
+}
+
 // The red and the blue light that what rises over the counters adds to a picture.
 std::array<float, 2> counter_light(StationPlay& play, const std::vector<CounterSteam>& counters) {
     std::array<float, 2> light{};

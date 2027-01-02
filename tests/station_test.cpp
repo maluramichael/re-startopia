@@ -1984,7 +1984,9 @@ RE_TEST_DATA(station_room_panels_feed_and_eject) {
     at(111, 35, 0x77);
     check(hand.press(camera, world), "and again on");
     at(74, 28, 0x77);
-    check(hand.press(camera, world) && !asleep(), "out of bed");
+    check(hand.press(camera, world), "slapped");
+    world.step();
+    check(!asleep(), "out of bed");
 
     // The motel's arrows skip the empty compartments, and the guest leaves through the door.
     const size_t motel = add({"hotel_one", 3, 22, Deck::kSub, 0});
@@ -2008,6 +2010,86 @@ RE_TEST_DATA(station_room_panels_feed_and_eject) {
     check(hand.press(camera, world), "out of the motel");
     for (int i = 0; i < 200 && world.peep(traveller)->job == Peep::Job::kUse; ++i) world.step();
     check(world.peep(traveller)->job != Peep::Job::kUse, "gone through the door");
+}
+
+// A slap only wakes: no mood goes with it, but no bed keeps its guest until the counter has run out. Neither mission 1
+// nor the data of all missions name the tuning values, so they are the exe's: 60 a slap, 720 at the most.
+RE_TEST_DATA(eject_slaps_the_sleeper) {
+    const std::string dir = game_dir + "/app";
+    MissionStart start = load_mission(dir, 1);
+    start.portables.clear();
+    for (const std::string type : {"berth", "hotel_one"}) {
+        World world(dir, 1, start), undisturbed(dir, 1, start);
+        int guest = 0;
+        for (World* w : {&world, &undisturbed}) {
+            const RoomPlacement bed =
+                type == "berth"
+                    ? RoomPlacement{"berth", 8, 5, Deck::kSub, 0, 5, 5, {{"door", 9, 9, 2}, {"bunk", 8, 5, 0}}}
+                    : RoomPlacement{"hotel_one", 3, 22, Deck::kSub, 0};
+            w->add_room(bed, room_footprint(bed));
+            Guest who;
+            who.race = "salt_hog", who.resident = false;
+            who.needs.fill(kNeedMost), who.needs[kSleep] = 100;
+            who.at = {{type == "berth" ? 9 : 3, type == "berth" ? 11 : 20}};
+            w->add_peep(who);
+            guest = w->peeps().back().number;
+        }
+        const size_t room = world.rooms().size() - 1;
+        const auto asleep = [&](World& w) {
+            const Peep& p = *w.peep(guest);
+            return p.job == Peep::Job::kUse && p.target == static_cast<int>(room) && p.place >= 0 &&
+                   p.busy > w.walk_in(p);
+        };
+        const auto both = [&] { world.step(), undisturbed.step(); };
+        for (int i = 0; i < 1080 && !asleep(world); ++i) both();
+        check(asleep(world) && asleep(undisturbed), "asleep in the " + type);
+        for (int i = 0; i < 10; ++i) both();
+        check(asleep(world) && !world.peep(guest)->slapped, "nobody has slapped it");
+
+        const auto needs = world.peep(guest)->needs;
+        check(world.wake(guest), "slapped");
+        check(world.peep(guest)->slapped == 60, "the counter");
+        check(world.peep(guest)->needs == needs, "and nothing of its mood");
+
+        Bytes file;
+        Archive out(file);
+        world.archive(out);
+        World loaded(dir, 1, start);
+        Reader reader(file);
+        Archive in(reader);
+        loaded.archive(in);
+        check(loaded.peep(guest)->slapped == 60, "a saved game keeps the counter");
+
+        both();
+        check(!asleep(world) && asleep(undisturbed), "it gets up, unlike one left alone");
+        check(world.peep(guest)->slapped == 59, "one less a round");
+        for (int i = 0; i < 59; ++i) both();
+        check(!world.peep(guest)->slapped, "gone after 60 rounds");
+        both();
+        check(!world.peep(guest)->slapped, "and not below 0");
+
+        // Back in bed while it still smarts, it is up again at once; afterwards it may stay.
+        const auto tire = [&] {
+            Peep& p = *world.peep(guest);
+            p.needs.fill(kNeedMost), p.needs[kSleep] = 100, p.money = 10000;
+            world.step();
+        };
+        for (int i = 0; i < 2000 && !asleep(world); ++i) tire();
+        check(asleep(world), "back in bed");
+        for (int i = 0; i < 20; ++i) check(world.wake(guest), "slapped again and again");
+        world.step();
+        check(world.peep(guest)->slapped == 720, "at most 720");
+        int lay = 0;
+        while (world.peep(guest)->slapped) {
+            tire();
+            lay = asleep(world) ? lay + 1 : 0;
+            check(lay < 3, "no bed keeps it");
+        }
+        const auto rested = [&] { return asleep(world) && ++lay > 20; };
+        lay = 0;
+        for (int i = 0; i < 2000 && !rested(); ++i) tire();
+        check(lay > 20, "then it sleeps");
+    }
 }
 
 // The button on the panel of a laboratory opens the research chart; the pointer finds names, turns the wheel, drags the

@@ -86,7 +86,7 @@ Sofern nicht anders markiert (einfach). Maße in Feldern.
 **Technik- und Vergnügungsdeck:** Dine-o-Mat (5x5, 4 Plätze, 30 Portionen je Kiste), Lavotron (4x5), Security Column (4x4), Recharger, Power Booster.
 
 **Vergnügungsdeck:**
-- Schlafen: Star Motel (5x6, 9 Gäste), Space Inn (7x8, 4), Palace Galactica (8x10, 4). Die Slugpartments sind kein Bett, siehe [Slugpartment](#slugpartment).
+- Schlafen: Star Motel (5x6, 9 Gäste), Space Inn (7x8, 4), Palace Galactica (8x10, 4). Die Slugpartments sind kein Bett, siehe [Slugpartment](#slugpartment). Wer aus Koje oder Motel geworfen wird, hält es 60 Runden lang in keinem Bett aus; auf die Stimmung wirkt das nicht direkt (belegt: Exe `0x4347C0`, `0x452760`, `0x4600C0`, siehe [engine/simulation.md](engine/simulation.md)).
 - Trinken und Liebe: Rough, Recreational und Cocktail Bar (ab 7x8), Love Nest (ab 5x5).
 - Unterhaltung: Disco (ab 5x5), Holodrome (8x8), Oroflex (12x12), Roulesse Wheel (10x10), Viewing Gallery (9x8), Plaza Fountain (10x10, gratis).
 - Läden (6x5), je mit Warenart: Music (Luxus), General (Nahrung), Computer (Hardware), Combat (Schwarzmarkt), Curiosity (Alien-Artefakte), Leisure (Luxus). Ohne Kiste wird die Ware gegen Energie repliziert. Ist der Bestand leer, kommt zuerst eine passende Kiste aus dem Musterpuffer dran, erst dann Energie (belegt: Exe `0x475E10`, `0x476080`, Kistenarten `0x475550`).

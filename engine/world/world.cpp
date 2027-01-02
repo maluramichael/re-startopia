@@ -930,7 +930,7 @@ void World::step() {
     slide_shutters();
     for (size_t i = 0; i < peeps_.size();)
         if (run(peeps_[i]))
-            ++i;
+            get_over_slap(peeps_[i++]);
         else
             peeps_.erase(peeps_.begin() + static_cast<std::ptrdiff_t>(i));
     blasts_.erase(std::remove_if(blasts_.begin(), blasts_.end(),

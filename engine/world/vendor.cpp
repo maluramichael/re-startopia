@@ -70,27 +70,29 @@ bool World::eat(Peep& p, Room& room) {
 }
 
 int World::sleeper(size_t room, int place) const {
+    // The exe, 0x55B710: a bunk is empty until its guest has walked up to it.
+    const bool bunk = rooms_[room].at.type == "berth";
     for (const Peep& p : peeps_)
-        if (p.job == Peep::Job::kUse && p.target == static_cast<int>(room) && p.place == place && p.busy >= 0)
+        if (p.job == Peep::Job::kUse && p.target == static_cast<int>(room) && p.place == place &&
+            p.busy > (bunk ? walk_in(p) : -1))
             return p.number;
     return 0;
 }
 
 bool World::wake(int number) {
     for (Peep& p : peeps_) {
-        if (p.number != number || p.job != Peep::Job::kUse || p.place < 0) continue;
-        const Room& room = rooms_[static_cast<size_t>(p.target)];
-        if (room.at.type == "berth") {
-            if (p.busy >= 0) go_out(p);  // it may be on its way out
-        } else if (hotel_stars(room.at.type)) {
-            p.place = -2, p.busy = std::max(1, walk_in(p)) + 1;  // out through the door, as lodge() leaves
-        } else {
-            return false;
-        }
-        // ponytail: the exe's slap (SLAP_PEEP_LEAVE_BERTH) does more to it than this; the engine has no slaps.
+        if (p.number != number || p.job != Peep::Job::kUse || p.place < 0 || p.busy < 0) continue;
+        const std::string& type = rooms_[static_cast<size_t>(p.target)].at.type;
+        if (type != "berth" && !hotel_stars(type)) return false;
+        p.slapped += tuned("SLAP_PEEP_LEAVE_BERTH", 60);
         return true;
     }
     return false;
+}
+
+// The exe, 0x430ED0.
+void World::get_over_slap(Peep& p) {
+    p.slapped = std::min(std::max(0, p.slapped - 1), tuned("SLAP_PEEP_MAXIMUM", 720));
 }
 
 }  // namespace startopia

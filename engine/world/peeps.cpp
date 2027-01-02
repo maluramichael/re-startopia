@@ -1152,7 +1152,8 @@ void World::use_service(Peep& p) {
                 pay(p, room, visit_price(room));
         }
     } else if (p.needs[used.need] < kNeedMost && offers(p.target)) {
-        return;
+        // The exe, 0x452760: in its bunk, not on the way there, a slap wakes it.
+        if (room.at.type != "berth" || !p.slapped || p.busy <= walk_in(p)) return;
     }
     if (room_scalable(room.at.type))
         go_out(p);
@@ -1385,8 +1386,8 @@ void World::lodge(Peep& p) {
         return;
     }
     if (p.place >= 0) {
-        if (p.needs[kSleep] < kNeedMost && offers(p.target)) return;
-        if (ask()) p.place = -2, p.busy = way + 1;
+        if (p.needs[kSleep] < kNeedMost && offers(p.target) && !p.slapped) return;
+        if (p.slapped || ask()) p.place = -2, p.busy = way + 1;
         return;
     }
     if (p.place == -2) {

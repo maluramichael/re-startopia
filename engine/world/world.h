@@ -359,6 +359,7 @@ struct Peep : Talker {
     int learns = 0;         // the round after which a resident gets better at something
     // The disease its skin shows and how strongly, 0 to 255: it comes with a weak body and fades after the cure.
     int skin = 0, strength = 0;
+    int slapped = 0;       // the rounds it still smarts from being thrown out of bed: no bed keeps it so long
     bool wrapper = false;  // left of a meal or a shop: it goes into a litter bin or onto the floor
     int drops_after = 0;   // the round up to which it holds on to it
     // What it turns aside to, an index into rooms(): the litter bin it takes it to, or a work of art it admires.
@@ -659,7 +660,8 @@ public:
     // The number of the guest that has this bunk of a berth (an index into its fittings) or this compartment of a
     // motel, 0: nobody.
     int sleeper(size_t room, int place) const;
-    // Throws a sleeper out of its bed, as the portrait in the room's window does. false: it has none.
+    // Slaps a sleeper, as the portrait in the room's window does: it leaves its bed in the next round. false: it has
+    // none.
     bool wake(int number);
     // How much a full shop or sick bay holds of what Room::units counts.
     int stock_max(const Room& room) const;
@@ -1225,7 +1227,8 @@ private:
     bool arrived(const Peep& p) const { return p.stride >= bay_way(p); }
     void go_on(Peep& p);  // after a treatment
     void attend(Peep& p);
-    void lodge(Peep& p);      // a round of a guest of the motel
+    void lodge(Peep& p);  // a round of a guest of the motel
+    void get_over_slap(Peep& p);
     void swing(size_t room);  // and of its door
     // room_doors.cpp
     RoomDoor::Rules door_rules(const Room& room) const;
