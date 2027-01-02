@@ -175,9 +175,9 @@ void TechTree::point(int x, int y) {
     x_ = x, y_ = y;
     if (!held_) return;
     const Rect s = slider();
-    position_ =
-        1 -
-        std::max(0.0f, std::min(1.0f, static_cast<float>(y - s.y - kKnob.h / 2) / static_cast<float>(s.h - kKnob.h)));
+    const int way = s.h - kKnob.h;
+    const int down = std::max(0, std::min(way, y - s.y - kKnob.h / 2));  // the knob's middle follows the pointer
+    position_ = 1 - static_cast<float>(down) / static_cast<float>(way);
 }
 
 bool TechTree::press() {
