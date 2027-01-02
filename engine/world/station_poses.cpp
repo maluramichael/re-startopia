@@ -668,21 +668,12 @@ std::vector<DiscoPose> discos(const World& world, float fraction, Deck deck) {
             std::array<float, 3> at{};
             for (size_t k = 0; k < 3; ++k) at[k] = bot.before[k] + (bot.at[k] - bot.before[k]) * fraction;
             pose.at[i] = {at[0], at[1], -at[2]};
-            const float heading = bot.heading - bot.turn * (1 - fraction);
-            pose.heading[i] = heading;
-            // assumption: a light leans towards where its droid looks, so that its turns sweep the spot over the floor
-            // as recordings of the original show it; a wall holds the spot.
-            const float angle = heading * kPi / 1024, reach = at[2] * 0.8f;
-            pose.spot[i] = {std::clamp(at[0] - std::sin(angle) * reach, (room.at.x + 1) * 256.0f,
-                                       (room.at.x + room.size.along - 1) * 256.0f),
-                            std::clamp(at[1] + std::cos(angle) * reach, (room.at.y + 1) * 256.0f,
-                                       (room.at.y + room.size.across - 1) * 256.0f),
-                            0};
+            pose.heading[i] = bot.heading - bot.turn * (1 - fraction);
         }
         pose.take = show.take >= 0 && show.take < 4 ? kDjTakes[show.take] : "stand";
-        pose.playing = room.working();
         pose.floor = {room.at.x, room.at.y, room.size.along, room.size.across};
-        pose.twinkle = world.round() / 2;
+        pose.power = static_cast<float>(room.power) / 255;
+        pose.round = world.round();
         out.push_back(pose);
     }
     return out;

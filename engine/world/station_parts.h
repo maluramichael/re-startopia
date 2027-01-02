@@ -105,10 +105,16 @@ struct StationScene::Parts {
     std::vector<std::vector<const Image*>> gallery_pictures;  // per mesh and submesh
     std::vector<Occupancy> occupied;
     std::vector<DiscoPose> discos;
+    // What stands still of a finished disco, by itself because its light moves.
+    struct DanceHall {
+        int x, y, thing;
+        std::vector<WorldTriangle> triangles;
+    };
+    std::vector<DanceHall> halls;
     Model dj, disco;  // the disco's own model holds the flying lights
     std::vector<const Image*> dj_pictures;
     std::vector<std::vector<const Image*>> disco_pictures;  // per mesh and submesh
-    std::vector<size_t> light_meshes;                       // of disco: the body of a light and its lamp
+    size_t light_body = 0, light_block = 0;                 // meshes of disco: a flying light and its lamps
     std::array<Model, 3> hotel;
     std::array<std::vector<std::vector<const Image*>>, 3> hotel_pictures;  // per mesh and submesh
     Model lavotron;

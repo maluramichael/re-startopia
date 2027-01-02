@@ -293,6 +293,7 @@ Effects::Effects(const std::string& data, std::map<std::string, Image>& textures
     smoke_ = &load_glow(textures, data, data + "specialfx/", "steamy.tga");
     fire_ = &load_glow(textures, data, data + "specialfx/", "flameball.tga");
     glare_ = &load_glow(textures, data, data + "specialfx/", "fatglare2.tga");
+    halo_ = &load_glow(textures, data, data + "specialfx/", "softhalo.tga");
 
     spark_colours_ = counter_spark_colours<kSparkLife>(data + "flame.pal");
 
@@ -425,14 +426,15 @@ void Effects::ring(const Camera& camera, const RangeRing& ring, std::vector<Tria
               scan_, out);
 }
 
-// assumption: size and strength as recordings of the original show them; its code that draws them is not read.
-void Effects::spotlight(const Camera& camera, const Vec3& lamp, const Vec3& spot, const std::array<float, 3>& colour,
-                        std::vector<Triangle>& out) const {
-    constexpr float kFloor = 60, kSpot = 500, kBeam = 190;  // the floor of a free room lies at 64
-    const std::array<float, 3> none{0, 0, 0}, faint{colour[0] / 7, colour[1] / 7, colour[2] / 7};
-    const Vec3 ground{spot.x, spot.y, kFloor};
-    draw_cone(camera, {ground, {0, 0, -4}, 0, kSpot, 24, 0, 0}, colour, white_, out, &none);
-    draw_cone(camera, {lamp, ground - lamp, 25, kBeam, 16, 0, 0}, faint, white_, out, &none);
+// The exe, 0x5D1400. The cone's picture swings to and fro once in 64 rounds. ponytail: 24 sides, the original takes
+// fewer from afar.
+void Effects::lamp(const Camera& camera, const Vec3& at, const Vec3& towards, const std::array<float, 3>& colour,
+                   int round, std::vector<Triangle>& out) const {
+    constexpr float kLong = 100, kNarrow = 10, kWide = 160, kHalo = 40, kSwing = kPi / 16;
+    const float turned = kSwing * std::sin(static_cast<float>(round & 63) * kPi / 32);
+    draw_cone(camera, {at, towards * kLong, kNarrow, kWide, 24, 0.49f, turned}, colour, glare_, out);
+    // The original halves red and green of the halo, but not blue.
+    sprite(seen_from(camera, at), kHalo, {colour[0] / 2, colour[1] / 2, colour[2]}, halo_, out);
 }
 
 // The exe, 0x5DAD20 and 0x60BB80: a green cone out of the light above the analyser, letters that fall through it, and

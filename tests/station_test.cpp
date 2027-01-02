@@ -2478,7 +2478,7 @@ Digest disco(const std::string& dir) {
                            [&](const Peep& p) { return p.job == Peep::Job::kUse && s.world.dancing(p); });
     };
     for (int i = 0; i < 3000 && !dancing(); ++i) s.step(1);
-    check(dancing() && discos(s.world, 0, Deck::kMid).at(0).playing, "somebody dances under the lights");
+    check(dancing() && discos(s.world, 0, Deck::kMid).at(0).power == 1, "somebody dances under the lights");
     s.look_at(static_cast<float>(x) + 4, 12, 2300);
     return s.seen();
 }

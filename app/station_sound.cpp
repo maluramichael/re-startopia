@@ -55,14 +55,14 @@ void StationSound::update(const StationPlay& station, double time) {
 
     // The exe, 0x5BF880: the quake is heard as long as the picture trembles, as loud as it does; 0x411250: a meteor as
     // long as it falls.
-    const auto loop = [&](Voice& voice, const char* file, float volume) {
+    const auto loop = [&](Voice& voice, const char* file, float volume, float pitch = 1) {
         if (volume <= 0) return voice.stop();
         if (!voice.playing()) {
             auto [read, unread] = read_.try_emplace(file);
             if (unread) read->second = load_sound(sfx_ + file);
             voice.play(read->second, true);
         }
-        voice.set_volume(std::min(1.0f, volume));
+        voice.set_volume(std::min(1.0f, volume)), voice.set_pitch(pitch);
     };
     loop(quake_, "hi/sfx/system/starquake.TFA", station.quake_volume());
     loop(meteor_, "hi/sfx/system/meteor1.TFA", station.meteor_volume());
@@ -72,7 +72,8 @@ void StationSound::update(const StationPlay& station, double time) {
     for (size_t i = 0; i < room_loops_.size(); ++i) {
         const auto [room, folder] = kRoomLoops[i];
         const std::string file = std::string("hi/sfx/facilities/") + folder + "/Loop.TFA";
-        loop(room_loops_[i], file.c_str(), station.room_loop_volume(room));
+        const StationPlay::RoomLoop wanted = station.room_loop(room);
+        loop(room_loops_[i], file.c_str(), wanted.volume, wanted.pitch);
     }
 
     const auto play = [&](Voice& voice, std::string& playing, const StationPlay::Film& wanted, bool loops) {

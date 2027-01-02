@@ -53,7 +53,7 @@ RE_TEST_DATA(a_room_loop_sounds_only_while_its_room_works) {
         StationPlay play(game_dir + "/app", 7, false, "English", 3u);
         World& world = play.world;
         play.deck = name == "temple" ? Deck::kBio : Deck::kMid;
-        check(play.room_loop_volume(name) == 0, "no " + name + ", no sound");
+        check(play.room_loop(name).volume == 0, "no " + name + ", no sound");
         if (!room_known(name)) continue;
         world.lock(play.deck, false);
         world.energy.stored = 200000;
@@ -63,10 +63,10 @@ RE_TEST_DATA(a_room_loop_sounds_only_while_its_room_works) {
         play.camera.yaw = 0, play.camera.pitch = 300;
         for (int i = 0; i < 20; ++i) world.energy.stored = 200000, world.step();
         check(world.rooms()[index].working(), "the " + name + " works");
-        check(play.room_loop_volume(name) > 0, "the " + name + " is heard");
+        check(play.room_loop(name).volume > 0, "the " + name + " is heard");
         if (name == "collector") continue;  // it has no switch
         check(world.switch_room(index), "the " + name + " is switched off");
         for (int i = 0; i < 100 && world.rooms()[index].working(); ++i) world.step();
-        check(play.room_loop_volume(name) == 0, "and silent");
+        check(play.room_loop(name).volume == 0, "and silent");
     }
 }

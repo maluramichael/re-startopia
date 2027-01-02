@@ -51,6 +51,7 @@ struct WorldCorner {
     Vec3 p;
     float u, v;
     std::array<float, 3> light;
+    Vec3 n{};  // the normal emit() lit it by, for who lights it anew; zero: unlit, or not from a model
 };
 
 struct WorldTriangle {

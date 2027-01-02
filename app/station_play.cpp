@@ -54,7 +54,6 @@ struct RoomPoses {
         for (Rise r : rises(theirs, deck)) r.x = cell_on_ring(r.x + shift), raised.push_back(r);
         for (DiscoPose d : discos(theirs, share, deck)) {
             for (Vec3& at : d.at) at.x += along;
-            for (Vec3& spot : d.spot) spot.x += along;
             d.floor.x = cell_on_ring(d.floor.x + shift);
             dancing.push_back(d);
         }
@@ -349,12 +348,15 @@ void StationPlay::view_deck(double seconds, bool opening, Frame& out) {
     draw_hover(name, seconds, out.layers);
 }
 
-float StationPlay::room_loop_volume(const std::string& type) const {
-    float out = 0;
+StationPlay::RoomLoop StationPlay::room_loop(const std::string& type) const {
+    RoomLoop out;
     if (exterior) return out;
-    for (const Room& room : world.rooms())
-        if (room.at.type == type && room.at.deck == deck && room.working())
-            out = std::max(out, volume_of(camera, room));
+    for (const Room& room : world.rooms()) {
+        if (room.at.type != type || room.at.deck != deck || !room.working()) continue;
+        // assumption: a worn record is meant to be heard. In the exe the pitch bends the beat, no code that hands it to
+        // the sound was found.
+        if (const float volume = volume_of(camera, room); volume > out.volume) out = {volume, room.disco.pitch};
+    }
     return out;
 }
 

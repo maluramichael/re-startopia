@@ -290,10 +290,15 @@ Not built: the turdite a gem slug leaves behind (`data/slugpoo`). It does that a
 | It goes when it has had its fun (`PEEP_DANCE_STOP_WHEN_FUN_MAX`) and pays then | proven: 0x457B60 |
 | A record runs `DISCO_SHORTEST` rounds plus up to `DISCO_TRACK_VARY` at `DISCO_SLOWEST` beats a round or a little faster; a worn disco drags or races it (`DISCO_PITCHBEND_*`); `DISCO_DAMAGE` wears the room each round | proven: 0x457140, tuning files |
 | The DJ and three lights drift through the room after the `DISCO_DJ_*` values, the walls stop them; now and then on a beat the DJ changes what it does | proven: 0x456400, 0x457140 |
-| The lights throw red, green and blue spots, lean towards where their droid looks and light the glitter floor | assumption: after recordings, the drawing code is not read |
+| The room has a light of its own: 0.4 of grey and eight spotlights, nothing from the station's lamps. The second and the third flying light carry four each, red, green, blue and yellow, a quarter turn apart, 60 degrees off straight down. They turn with their droid, reach 3500 and are full within 0.1 and gone at 0.87 radians of opening (`DISCO_SPOT_*`, `ROOM_AMBIENT_DISCO`) | proven: 0x5F1220, 0x5F0F90 |
+| The first flying light throws no light. Around it lies a picture of coloured dots like those of a mirror ball, added to everything of the room that faces it, and it turns with it. The dots are as bright as the room has power (0 to 255), below `DISCO_FADE_CUTOFF` there are none | proven: 0x60E2E0, 0x60E5A0 |
+| Guests in the room and the DJ get both | the dots proven: 0x5FF4C0; the spotlights after a recording that shows dancers and DJ tinted |
+| Under each of the three hang four lamps: a cone 100 long and a halo, in pale red, green, yellow and blue. They turn with the droid, its body does not. The colour of a lamp is not that of the spot below it | proven: 0x6176D0, 0x5D1400 |
 | Something urgent keeps a guest away or takes it off the floor | assumption, as in the bars |
 
-Not built: a worn record does not sound slower or faster.
+A worn record sounds slower or faster in the engine. assumption: in the exe the pitch bends only the beat, no code that hands it to the sound was found.
+
+Not built: the DJ leans into its flight (0x6176D0, `DISCO_DJ_TILT_AMT`).
 
 ### Room doors
 

@@ -75,6 +75,7 @@ add_library(startopia_engine STATIC
   world/station_holo.cpp
   world/station_orophux.cpp
   world/station_casino.cpp
+  world/station_disco.cpp
   world/station_fountain.cpp
   world/station_mesh.cpp
   world/station_poses.cpp

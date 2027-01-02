@@ -341,7 +341,7 @@ RE_TEST_DATA(the_pianist_plays_and_the_counters_steam_while_the_bar_works) {
         } else {
             check(droid().empty(), "no droid in the " + type);
         }
-        check(play.room_loop_volume(type) > 0.5f, "its loop sounds");
+        check(play.room_loop(type).volume > 0.5f, "its loop sounds");
         check(read_file(game_dir + "/app/data/sfx/hi/sfx/facilities/" +
                         (cocktail              ? "Cocktail Bar"
                          : type == "rough_bar" ? "Rough Bar"
@@ -354,7 +354,7 @@ RE_TEST_DATA(the_pianist_plays_and_the_counters_steam_while_the_bar_works) {
         check(world.switch_room(index), "switched off");
         check(step_until(world, 100, [&] { return !world.rooms()[index].working(); }), "it stops working");
         check(counter_steams(world, Deck::kMid).empty(), "no steam");
-        check(play.room_loop_volume(type) == 0, "and no sound");
+        check(play.room_loop(type).volume == 0, "and no sound");
         if (cocktail) {
             check(droid() == "turnoff", "the droid shuts down");
             const Pianist rest = pianist(world.rooms()[index], 0);

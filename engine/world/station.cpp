@@ -14,6 +14,7 @@
 #include "world/land.h"
 #include "world/projection.h"
 #include "world/script.h"
+#include "world/station_disco.h"
 #include "world/station_mesh.h"
 #include "world/station_parts.h"
 #include "world/station_rooms.h"
@@ -211,9 +212,10 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
     parts_->dj = load_ssm(read_file(parts_->data + "dj.SSM"));
     pictures(parts_->dj, parts_->data, parts_->dj_pictures);
     room_parts(parts_->disco, "disco/", "disco double.SSM", parts_->disco_pictures);
-    for (size_t m = 0; m < parts_->disco.meshes.size(); ++m)
-        if (parts_->disco.meshes[m].name == "droidhed" || parts_->disco.meshes[m].name == "droidlite")
-            parts_->light_meshes.push_back(m);
+    for (size_t m = 0; m < parts_->disco.meshes.size(); ++m) {
+        if (parts_->disco.meshes[m].name == "droidhed") parts_->light_body = m;
+        if (parts_->disco.meshes[m].name == "droidlite") parts_->light_block = m;
+    }
     parts_->cargo = load_ssm(read_file(parts_->data + "Cargo/cargo.SSM"));
     for (const Mesh& mesh : parts_->cargo.meshes) {
         std::vector<const Image*>& own = parts_->cargo_pictures.emplace_back();
@@ -529,7 +531,14 @@ struct StationScene::Placing {
         if (!built && room.stage != kStagePlan) return building_site(room, f);
         if (room_scalable(room.type)) {
             free_room(room, f, built);
-            return tag({{text_key(room.type)}, room.x, room.y, f.along, f.across}, parts.triangles, first, moving);
+            tag({{text_key(room.type)}, room.x, room.y, f.along, f.across}, parts.triangles, first, moving);
+            if (built && room.type == "disco") {
+                const auto from = parts.triangles.begin() + static_cast<std::ptrdiff_t>(first);
+                parts.halls.push_back(
+                    {room.x, room.y, static_cast<int>(parts.things.size()) - 1, {from, parts.triangles.end()}});
+                parts.triangles.erase(from, parts.triangles.end());
+            }
+            return;
         }
         // A plan of fixed size is only its blueprint.
         if (room.stage == kStagePlan)
@@ -755,6 +764,7 @@ void StationScene::place(const std::vector<RoomPlacement>& rooms, const std::vec
     parts->holosuites.clear();
     parts->orophuxes.clear();
     parts->casinos.clear();
+    parts->halls.clear();
     parts->charts.clear();
     parts->doors.clear();
     parts->room_doors.clear();
@@ -1256,21 +1266,35 @@ struct StationScene::Posing {
         }
     }
 
+    // After everything else that belongs to the rooms: it lights their moving parts and doors too.
     void discos() {
+        const Image& sparkles = load_glow(parts.textures, parts.data, parts.data + "disco/", "discosparkles.tga");
+        for (const Parts::DanceHall& hall : parts.halls) {
+            std::vector<WorldTriangle> shown = hall.triangles;
+            const auto rest = std::stable_partition(posed.begin(), posed.end(),
+                                                    [&](const WorldTriangle& t) { return t.thing != hall.thing; });
+            shown.insert(shown.end(), rest, posed.end());
+            posed.erase(rest, posed.end());
+            const auto pose = std::find_if(parts.discos.begin(), parts.discos.end(), [&](const DiscoPose& p) {
+                return p.floor.x == hall.x && p.floor.y == hall.y;
+            });
+            if (pose != parts.discos.end()) light_by_disco(shown, 0, *pose), sparkle(shown, 0, *pose, sparkles);
+            posed.insert(posed.end(), shown.begin(), shown.end());
+        }
         for (const DiscoPose& disco : parts.discos) {
-            // The glitter on the floor, turned another way every few rounds (the floor of a free room lies at 64).
-            const Image& sparkles = load_glow(parts.textures, parts.data, parts.data + "disco/", "discosparkles.tga");
-            for (int y = disco.floor.y; disco.playing && y < disco.floor.y + disco.floor.across; ++y)
-                for (int x = disco.floor.x; x < disco.floor.x + disco.floor.along; ++x)
-                    for (WorldTriangle t : tile(x, y, 62, (x * 3 + y * 5 + disco.twinkle) & 7, sparkles)) {
-                        t.blend = true;  // added to the floor
-                        posed.push_back(t);
-                    }
+            const size_t first = posed.size();
             put(parts.dj, parts.dj_pictures, {disco.at[0], disco.heading[0]}, disco.take, -1);
-            for (size_t i = 1; i < disco.at.size(); ++i)
-                for (const size_t m : parts.light_meshes)
-                    emit(parts.disco.meshes[m], parts.disco_pictures[m], {disco.at[i], disco.heading[i]}, nullptr,
-                         parts.lamps, posed);
+            light_by_disco(posed, first, disco);
+            sparkle(posed, first, disco, sparkles);
+            const size_t flying = posed.size();
+            for (size_t i = 1; i < disco.at.size(); ++i) {
+                // The body keeps its direction, only the block with the lamps below it turns.
+                emit(parts.disco.meshes[parts.light_body], parts.disco_pictures[parts.light_body], {disco.at[i]},
+                     nullptr, parts.lamps, posed);
+                emit(parts.disco.meshes[parts.light_block], parts.disco_pictures[parts.light_block],
+                     {disco.at[i], disco.heading[i] - 256}, nullptr, parts.lamps, posed);
+            }
+            light_by_disco(posed, flying, disco);
         }
     }
 
@@ -1290,6 +1314,7 @@ struct StationScene::Posing {
     }
 
     void figures(const std::vector<Figure>& all) {
+        const Image& sparkles = load_glow(parts.textures, parts.data, parts.data + "disco/", "discosparkles.tga");
         for (const Figure& figure : all) {
             const Transform at{figure.position, static_cast<float>(figure.heading), figure.scale};
             const size_t first = posed.size();
@@ -1306,10 +1331,13 @@ struct StationScene::Posing {
                     load_texture(parts.textures, parts.data, parts.data + "Cargo/", crate_skin(figure.crate));
                 put(parts.crate, {&skin}, {at.apply(kCarryAt), at.turn, kCarryScale}, "Stand", -1);
             }
+            const DiscoPose* const disco = disco_around(parts.discos, figure.position);
+            if (disco) light_by_disco(posed, first, *disco);
             if (figure.hologram >= 0)
                 hologram(posed, first, figure.hologram,
                          load_glow(parts.textures, parts.data, parts.data + "specialfx/", "hologrid.tga"));
             if (figure.disease && figure.strength > 0) rash(first, figure);
+            if (disco) sparkle(posed, first, *disco, sparkles);
             if (figure.burst >= 0) scatter(posed, first, figure, parts.textures);
             if (figure.suck >= 0) suck(posed, first, figure);
             own(first, number);
@@ -1474,11 +1502,7 @@ struct StationScene::Posing {
                 effects.badge(camera, {figure.position.x, figure.position.y, -figure.badge}, figure.side, out);
         }
         for (const AnalyserPose& a : parts.analysers) effects.analyser(camera, a, out);
-        // assumption: the colours of the three lights, as recordings of the original show their spots on the floor.
-        constexpr std::array<float, 3> kSpots[] = {{0.55f, 0.05f, 0.05f}, {0.05f, 0.45f, 0.05f}, {0.1f, 0.08f, 0.6f}};
-        for (const DiscoPose& disco : parts.discos)
-            for (size_t i = 1; disco.playing && i < disco.at.size(); ++i)
-                effects.spotlight(camera, disco.at[i], disco.spot[i], kSpots[i - 1], out);
+        for (const DiscoPose& disco : parts.discos) disco_lamps(effects, camera, disco, out);
         // The dome's middle lies half a cell behind that of the room.
         for (const Parts::Recycler& r : parts.holosuites)
             effects.holosuite(camera, parts.show_of(r), r.at.apply({0, -128, 0}), out);

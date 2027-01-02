@@ -84,8 +84,13 @@ struct StationPlay {
     float temple_volume() const { return on_bio_deck() && world.temple().descent > 0 ? 1.0f : 0; }
     float stone_volume() const { return on_bio_deck() && world.stones_moving() ? 1.0f : 0; }
     float shutter_volume() const { return !exterior && world.shutters_moving(deck) ? 1.0f : 0; }
-    // The loop of the working rooms of that type on the deck in view, as loud as the nearest is.
-    float room_loop_volume(const std::string& type) const;
+    // The loop of the working rooms of that type on the deck in view: as loud as the nearest is, and as fast as the
+    // record of that one if it is a disco.
+    struct RoomLoop {
+        float volume = 0;
+        float pitch = 1;
+    };
+    RoomLoop room_loop(const std::string& type) const;
 
     // The film that runs in the nearest HoloSuite of the deck in view, its file below the game folder's sfx, and how
     // loud it is. Empty: none.

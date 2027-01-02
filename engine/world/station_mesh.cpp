@@ -116,7 +116,8 @@ void emit(const Mesh& mesh, const std::vector<const Image*>& pictures, const Tra
                 const Vec3 p = joints ? skin_point(mesh, *joints, in.point) : mesh.points[in.point];
                 const Vec3 n = at.rotate(joints ? skin_normal(mesh, *joints, in.point, in.normal) : in.normal);
                 const Vec3 world = at.apply(p);
-                t.c[i] = {world, in.u, in.v, unlit ? std::array<float, 3>{1, 1, 1} : mesh_light(world, n, lamps)};
+                t.c[i] = {world, in.u, in.v, unlit ? std::array<float, 3>{1, 1, 1} : mesh_light(world, n, lamps),
+                          unlit ? Vec3{} : n};
             }
             t.blend = pictures[k]->translucent;
             out.push_back(t);

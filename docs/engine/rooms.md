@@ -51,7 +51,7 @@ Assumed: the disguise a spy arrives in. Missing: what was discovered in earlier 
 
 ## Disco
 
-`world/disco.cpp`: the record, the DJ and the lights (`World::play_disco`, state in `Room::disco`) and a guest's round (`World::dance`). The station draws a `DiscoPose` per disco, the lights and their spots come from `Effects::spotlight`. Rules in `docs/mechanik.md`, "Disco". Tests: `tests/disco_test.cpp`.
+`world/disco.cpp`: the record, the DJ and the lights (`World::play_disco`, state in `Room::disco`) and a guest's round (`World::dance`). The station draws a `DiscoPose` per disco. `world/station_disco.cpp` lights it: what stands still of a finished disco lies in `Parts::halls` instead of with the other triangles, because its light is worked out anew for every picture from the normals `emit()` leaves in the corners (`light_by_disco`), then the dots are added (`sparkle`); the same happens to doors, DJ and guests. The lamps are `Effects::lamp`. The loop plays at the record's pitch (`StationPlay::room_loop`). Rules in `docs/mechanik.md`, "Disco". Tests: `tests/disco_test.cpp`.
 
 ## Room doors
 

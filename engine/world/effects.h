@@ -52,9 +52,9 @@ class Effects {
 public:
     // The light in a HoloSuite; foot: the middle of its dome on the floor (station_holo.cpp).
     void holosuite(const Camera& camera, const HoloPose& pose, const Vec3& foot, std::vector<Triangle>& out) const;
-    // A light of a disco: the spot it throws on the floor and the beam down to it.
-    void spotlight(const Camera& camera, const Vec3& lamp, const Vec3& spot, const std::array<float, 3>& colour,
-                   std::vector<Triangle>& out) const;
+    // The short beam of a lamp and the halo around it. towards: of length 1; round: of the game.
+    void lamp(const Camera& camera, const Vec3& at, const Vec3& towards, const std::array<float, 3>& colour, int round,
+              std::vector<Triangle>& out) const;
 
     // Letters live this long, in rounds.
     static constexpr int kLetterRounds = 50;
@@ -132,7 +132,7 @@ private:
 
     std::vector<Vec3> collectors_, nodes_;
     const Image *plasma_, *shine_, *bolt_, *beams_, *spark_, *dot_, *digits_, *flame_, *scan_, *glow_, *field_, *haze_,
-        *hum_, *blast_, *white_, *letters_, *words_, *smoke_, *fire_, *glare_, *solid_, *clouds_, *screen_;
+        *hum_, *blast_, *white_, *letters_, *words_, *smoke_, *fire_, *glare_, *halo_, *solid_, *clouds_, *screen_;
     // The colours of a spark, 0 to 1, by the rounds it has lived.
     static constexpr int kSparkLife = 28;
     std::array<std::array<float, 3>, kSparkLife> spark_colours_{};

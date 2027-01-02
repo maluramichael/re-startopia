@@ -132,13 +132,12 @@ std::vector<Occupancy> occupancies(const World& world, float fraction, Deck deck
 
 // The DJ of a disco and its three lights as they are drawn at one moment.
 struct DiscoPose {
-    std::array<Vec3, DiscoShow::kBots> at{};    // grid coordinates, the DJ first
-    std::array<Vec3, DiscoShow::kBots> spot{};  // where each light falls on the floor
+    std::array<Vec3, DiscoShow::kBots> at{};  // grid coordinates, the DJ first
     std::array<float, DiscoShow::kBots> heading{};
     const char* take = "stand";  // of the DJ's model
-    bool playing = false;        // the lights are on
     Area floor{};                // the room's cells
-    int twinkle = 0;             // what turns the glitter on the floor
+    float power = 0;             // of the room, 0 to 1: how bright the dots of the mirror ball are
+    int round = 0;               // of the game
 };
 // Those of a deck, so far into the world's next round (0 to 1).
 std::vector<DiscoPose> discos(const World& world, float fraction, Deck deck = Deck::kSub);

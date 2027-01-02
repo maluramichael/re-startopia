@@ -194,6 +194,27 @@ RE_TEST(voice_starts_in_the_middle_and_takes_a_volume) {
     recording_mixer() = nullptr;
 }
 
+// Twice the pitch takes two frames where one was taken, half the pitch half of one.
+RE_TEST(voice_plays_faster_and_slower_with_its_pitch) {
+    for (const float pitch : {1.0f, 2.0f, 0.5f}) {
+        recording_mixer() = std::make_unique<Mixer>();
+        Audio audio;
+        audio.channels = 1, audio.rate = 100;
+        for (int i = 0; i < 16; ++i) audio.samples.push_back(static_cast<int16_t>(i * 100));
+        Voice voice;
+        voice.play(audio, true);
+        voice.set_pitch(pitch);
+        int16_t out[8] = {};
+        recording_mixer()->render(out, 4, 100);
+        for (int i = 0; i < 4; ++i)
+            check(out[i * 2] == static_cast<int16_t>(static_cast<float>(i) * 100 * pitch),
+                  "frame " + std::to_string(i) + " at pitch " + std::to_string(pitch));
+        check(std::abs(voice.played() - 0.04 * pitch) < 1e-9, "as far into the sound");
+        voice.stop();
+        recording_mixer() = nullptr;
+    }
+}
+
 // The player's volume counts for what already sounds and for what comes after.
 RE_TEST(voice_keeps_the_players_level) {
     recording_mixer() = std::make_unique<Mixer>();
