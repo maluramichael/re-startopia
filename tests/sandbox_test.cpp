@@ -19,6 +19,12 @@ namespace {
 
 constexpr int kHour = 60 * 60 * World::kRoundsPerSecond;
 
+void open_port(World& world) {
+    if (world.count("port")) return;
+    const RoomPlacement port{"port", world.span(Deck::kSub).first_cell() + 9, 24};
+    world.add_room(port, room_footprint(port));
+}
+
 SandboxSettings rules(int row, int choice, bool on = true) {
     SandboxSettings out;
     out.choice[static_cast<size_t>(row)] = static_cast<uint8_t>(choice);
@@ -152,6 +158,8 @@ RE_TEST_DATA(sandbox_events) {
     const auto agents = [&](int choice) {
         Game game(dir, rules(kRowSpies, choice));
         game.run(13000);
+        open_port(game.world);
+        game.world.step();
         const std::vector<Peep>& peeps = game.world.peeps();
         return std::count_if(peeps.begin(), peeps.end(), [](const Peep& p) { return p.spy != Peep::kNoSpy; });
     };
@@ -360,18 +368,24 @@ RE_TEST_DATA(sandbox_war) {
         settings.choice[kRowSpies] = 2;
         Game game(dir, settings);
         game.settle();
-        const MissionRun& other = *game.script.opponents()[0];
+        World& other = game.script.opponents()[0]->station();
+        open_port(game.world);
+        open_port(other);
         const auto spies = [](const World& world) {
             return std::count_if(world.peeps().begin(), world.peeps().end(),
                                  [](const Peep& p) { return p.spy != Peep::kNoSpy; });
         };
         check(game.script.read(game.world, "enemy_count") == 0, "at peace");
         game.script.trigger(game.world, ":spies103");  // the script's "place_peep spy saboteur enemies"
-        check(spies(other.station()) == 0 && spies(game.world) == 0, "nobody to send a spy to");
+        other.step();
+        game.world.step();
+        check(spies(other) == 0 && spies(game.world) == 0, "nobody to send a spy to");
         game.script.set_foe(game.world, 1, true);
         check(game.script.read(game.world, "enemy_count") == (allowed ? 1 : 0), "Allow War Between Players");
         game.script.trigger(game.world, ":spies103");
-        check(spies(other.station()) == (allowed ? 1 : 0), "the spy goes into the enemy's station");
+        other.step();
+        game.world.step();
+        check(spies(other) == (allowed ? 1 : 0), "the spy goes into the enemy's station");
         check(spies(game.world) == 0, "and not into our own");
     }
 }

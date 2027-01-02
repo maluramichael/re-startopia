@@ -337,15 +337,22 @@ RE_TEST_DATA(disasters_sandbox_rules) {
         settings.choice[kRowMeteors] = static_cast<uint8_t>(choice[1]);
         settings.choice[kRowSpies] = static_cast<uint8_t>(choice[2]);
         Site site(game_dir, settings);
-        site.add({"vendor", 10, 4});
+        // A target that visitors coming through the port cannot wear out through ordinary use.
+        site.add({"collector_node", 10, 4});
+        site.add({"port", 9, 24});
         // Each shower goes to any of the 16 segments, so the player has four. Nothing can be built on the bio deck
         // yet, but it can be hit.
         for (int i = 0; i < 3; ++i) site.open_next_segment();
         for (int y = 1; y < 29; y += 4)
             for (int x = 1; x < site.world.span(Deck::kSub).end_cell() - 3; x += 4)
-                site.add({"vendor", x, y, Deck::kBio, 0});
+                site.add({"collector_node", x, y, Deck::kBio, 0});
         site.script.step(site.world);
-        while (site.world.round() < rounds && !site.wear()) site.world.step(), site.script.step(site.world);
+        while (site.world.round() < rounds && !site.wear()) {
+            // Only agents need to arrive. The script keeps setting the visitor intervals.
+            for (const char* race : kRaces) site.world.set_arrivals(race, 0, 0);
+            site.world.step();
+            site.script.step(site.world);
+        }
         return std::array<int, 2>{site.world.round(), site.wear()};
     };
     constexpr int kFrequent = 3, kLong = 60000;

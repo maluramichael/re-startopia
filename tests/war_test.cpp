@@ -141,6 +141,7 @@ RE_TEST_DATA(war_the_player_breaches_captures_and_ends_an_administrator) {
 
     check(!f.foe().rooms().empty() && f.foe().count("collector") == 1, "the base");
     const size_t rooms = f.foe().rooms().size();
+    f.foe().lock(Deck::kSub, true);  // keep the base its last segment during the siege
     f.script.set_foe(world, 1, true);
     const int before = world.energy.stored, theirs = f.foe().energy.stored;
     check(f.work(world, 3, Lock::kBreach) && f.work(world, 3, Lock::kCapture), "the next one");
@@ -177,9 +178,10 @@ RE_TEST_DATA(war_the_computer_attacks_on_its_own_and_takes_a_segment) {
         f.step(1);
         if (!war && world.war().at(1, 0)) war = i;
         if (!broken && world.war().breached) broken = i;
-        // Some of the player's people are in that segment shortly before it falls; they stroll, so not all may stay.
+        // Put the workers there on the last round, before they can stroll out of the segment.
         const std::optional<LockOrder>& order = f.foe().lock_order();
-        if (!there && order && order->what == Lock::kCapture && order->worked > 50 * World::kRoundsPerSecond) {
+        if (!there && order && order->what == Lock::kCapture && order->deck == Deck::kSub &&
+            order->worked + 1 == f.foe().tuned("SCUTTER_FIDDLE_SEG_LOCK_TIME", 120) * World::kRoundsPerSecond) {
             there = true;
             for (int y = 8; y <= 24; y += 4) resident(world, "turakken", 1, y);
         }
@@ -403,6 +405,8 @@ RE_TEST_DATA(war_the_computer_builds_a_security_column) {
 RE_TEST_DATA(war_falls_back_to_peace) {
     Front f(game_dir, false);
     World& world = f.world;
+    // Keep the gap open. A new breach would restart the countdown.
+    for (Deck deck : {Deck::kSub, Deck::kMid, Deck::kBio}) f.foe().lock(deck, true);
     f.script.set_foe(world, 1, true);
     f.step(5 * kMinute);
     check(world.war().at(0, 1) > 0 && world.war().at(1, 0) == world.war().at(0, 1), "both ways");

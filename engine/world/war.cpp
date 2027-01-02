@@ -159,6 +159,7 @@ void World::cede(Deck deck, int n, World& to) {
         erase_room(i);
         to.add_room(moved_along(old.at, dx), old.size);
         Room& room = to.rooms_.back();
+        room.port_wait = old.port_wait;
         room.at.stage = old.at.stage, room.work = old.work, room.work_needed = old.work_needed;
         room.wear = old.wear, room.faulty = old.faulty, room.fault_wait = old.fault_wait, room.uses = old.uses,
         room.price = old.price, room.units = old.units, room.value = old.value;
