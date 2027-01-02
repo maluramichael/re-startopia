@@ -1171,7 +1171,11 @@ private:
     void go_to_room(Peep& p);
     void queue_up(Peep& p, Room& room);
     void wait_in_bay(Peep& p);
-    void restock(Room& room);
+    // A crate of that kind in the pattern buffer; take_buffered uses one up, false: there is none.
+    bool buffered(const char* crate) const;
+    bool take_buffered(const char* crate);
+    bool can_restock(const Room& shop) const;  // with a crate of its goods or enough energy
+    void restock(Room& shop);
     void settle_in(Peep& p, Room& room, const std::vector<bool>& taken);
     std::vector<int> queue(const Room& room, size_t length) const;
     void feel(Peep& p);

@@ -110,10 +110,7 @@ bool World::take_supplies(Room& room) {
         --room.units;
         return true;
     }
-    const auto crate = std::find_if(buffer.begin(), buffer.end(),
-                                    [](const PortablePlacement& p) { return p.type == "medical_supply_crate"; });
-    if (crate != buffer.end()) {
-        buffer.erase(crate);
+    if (take_buffered("medical_supply_crate")) {
         room.units = kCrateUses - 1;
         return true;
     }

@@ -1078,6 +1078,53 @@ RE_TEST_DATA(mission_2_criminals_shoplift) {
     }
 }
 
+// An empty shop: a crate of its goods in the pattern buffer fills it for free, also with an empty store; without one
+// the energy is paid, and without either nobody is served.
+RE_TEST_DATA(shop_restocks_from_a_crate) {
+    const struct {
+        const char *shop, *crate, *other;
+    } kinds[] = {{"shop_general", "food_supply_crate", "luxury_item_crate"},
+                 {"shop_music", "luxury_item_crate", "food_supply_crate"}};
+    for (const auto& kind : kinds) {
+        enum { kCrate, kCrateNoEnergy, kEnergy, kNothing };
+        for (const int with : {kCrate, kCrateNoEnergy, kEnergy, kNothing}) {
+            const std::string what = std::string(kind.shop) + " " + std::to_string(with) + ": ";
+            // The collectors keep the shop lit while the store is empty.
+            World world(
+                game_dir + "/app", 2,
+                fun_deck(game_dir, {{"collector", 1, 22}, {"collector", 20, 22}, {kind.shop, 2, 4, Deck::kMid, 0}}));
+            const int number = fun_guest(world, kFun);
+            const auto shop = [&]() -> const Room& {
+                return *std::find_if(world.rooms().begin(), world.rooms().end(),
+                                     [&](const Room& r) { return r.at.type == kind.shop; });
+            };
+            const_cast<Room&>(shop()).units = 0;
+            const bool crate = with == kCrate || with == kCrateNoEnergy;
+            const bool poor = with == kCrateNoEnergy || with == kNothing;
+            world.buffer = {{kind.other}, {"ore_crate"}};
+            if (crate) world.buffer.push_back({kind.crate});
+            const auto inside = [&] { return world.peep(number) && world.peep(number)->job == Peep::Job::kUse; };
+            // The price tag over the shop says what the load cost.
+            const auto paid = [&] {
+                return std::any_of(world.price_tags().begin(), world.price_tags().end(),
+                                   [&](const PriceTag& tag) { return tag.deck == Deck::kMid && tag.amount < 0; });
+            };
+            const auto round = [&] {
+                if (poor) world.energy.stored = 0;
+                return inside();
+            };
+            const bool served = step_until(world, 1200, round);
+            check(served == (with != kNothing), what + "served");
+            check(shop().working(), what + "the shop is open");
+            if (!served) continue;
+            check(shop().units == world.stock_max(shop()) - 1, what + "full but for what the customer takes");
+            check(paid() == !crate, what + "energy only without a crate");
+            check(world.buffer.size() == 2 && world.buffer[0].type == kind.other && world.buffer[1].type == "ore_crate",
+                  what + "one crate of its goods used up, the others left alone");
+        }
+    }
+}
+
 RE_TEST_DATA(mission_2_motel_doors_and_windows) {
     World world(game_dir + "/app", 2, fun_deck(game_dir, {{"hotel_one", 9, 4, Deck::kMid, 0}}));
     const std::array<int, 2> guests{fun_guest(world, kSleep), fun_guest(world, kSleep)};

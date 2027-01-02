@@ -610,11 +610,7 @@ bool World::offers(int room) const {
             if (r.feeds & 1 << i && r.food[static_cast<size_t>(i)] > 0) return true;
         return false;
     }
-    if (shop(r.at.type) && !r.units)
-        return energy.stored >=
-               tuned(r.at.type == "shop_music" ? "SHOP_STOCK_RECHARGE_COST_MUSIC" : "SHOP_STOCK_RECHARGE_COST_GENERAL",
-                     0);
-    return true;
+    return !shop(r.at.type) || r.units > 0 || can_restock(r);
 }
 
 // Rubbish waits in it and the energy it becomes has a collector to go to (the exe, 0x46A8E0).
@@ -1346,15 +1342,6 @@ void World::wait_in_bay(Peep& p) {
         if (p.patient) change(p, data_.mood("MOOD_FULL_ROOM", p.race));  // the exe, 0x426D40
         p.job = Peep::Job::kIdle;
     }
-}
-
-// The shelves are filled again (the exe, 0x476080).
-void World::restock(Room& room) {
-    const bool music = room.at.type == "shop_music";
-    const int cost = tuned(music ? "SHOP_STOCK_RECHARGE_COST_MUSIC" : "SHOP_STOCK_RECHARGE_COST_GENERAL", 0);
-    energy.take(cost);
-    tag_price(-cost, room);
-    room.units = tuned(music ? "SHOP_MAX_STOCK_LEVEL_MUSIC" : "SHOP_MAX_STOCK_LEVEL_GENERAL", 20);
 }
 
 // Into the room: a bunk, bench or chair that nobody has taken, and whatever the room does with a new guest.

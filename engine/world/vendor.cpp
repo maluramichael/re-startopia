@@ -33,10 +33,7 @@ void World::stock(Room& room) {
         int& left = room.food[static_cast<size_t>(i)];
         if (!(room.feeds & 1 << i) || left > 0) continue;
         if (const char* crate = kSources[i].crate) {
-            const auto found =
-                std::find_if(buffer.begin(), buffer.end(), [&](const PortablePlacement& p) { return p.type == crate; });
-            if (found == buffer.end()) continue;
-            buffer.erase(found);
+            if (!take_buffered(crate)) continue;
         } else {
             const int cost = tuned("VENDOR_ENERGY_COST", 500);
             if (energy.stored < cost) continue;

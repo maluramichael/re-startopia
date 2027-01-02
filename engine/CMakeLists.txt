@@ -67,6 +67,7 @@ add_library(startopia_engine STATIC
   world/war.cpp
   world/soundscape.cpp
   world/research.cpp
+  world/shop.cpp
   world/sickbay.cpp
   world/station.cpp
   world/station_ghost.cpp
