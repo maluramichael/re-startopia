@@ -1,6 +1,6 @@
 // The panel a room has of its own over its window (the exe, RoomPanel::Show, 0x54C220): the price everywhere, who
 // sleeps in a berth (0x55A630) or motel (0x55BE20), what feeds the dine-o-mat (0x558560), the stock of a shop or sick
-// bay.
+// bay, the button of the laboratory (0x560EC0).
 #include <algorithm>
 #include <cstdio>
 
@@ -19,6 +19,7 @@ constexpr Upper kPricePanel{"32berth", 0, 164, 147, 49, 6, 11, 0x33, 0x13, 0x25,
 constexpr Upper kBerthPanel{"32berth", 1, 7, 146, 144, 7, 12, 0x32, 0x73, 0x24, 0x63, 0x77};
 constexpr Upper kVendorPanel{"32dino", 1, 1, 146, 128, 7, 12, 0x32, 0x62, 0x24, 0x63, 0x66};
 constexpr Upper kShopPanel{"32manage-7", 63, 126, 146, 70, 7, 12, 0x32, 0x29, 0x24, 0x63, 0x2d};
+constexpr Upper kLabPanel{"32room", 0, 0, 146, 253, 7, 10, 0, 0, 0, 0, 0};  // it has no price
 constexpr int kFieldWide = 0x2e, kArrowWide = 11, kArrowHigh = 10, kStockWide = 61;
 constexpr uint32_t kPriceColour = 0xADF6A9, kNameColour = 0xF0F0F0;
 
@@ -29,6 +30,9 @@ constexpr Rect kName{15, 62, 103, 33};
 constexpr Rect kSwitches[World::kFoods] = {{58, 9, 29, 21}, {58, 38, 29, 21}, {58, 67, 29, 21}};
 constexpr uint32_t kLit[World::kFoods] = {0x800000, 0x008000, 0x0000C0};
 constexpr const char* kFoodNames[World::kFoods] = {"EnergyFood", "CargoFood", "OreFood"};
+// Laboratory: its only button, and the frame around that.
+constexpr Rect kChartButton{0x15, 0x43, 0x6b, 0x15}, kChartFrame{147, 107, 107, 21};
+constexpr uint32_t kChartColour = 0x8CFFB4;
 struct Gauge {
     World::Food food;
     Rect at;
@@ -37,7 +41,7 @@ struct Gauge {
 constexpr Gauge kGauges[] = {{World::kCargoFood, {0x1a, 0x1e, 6, 37}, 246},
                              {World::kOreFood, {0x72, 0x1e, 6, 37}, 238}};
 
-// Only the rooms of the engine; the collector, the laboratory and so on have none or one that is not built.
+// Only the rooms of the engine; the collector and so on have none or one that is not built.
 const Upper* upper_of(const std::string& type) {
     if (type == "port" || type == "lavotron" || type == "love_nest" || type == "disco" || type == "holosuite" ||
         type == "orophux" || type == "casino" || bar_room(type))
@@ -45,6 +49,7 @@ const Upper* upper_of(const std::string& type) {
     if (type == "berth" || hotel_stars(type)) return &kBerthPanel;
     if (type == "vendor") return &kVendorPanel;
     if (type == "sick_bay" || type == "shop_general" || type == "shop_music") return &kShopPanel;
+    if (type == "laboratory") return &kLabPanel;
     return nullptr;
 }
 
@@ -80,10 +85,15 @@ Rect panel_at(int ui_width, int ui_height) {
 
 std::optional<std::array<Rect, 2>> Hand::price_buttons(const World& world) const {
     const Upper* u = upper(world, room_);
-    if (!u) return std::nullopt;
+    if (!u || u == &kLabPanel) return std::nullopt;
     const Rect at = upper_at(*u, ui_.ui_width, ui_.ui_height);
     return std::array<Rect, 2>{Rect{at.x + u->left, at.y + u->arrow_y, kArrowWide, kArrowHigh},
                                Rect{at.x + u->right, at.y + u->arrow_y, kArrowWide, kArrowHigh}};
+}
+
+std::optional<Rect> Hand::chart_button(const World& world) const {
+    if (upper(world, room_) != &kLabPanel) return std::nullopt;
+    return moved(kChartButton, upper_at(kLabPanel, ui_.ui_width, ui_.ui_height));
 }
 
 int Hand::pod(const World& world) const {
@@ -116,6 +126,7 @@ void Hand::step_pod(const World& world, int direction) {
 }
 
 std::string Hand::room_panel_hint(const World& world) const {
+    if (const auto chart = chart_button(world)) return chart->contains(ui_x_, ui_y_) ? "ShowTechTree" : "";
     const auto arrows = price_buttons(world);
     if (!arrows) return "";
     if ((*arrows)[0].contains(ui_x_, ui_y_)) return "DecreasePrice";
@@ -131,6 +142,16 @@ std::string Hand::room_panel_hint(const World& world) const {
 }
 
 std::optional<bool> Hand::press_room_panel(World& world) {
+    if (const auto chart = chart_button(world)) {
+        if (chart->contains(ui_x_, ui_y_)) {  // the window makes room for the chart (the exe, 0x561510)
+            chart_ = true;
+            cancel(world);
+            return false;
+        }
+        const Rect at = upper_at(kLabPanel, ui_.ui_width, ui_.ui_height);
+        const bool below = panel_at(ui_.ui_width, ui_.ui_height).contains(ui_x_, ui_y_);
+        return at.contains(ui_x_, ui_y_) && !below ? std::optional<bool>(false) : std::nullopt;
+    }
     const auto arrows = price_buttons(world);
     if (!arrows) return std::nullopt;
     const auto sound = [&](const char* name) {
@@ -183,6 +204,19 @@ void Hand::draw_dine(const World& world, Image& image) {
 void Hand::draw_room_panel(const World& world, std::vector<Layer>& out) {
     const Upper* u = upper(world, room_);
     if (!u) return;
+    if (u == &kLabPanel) {
+        Image& image = pictures_["upper lab"];
+        if (image.px.empty()) {
+            image = Image(u->wide, u->high);
+            draw_sprite(image, art(u->sheet), {u->sheet_x, u->sheet_y, u->wide, u->high}, 0, 0);
+            draw_sprite(image, art(u->sheet), kChartFrame, kChartButton.x, kChartButton.y);
+            const std::string label = texts_.interface_text("LabTechTree");
+            font_.draw(image, label, kChartButton.x + (kChartButton.w - font_.width(label)) / 2,
+                       kChartButton.y + (kChartButton.h - font_.height()) / 2, kChartColour);
+        }
+        out.push_back({&image, ui_.place(upper_at(*u, ui_.ui_width, ui_.ui_height))});
+        return;
+    }
     const Room& room = world.rooms()[static_cast<size_t>(room_)];
     const bool stocked = u == &kShopPanel;
     const int stock =

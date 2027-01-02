@@ -156,6 +156,16 @@ bool in_tree(const std::string& tech) {
                        [&](const Node& n) { return tech == n.name || (n.also && tech == n.also); });
 }
 
+TechLinks tech_links(const std::string& tech) {
+    TechLinks out;
+    const Node* n = node(tech);
+    if (!n) return out;
+    for (size_t i = 0; i < n->next.size(); ++i)
+        if (n->next[i]) out.next[i] = n->next[i];
+    if (n->also) out.along = n->also;
+    return out;
+}
+
 std::string engine_tech(const std::string& tech) {
     for (const auto& [engine, tree] : kNames)
         if (tech == tree) return engine;
@@ -187,6 +197,11 @@ int World::level(const std::string& tech) const {
     for (int type = 0; type < kPlantTypes; ++type)
         if (same(plant_name(type))) return 1;
     return 0;
+}
+
+bool World::charted(const std::string& tech) const {
+    const auto found = data_.tech.find(tech);
+    return found == data_.tech.end() || found->second.second;
 }
 
 void World::discover(const std::string& tech) {

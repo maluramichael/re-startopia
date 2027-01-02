@@ -102,6 +102,8 @@ Belegt am 20.12.2026: `space.txt` stellt in Mission 1 35 Fragen, das Ergebnis st
 
 Dritte Funktion ist der Abriss `0x523750` (`__fastcall`: Spieler von `0x9B4CD4` in ECX, der Raum in EDX, auf dem Stack, ob er abgenutzt ist). Der Schritt `demolish <Deck>:<x>,<y> <0|1>` reißt den Raum ab, der auf der Zelle steht. So zeigt `scenarios/demolish.txt` in Mission 1 die Explosion eines abgenutzten Raums, ohne ihn erst zu verschleißen.
 
+The step `chart` calls `0x526B20`, which takes nothing and opens the research chart as the button of a laboratory's window does. `scenarios/chart.txt` photographs it in mission 1 without building a laboratory first.
+
 ## Takt der Spiellogik
 
 **Fest, nicht an die Bildrate gekoppelt:** eine Runde alle 166 ms (6 je Sekunde).

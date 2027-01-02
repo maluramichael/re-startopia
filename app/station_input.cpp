@@ -70,7 +70,7 @@ void StationPlay::press() {
         if (end == MissionPanel::End::kNextLevel) choice_ = Choice::kNextMission;
         if (end == MissionPanel::End::kReplay) choice_ = Choice::kRestart;
         if (end == MissionPanel::End::kQuit) choice_ = Choice::kQuitMission;
-        if (panel.take_alien_button() && !exterior) roster.toggle(), script.did("osdpeepmanagement");
+        if (panel.take_alien_button() && !exterior) roster.toggle(), chart.close(), script.did("osdpeepmanagement");
         if (const std::optional<Deck> wanted = panel.take_deck(); wanted && !exterior) show(*wanted);
         // Assumption: over the middle of the segment, as far from its walls as the camera is.
         if (const std::optional<int> segment = panel.take_segment(); segment && !exterior)
@@ -96,6 +96,7 @@ void StationPlay::press() {
             panel.say(world.buffer.size() >= kBufferSlots ? "general_Patternbufferfull" : "general_Cannotbeamup");
         return;
     }
+    if (!on_door && chart.press()) return;
     // The alien panel lies over the list.
     const bool on_alien = hand.peep() >= 0 && alien_window(layout_.ui_width).contains(x, y);
     if (!on_alien && !on_door && roster.press(world)) {
@@ -108,6 +109,8 @@ void StationPlay::press() {
     }
     if (call_fighters(1)) return;
     if (hand.press(shown_, world)) redraw();
+    if (!hand.idle()) chart.close();  // for the window that is open now
+    if (hand.take_chart()) chart.open(world), roster.close();
     for (const std::string& key : hand.take_notices()) panel.say(key);
     if (const auto numbers = hand.take_shortfall()) panel.note("interface_OpeningFreshSegXYouOnlyHaveY", *numbers);
     tell_script();
@@ -137,6 +140,11 @@ void StationPlay::cancel() {
         // Else a plant under the pointer is marked for harvest, or no longer (the exe, 0x5229B0).
         if (const int plant = plant_near(mouse_x_, mouse_y_); plant >= 0)
             world.mark_harvest(static_cast<size_t>(plant));
+        return;
+    }
+    // Wherever it is pressed: the original has one window open at a time and closes that first (the exe, 0x523440).
+    if (chart.is_open()) {
+        chart.close();
         return;
     }
     if (hand.peep() < 0 && roster.over()) {
@@ -255,6 +263,7 @@ void StationPlay::show(Deck wanted) {
     if (wanted == deck || world.locked(wanted)) return;
     deck = wanted;
     camera.use_bio_limits(deck == Deck::kBio);
+    if (deck == Deck::kBio) chart.close();
     // Its drawer takes clicks from now on, whether a picture was drawn or not (the autopilot in the background).
     panel.set_camera(shown_.position.x, deck);
     hand.show(deck);
@@ -271,6 +280,7 @@ void StationPlay::key(char c) {
 }
 
 CameraInput StationPlay::read(Window& window) {
+    if (chart.over() && wheel) chart.scroll(wheel), wheel = 0;
     if (roster.over() && wheel) roster.scroll(world, -wheel), wheel = 0;
     const int slide = panel.held() == MissionPanel::Hold::kSlider ? panel.slide() : 0;
     CameraInput in;

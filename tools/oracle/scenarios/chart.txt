@@ -1,0 +1,42 @@
+# The research chart (docs/engine/interface.md): mission 1, opened without a laboratory, then the name of a box under
+# the pointer, one notch of the wheel, the bottom, and the right button that closes it.
+# Same way into the mission as mission1.txt.
+shot loading
+wait 25
+move 620 460
+wait 1
+click 262 144
+wait 3
+key a
+key b
+wait 1
+click 357 265
+wait 3
+click 367 382
+wait 4
+click 325 143
+wait 6
+click 316 214
+wait 1
+click 367 389
+wait 3
+move 320 240
+wait 12
+chart
+wait 1
+shot chart
+move 105 105
+wait 1
+shot chart_name
+move 320 240
+wheel -1
+wait 1
+shot chart_notch
+wheel -4
+wait 0.5
+wheel -4
+wait 1
+shot chart_bottom
+rclick 320 240
+wait 1
+shot chart_closed

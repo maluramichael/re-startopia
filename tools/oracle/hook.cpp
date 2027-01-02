@@ -128,6 +128,15 @@ void call_demolish() {
     InterlockedExchange(&g->demolish_done, g->demolish_request);
 }
 
+// 0x526B20 opens the research chart; it takes nothing.
+void call_chart() {
+    if (g->chart_request == g->chart_done) return;
+    static const BYTE start[] = {0x8B, 0x0D, 0x48, 0x01, 0x9C, 0x00, 0x6A, 0x01, 0x8B, 0x01};
+    if (std::memcmp(reinterpret_cast<void*>(0x526B20), start, sizeof(start)) != 0) return;
+    reinterpret_cast<void (*)()>(0x526B20)();
+    InterlockedExchange(&g->chart_done, g->chart_request);
+}
+
 int answer(UINT type) {
     switch (type & 0xF) {
         case MB_OK:
@@ -443,6 +452,7 @@ LRESULT CALLBACK on_message(int code, WPARAM wp, LPARAM lp) {
         call_random();
         call_space();
         call_demolish();
+        call_chart();
         if (g_primary_count)
             presented(static_cast<IDirectDrawSurface7*>(g_primaries[g_primary_count - 1]));
         else

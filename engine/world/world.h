@@ -74,6 +74,12 @@ bool furnished(const RoomPlacement& room);
 std::string tech_name(const std::string& type);
 std::string engine_tech(const std::string& tech);
 bool in_tree(const std::string& tech);
+// What a technology of the tree leads to, in the tree's order, and what is known along with it; "" where there is none.
+struct TechLinks {
+    std::array<std::string, 3> next;
+    std::string along;
+};
+TechLinks tech_links(const std::string& tech);
 // A piece of laboratory furniture: the rounds of one work step there and what it brings a scientist of that skill; 0
 // for everything else.
 int study_rounds(const std::string& piece);
@@ -733,6 +739,9 @@ public:
     float decoded(const std::string& tech) const;
     // 0: unknown, 1: discovered, above that improved, 10 at most: what the scripts read as "@vendor".
     int level(const std::string& tech) const;
+    // Whether the research chart has a place for it: the tech files do not close it. What they leave out is open there
+    // (the exe, 0x4C5050). The name without '@'.
+    bool charted(const std::string& tech) const;
     void discover(const std::string& tech);
     // The teleporter's "everything": every room and piece of furniture is known and the collectors are full.
     void give_everything();

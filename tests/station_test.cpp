@@ -2010,6 +2010,95 @@ RE_TEST_DATA(station_room_panels_feed_and_eject) {
     check(world.peep(traveller)->job != Peep::Job::kUse, "gone through the door");
 }
 
+// The button on the panel of a laboratory opens the research chart; the pointer finds names, turns the wheel, drags the
+// slider and closes it. What it shows is what the world knows.
+RE_TEST_DATA(station_room_panels_lab_opens_the_tech_tree) {
+    Window window("test", 640, 480, true);
+    StationPlay play(game_dir + "/app", 1);
+    World& world = play.world;
+    play.set_layout(make_layout(640, 480, 0, true, false));
+    play.clock = 0;
+    play.keys = CameraInput();
+    int tick = 0;
+    const auto run = [&](int ticks) {
+        for (const int end = tick + ticks; tick < end; ++tick) play.clock = (tick + 0.5) / 24, play.run(window);
+        while (play.script.shown()) play.script.tick(world);  // VAL's words are not to stand in the way
+        play.settle(*play.clock);
+    };
+    const auto shot = [&](const char* name) {
+        if (!shots_folder()) return;
+        Image picture(kSceneWidth, kSceneHeight);
+        compose(play.view(*play.clock, true), picture);
+        keep_shot(name, picture);
+    };
+    const auto at = [&](const Rect& r) { play.point(r.x + r.w / 2, r.y + r.h / 2); };
+    run(48);
+
+    const int x = world.span(Deck::kSub).first_cell() + 4;
+    const RoomPlacement lab{
+        "laboratory", x, 20, Deck::kSub, 0, 8, 5, {{"door", x + 5, 20, 0}, {"projector", x + 2, 22, 0}}};
+    world.add_room(lab, room_footprint(lab));
+    check(world.rooms().back().built(), "a built laboratory");
+    const Camera start = play.camera;
+    play.camera.position = {(x + 4.0f) * kCellSize, 16.0f * kCellSize, -1500};
+    play.camera.pitch = 380;
+    run(48);
+
+    const auto seen = screen_of(play.seen(), {(x + 4.5f) * kCellSize, 22.5f * kCellSize, 0});
+    check(seen.has_value(), "the laboratory is in the picture");
+    play.point((*seen)[0], (*seen)[1]);
+    play.cancel(), play.release_cancel();
+    const auto button = play.hand.chart_button(world);
+    check(button.has_value(), "its window has the button");
+    check(!play.hand.price_buttons(world), "and no price");
+    at(*button);
+    check(play.hand.hint(world) == "ShowTechTree", "told under the pointer");
+    shot("panel_laboratory");
+    play.press(), play.release();
+    TechTree& chart = play.chart;
+    check(chart.is_open() && !play.hand.chart_button(world), "the chart in place of the window");
+
+    // Mission 1 begins with the goods every mission knows.
+    using State = TechTree::State;
+    check(chart.state(world, "food_supply") == State::kKnown, "food is known");
+    check(chart.state(world, "medical_supply") == State::kNext, "no way leads to medicine");
+    check(chart.state(world, "workshop") == State::kStudied, "industrial goods lead to the factory first");
+    check(chart.state(world, "scutter_level1") == State::kEmpty, "and only then to the scuzzer");
+    if (shots_folder()) play.camera = start, run(48);  // as in tools/oracle/scenarios/chart.txt
+    play.point(320, 240);
+    shot("chart");
+    const auto title = [&](const char* tech) {
+        const auto box = chart.box(tech);
+        check(box.has_value(), std::string("in view: ") + tech);
+        at(*box);
+        return chart.title(world);
+    };
+    check(title("food_supply") == play.hand.tech_title("food_supply"), "its name under the pointer");
+    check(title("sick_bay").empty(), "no name for what nothing known leads to");
+    world.discover("@medical_supply");
+    check(title("sick_bay") == play.hand.tech_title("sick_bay"), "until it does");
+
+    // The wheel and the slider go to the other end.
+    check(!chart.box("casino"), "the last tree is further down");
+    const int before = chart.box("litter")->y;
+    play.wheel = -1;
+    run(2);
+    check(!chart.box("litter") || chart.box("litter")->y < before, "a notch down");
+    play.point(320, 240);
+    shot("chart_notch");
+    at(chart.slider());
+    play.press();
+    play.point(chart.slider().x + 5, chart.slider().y + chart.slider().h + 40);
+    play.release();
+    check(chart.box("casino").has_value() && !chart.box("food_supply"), "dragged to the bottom");
+    play.point(320, 240);
+    shot("chart_bottom");
+    check(chart.box("casino").has_value(), "it stays when the button is released");
+
+    play.cancel(), play.release_cancel();
+    check(!chart.is_open() && play.hand.idle(), "the right button closes it and nothing else happens");
+}
+
 // A bench stands in the corridor, is beamed up from there with a click and put down again; what cannot be beamed up is
 // told so in the line at the bottom, and said (the exe, 0x4D65E0).
 RE_TEST_DATA(station_furniture_stands_free_and_refuses) {

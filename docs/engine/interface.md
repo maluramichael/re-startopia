@@ -30,6 +30,16 @@ without opponents it is one disc in the player's colour, and the three places fo
 read from the exe (`0x430ED0`, `0x4BDD00`, `0x4D9EA0`, `0x604D60`, `0x605170`). Assumption: the original may only write
 down the minutes while the overview is open, here they always count, as its tooltip promises.
 
+`world/tech_tree` is the research chart behind the button in the window of a laboratory: nine trees one below the other,
+each from the goods that start it to what follows from them. What the tech files of the mission close has no box. A box
+with its crate is known, the number on it counts its improvements. The first unknown thing after a known one shows a
+lamp that lights up as the work on it goes on, and so does the start of a tree no way leads to, unlit. All other boxes
+stay empty and have no name under the pointer. The wheel and the slider at the right move the chart; the right button
+closes it wherever it is pressed, and another window takes its place. Layout, parts and states are read from the exe
+(`0x527050`, `0x527500`, `0x5284C0`, `0x525BF0`) and compared with the original's picture at 640x480 in mission 1
+(`tools/oracle/scenarios/chart.txt`). Assumption: the name under the pointer waits as long as every other label. Not
+built: in the original a right click on the projector of a laboratory opens the chart as well (`0x523270`).
+
 The map of the station comes out left of the energy display with the small button at its corner. `MissionPanel::draw_map`
 computes it per pixel: sixteen segments clockwise from the top, the sub deck as the outer ring, ellipse and colours from
 the exe (`0x5F4230`, `0x5F4AD0`, `OSD_MAP_*`). The white dot is the camera. A click on a segment of the player's glides

@@ -43,7 +43,7 @@ Graphics | A worn out room goes off when it is torn down | station_room_window_s
 Interface | Room window: the price of a room, set with its arrows and paid by visitors | station_room_window_sets_the_price
 Aliens | Visitors weigh the price of a place against the way to it, and paying a dear or cheap one changes their mood | world_a_visitor_weighs_the_price_of_a_place
 Interface | Room window: who sleeps in which pod and the food of the dine-o-mat | station_room_panels_feed_and_eject
-Interface | Room window of the laboratory: the tech tree | -
+Interface | Room window of the laboratory: the tech tree | station_room_panels_lab_opens_the_tech_tree
 Interface | Alien information window | world_applications,station_mission_1_crates_become_rooms
 Interface | Messages and VAL the advisor | mission_1_is_won
 Interface | Alien management window | roster_lists_hires_and_promotes

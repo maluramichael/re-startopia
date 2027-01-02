@@ -35,6 +35,8 @@ struct Shared {
     volatile long demolish_request;  // and for tearing a room down on the game's thread
     volatile long demolish_done;
     int demolish_deck, demolish_x, demolish_y, demolish_damaged, demolish_found;
+    volatile long chart_request;  // and for opening the research chart on the game's thread
+    volatile long chart_done;
 };
 static const int kRandomMax = 8;
 static const int kSpaceMax = 32;

@@ -70,7 +70,7 @@ Offen: ob das Original eine Kiste als Hindernis zählt, ließ sich nicht prüfen
 | Hotels 21 to 23 | `0x55BE20`, derived from the berth's | as the berth | the same for guests | built |
 | Dine-o-mat 13 | `0x558560` | `32dino`, 146 x 128 | three food sources (energy, cargo, ore), two gauges, price | built |
 | Sick bay 6, shops 26 to 31 | `0x5594D0` | `32manage-7` from 63/126, 146 x 70 | icon and gauge of the stock, price | built |
-| Laboratory 7 | `0x560EC0` | `32room`, 146 x 253 | one button: the tech tree | not built: the engine has no tech tree screen |
+| Laboratory 7 | `0x560EC0` | `32room`, 146 x 253 | one button: the tech tree | built, it opens the [research chart](interface.md) (`world/tech_tree`) |
 | Cargo bay 10 | `0x561600` | `32room`, 146 x 253 | the five kinds of cargo | built as a list |
 | Factory 11 | `0x55D080` | `32room`, 146 x 253 | six rows of the queue and what it makes | built as a list |
 | Types 14 and 16 and any not named | none or `0x5581B0` (16) | | | the engine has none of type 16 |

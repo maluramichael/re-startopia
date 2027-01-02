@@ -18,6 +18,7 @@
 #include "world/panel.h"
 #include "world/roster.h"
 #include "world/station.h"
+#include "world/tech_tree.h"
 #include "world/world.h"
 
 namespace startopia {
@@ -49,16 +50,18 @@ struct StationPlay {
         hand.set_layout(layout);
         panel.set_layout(layout);
         roster.set_layout(layout);
+        chart.set_layout(layout);
     }
     // The mouse in window pixels, and what is done with it. The station from outside takes nothing.
     void point(int x, int y) {
         mouse_x_ = x, mouse_y_ = y, pointed_ = true;
         panel.point(layout_.ui_x(x), layout_.ui_y(y));
         roster.point(layout_.ui_x(x), layout_.ui_y(y));
+        chart.point(layout_.ui_x(x), layout_.ui_y(y));
         hand.point(layout_.scene_x(x), layout_.scene_y(y), layout_.ui_x(x), layout_.ui_y(y));
     }
     void press();
-    void release() { left_down_ = false, brushing_ &= right_down_, panel.release(); }
+    void release() { left_down_ = false, brushing_ &= right_down_, panel.release(), chart.release(); }
     void cancel();  // the right button goes down
     // On the bio deck the segment behind the own bulkhead at a window pixel, if nothing stands before it there: the
     // original takes what is drawn nearest of doors, land and plants (exe 0x6A7DF0).
@@ -127,6 +130,7 @@ struct StationPlay {
     Hand hand;
     MissionPanel panel;
     Roster roster;
+    TechTree chart;
     std::unique_ptr<Exterior> exterior;
     Camera camera;
     Deck deck = Deck::kSub;  // the one in view

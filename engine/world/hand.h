@@ -141,6 +141,10 @@ public:
     }
     // The two arrows at the price in a room's window, cheaper and dearer, while its panel has one.
     std::optional<std::array<Rect, 2>> price_buttons(const World& world) const;
+    // The button on the panel of a laboratory's window that opens the research chart (world/tech_tree.h), while it is
+    // shown, and whether it was pressed, read once.
+    std::optional<Rect> chart_button(const World& world) const;
+    bool take_chart() { return std::exchange(chart_, false); }
     // Price and stored energy of a bulkhead click the energy was short for, read once.
     std::optional<std::array<int, 2>> take_shortfall() { return std::exchange(shortfall_, std::nullopt); }
     // Where the edit button of a room's window and the button over a bulkhead are, while they are shown.
@@ -266,6 +270,7 @@ private:
     std::string tool_;                           // the piece to set down; none while the plan itself is still open
     std::vector<std::string> actions_, sounds_, notices_;
     std::optional<std::array<int, 2>> shortfall_;
+    bool chart_ = false;  // see take_chart()
     std::string dir_;
     Texts texts_;
     Font font_;

@@ -125,6 +125,7 @@ StationPlay::StationPlay(const std::string& game_dir, int number, bool outside, 
       hand(game_dir, language),
       panel(game_dir, language),
       roster(game_dir, language, hand.applications()),
+      chart(game_dir, language),
       game_dir_(game_dir) {
     if (outside) {
         exterior = std::make_unique<Exterior>(game_dir, start);
@@ -247,6 +248,7 @@ Frame StationPlay::view(double seconds, bool opening) {
     if (!exterior && !bio && !panel.end_shown()) {
         roster.draw(world, out.layers);
         hand.draw(world, out.layers);
+        chart.draw(world, out.layers);
     }
     if (!exterior && !bio && !panel.end_shown()) draw_targets(out.layers);
     panel.draw(world, script, out.layers);
@@ -340,6 +342,10 @@ void StationPlay::view_deck(double seconds, bool opening, Frame& out) {
     if (pointed_ && !paused_ && !panel.end_shown())
         for (const std::string& key : {panel.hint(), hand.hint(world), roster.hint(world)})
             if (name.empty() && !key.empty()) name = {key};
+    if (pointed_ && !paused_ && chart.over()) {  // its names are no keys: the label shows them as they are
+        const std::string title = chart.title(world);
+        name = title.empty() ? std::vector<std::string>() : std::vector<std::string>{title};
+    }
     draw_hover(name, seconds, out.layers);
 }
 

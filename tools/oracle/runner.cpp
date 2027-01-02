@@ -18,6 +18,7 @@
 //   random <seed>,<mask> <v1>,<v2>,...  call the original random generator (seed and mask hex, at most 8 decimal
 //                             values) and fail the step if it returns anything else
 //   demolish <deck>:<x>,<y> <0|1>  tear down the room on that cell as the original does, 1: as a worn out one
+//   chart                     open the research chart as the button of a laboratory's window does
 // The first image of a run is checked (see first_image_ok); if it fails the game is ended at once.
 // Exit code: 0 good, 1 violation, 2 setup, 3 first image wrong, 4 scenario step failed.
 #define _CRT_SECURE_NO_WARNINGS
@@ -451,6 +452,10 @@ bool run_step(const Step& s, HWND h) {
         return space_step(s, h);
     } else if (s.cmd == "demolish") {
         return demolish_step(s, h);
+    } else if (s.cmd == "chart") {
+        const long request_number = InterlockedIncrement(&g_shared->chart_request);
+        PostMessageA(h, kShotMessage, 0, 0);
+        return wait_for(g_shared->chart_done, request_number, 10);
     } else if (s.cmd == "trace") {
         // Starts at one Flip and ends at the next; a game that does not flip writes none.
         const std::string path = g_out + "\\" + s.a + ".txt";
