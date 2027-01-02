@@ -73,6 +73,7 @@ struct Model {
 };
 
 // Throws unless the whole file parses to its last byte and all vertex, point and joint indices are in range.
-Model load_ssm(const Bytes& data);
+Model parse_ssm(const Bytes& data);  // Original joint weights as stored in the file.
+Model load_ssm(const Bytes& data);   // Filtered and normalized for playback.
 
 }  // namespace startopia

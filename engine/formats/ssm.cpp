@@ -54,8 +54,9 @@ Submesh submesh(Reader& r, size_t points) {
     return s;
 }
 
+constexpr float kMinimumWeight = 0.1f;
+
 void clean_weights(std::vector<Weight>& weights) {
-    constexpr float kMinimumWeight = 0.1f;
     weights.erase(
         std::remove_if(weights.begin() + 1, weights.end(), [](const Weight& w) { return w.weight < kMinimumWeight; }),
         weights.end());
@@ -92,7 +93,6 @@ Animation animation(Reader& r, size_t points) {
             if (static_cast<size_t>(joint) >= a.joints.size()) r.fail("joint index out of range");
             list.push_back({joint, r.get<float>()});
         }
-        clean_weights(list);
         a.weights.push_back(std::move(list));
     }
     if (a.weights.size() != points) r.fail("weight lists do not match the points");
@@ -107,7 +107,7 @@ Animation animation(Reader& r, size_t points) {
 
 }  // namespace
 
-Model load_ssm(const Bytes& data) {
+Model parse_ssm(const Bytes& data) {
     Model model;
     Reader r(data);
     while (!r.done()) {
@@ -140,6 +140,13 @@ Model load_ssm(const Bytes& data) {
         }
         model.meshes.push_back(std::move(mesh));
     }
+    return model;
+}
+
+Model load_ssm(const Bytes& data) {
+    Model model = parse_ssm(data);
+    for (Mesh& mesh : model.meshes)
+        for (auto& weights : mesh.animation.weights) clean_weights(weights);
     return model;
 }
 

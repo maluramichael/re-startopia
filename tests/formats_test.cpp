@@ -223,12 +223,28 @@ RE_TEST_DATA(data_textures_all) {
 RE_TEST_DATA(data_models_all) {
     read_all(game_dir, ".ssm", [](const Bytes& b) {
         const Model model = load_ssm(b);
-        for (const Mesh& mesh : model.meshes) {
-            for (const auto& weights : mesh.animation.weights) {
+        const Model raw = parse_ssm(b);
+        for (size_t m = 0; m < model.meshes.size(); ++m) {
+            const Mesh& mesh = model.meshes[m];
+            const auto& points = raw.meshes.at(m).animation.weights;
+            for (size_t p = 0; p < points.size(); ++p) {
+                const auto& weights = mesh.animation.weights.at(p);
                 const double sum = std::accumulate(weights.begin(), weights.end(), 0.0,
                                                    [](double total, const Weight& w) { return total + w.weight; });
                 if (!(std::abs(sum - 1.0) < 0.00001))
                     throw std::runtime_error("bone weights do not sum to one in mesh " + mesh.name);
+                if (weights.size() < 2) continue;
+                const auto& source = points[p];
+                double kept = 0;
+                for (const Weight& w : source)
+                    if (w.weight >= 0.1f) kept += w.weight;
+                for (const Weight& w : weights) {
+                    if (std::none_of(source.begin(), source.end(), [&](const Weight& original) {
+                            return original.joint == w.joint && original.weight >= 0.1f &&
+                                   std::abs(original.weight / kept - w.weight) < 0.00001;
+                        }))
+                        throw std::runtime_error("unexpected bone weight in mesh " + mesh.name);
+                }
             }
         }
     });
