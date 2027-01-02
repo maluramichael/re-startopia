@@ -18,6 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import guard
 import machine
+import test_select
 from machine import REPO
 
 # Parts of case names. Every test file that leaves pictures has at least one case among them; cases that play a mission
@@ -34,7 +35,7 @@ SKIP = [
 ]
 SEED = "7"
 LIMIT_S = 900  # per filter
-EXE = REPO / ".local/bin" / ("startopia_test.exe" if machine.WINDOWS else "startopia_test")
+EXE = test_select.executable_path()
 
 
 def record(folder: Path, run=subprocess.run) -> int:
