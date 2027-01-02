@@ -75,26 +75,26 @@ struct StationScene::Parts {
     };
     std::vector<Site> sites;
     std::vector<Rise> rises;
-    struct Recycler {
+    struct Machine {
         int x, y, thing;
         Transform at;
     };
-    std::vector<Recycler> recyclers;  // the finished ones
-    std::vector<Recycler> holds;      // and cargo holds
-    std::vector<Recycler> temples;
+    std::vector<Machine> recyclers;  // the finished ones
+    std::vector<Machine> holds;      // and cargo holds
+    std::vector<Machine> temples;
     Temple shrine;
     Model temple;
     std::vector<std::vector<const Image*>> temple_pictures;  // per mesh and submesh
-    std::array<std::vector<Recycler>, 3> hotels;             // by their stars, and the rooms that show who is in
-    std::vector<Recycler> lavotrons;
-    std::vector<Recycler> galleries;
-    std::vector<Recycler> holosuites;
+    std::array<std::vector<Machine>, 3> hotels;              // by their stars, and the rooms that show who is in
+    std::vector<Machine> lavotrons;
+    std::vector<Machine> galleries;
+    std::vector<Machine> holosuites;
     std::vector<HoloPose> shows;  // what goes on in them
-    std::vector<Recycler> orophuxes;
+    std::vector<Machine> orophuxes;
     std::vector<OrophuxPose> creatures;
     Model orophux;
     std::vector<std::vector<const Image*>> orophux_pictures;  // per mesh and submesh
-    std::vector<Recycler> casinos;
+    std::vector<Machine> casinos;
     std::vector<CasinoPose> wheels;
     Model casino;
     std::vector<std::vector<const Image*>> casino_pictures;  // per mesh and submesh
@@ -120,12 +120,12 @@ struct StationScene::Parts {
     Model lavotron;
     std::vector<std::vector<const Image*>> lavotron_pictures;
     const Image* window_dark = nullptr;  // of a hotel's window with nobody behind it
-    Occupancy occupancy_of(const Recycler& r) const {
+    Occupancy occupancy_of(const Machine& r) const {
         for (const Occupancy& o : occupied)
             if (o.x == r.x && o.y == r.y) return o;
         return {};
     }
-    HoloPose show_of(const Recycler& r) const {
+    HoloPose show_of(const Machine& r) const {
         for (const HoloPose& p : shows)
             if (p.x == r.x && p.y == r.y) return p;
         return {};
@@ -165,7 +165,7 @@ struct StationScene::Parts {
             if (p.x == piece.x && p.y == piece.y) return &p;
         return nullptr;
     }
-    RecyclerPose pose_of(const Recycler& r) const {
+    RecyclerPose pose_of(const Machine& r) const {
         for (const RecyclerPose& p : poses)
             if (p.x == r.x && p.y == r.y) return p;
         return {};

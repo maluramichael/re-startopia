@@ -154,14 +154,6 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
                                model.meshes.end());
         pictures(model, parts_->data + folder, parts_->actor_pictures[i]);
     }
-    parts_->recycler = load_ssm(read_file(parts_->data + "Recycler/recycler.SSM"));
-    for (const Mesh& mesh : parts_->recycler.meshes) {
-        std::vector<const Image*>& own = parts_->recycler_pictures.emplace_back();
-        for (const Submesh& s : mesh.submeshes)
-            own.push_back(s.texture.empty()
-                              ? nullptr
-                              : &load_texture(parts_->textures, parts_->data, parts_->data + "Recycler/", s.texture));
-    }
     const auto room_parts = [&](Model& model, const std::string& folder, const std::string& file,
                                 std::vector<std::vector<const Image*>>& out) {
         model = load_ssm(read_file(parts_->data + folder + file));
@@ -173,6 +165,7 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
                                   : &load_texture(parts_->textures, parts_->data, parts_->data + folder, s.texture));
         }
     };
+    room_parts(parts_->recycler, "Recycler/", "recycler.SSM", parts_->recycler_pictures);
     for (size_t i = 0; i < parts_->hotel.size(); ++i)
         room_parts(parts_->hotel[i], "Hotels/", std::to_string(i + 1) + "star.SSM", parts_->hotel_pictures[i]);
     room_parts(parts_->lavotron, "refresh/", "refresh.SSM", parts_->lavotron_pictures);
@@ -216,14 +209,7 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
         if (parts_->disco.meshes[m].name == "droidhed") parts_->light_body = m;
         if (parts_->disco.meshes[m].name == "droidlite") parts_->light_block = m;
     }
-    parts_->cargo = load_ssm(read_file(parts_->data + "Cargo/cargo.SSM"));
-    for (const Mesh& mesh : parts_->cargo.meshes) {
-        std::vector<const Image*>& own = parts_->cargo_pictures.emplace_back();
-        for (const Submesh& s : mesh.submeshes)
-            own.push_back(s.texture.empty()
-                              ? nullptr
-                              : &load_texture(parts_->textures, parts_->data, parts_->data + "Cargo/", s.texture));
-    }
+    room_parts(parts_->cargo, "Cargo/", "cargo.SSM", parts_->cargo_pictures);
     room_parts(parts_->trees, "vegetation/", "trees.SSM", parts_->tree_pictures);
     room_parts(parts_->weeds, "vegetation/", "weeds.SSM", parts_->weed_pictures);
     for (int i = 0; i < 7; ++i)
@@ -232,14 +218,7 @@ StationScene::StationScene(const std::string& game_dir, const MissionStart& star
     parts_->sickle = &load_texture(parts_->textures, parts_->data, parts_->data + "Interface/", "32harvest.tga");
     parts_->shadow = load_texture(parts_->textures, parts_->data, parts_->data, "shadowtree.tga");
     make_shadow(parts_->shadow);
-    parts_->prison = load_ssm(read_file(parts_->data + kPrisonFolder + kPrisonFile));
-    for (const Mesh& mesh : parts_->prison.meshes) {
-        std::vector<const Image*>& own = parts_->prison_pictures.emplace_back();
-        for (const Submesh& s : mesh.submeshes)
-            own.push_back(s.texture.empty()
-                              ? nullptr
-                              : &load_texture(parts_->textures, parts_->data, parts_->data + kPrisonFolder, s.texture));
-    }
+    room_parts(parts_->prison, kPrisonFolder, kPrisonFile, parts_->prison_pictures);
     for (const Mesh& mesh : load_ssm(read_file(parts_->data + "sickbay/sickbay double.SSM")).meshes) {
         if (mesh.name != "medterminal") continue;
         parts_->droid = mesh;
@@ -629,7 +608,7 @@ struct StationScene::Placing {
     }
 
     // The finished rooms of that type with parts that move in the picture, nullptr: it has none.
-    std::vector<Parts::Recycler>* animated(const std::string& type) {
+    std::vector<Parts::Machine>* animated(const std::string& type) {
         if (type == "recycler") return &parts.recyclers;
         if (type == "cargo_bay") return &parts.holds;
         if (type == "temple") return &parts.temples;
@@ -645,7 +624,7 @@ struct StationScene::Placing {
     Transform rigid_room(const RoomPlacement& room, const Footprint& f, bool built) {
         const auto [at, pit] = build_rigid(scene, data, room);
         if (built && pit) cover(room, f);
-        if (std::vector<Parts::Recycler>* const list = built ? animated(room.type) : nullptr)
+        if (std::vector<Parts::Machine>* const list = built ? animated(room.type) : nullptr)
             list->push_back({room.x, room.y, static_cast<int>(parts.things.size()), at});
         for (const StoredCrate& stored : room.cargo) {
             if (stored.waiting) continue;  // the droid has it, or has yet to fetch it
@@ -1008,7 +987,7 @@ struct StationScene::Posing {
             emit(m.mesh, m.pictures, m.at, &joints, parts.lamps, posed);
             own(first, m.thing);
         }
-        for (const Parts::Recycler& r : parts.recyclers)
+        for (const Parts::Machine& r : parts.recyclers)
             for (const RecyclerPart& piece : recycler_parts(r.at, parts.pose_of(r)))
                 for (size_t m = 0; m < parts.recycler.meshes.size(); ++m) {
                     const Mesh& mesh = parts.recycler.meshes[m];
@@ -1019,7 +998,7 @@ struct StationScene::Posing {
     // A stone hangs that high over its place while it comes down or goes again, and a new temple's altar and crystal
     // come down from the sky (the exe, 0x610F00).
     void temples() {
-        for (const Parts::Recycler& r : parts.temples)
+        for (const Parts::Machine& r : parts.temples)
             for (size_t m = 0; m < parts.temple.meshes.size(); ++m) {
                 const std::string& name = parts.temple.meshes[m].name;
                 if (name == "alter" || name == "crystal") {
@@ -1044,12 +1023,12 @@ struct StationScene::Posing {
             const auto [low, high] = mesh_box(parts.hotel[stars], "door1");
             // The axis of the shell lies 125.5 behind its front (0x625C9B).
             const Vec3 pivot{(low.x + high.x) / 2, stars == 0 ? (low.y + high.y) / 2 : high.y - 125.5f, 0};
-            for (const Parts::Recycler& r : parts.hotels[stars]) hotel(stars, r, high - low, pivot);
+            for (const Parts::Machine& r : parts.hotels[stars]) hotel(stars, r, high - low, pivot);
         }
     }
 
     // size: of the door.
-    void hotel(size_t stars, const Parts::Recycler& r, const Vec3& size, const Vec3& pivot) {
+    void hotel(size_t stars, const Parts::Machine& r, const Vec3& size, const Vec3& pivot) {
         const Model& model = parts.hotel[stars];
         const Occupancy now = parts.occupancy_of(r);
         for (size_t m = 0; m < model.meshes.size(); ++m) {
@@ -1085,7 +1064,7 @@ struct StationScene::Posing {
 
     // The two shutters slide apart along the window, the stars stand behind them (the exe, 0x612450).
     void galleries() {
-        for (const Parts::Recycler& r : parts.galleries) {
+        for (const Parts::Machine& r : parts.galleries) {
             const float slid = parts.occupancy_of(r).door;
             for (size_t m = 0; m < parts.gallery.meshes.size(); ++m) {
                 const std::string& name = parts.gallery.meshes[m].name;
@@ -1103,7 +1082,7 @@ struct StationScene::Posing {
     }
 
     // The exe, 0x6196D0: the inner side of the windows goes before what is seen through them, the outer one after it.
-    void holo_part(const Parts::Recycler& r, const char* name, float sunk) {
+    void holo_part(const Parts::Machine& r, const char* name, float sunk) {
         Transform at = r.at;
         at.offset.z += sunk;
         for (size_t m = 0; m < parts.holo.meshes.size(); ++m)
@@ -1111,7 +1090,7 @@ struct StationScene::Posing {
     }
 
     void holosuites() {
-        for (const Parts::Recycler& r : parts.holosuites) {
+        for (const Parts::Machine& r : parts.holosuites) {
             // assumption: the door sinks into the floor, by its height; the exe only says how far it goes.
             constexpr float kDoorHeight = 286;
             holo_part(r, "door", parts.show_of(r).door * kDoorHeight);
@@ -1120,7 +1099,7 @@ struct StationScene::Posing {
     }
 
     void orophuxes() {
-        for (const Parts::Recycler& r : parts.orophuxes)
+        for (const Parts::Machine& r : parts.orophuxes)
             for (const OrophuxPose& creature : parts.creatures) {
                 if (creature.x != r.x || creature.y != r.y) continue;
                 const size_t first = posed.size();
@@ -1130,7 +1109,7 @@ struct StationScene::Posing {
     }
 
     void casinos() {
-        for (const Parts::Recycler& r : parts.casinos) {
+        for (const Parts::Machine& r : parts.casinos) {
             CasinoPose wheel;  // without news it stands still and dark
             for (const CasinoPose& pose : parts.wheels)
                 if (pose.x == r.x && pose.y == r.y) wheel = pose;
@@ -1145,7 +1124,7 @@ struct StationScene::Posing {
 
     // The exe, 0x627073.
     void lavotrons() {
-        for (const Parts::Recycler& r : parts.lavotrons) {
+        for (const Parts::Machine& r : parts.lavotrons) {
             const char* const lamp = parts.occupancy_of(r).lit ? "refresh engaged" : "refresh vacant";
             for (size_t m = 0; m < parts.lavotron.meshes.size(); ++m)
                 if (parts.lavotron.meshes[m].name == lamp)
@@ -1161,7 +1140,7 @@ struct StationScene::Posing {
     }
 
     void holds() {
-        for (const Parts::Recycler& hold : parts.holds) {
+        for (const Parts::Machine& hold : parts.holds) {
             const auto news = std::find_if(parts.sorting.begin(), parts.sorting.end(),
                                            [&](const HoldPose& p) { return p.x == hold.x && p.y == hold.y; });
             // Without news the droid sits where it was built, behind its shut barrier.
@@ -1474,7 +1453,7 @@ struct StationScene::Posing {
     void room_effects(const std::vector<Figure>& all, std::vector<Triangle>& out) const {
         Effects& effects = *parts.effects;
         effects.add(camera, seconds, out);
-        for (const Parts::Recycler& r : parts.recyclers) {
+        for (const Parts::Machine& r : parts.recyclers) {
             const RecyclerPose pose = parts.pose_of(r);
             const std::array<Vec3, 2> now = muzzle(recycler_arm(r.at, pose.angles)[3].at);
             effects.flame(camera, now[0], now[1], pose.glow, seconds * World::kRoundsPerSecond, out);
@@ -1504,7 +1483,7 @@ struct StationScene::Posing {
         for (const AnalyserPose& a : parts.analysers) effects.analyser(camera, a, out);
         for (const DiscoPose& disco : parts.discos) disco_lamps(effects, camera, disco, out);
         // The dome's middle lies half a cell behind that of the room.
-        for (const Parts::Recycler& r : parts.holosuites)
+        for (const Parts::Machine& r : parts.holosuites)
             effects.holosuite(camera, parts.show_of(r), r.at.apply({0, -128, 0}), out);
     }
 
@@ -1602,7 +1581,7 @@ std::vector<Triangle> StationScene::view(const Camera& camera, double seconds, b
             for (const WorldTriangle& t : light.triangles) add(t);
     posing.room_effects(figures, out);
     const size_t outside = posing.posed.size();
-    for (const Parts::Recycler& r : parts_->holosuites) posing.holo_part(r, "windowouter", 0);
+    for (const Parts::Machine& r : parts_->holosuites) posing.holo_part(r, "windowouter", 0);
     for (size_t i = outside; i < posing.posed.size(); ++i) add(posing.posed[i]);
     posing.event_effects(opening, prices, out);
     return out;
