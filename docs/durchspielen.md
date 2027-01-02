@@ -15,7 +15,7 @@ Fan-Engines, Abschnitt 30), mit `-station <Ordner>` die Mission 2 bis 7 von ihre
 | `-showcase-sound` | mit Ton, dann fest 1x; Meldungen bleiben stehen, bis die Sprache zu Ende ist |
 | `-showcase-hold` | Fenster am Ende offen lassen, sonst endet das Programm zehn Sekunden nach dem Sieg |
 | `-showcase-nomusic` | ohne Musik (Menüs, Missionen, Abspann, keine Filme), Effekte und Sprache bleiben; für Videos |
-| `-showcase-record <datei.mp4>` | Video des Laufs: unsichtbar, 1920x1080, 24 Bilder je Sekunde, mit Ton, braucht `ffmpeg` im PATH und Direct3D 9 |
+| `-showcase-record <datei.mp4>` | Video des Laufs: unsichtbar, 1920x1080, 24 Bilder je Sekunde, mit Ton, braucht `ffmpeg` im PATH und eine Grafikkarte |
 
 `-showcase` und `-showcase-record` lesen und schreiben keine `startopia.ini`. Im Video bleiben Meldungen bei 1x ebenso
 stehen, bis die Sprache zu Ende ist; der Lauf zur Mission 1 wird dadurch länger (rund 15 statt 11 Spielminuten) und

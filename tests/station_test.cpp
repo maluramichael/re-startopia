@@ -50,24 +50,19 @@ void script(const std::string& path, const char* text) {
     std::ofstream(path, std::ios::binary) << text;
 }
 
-// Direct3D 9 draws what the software drew. Edges and texel borders fall differently on a graphics card; the picture as
-// a whole must not.
-void same_on_the_card(const std::vector<Triangle>& triangles, const Image& soft, const char* name) {
-    if (!kHasDirect3d) return;
+// The graphics card draws what the software drew. Edges and texel borders fall differently on a graphics card; the
+// picture as a whole must not.
+void same_on_the_card(const std::vector<Triangle>& triangles, const Image& soft, const std::string& name) {
     Window window("test", kSceneWidth, kSceneHeight, true);
-    std::string why;
-    const auto d3d9 = make_d3d9_renderer(window, &why);
-    if (!d3d9) {
-        check(std::getenv("CI") != nullptr, "Direct3D 9 device (" + why + ")");
-        return;
-    }
+    const auto card = card_renderer(window);
+    if (!card) return;
     window.pump();
     const WindowSize size = window.client_size();
     check(size.w == kSceneWidth && size.h == kSceneHeight, "a window of the scene's size");
     Image drawn;
     Frame frame;
     frame.triangles = triangles;
-    check(d3d9->draw_frame(frame, &drawn), "drawn");
+    check(card->draw_frame(frame, &drawn), "drawn");
     size_t off = 0;
     for (size_t i = 0; i < drawn.px.size() && i < soft.px.size(); ++i)
         for (int shift = 0; shift < 24; shift += 8)
@@ -78,8 +73,8 @@ void same_on_the_card(const std::vector<Triangle>& triangles, const Image& soft,
             }
     const double percent = 100.0 * off / soft.px.size();
     check(drawn.px.size() == soft.px.size() && percent < 3,
-          std::to_string(percent) + " percent of the Direct3D 9 pixels differ from the software picture");
-    keep_shot(name, drawn, std::string("write ") + name);
+          std::to_string(percent) + " percent of the pixels of the graphics card differ from the software picture");
+    keep_shot(name, drawn, "write " + name);
 }
 
 }  // namespace
@@ -320,8 +315,8 @@ RE_TEST_DATA(station_from_the_menu) {
     keep_shot("station-campos", later, "write station-campos");
 
     // Direct3D 9 against software, the same scene and camera.
-    same_on_the_card(scene.view(camera), later, "d3d9-campos");
-    same_on_the_card(scene.view(Camera()), start, "d3d9-start");
+    same_on_the_card(scene.view(camera), later, kCardRenderer + std::string("-campos"));
+    same_on_the_card(scene.view(Camera()), start, kCardRenderer + std::string("-start"));
 }
 
 // The station from outside, about where the original stands after holding "back" and "up" on the bio deck.
@@ -364,7 +359,7 @@ RE_TEST_DATA(station_exterior) {
     check(lit(first, 265, 168, 378, 195, 35, 18, 21), "the window lights of the player's segment");
     check(lit(first, 420, 25, 480, 100, 32, 30, 35), "the window glass lets through like the original's");
     check(lit(first, 560, 190, 635, 245, 15, 2, 4), "the planet stands where the original's does");
-    same_on_the_card(outside.view(camera, kAsPictured), first, "d3d9-exterior");
+    same_on_the_card(outside.view(camera, kAsPictured), first, kCardRenderer + std::string("-exterior"));
     // The far end of the way back (docs/camera.md): the whole station small at the top, in the original's colours.
     camera.position.y = camera.max_y;
     Image far_end(kSceneWidth, kSceneHeight);
@@ -1352,7 +1347,7 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
             draw_scene(view, soft);
             return soft;
         }(),
-        "rooms_built_d3d9");
+        std::string("rooms_built_") + kCardRenderer);
 
     // The script turns the arrivals on with the lavotron's plan: a salt hog comes through the port, is hired with two
     // clicks and lives in the rooms that were just built.

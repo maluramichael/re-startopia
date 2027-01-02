@@ -44,7 +44,7 @@ Pointer middle(const re::ViewRect& r) {
     return {r.x + r.w / 2, r.y + r.h / 2};
 }
 
-// The frame in a window of that size, drawn by Direct3D 9 as the program does, in software where there is none.
+// The frame in a window of that size, drawn by the graphics card as the program does, in software where there is none.
 Image drawn(Renderer* renderer, const Frame& frame, const Size& size) {
     Image out;
     if (renderer && renderer->draw_frame(frame, &out)) return out;
@@ -118,13 +118,7 @@ RE_TEST(display_performance_overlay) {
 #endif
     std::vector<std::unique_ptr<Renderer>> renderers;
     renderers.push_back(make_gdi_renderer(window));
-    if (kHasDirect3d) {
-        std::string why;
-        if (auto d3d9 = make_d3d9_renderer(window, &why))
-            renderers.push_back(std::move(d3d9));
-        else
-            check(std::getenv("CI") != nullptr, "Direct3D 9 device (" + why + ")");
-    }
+    if (auto card = card_renderer(window)) renderers.push_back(std::move(card));
     window.pump();
     Image white(1, 1);
     white.px[0] = 0xFFFFFFFFu;
@@ -346,12 +340,8 @@ RE_TEST(display_mouse_capture) {
 // The card draws a frame with layers as the software does, at a size beside 640x480.
 RE_TEST(display_d3d9_layers) {
     Window window("test", 1280, 720, true);
-    std::string why;
-    const auto d3d9 = make_d3d9_renderer(window, &why);
-    if (!d3d9) {
-        check(std::getenv("CI") != nullptr, "Direct3D 9 device (" + why + ")");
-        return;
-    }
+    const auto d3d9 = card_renderer(window);
+    if (!d3d9) return;
     window.pump();
     Image picture(20, 10), clear(2, 2);
     for (int y = 0; y < picture.h; ++y)
@@ -395,14 +385,13 @@ RE_TEST_DATA(display_resolutions) {
         if (size.h != 1080 && !shots_folder()) continue;
         const std::string at = name_of(size);
         Window window("test", size.w, size.h, true);
-        std::string why;
-        const auto d3d9 = make_d3d9_renderer(window, &why);
+        const auto card = card_renderer(window);
         window.pump();
         const int side = (size.w - size.h * 4 / 3) / 2;  // beside the middle 4:3
 
         const Layout menu = make_layout(size.w, size.h, 0, true, true);
         front.move(menu.scene_x(size.w / 3), menu.scene_y(size.h * 3 / 4));
-        const Image main_menu = drawn(d3d9.get(), front.frame(menu), size);
+        const Image main_menu = drawn(card.get(), front.frame(menu), size);
         write(main_menu, "menu-" + at);
         if (side > 0) check(black(main_menu, 0, side) < 0.2, at + ": the nebula fills the sides");
 
@@ -423,7 +412,7 @@ RE_TEST_DATA(display_resolutions) {
         station.press();
         check(station.hand.unpacking(), at + ": Unpack under the mouse");
         station.point(size.w * 3 / 5, size.h * 3 / 5);
-        const Image game = drawn(d3d9.get(), station.view(1, true), size);
+        const Image game = drawn(card.get(), station.view(1, true), size);
         write(game, "station-" + at);
         if (side > 0)
             check(black(game, 0, side) < 0.5 && black(game, size.w - side, size.w) < 0.5,
@@ -432,7 +421,7 @@ RE_TEST_DATA(display_resolutions) {
         station.escape();
         front.pause(false, false);
         front.move(menu.scene_x(size.w / 2), menu.scene_y(size.h / 2));
-        write(drawn(d3d9.get(), front.frame(menu), size), "pause-" + at);
+        write(drawn(card.get(), front.frame(menu), size), "pause-" + at);
         front.return_to_main();
         station.escape();
         station.cancel();

@@ -67,7 +67,7 @@ The manual is the `Manual.pdf` of the installation, opened in the system's own p
 
 ## Performance display
 
-Frames per second and frame time (anvil `re/perf.h`), off by default, `performance_display=small|detailed` or Ctrl+F11; there is no network game, so no latency. The renderer counts every picture it shows and lays the display over it: Direct3D 9 after the shot is read back, the software renderer after the shot is copied. Shots, videos and comparison pictures never have it, and `performance_allowed` keeps it off in hidden runs and under the autopilot. While it is on, menus that stand still are drawn all the time too.
+Frames per second and frame time (anvil `re/perf.h`), off by default, `performance_display=small|detailed` or Ctrl+F11; there is no network game, so no latency. The renderer counts every picture it shows and lays the display over it: Direct3D 9 and OpenGL after the shot is read back, the software renderer after the shot is copied. Shots, videos and comparison pictures never have it, and `performance_allowed` keeps it off in hidden runs and under the autopilot. While it is on, menus that stand still are drawn all the time too.
 
 ## The menu behind F10
 

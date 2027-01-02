@@ -1,0 +1,3 @@
+# Leaks of the system libraries, for LSAN_OPTIONS=suppressions=... Nothing of our own belongs here.
+# SDL loads the OpenGL driver for every window with a context, and the driver keeps a little of each load.
+leak:libSDL2

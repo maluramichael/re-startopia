@@ -1,4 +1,4 @@
-// What the tests need of the system: a folder for their files, and whether Direct3D 9 is there to compare.
+// What the tests need of the system: a folder for their files, and the graphics card to compare with.
 #pragma once
 #ifdef _WIN32
 #include <windows.h>
@@ -7,20 +7,33 @@
 #include <unistd.h>
 #endif
 
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <string>
 
 #include <re/test.h>
 
 #include "gfx/image.h"
+#include "gfx/renderer.h"
 #include "platform/window.h"
 
-#ifdef _WIN32
-constexpr bool kHasDirect3d = true;
+// The renderer on the graphics card. nullptr: there is none here and nothing to compare. That is an error where every
+// machine has one, and everywhere when OpenGL is there and the renderer still does not start.
+inline std::unique_ptr<startopia::Renderer> card_renderer(startopia::Window& window) {
+    std::string why;
+    auto card = startopia::make_card_renderer(window, &why);
+    if (card) return card;
+#if defined(_WIN32) || defined(__APPLE__)
+    const bool excused = std::getenv("CI") != nullptr;  // build servers have no graphics card
 #else
-constexpr bool kHasDirect3d = false;
+    const bool excused = window.open_gl(nullptr) == nullptr;
 #endif
+    re::test::check(excused, std::string("renderer ") + startopia::kCardRenderer + " (" + why + ")");
+    std::printf("not compared with the graphics card: %s\n", why.c_str());
+    return nullptr;
+}
 
 // With the separator. The test frame gives every test program its own.
 inline std::string temp_folder() {

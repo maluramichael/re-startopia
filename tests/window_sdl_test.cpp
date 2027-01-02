@@ -3,6 +3,7 @@
 #include <SDL.h>
 
 #include <chrono>
+#include <cstdio>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -47,7 +48,7 @@ SDL_Event wheel(int notches) {
 
 // While it lives, SDL has no screen: a window outside background mode would show on the desktop.
 struct DummyScreen {
-    DummyScreen() { SDL_setenv("SDL_VIDEODRIVER", "dummy", 1); }
+    explicit DummyScreen(const char* driver = "dummy") { SDL_setenv("SDL_VIDEODRIVER", driver, 1); }
     ~DummyScreen() { SDL_setenv("SDL_VIDEODRIVER", "", 1); }
     DummyScreen(const DummyScreen&) = delete;
     DummyScreen& operator=(const DummyScreen&) = delete;
@@ -127,6 +128,26 @@ RE_TEST(sdl_window_input) {
         check(paints > 0, "painted");
         check(changes == 1 && window.mode() == WindowMode::kBorderless, "Alt+Enter");
     }
+}
+
+// Where the screen has no OpenGL, or the renderer on it did not start, the same window shows pictures.
+RE_TEST(sdl_window_shows_pictures_without_opengl) {
+#ifdef __APPLE__
+    const DummyScreen screen;
+#else
+    const DummyScreen screen("offscreen");  // has OpenGL where the driver is there
+#endif
+    Window window("test", 640, 480, false);
+    window.set_mode(WindowMode::kBorderless, 0, 0);
+    const WindowSize size = window.client_size();
+    std::printf("OpenGL in the window: %s\n", window.open_gl(nullptr) ? "yes" : "no");
+    Image shot;
+    check(make_gdi_renderer(window)->draw(Image(4, 4), {0, 0, 4, 4}, &shot), "a picture is shown");
+    std::string why;
+    check(!window.open_gl(&why) && !why.empty(), "no OpenGL from then on: " + why);
+    check(window.client_size().w == size.w && window.client_size().h == size.h, "as large as before");
+    const Window pictures("test", 640, 480, false, nullptr, Shown::kPictures);
+    check(pictures.client_size().w == 640, "opened for pictures");
 }
 
 RE_TEST(sdl_window_throws_on) {

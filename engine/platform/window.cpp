@@ -60,7 +60,7 @@ std::vector<std::pair<int, int>> display_sizes(bool) {
     return out;
 }
 
-Window::Window(const char* title, int client_width, int client_height, bool background, const Tile* quiet)
+Window::Window(const char* title, int client_width, int client_height, bool background, const Tile* quiet, Shown)
     : background_(background), width_(client_width), height_(client_height) {
     set_dpi_aware();
     HINSTANCE inst = GetModuleHandleA(nullptr);

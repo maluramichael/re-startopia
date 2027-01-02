@@ -119,11 +119,11 @@ void Launcher::declare() {
                             .with_choices({{"auto", "Automatic"}, {"gdi", "Software (GDI)"}})
                             .with_default("auto")
                             .as_switch("-renderer");
+    // The game ends with an error when it is asked for the one of another system.
 #ifdef _WIN32
-    // Elsewhere the game ends with an error when it is asked for.
     renderer.choices.push_back({"d3d9", "Direct3D 9"});
 #else
-    (void)renderer;
+    renderer.choices.push_back({"gl", "OpenGL"});
 #endif
 
     add_performance_display(model, "picture", "game", "");

@@ -117,8 +117,8 @@ Options parse(int argc, const char* const* argv) {
         else
             throw std::runtime_error("unknown argument " + a);
     }
-    if (o.renderer != "auto" && o.renderer != "d3d9" && o.renderer != "gdi")
-        throw std::runtime_error("-renderer takes d3d9, gdi or auto");
+    if (o.renderer != "auto" && o.renderer != "d3d9" && o.renderer != "gl" && o.renderer != "gdi")
+        throw std::runtime_error("-renderer takes d3d9, gl, gdi or auto");
     o.autopilot = o.autopilot || o.showcase || !o.record.empty();
     if (!o.record.empty()) o.showcase = false;  // the video has no window to watch
     if (o.showcase && o.showcase_sound) o.speed = 1;

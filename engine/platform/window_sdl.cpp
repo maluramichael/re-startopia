@@ -1,10 +1,13 @@
-// The window on macOS: anvil's SDL window shows the picture and switches the full screen, the events it does not pass
-// on (letters, wheel, middle button) are read here. SDL counts in points, everything else in here in pixels.
+// The window on macOS and Linux: anvil's SDL window shows the picture or has the OpenGL context, and switches the full
+// screen. The events it does not pass on (letters, wheel, middle button) are read here. SDL counts in points,
+// everything else in here in pixels.
 #include <SDL.h>
 
 #include <algorithm>
 #include <chrono>
 #include <mutex>
+#include <stdexcept>
+#include <string>
 #include <thread>
 #include <utility>
 
@@ -84,19 +87,47 @@ std::vector<char> letters_of(const char* utf8) {
     return out;
 }
 
+// anvil's own background mode stays off: in ours there is no window. Its name must not be a variable that is set.
+constexpr const char* kNoBackground = "STARTOPIA_NO_WINDOW";
+
 struct Window::Sdl {
-    // anvil's own background mode stays off: in ours there is no window. Its name must not be a variable that is set.
-    Sdl(const char* title, int width, int height)
-        : window(title, width, height, nullptr, "STARTOPIA_NO_WINDOW"),
-          handle(static_cast<SDL_Window*>(window.native_handle())) {
-        window.set_escape_closes(false);
-        window.set_presentation(false, false);  // pictures come in the size of the client area
+    // width and height in points.
+    Sdl(const char* name, int width, int height, Shown shown) : title(name), points{width, height} {
+        if (shown == Shown::kCard) {
+            try {
+                open(std::make_unique<re::sdl::Window>(title, width, height, re::sdl::GlConfig{}, nullptr,
+                                                       kNoBackground));
+            } catch (const std::runtime_error& e) {
+                no_gl = e.what();
+            }
+        }
+        if (!window) open_for_pictures();
         SDL_AddEventWatch(&Sdl::watch, this);
         SDL_StartTextInput();
     }
     ~Sdl() { SDL_DelEventWatch(&Sdl::watch, this); }
     Sdl(const Sdl&) = delete;
     Sdl& operator=(const Sdl&) = delete;
+
+    void open(std::unique_ptr<re::sdl::Window> opened) {
+        window = std::move(opened);
+        handle = static_cast<SDL_Window*>(window->native_handle());
+        window->set_escape_closes(false);
+        window->set_presentation(false, false);  // pictures come in the size of the client area
+        window->set_cursor_hidden(cursor_hidden);
+    }
+    // In place of the one with OpenGL, if there is one.
+    void open_for_pictures() {
+        const re::WindowMode mode = window ? window->mode() : re::WindowMode::Windowed;
+        if (no_gl.empty()) no_gl = "the window was opened for pictures";
+        window.reset();  // first: two windows would be seen
+        open(std::make_unique<re::sdl::Window>(title, points.w, points.h, nullptr, kNoBackground));
+        if (mode != re::WindowMode::Windowed) window->set_mode(mode);
+    }
+    void hide_cursor(bool hidden) {
+        cursor_hidden = hidden;
+        window->set_cursor_hidden(hidden);
+    }
 
     static int SDLCALL watch(void* self, SDL_Event* event) {
         auto* sdl = static_cast<Sdl*>(self);
@@ -110,14 +141,18 @@ struct Window::Sdl {
     }
 
     double scale() const {
-        int points = 0;
-        SDL_GetWindowSize(handle, &points, nullptr);
-        return points > 0 ? static_cast<double>(window.width()) / points : 1;
+        int wide = 0;
+        SDL_GetWindowSize(handle, &wide, nullptr);
+        return wide > 0 ? static_cast<double>(window->width()) / wide : 1;
     }
 
     Video video;
-    re::sdl::Window window;
-    SDL_Window* handle;
+    std::string title;
+    WindowSize points;  // as first opened
+    std::string no_gl;  // why the window has no OpenGL, empty: it has
+    bool cursor_hidden = false;
+    std::unique_ptr<re::sdl::Window> window;
+    SDL_Window* handle = nullptr;
     std::mutex mutex;               // SDL reports devices from threads of its own
     std::vector<SDL_Event> events;  // since the last pump, in order
     float wheel = 0;                // parts of a notch not yet reported
@@ -152,15 +187,32 @@ std::vector<std::pair<int, int>> display_sizes(bool background) {
 }
 
 // SDL gives a new window the focus; a tile's place and size are not applied here.
-Window::Window(const char* title, int client_width, int client_height, bool background, const Tile*)
+Window::Window(const char* title, int client_width, int client_height, bool background, const Tile*, Shown shown)
     : width_(client_width), height_(client_height) {
     if (background) return;
     SDL_SetHint(SDL_HINT_RENDER_VSYNC, "1");
     const int pixels = pixels_per_point();
-    sdl_ = std::make_unique<Sdl>(title, client_width / pixels, client_height / pixels);
+    sdl_ = std::make_unique<Sdl>(title, client_width / pixels, client_height / pixels, shown);
 }
 
 Window::~Window() = default;
+
+re::sdl::Window* Window::open_gl(std::string* why) {
+    if (sdl_) {
+        if (sdl_->no_gl.empty()) return sdl_->window.get();
+        if (why) *why = sdl_->no_gl;
+        return nullptr;
+    }
+    if (hidden_) return hidden_.get();
+    try {
+        re::sdl::GlConfig config;
+        config.background = true;
+        hidden_ = std::make_unique<re::sdl::Window>("startopia", 64, 64, config);  // the frame has a size of its own
+    } catch (const std::runtime_error& e) {
+        if (why) *why = e.what();
+    }
+    return hidden_.get();
+}
 
 void Window::close() {
     open_ = false;
@@ -169,12 +221,13 @@ void Window::close() {
 WindowSize Window::client_size() const {
     if (!sdl_) return {width_, height_};
     if (SDL_GetWindowFlags(sdl_->handle) & SDL_WINDOW_MINIMIZED) return {};
-    return {sdl_->window.width(), sdl_->window.height()};
+    return {sdl_->window->width(), sdl_->window->height()};
 }
 
 void Window::show(const Image& picture) {
     if (!sdl_) return;
-    sdl_->window.present(picture.px.data(), picture.w, picture.h);
+    if (sdl_->no_gl.empty()) sdl_->open_for_pictures();
+    sdl_->window->present(picture.px.data(), picture.w, picture.h);
 }
 
 void Window::redraw() {
@@ -249,7 +302,7 @@ void Window::set_mode(WindowMode mode, int width, int height) {
     }
     mode_ = mode;
     // There is no change of the display mode: full screen is borderless.
-    sdl_->window.set_mode(mode == WindowMode::kWindowed ? re::WindowMode::Windowed : re::WindowMode::Borderless);
+    sdl_->window->set_mode(mode == WindowMode::kWindowed ? re::WindowMode::Windowed : re::WindowMode::Borderless);
     if (mode == WindowMode::kWindowed && width > 0 && height > 0) {
         const double scale = sdl_->scale();
         SDL_SetWindowSize(sdl_->handle, static_cast<int>(width / scale), static_cast<int>(height / scale));
@@ -258,15 +311,15 @@ void Window::set_mode(WindowMode mode, int width, int height) {
 }
 
 void Window::confine(bool wanted) {
-    if (sdl_) sdl_->window.set_mouse_confined(wanted);
+    if (sdl_) sdl_->window->set_mouse_confined(wanted);
 }
 
 void Window::handle_events() {
     if (!sdl_) return;
-    if (!sdl_->window.pump_messages()) open_ = false;
+    if (!sdl_->window->pump_messages()) open_ = false;
     const std::vector<SDL_Event> events = sdl_->take_events();
-    if (sdl_->window.take_mode_changed()) {
-        mode_ = sdl_->window.mode() == re::WindowMode::Windowed ? WindowMode::kWindowed : full_;
+    if (sdl_->window->take_mode_changed()) {
+        mode_ = sdl_->window->mode() == re::WindowMode::Windowed ? WindowMode::kWindowed : full_;
         dirty_ = true;
         if (changed_) changed_();
     }
@@ -334,7 +387,7 @@ bool Window::is_open() const {
 
 void Window::pump(std::function<void(const Input&)> input) {
     input_ = std::move(input);
-    if (sdl_ && input_) sdl_->window.set_cursor_hidden(true);
+    if (sdl_ && input_) sdl_->hide_cursor(true);
     handle_events();
     input_ = nullptr;
 }
@@ -343,7 +396,7 @@ void Window::run(std::function<void()> paint, std::function<void(const Input&)> 
     paint_ = std::move(paint);
     input_ = std::move(input);
     idle_ = std::move(idle);
-    if (sdl_) sdl_->window.set_cursor_hidden(input_ != nullptr);  // the game draws its own
+    if (sdl_) sdl_->hide_cursor(input_ != nullptr);  // the game draws its own
     dirty_ = true;
     while (open_) {
         handle_events();

@@ -224,8 +224,10 @@ RE_TEST(launcher_keeps_the_ini) {
     check(odd.value("resolution") == "1234x555", "a size that is no display mode is kept");
     Rig half("width=800\r\nheight=0\r\n");
     check(half.value("resolution") == "0x0", "half a size is the automatic one");
-    Rig renderer("renderer=d3d9\r\n");
-    check(renderer.value("renderer") == (kHasDirect3d ? "d3d9" : "auto"), "Direct3D 9 only where Windows has it");
+    for (const std::string card : {"d3d9", "gl"}) {
+        Rig renderer("renderer=" + card + "\r\n");
+        check(renderer.value("renderer") == (card == kCardRenderer ? card : "auto"), card + " only where it is built");
+    }
 }
 
 RE_TEST(launcher_refuses_what_the_engine_would_not_take) {

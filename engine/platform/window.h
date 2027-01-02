@@ -10,11 +10,18 @@
 #include <exception>
 #include <functional>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 
 #include "gfx/image.h"
 #include "platform/settings.h"
+
+#ifndef _WIN32
+namespace re::sdl {
+class Window;
+}
+#endif
 
 namespace startopia {
 
@@ -56,6 +63,10 @@ struct Tile {
     int x = 0, y = 0, w = 0, h = 0;
 };
 
+// What a window is opened for. SDL needs to know it before: one with OpenGL (kCard) cannot show pictures, and the other
+// way round. On Windows every window does both.
+enum class Shown { kCard, kPictures };
+
 // The pointer is held in the window only while all of this is so.
 inline bool mouse_capture_wanted(bool wanted, bool armed, bool foreground, bool minimized, bool background) {
     return wanted && armed && foreground && !minimized && !background;
@@ -79,17 +90,22 @@ std::vector<char> letters_of(const char* utf8);
 class Window {
 public:
     // quiet: shown there without taking the focus.
-    Window(const char* title, int client_width, int client_height, bool background, const Tile* quiet = nullptr);
+    Window(const char* title, int client_width, int client_height, bool background, const Tile* quiet = nullptr,
+           Shown shown = Shown::kCard);
     ~Window();
     Window(const Window&) = delete;
     Window& operator=(const Window&) = delete;
 
 #ifdef _WIN32
     HWND hwnd() const { return hwnd_; }
+#else
+    // The window with its OpenGL context, in background mode a hidden one that the first call opens. nullptr and the
+    // reason in why: it has none.
+    re::sdl::Window* open_gl(std::string* why);
 #endif
     // The client area; 0 x 0 while minimised.
     WindowSize client_size() const;
-    // Shows a picture of the client area's size.
+    // Shows a picture of the client area's size. A window of SDL that has OpenGL is opened anew without it.
     void show(const Image& picture);
     // paint runs again: soon, or before this returns.
     void redraw();
@@ -150,7 +166,8 @@ private:
 #else
     struct Sdl;
     void handle_events();
-    std::unique_ptr<Sdl> sdl_;  // none in background mode
+    std::unique_ptr<Sdl> sdl_;                 // none in background mode
+    std::unique_ptr<re::sdl::Window> hidden_;  // background mode: for its OpenGL context, never seen
     bool open_ = true, dirty_ = true;
     WindowSize before_;  // the window while it is not windowed, in background mode
 #endif

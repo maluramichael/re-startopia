@@ -47,7 +47,7 @@ std::vector<const char*> renderer_choices() {
 #ifdef _WIN32
     return {"auto", "d3d9", "gdi"};
 #else
-    return {"auto", "gdi"};
+    return {"auto", "gl", "gdi"};
 #endif
 }
 
@@ -81,6 +81,7 @@ InternalMenu::InternalMenu(const std::string& game_dir, Choices choices,
                {"voice_volume", "Voices"},
                {"auto", "Automatic"},
                {"d3d9", "Direct3D 9"},
+               {"gl", "OpenGL"},
                {"gdi", "Software (GDI)"},
                {"mouse_capture", "Keep the mouse in the window"},
                {"menu_key", "Key of this menu"},

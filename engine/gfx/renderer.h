@@ -1,5 +1,5 @@
-// One interface, two implementations: Direct3D 9 (Windows only) and software, shown by the window (GDI, SDL). Both
-// sample nearest at pixel centres, so they produce the same picture.
+// One interface, two implementations on every system: the graphics card (Direct3D 9 on Windows, OpenGL elsewhere) and
+// software, shown by the window (GDI, SDL). Flat pictures are the same in all of them to the pixel.
 #pragma once
 
 #include <memory>
@@ -52,8 +52,14 @@ private:
     virtual Window& window() const = 0;
 };
 
-// nullptr and the reason in why when Direct3D 9 is not usable.
-std::unique_ptr<Renderer> make_d3d9_renderer(Window& window, std::string* why);
+// The renderer on the graphics card, by its name in startopia.ini and for -renderer.
+#ifdef _WIN32
+constexpr const char* kCardRenderer = "d3d9";
+#else
+constexpr const char* kCardRenderer = "gl";
+#endif
+// nullptr and the reason in why when the graphics card is not usable.
+std::unique_ptr<Renderer> make_card_renderer(Window& window, std::string* why);
 // Software, called gdi on Windows.
 std::unique_ptr<Renderer> make_gdi_renderer(Window& window);
 

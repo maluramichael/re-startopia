@@ -1,5 +1,5 @@
 // startopia.exe: the game. Without a texture it starts into the menus, like the original.
-//   startopia [-data <dir>] [-renderer d3d9|gdi|auto] [-language <name>] [-profiles <file>] [-skipintro]
+//   startopia [-data <dir>] [-renderer d3d9|gl|gdi|auto] [-language <name>] [-profiles <file>] [-skipintro]
 //             [-playintro <s>] [-credits <s>]
 //             [-mode window|borderless|fullscreen] [-res <w>x<h>] [-uiscale <n>] [-integer 0|1] [-borders blur|black]
 //             [-background] [-quit] [-shot <file.bmp>] [-station <mission> [-outside] [-pause]]
@@ -27,7 +27,7 @@
 // -showcase is the autopilot to watch: a window that does not take the focus (at -showcase-window, outer pixels),
 // silent without -showcase-sound, a caption with the step, + and - for the speed (not with sound), Esc ends it, and ten
 // seconds after the end it closes unless -showcase-hold. -showcase-record films the same run unseen into an MP4 of
-// 1920x1080 with sound (needs ffmpeg in PATH and Direct3D 9), -showcase-speed skips pictures. Neither touches
+// 1920x1080 with sound (needs ffmpeg in PATH and a graphics card), -showcase-speed skips pictures. Neither touches
 // startopia.ini. Window: startopia.ini beside the exe (platform/settings.h), the switches above go before it,
 // unattended runs do not read it. Alt+Enter and Options of the main menu change it and write it.
 #ifdef _WIN32
@@ -128,20 +128,17 @@ int run(const Options& o) {
     std::map<std::string, std::string> extra = {{"renderer", o.renderer},
                                                 {"skip_intro", kept_line("skip_intro", hidden ? "0" : "1")},
                                                 {"menu_key", kept_line("menu_key", "F10")}};
-    if (o.renderer == "auto") extra["renderer"] = kept_line("renderer", "auto");
-#ifndef _WIN32
-    if (o.renderer == "auto" && extra["renderer"] == "d3d9") {
-        re::log_line("Direct3D 9 is unavailable on this platform, treating startopia.ini renderer=d3d9 as auto");
-        extra["renderer"] = "auto";
-    }
-#endif
+    if (o.renderer == "auto") extra["renderer"] = stored_renderer(kept_line("renderer", "auto"));
 
     step("window");
     set_dpi_aware();
     const WindowSize first =
         settings.window == WindowMode::kWindowed ? windowed_size() : start_window_size(o.background);
     const Tile tile{o.tile[0], o.tile[1], o.tile[2], o.tile[3]};
-    Window window("RE Startopia", first.w, first.h, hidden, o.showcase ? &tile : nullptr);
+    // Only the graphics card draws the station in the video's full size.
+    const std::string asked = filmed ? kCardRenderer : extra["renderer"];
+    Window window("RE Startopia", first.w, first.h, hidden, o.showcase ? &tile : nullptr,
+                  asked == "gdi" ? Shown::kPictures : Shown::kCard);
     if (settings.window != WindowMode::kWindowed) window.set_mode(settings.window, settings.width, settings.height);
     // Unset in every run but a test's: see the F10 menu below.
     const char* const menu_test = std::getenv("STARTOPIA_MENU_TEST");
@@ -153,13 +150,8 @@ int run(const Options& o) {
         perf.set_corner(settings.performance_corner);
     };
     show_performance();
-    // Only the graphics card draws the station in the video's full size.
     step("renderer");
-    const std::string& asked = extra["renderer"];
-    const auto renderer = make_renderer(filmed                              ? "d3d9"
-                                        : asked == "d3d9" || asked == "gdi" ? asked
-                                                                            : o.renderer,
-                                        window);
+    const auto renderer = make_renderer(asked, window);
     re::log_line("renderer %s", renderer->name());
     renderer->set_overlay(&perf);
 

@@ -17,6 +17,7 @@
 #include "platform.h"
 #include "platform/files.h"
 #include "shots.h"
+#include "startup.h"
 #include "station_play.h"
 #include "world/sandbox.h"
 
@@ -29,8 +30,12 @@ RE_TEST(renderer_choices_match_platform) {
 #ifdef _WIN32
     check(choices == std::vector<std::string>{"auto", "d3d9", "gdi"}, "Windows renderer choices in menu order");
 #else
-    check(choices == std::vector<std::string>{"auto", "gdi"}, "renderer choices without Direct3D 9");
+    check(choices == std::vector<std::string>{"auto", "gl", "gdi"}, "renderer choices outside Windows in menu order");
 #endif
+    // What an ini from another system asks for.
+    for (const std::string& choice : choices) check(stored_renderer(choice) == choice, choice + " is kept");
+    for (const std::string card : {"d3d9", "gl"})
+        check(stored_renderer(card) == (card == kCardRenderer ? card : "auto"), card + " only where it is built");
 }
 
 namespace {

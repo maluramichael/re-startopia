@@ -51,12 +51,12 @@ With "Teleporter for testers" on (launcher, page Game) there is one more tab, Te
 | `-autopilot` | plays mission 1 by itself, with `-station` another mission of the campaign; with `-background` hidden and silent in about half a minute, exit code 0 on a win |
 | `-showcase` | the autopilot to watch: a caption with its step, `+` and `-` change the speed, Esc ends it, ten seconds after the win the window closes |
 | `-showcase-window 0,0,960,570`, `-showcase-speed max`, `-showcase-sound`, `-showcase-hold` | its place on the screen, its speed (1 to 128 or `max`), sound (at 1x), keep the window open |
-| `-showcase-record run.mp4` | film the run unseen: 1920x1080 with sound, needs `ffmpeg` in PATH and Direct3D 9 |
+| `-showcase-record run.mp4` | film the run unseen: 1920x1080 with sound, needs `ffmpeg` in PATH and a graphics card |
 | `-showcase-nomusic` | no music in menus, missions and credits, and no films; effects and speech stay |
 | `-mode window\|borderless\|fullscreen`, `-res 2560x1440` | window |
 | `-uiscale 2`, `-integer 0`, `-borders black` | interface scale, fractional scale, borders of the loading screen |
 | `-language German` | another language of your installation, as under Options |
-| `-renderer gdi` | software renderer |
+| `-renderer gdi` | software renderer; `d3d9` (Windows) and `gl` (macOS, Linux) insist on the graphics card, `auto` takes it where it works |
 | `-station 1`, `-outside`, `-pause` | start in the station of a mission (folder number: 1, 2, 3, 11, 12, 5, 6, 7, 8, 9), see it from outside, start paused |
 | `-credits 0` | start with the credits, from this second on |
 | `-shot picture.bmp` | draw one frame without showing a window (with `-autopilot` the last one) |

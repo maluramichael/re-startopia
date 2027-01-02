@@ -355,7 +355,7 @@ private:
 
 }  // namespace
 
-std::unique_ptr<Renderer> make_d3d9_renderer(Window& window, std::string* why) {
+std::unique_ptr<Renderer> make_card_renderer(Window& window, std::string* why) {
     auto renderer = std::make_unique<D3d9Renderer>(window);
     if (!renderer->init(why)) return nullptr;
     return renderer;

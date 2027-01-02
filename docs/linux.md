@@ -24,7 +24,7 @@ The first configuration loads anvil (shared code, fixed tag in `CMakeLists.txt`)
 
 ## Launcher
 
-The launcher of Windows and macOS with the same pages ([manual.md](manual.md#launcher)). Play writes `startopia.ini` beside the programs and starts `startopia` from the same folder. "Browse" opens the folder dialog of `zenity` or `kdialog`; without either, type the folder. On Linux the game draws in software, the renderer "Direct3D 9" is offered on Windows only.
+The launcher of Windows and macOS with the same pages ([manual.md](manual.md#launcher)). Play writes `startopia.ini` beside the programs and starts `startopia` from the same folder. "Browse" opens the folder dialog of `zenity` or `kdialog`; without either, type the folder. The game draws with OpenGL 3.3, and in software where no context opens; the launcher offers both, and "Direct3D 9" on Windows only. Mesa's OpenGL on the processor (llvmpipe) is taken too: in mission 1 at 1920x1080 on eight cores a frame took 13 ms with it and 23 ms with the software renderer, which also draws the station coarser. It keeps more cores busy for that, about twice the processor time.
 
 Profiles and saved games lie in `~/.local/share/re-startopia` (`$XDG_DATA_HOME`). The manual opens with `xdg-open`.
 
