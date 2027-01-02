@@ -57,7 +57,11 @@ bool World::take_arrival(int cell) {
 void World::arrive() {
     if (round_ % kRoundsPerSecond == 0) {
         for (Intake& in : intakes_) {
-            if (in.every <= 0 || peep_count(in.race) >= in.most || (in.wait > 0 && --in.wait > 0)) continue;
+            if (in.every <= 0 || peep_count(in.race) >= in.most) continue;
+            if (in.wait > 1) {
+                --in.wait;
+                continue;
+            }
             in.wait = in.every;
             if (!ports(Deck::kSub).empty() && port_queue_standard() < std::numeric_limits<int>::max()) ++in.waiting;
         }
