@@ -492,10 +492,10 @@ RE_TEST_DATA(station_the_medidroid_treats) {
     World world(dir, 1, start);
     const RoomPlacement bay{"sick_bay", 4, 3, Deck::kSub, 0, 5, 5, {{"door", 6, 7, 2}, {"health_charts", 6, 4, 0}}};
     world.add_room(bay, room_footprint(bay));
-    world.add_peep({"grey", true, {3, 0, 0}});
+    world.admit({"grey", true, {3, 0, 0}});
     Guest guest{"zedem_monk", false};
     guest.needs[kBody] = 6000, guest.disease = 3;
-    world.add_peep(guest);
+    world.admit(guest);
     StationScene scene(dir, start);
     std::vector<RoomPlacement> rooms;
     for (const Room& room : world.rooms()) rooms.push_back(room.at);
@@ -1403,7 +1403,7 @@ RE_TEST_DATA(station_mission_1_crates_become_rooms) {
 
     // Three more that need the lavotron at once stand in a line before it.
     world.set_arrivals("salt_hog", 1000000, 1);
-    for (int i = 0; i < 3; ++i) world.add_peep({"salt_hog", true});
+    for (int i = 0; i < 3; ++i) world.admit({"salt_hog", true});
     for (const Peep& p : world.peeps()) world.peep(p.number)->needs[kToilet] = 100;
     const auto waiting = [&] {
         return std::count_if(world.peeps().begin(), world.peeps().end(),
@@ -1462,10 +1462,10 @@ RE_TEST_DATA(station_sick_bay_with_all_its_furniture) {
                              {"x_ray_machine", 8, 5, 0},
                              {"waiting_couch", 10, 3, 0}}};
     world.add_room(bay, room_footprint(bay));
-    world.add_peep({"grey", true, {2, 0, 0}});
+    world.admit({"grey", true, {2, 0, 0}});
     Guest guest{"salt_hog", false};
     guest.needs[kBody] = 3000, guest.disease = 3;
-    world.add_peep(guest);
+    world.admit(guest);
     const int number = world.peeps().back().number;
     world.energy.stored = 1000;
 
@@ -1523,7 +1523,7 @@ RE_TEST_DATA(station_sick_bay_with_all_its_furniture) {
     // Sick peeps show it. Then one bursts.
     int disease = 0;
     for (const char* race : {"salt_hog", "zedem_monk", "targ"}) {
-        world.add_peep({race, false});
+        world.admit({race, false});
         Peep& p = *world.peep(world.peeps().back().number);
         const int cell = 3 + 2 * disease;
         p.x = p.from_x = cell, p.y = p.from_y = 10, p.walked = World::kRoundsPerCell;
@@ -1604,7 +1604,7 @@ RE_TEST_DATA(station_beams_bodies_scuzzers_and_furniture) {
     // One of each race dies; every model has the take for it.
     int cell = 1;
     for (const char* race : kRaces) {
-        world.add_peep({race, true});
+        world.admit({race, true});
         Peep& p = *world.peep(world.peeps().back().number);
         p.x = p.from_x = cell, p.y = p.from_y = 11, p.walked = World::kRoundsPerCell;
         p.job = Peep::Job::kIdle, p.needs[kBody] = 0;

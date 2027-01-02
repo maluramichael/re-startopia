@@ -52,7 +52,7 @@ struct Prison {
         check(!n, "a place for each");
     }
     int add_peep(const Guest& guest) {
-        world.add_peep(guest);
+        world.admit(guest);
         return world.peeps().back().number;
     }
     int add_convict(const char* race) {

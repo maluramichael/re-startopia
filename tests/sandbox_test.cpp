@@ -116,7 +116,7 @@ RE_TEST_DATA(sandbox_research_speed) {
         check(world.put_down(0, Deck::kSub, 2, 3), "the analyser takes the food");
         Guest scientist;
         scientist.race = "turakken", scientist.resident = true, scientist.talent = {5, 5, 5};
-        world.add_peep(scientist);
+        world.admit(scientist);
         while (!world.knows("@vendor") && world.round() < 60000) world.step();
         check(world.knows("@vendor"), "discovered");
         return world.round();

@@ -27,17 +27,17 @@ public:
         (one(values), ...);
     }
 
-    // A vector, each element by the given function.
-    template <class T, class Each>
-    void list(std::vector<T>& values, Each each) {
-        values.resize(count(values.size()));
-        for (T& v : values) each(v);
+    // A sequence, each element by the given function.
+    template <class Sequence, class Each>
+    void list(Sequence& values, Each each, size_t min_bytes_each = 1) {
+        values.resize(count(values.size(), min_bytes_each));
+        for (auto& v : values) each(v);
     }
 
 private:
-    size_t count(size_t size) {
+    size_t count(size_t size, size_t min_bytes_each = 1) {
         uint32_t n = static_cast<uint32_t>(size);
-        if (loading()) return in_->count(1);
+        if (loading()) return in_->count(min_bytes_each);
         one(n);
         return size;
     }

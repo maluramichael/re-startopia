@@ -77,7 +77,7 @@ RE_TEST_DATA(roster_lists_hires_and_promotes) {
     const auto add = [&](const char* race, std::array<int, 3> talent, bool resident) {
         Guest guest;
         guest.race = race, guest.talent = talent, guest.resident = resident;
-        world.add_peep(guest);
+        world.admit(guest);
         return world.peeps().back().number;
     };
     const int before = static_cast<int>(world.peeps().size());
@@ -255,7 +255,7 @@ RE_TEST_DATA(roster_droids_and_overview) {
     guest.race = "salt_hog";
     guest.needs.fill(kNeedMost);
     guest.needs[kNourishment] = 0, guest.needs[kSoul] = kNeedMost / 2;
-    world.add_peep(guest);
+    world.admit(guest);
     const std::array<float, 8> moods = world.moods();
     check(moods[0] == 1 && moods[1] == 0 && moods[6] == 0.5f && moods[7] == 0.5f,
           "its needs in the order of the icons");

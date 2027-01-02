@@ -52,6 +52,7 @@ add_library(startopia_engine STATIC
   world/sandbox.cpp
   world/panel.cpp
   world/peeps.cpp
+  world/port.cpp
   world/roster.cpp
   world/save.cpp
   world/script.cpp

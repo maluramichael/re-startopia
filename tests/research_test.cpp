@@ -56,7 +56,7 @@ struct Station {
     void add_scientist() {
         Guest guest;
         guest.race = "turakken", guest.resident = true, guest.talent = {5, 5, 5};
-        world.add_peep(guest);
+        world.admit(guest);
     }
     // From the pattern buffer onto the laboratory's floor.
     bool drop(const PortablePlacement& p) {

@@ -383,7 +383,7 @@ RE_TEST_DATA(disasters_sandbox_spies) {
     for (int i = 0; i < 2; ++i) {
         Guest guard;
         guard.race = "gor", guard.resident = true, guard.talent = {5, 5, 5};
-        world.add_peep(guard);
+        world.admit(guard);
     }
     for (int i = 0; i < 3; ++i) site.add_peep("grey", 8, 15 + i);
     for (int n = 0, x = 1; x < 31 && n < 6; ++x)

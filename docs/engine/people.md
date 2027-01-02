@@ -50,6 +50,16 @@ Offen: die übrigen Räume des Decks.
 
 Offen: Greys kommen in Mission 1 erst in der zweiten Etappe (`set grey_every 20`), die ohne Skript nicht erreicht wird. Drunkness hat noch keinen Raum, Soul nur den Star Temple. Die Türen von Lavotron und Koje bewegen sich nicht, die Lifte sind stumm. Außerhalb der Schlange teilen sich Peeps beim Gehen ein Feld.
 
+## Arrivals at the port
+
+The ports of a player share two queues (`world/port.cpp`). A `place_peep` with coordinates takes effect immediately. Without coordinates the script adds a guest description to the priority queue (`0x4375B0`). Interval visitors join the standard queue by race (`0x4372B0`). The script reads only that second count through `portqueuestandard` (`0x4F4F17`, `0x4F3EB0`).
+
+For each free place, the port draws a race in proportion to the number waiting (`0x4DCE60`). It takes the oldest script guest of the chosen race. Only when that queue is empty does it draw regular visitors, skipping those whose race has reached its limit (`0x437410`, `0x4210D0`).
+
+A working port takes up to four guests and counts them as arrivals when it loads (`0x468040`, `0x4683C0`). It starts lowering on the 16th round and takes 40 steps of 16 units to cover 640. After those 55 rounds it waits for the places to clear. On the way back the doors start closing on round 20 and take 32 steps, so the return takes 51 rounds. Two loads are at least 108 rounds apart.
+
+`assumption:` Guests step onto free cells beside the port, so the places clear in one round. The engine keeps its fixed arrival intervals and saves both queues and the time left on each port.
+
 ## Recycler
 
 `world/recycler.cpp`. Alles, was der Spieler aus dem Puffer auf den Recycler legt, ist weg und wartet dort als Stückzahl und Wert (`Room::units`, `value`), auch wenn der Raum gerade keine Energie hat. Der Arm (`Arm`) bringt die Energie zum Sammler: `World::swing` rechnet je Runde 16 Schritte.

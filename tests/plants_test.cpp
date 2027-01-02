@@ -84,7 +84,7 @@ RE_TEST_DATA(plants_karmarama_to_crate) {
     gardener.race = "karmarama";
     gardener.resident = true;
     gardener.talent = {5, 5, 5};
-    world.add_peep(gardener);
+    world.admit(gardener);
     for (int i = 0; i < 60000 && world.plants().empty(); ++i) world.step();
     check(!world.plants().empty(), "it has planted");
     const Plant planted = world.plants().at(0);
@@ -120,7 +120,7 @@ RE_TEST_DATA(plants_weak_karmarama_gardens_on) {
     gardener.needs.fill(kNeedMost);
     gardener.needs[kBody] = 5000;
     gardener.needs[kDrunkness] = 0;
-    world.add_peep(gardener);
+    world.admit(gardener);
     check(world.ill(world.peeps().at(0)), "it needs a sick bay");
     for (int i = 0; i < 6000 && world.plants().empty(); ++i) world.step();
     check(!world.plants().empty(), "it has planted");
@@ -281,7 +281,7 @@ int visitor(World& world, int fun) {
     Guest guest;
     guest.race = "salt_hog";
     guest.needs = {10000, 10000, 10000, 10000, 10000, 10000, fun, 10000, 0};
-    world.add_peep(guest);
+    world.admit(guest);
     return world.peeps().back().number;
 }
 

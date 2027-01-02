@@ -521,7 +521,7 @@ RE_TEST(world_salt_hogs_work_at_the_recycler) {
     }
     const Room& recycler = world.rooms()[2];
     check(recycler.units == 7 && recycler.value == 70 && world.energy.stored == 5000, "it waits");
-    world.add_peep({"salt_hog", false, {2, 0, 0}});
+    world.admit({"salt_hog", false, {2, 0, 0}});
     steps(world, 200);
     check(recycler.units == 7, "a visitor does not work");
 
@@ -546,7 +546,7 @@ RE_TEST(world_salt_hogs_work_at_the_recycler) {
     check(world.peeps()[0].job != Peep::Job::kUse, "then it goes");
 
     // At most four at once, each at a place of its own.
-    for (int i = 0; i < 5; ++i) world.add_peep({"salt_hog", true, {0, 0, 0}});
+    for (int i = 0; i < 5; ++i) world.admit({"salt_hog", true, {0, 0, 0}});
     for (int i = 0; i < 90; ++i) {
         world.buffer.push_back({"junk", "", 0, 0, Deck::kSub, 0});
         world.put_down(0, Deck::kSub, 6, 6);
@@ -650,7 +650,7 @@ RE_TEST_DATA(world_bodies_are_beamed) {
     const size_t recycler = world.rooms().size() - 1;
     int units = 0, value = 0;
     for (const char* race : kRaces) {
-        world.add_peep({race, true});
+        world.admit({race, true});
         const int number = world.peeps()[0].number;
         steps(world, 1);
         check(world.portables.empty() && !world.beam_in(0), "nothing to beam up of the living");
@@ -677,7 +677,7 @@ RE_TEST_DATA(world_bodies_are_beamed) {
           "of the scuzzers");
 
     // Left alone it bursts within 2048 rounds, and blocks nobody's way.
-    world.add_peep({"salt_hog", true});
+    world.admit({"salt_hog", true});
     const int number = world.peeps()[0].number;
     world.peep(number)->needs[kBody] = 0;
     while (world.peep(number)) steps(world, 1);
@@ -691,11 +691,11 @@ RE_TEST_DATA(world_visitors_arrive_ill) {
     const auto ill = [&](int mission) {
         World world(dir, mission, two_rooms(100000));
         world.add_room({"port", 8, 2, Deck::kSub, 0}, {4, 4});
-        for (int i = 0; i < 20; ++i) world.add_peep({"grey"});
+        for (int i = 0; i < 20; ++i) world.admit({"grey"});
         for (const Peep& p : world.peeps()) check(!p.disease, "a guest of the script is healthy");
         world.set_arrivals("salt_hog", 1, 200);
         int last = world.peeps().back().number, came = 0, sick = 0;
-        for (int round = 0; round < 150 * World::kRoundsPerSecond; ++round) {
+        for (int round = 0; round < 30 * (kPortWait + 1); ++round) {
             steps(world, 1);
             for (const Peep& p : world.peeps())
                 if (p.number > last) last = p.number, ++came, sick += p.disease != 0;
@@ -782,10 +782,10 @@ RE_TEST_DATA(world_furniture_is_beamed) {
     check(!world.beam_piece(bay, 0) && !world.beam_piece(recycler, 0) && !world.beam_piece(bay, 4), "no doors");
 
     // While the sick are treated at the charts these stay; what stood before them goes.
-    world.add_peep({"grey", true, {3, 0, 0}});
+    world.admit({"grey", true, {3, 0, 0}});
     Guest guest{"zedem_monk", false};
     guest.needs[kBody] = 6000, guest.disease = 3;
-    world.add_peep(guest);
+    world.admit(guest);
     using State = Medidroid::State;
     const auto treats = [&] {
         const std::vector<Medidroid>& droids = world.rooms()[bay].medidroids;
@@ -899,7 +899,7 @@ RE_TEST_DATA(world_free_furniture_is_beamed) {
     check(world.beam_free(rooms) && world.room_at(Deck::kSub, bx, by) == &world.rooms()[rooms] &&
               world.room_at(Deck::kSub, bx, by)->at.type == "litter_bin",
           "the room behind it moves up");
-    world.add_peep({"salt_hog", true});
+    world.admit({"salt_hog", true});
     Peep& peep = *world.peep(world.peeps().back().number);
     peep.job = Peep::Job::kGo, peep.target = static_cast<int>(rooms);
     check(!world.beam_free(rooms), "not with somebody on the way to it");
@@ -916,7 +916,7 @@ RE_TEST(world_the_recyclers_arm_brings_the_energy) {
         world.buffer.push_back({"junk", "", 0, 0, Deck::kSub, 0});
         world.put_down(0, Deck::kSub, 6, 6);
     }
-    world.add_peep({"salt_hog", true, {5, 0, 0}});
+    world.admit({"salt_hog", true, {5, 0, 0}});
     const Room &collector = world.rooms()[0], &recycler = world.rooms()[2];
     const Arm& arm = recycler.arm;
     check(rounds_until(world, [&] { return arm.pending == 60; }) > 0 && world.energy.stored == 5000, "it waits");
@@ -974,7 +974,7 @@ RE_TEST(world_criminal_salt_hogs_steal_at_the_recycler) {
     }
     Guest thief{"salt_hog", false, {5, 0, 0}};
     thief.criminal = true;
-    world.add_peep(thief);
+    world.admit(thief);
     const int number = world.peeps()[0].number, money = world.peeps()[0].money;
     check(world.peeps()[0].crime > 0 && world.peeps()[0].crime < 128, "a criminal");
     world.peep(number)->crime = 600;  // always tempted
@@ -1019,7 +1019,7 @@ RE_TEST(world_a_visitor_weighs_the_price_of_a_place) {
         for (const auto& [room, arrow] : {std::pair{3, nearer}, {4, farther}})
             while (arrow && world.step_price(static_cast<size_t>(room), arrow)) {
             }
-        world.add_peep({"salt_hog", false, {0, 0, 0}});
+        world.admit({"salt_hog", false, {0, 0, 0}});
         const int number = world.peeps()[0].number;
         if (hired) world.hire(number);
         const int money = world.peep(number)->money;
@@ -1482,7 +1482,7 @@ RE_TEST_DATA(world_illness_and_cure) {
     World alone(dir, 1, start);
     Guest guest{"zedem_monk", false};
     guest.needs[kBody] = 6000, guest.disease = 3, guest.transport = 2;
-    alone.add_peep(guest);
+    alone.admit(guest);
     int seconds = 0;
     for (; !alone.peeps().empty() && seconds < 2000; ++seconds) steps(alone, World::kRoundsPerSecond);
     check(alone.deaths(0) == 1 && alone.deaths(1) == 1 && alone.cured(0) == 0, "untreated it dies");
@@ -1492,15 +1492,15 @@ RE_TEST_DATA(world_illness_and_cure) {
     World without(dir, 1, start);
     Guest fed_up = guest;
     fed_up.needs[kMind] = 1;
-    without.add_peep(fed_up);
+    without.admit(fed_up);
     steps(without, World::kRoundsPerSecond);
     check(without.peeps().at(0).job == Peep::Job::kLeave, "fed up it sets off to leave");
 
     World world(dir, 1, start);
     const RoomPlacement bay{"sick_bay", 4, 3, Deck::kSub, 0, 5, 5, {{"door", 6, 7, 2}, {"health_charts", 6, 4, 0}}};
     world.add_room(bay, room_footprint(bay));
-    world.add_peep({"grey", true, {3, 0, 0}});
-    world.add_peep(guest);
+    world.admit({"grey", true, {3, 0, 0}});
+    world.admit(guest);
     int treated = 0;
     const auto count = [&] {
         for (const PriceTag& tag : world.price_tags()) treated += tag.amount == -50 && tag.round == world.round();
@@ -1513,7 +1513,7 @@ RE_TEST_DATA(world_illness_and_cure) {
     // A salt hog gets 2000 a time and needs more than one.
     guest = {"salt_hog", false};
     guest.needs[kBody] = 3000, guest.disease = 3;
-    world.add_peep(guest);
+    world.admit(guest);
     for (int round = 0; round < 3000 && world.cured(0) < 2; ++round) steps(world, 1), count();
     check(world.cured(0) == 2 && treated >= 3, "treatments: " + std::to_string(treated));
 }
@@ -1538,7 +1538,7 @@ RE_TEST_DATA(world_patient_without_a_doctor) {
     for (const bool fed_up : {false, true}) {
         World world(dir, 1, load_mission(dir, 1));
         world.add_room(bay, room_footprint(bay));
-        world.add_peep(patient(fed_up ? 9000 : 6000, fed_up ? 1 : 9000));
+        world.admit(patient(fed_up ? 9000 : 6000, fed_up ? 1 : 9000));
         bool lay = false, sets_off = false;
         int seconds = 0;
         for (; !world.peeps().empty() && seconds < 2000; ++seconds) {
@@ -1553,10 +1553,10 @@ RE_TEST_DATA(world_patient_without_a_doctor) {
 
     World world(dir, 1, load_mission(dir, 1));
     world.add_room(bay, room_footprint(bay));
-    world.add_peep({"grey", true, {0, 0, 0}});
+    world.admit({"grey", true, {0, 0, 0}});
     const int bay_number = static_cast<int>(world.rooms().size()) - 1;
     for (int round = 0; round < 3000 && !world.at_piece(bay_number, 1, false); ++round) steps(world, 1);
-    for (int i = 0; i < 2; ++i) world.add_peep(patient(9000, 9000));
+    for (int i = 0; i < 2; ++i) world.admit(patient(9000, 9000));
     for (int round = 0; round < 3000 && !world.at_piece(bay_number, 2, true); ++round) steps(world, 1);
     const Peep* const waits = world.at_piece(bay_number, 2, true);
     check(waits, "one waits on the couch");
@@ -1566,14 +1566,14 @@ RE_TEST_DATA(world_patient_without_a_doctor) {
     check(!world.peep(1) && world.peeps().size() == 2 && !lying(world), "both get up and go");
 
     // A new doctor, and it comes back.
-    world.add_peep({"grey", true, {3, 0, 0}});
+    world.admit({"grey", true, {3, 0, 0}});
     for (int round = 0; round < 6000 && world.cured() < 2; ++round) steps(world, 1);
     check(world.cured() == 2, "with a doctor again both are cured: " + std::to_string(world.cured()));
 
     // The only doctor falls ill: it is not its own, and works on.
     World alone(dir, 1, load_mission(dir, 1));
     alone.add_room(bay, room_footprint(bay));
-    alone.add_peep({"grey", true, {0, 0, 0}});
+    alone.admit({"grey", true, {0, 0, 0}});
     for (int round = 0; round < 3000 && !alone.at_piece(bay_number, 1, false); ++round) steps(alone, 1);
     alone.peep(1)->disease = 3;
     steps(alone, 5 * World::kRoundsPerSecond);
@@ -1590,10 +1590,10 @@ RE_TEST_DATA(world_medidroid_flies) {
     const auto treat = [&](int skill, bool dies) {
         World world(dir, 1, load_mission(dir, 1));
         world.add_room(bay, room_footprint(bay));
-        world.add_peep({"grey", true, {skill, 0, 0}});
+        world.admit({"grey", true, {skill, 0, 0}});
         Guest guest{"zedem_monk", false};
         guest.needs[kBody] = 6000, guest.disease = 3;
-        world.add_peep(guest);
+        world.admit(guest);
         const std::array<int, 3> home = medidroid_home(bay.fittings[1]);
         const auto droid = [&] { return world.rooms().back().medidroids.at(1); };
         std::vector<State> states{State::kHome};
@@ -1639,10 +1639,10 @@ RE_TEST_DATA(world_treatment_is_paid) {
         world.add_room(bay, room_footprint(bay));
         world.energy.stored = energy;
         if (crate) world.buffer.push_back({"medical_supply_crate", "", 0, 0});
-        world.add_peep({"grey", true, {3, 0, 0}});
+        world.admit({"grey", true, {3, 0, 0}});
         Guest guest{"zedem_monk", false};
         guest.needs[kBody] = 6000, guest.needs[kMind] = mind, guest.disease = 3;
-        world.add_peep(guest);
+        world.admit(guest);
         const int before = world.peep(2)->money;
         Paid paid;
         for (int round = 0; round < 3000 && !world.cured(); ++round) steps(world, 1);
@@ -1677,10 +1677,10 @@ RE_TEST_DATA(world_hard_cases_need_furniture) {
         if (piece == "medi_bed") bay.fittings.push_back({piece, 5, 5, 0});
         if (piece == "x_ray_machine") bay.fittings.push_back({piece, 6, 5, 0});
         world.add_room(bay, room_footprint(bay));
-        world.add_peep({"grey", true, {3, 0, 0}});
+        world.admit({"grey", true, {3, 0, 0}});
         Guest guest{"salt_hog", false};
         guest.needs[kBody] = 3000, guest.disease = 3;
-        world.add_peep(guest);
+        world.admit(guest);
         const int mind = world.peep(2)->needs[kMind], bay_number = static_cast<int>(world.rooms().size()) - 1;
         int paid = 0;
         bool moved = false, inside = false, left = false;
@@ -1708,7 +1708,7 @@ RE_TEST_DATA(world_diseases_are_contagious) {
             Guest guest{"salt_hog", true};
             guest.needs.fill(9900);
             if (i < 3) guest.disease = disease;
-            world.add_peep(guest);
+            world.admit(guest);
         }
         int most = 0, chats = 0, others = 0;
         for (int round = 0; round < 600 * World::kRoundsPerSecond; ++round) {
@@ -1734,7 +1734,7 @@ RE_TEST_DATA(world_patients_explode) {
         World world(dir, 1, load_mission(dir, 1));
         Guest guest{"salt_hog", false};
         guest.needs[kBody] = 2000, guest.disease = disease;
-        world.add_peep(guest);
+        world.admit(guest);
         const int number = world.peeps()[0].number;
         int strength = 0;
         while (world.peep(number)) strength = world.peep(number)->strength, steps(world, 1);
@@ -1767,7 +1767,7 @@ RE_TEST_DATA(world_vermin_grow_from_litter) {
     for (int i = 0; i < 6; ++i) {
         Guest guest{"salt_hog", true};
         guest.needs.fill(9900);
-        world.add_peep(guest);
+        world.admit(guest);
     }
     const auto sick = [&] {
         return std::find_if(world.peeps().begin(), world.peeps().end(), [](const Peep& p) { return p.disease; });
@@ -1835,7 +1835,7 @@ RE_TEST(world_promotion) {
     World world(made_up_game(), 1, two_rooms(100000));
     Guest guest;
     guest.race = "salt_hog", guest.talent = {2, 1, 2};
-    world.add_peep(guest);
+    world.admit(guest);
     const int number = world.peeps()[0].number;
     const auto peep = [&]() -> Peep& { return *world.peep(number); };
     check(!world.promote(number), "a visitor has no rank");
@@ -1883,7 +1883,7 @@ RE_TEST(world_peeps_queue_in_a_line) {
     World world(made_up_game(), 1, two_rooms(10000));
     world.add_room({"port", 8, 2, Deck::kSub, 0}, {4, 4});
     world.add_room({"lavotron", 12, 9, Deck::kSub, 0}, {2, 3});
-    for (int i = 0; i < 3; ++i) world.add_peep({"salt_hog", true, {5, 0, 2}});
+    for (int i = 0; i < 3; ++i) world.admit({"salt_hog", true, {5, 0, 2}});
     check(world.peeps()[0].talent == std::array<int, 3>{5, 0, 2}, "as the script places it");
     for (const Peep& p : world.peeps()) world.peep(p.number)->needs[kToilet] = 100;
 

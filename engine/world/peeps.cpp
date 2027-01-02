@@ -466,52 +466,6 @@ void World::admire(Peep& p) {
     p.detour = -1;
 }
 
-// Once a second: who is due comes out of the port.
-void World::arrive() {
-    if (round_ % kRoundsPerSecond) return;
-    for (Intake& in : intakes_) {
-        if (!in.every || peep_count(in.race) >= in.most || --in.wait > 0) continue;
-        in.wait = in.every;
-        if (ports(Deck::kSub).empty()) continue;
-        Peep p;
-        p.race = in.race;
-        const int criminals = tuned("PEEP_CRIMINAL_PROBABILITY", 0);  // of a hundred
-        if (criminals > 0 && dice_.next() % 100 < criminals) p.crime = crime_level(dice_);
-        // Some come ill, with one of the diseases vermin carry (the exe, 0x435650); guests of the script never do.
-        const int ill = tuned("DISEASE_DOCKING_CHANCE", 0);  // of a hundred
-        if (ill > 0 && chance_.next() % 100 < ill) p.disease = vermin_disease();
-        appear(p, {});
-    }
-}
-
-// needs: what the script asks for, empty or -1: drawn between the two blocks of MOOD_AT_BIRTH (the exe, 0x4BCFA0).
-void World::appear(Peep p, const std::vector<int>& needs) {
-    const std::vector<int> cells = ports(Deck::kSub);
-    // Without a working port it steps out in the middle of the deck.
-    const int cell = p.x || p.y      ? grid_cell(p.x, p.y)
-                     : cells.empty() ? grid_cell(kSegmentCellsAlong / 2, kSegmentCellsAcross / 2)
-                                     : cells.front();
-    count_use(Deck::kSub, cell);
-    p.number = ++numbers_;
-    const std::vector<int>&best = data_.mood("MOOD_AT_BIRTH", p.race), &least = data_.mood("MOOD_AT_BIRTH2", p.race);
-    for (size_t i = 0; i < p.needs.size(); ++i) {
-        const int part = dice_.next() & 0xFF;
-        const int drawn =
-            i < std::min(best.size(), least.size()) ? (best[i] * part + least[i] * (255 - part)) / 255 : 0;
-        p.needs[i] = std::min(kNeedMost, i < needs.size() && needs[i] >= 0 ? needs[i] : drawn);
-    }
-    for (int& t : p.talent) {
-        const int drawn = talent(dice_);
-        if (t < 0) t = drawn;
-    }
-    p.x = p.from_x = grid_x(cell);
-    p.y = p.from_y = grid_y(cell);
-    p.money = (data_.mood("POOREST", p.race)[0] + data_.mood("RICHEST", p.race)[0]) / 2;
-    p.learns = next_lesson();
-    peeps_.push_back(p);
-    tally(arrived_, p);
-}
-
 void World::add_peep(const Guest& guest) {
     // The script's droids are no peeps (tutorial 2 builds with the one it places).
     if (guest.at && (guest.race == "scutter" || guest.race == "police_scutter")) {
@@ -519,11 +473,18 @@ void World::add_peep(const Guest& guest) {
         ++revision_;
         return;
     }
-    if (guest.race == "memau") {  // an animal that steps off at the port
-        const std::vector<int> cells = ports(Deck::kSub);
-        const int cell = cells.empty() ? grid_cell(kSegmentCellsAlong / 2, kSegmentCellsAcross / 2) : cells.front();
-        return add_memau(Deck::kSub, grid_x(cell), grid_y(cell));
+    if (guest.at || guest.race == "memau") return admit(guest);
+    priority_.push_back(guest);
+}
+
+void World::admit(const Guest& guest, int cell) {
+    if (guest.at && guest.race != "memau" && free_cell(Deck::kSub, guest.at->at(0), guest.at->at(1)))
+        cell = grid_cell(guest.at->at(0), guest.at->at(1));
+    if (cell < 0) {
+        const auto cells = ports(Deck::kSub);
+        cell = cells.empty() ? grid_cell(kSegmentCellsAlong / 2, kSegmentCellsAcross / 2) : cells.front();
     }
+    if (guest.race == "memau") return add_memau(Deck::kSub, grid_x(cell), grid_y(cell));
     Peep p;
     p.talent = guest.talent;
     p.race = guest.race;
@@ -541,8 +502,26 @@ void World::add_peep(const Guest& guest) {
     p.side = guest.side;
     if (p.side) p.resident = false;  // nobody here pays or orders it about
     if (p.spy) p.acts = round_ + tuned("SPY_NAUGHTINESS_DELAY", 60) * kRoundsPerSecond;
-    if (guest.at && free_cell(p.deck, guest.at->at(0), guest.at->at(1))) p.x = guest.at->at(0), p.y = guest.at->at(1);
-    appear(p, {guest.needs.begin(), guest.needs.end()});
+    count_use(Deck::kSub, cell);
+    p.number = ++numbers_;
+    // The script's mood overrides the draw between the two MOOD_AT_BIRTH blocks (the exe, 0x4BCFA0).
+    const std::vector<int>&best = data_.mood("MOOD_AT_BIRTH", p.race), &least = data_.mood("MOOD_AT_BIRTH2", p.race);
+    for (size_t i = 0; i < p.needs.size(); ++i) {
+        const int part = dice_.next() & 0xFF;
+        const int drawn =
+            i < std::min(best.size(), least.size()) ? (best[i] * part + least[i] * (255 - part)) / 255 : 0;
+        p.needs[i] = std::min(kNeedMost, guest.needs[i] >= 0 ? guest.needs[i] : drawn);
+    }
+    for (int& t : p.talent) {
+        const int drawn = talent(dice_);
+        if (t < 0) t = drawn;
+    }
+    p.x = p.from_x = grid_x(cell);
+    p.y = p.from_y = grid_y(cell);
+    p.money = (data_.mood("POOREST", p.race)[0] + data_.mood("RICHEST", p.race)[0]) / 2;
+    p.learns = next_lesson();
+    peeps_.push_back(p);
+    tally(arrived_, p);
 }
 
 // Once a second.

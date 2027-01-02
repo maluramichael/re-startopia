@@ -1028,6 +1028,83 @@ bool step_until(World& world, int rounds, Done done) {
     return done();
 }
 
+RE_TEST_DATA(port_queue_lets_out_four_per_cycle) {
+    const std::string dir = game_dir + "/app";
+    World world(dir, 1, Play::without_crates(load_mission(dir, 1)));
+    world.energy.stored = 100000;
+    for (int i = 0; i < 11; ++i) {
+        Guest guest{"salt_hog", true};
+        guest.transport = 1 << (i + 1);
+        world.add_peep(guest);
+    }
+    Guest placed{"grey"};
+    placed.at = {{14, 20}};
+    world.add_peep(placed);
+    check(world.arrived() == 1 && world.peeps().front().race == "grey", "only a guest with coordinates is here");
+    world.step();
+    check(world.arrived() == 1, "the rest wait for a port");
+    const RoomPlacement port{"port", 9, 24};
+    world.add_room(port, room_footprint(port));
+    bool on_time = true;
+    for (int round = 0; round <= 216; ++round) {
+        world.step();
+        const int expected = round < 108 ? 4 : round < 216 ? 8 : 11;
+        on_time =
+            on_time && world.arrived() == 1 + expected && world.arrived(expected) == 1 && !world.arrived(expected + 1);
+    }
+    check(on_time, "four, four and three, in order, 108 rounds apart");
+    const RoomPlacement second{"port", 2, 4};
+    world.add_room(second, room_footprint(second));
+    for (int i = 0; i < 5; ++i) world.add_peep({"grey"});
+    world.step();
+    check(world.arrived() == 16 && world.rooms().back().uses == 4, "a second port works while the first is busy");
+}
+
+RE_TEST_DATA(port_queue_length_reads_in_script) {
+    const std::string dir = game_dir + "/app";
+    MissionStart start;
+    start.rooms.push_back({"port", 9, 24});
+    start.energy = 100000;
+    World world(dir, 1, start);
+    MissionRun script(dir, 1);
+    world.set_arrivals("grey", 1, 50);
+    for (int i = 0; i < 6; ++i) world.add_peep({"salt_hog", true});
+    for (int i = 0; i < 12 * World::kRoundsPerSecond; ++i) world.step();
+    check(script.read(world, "portqueuestandard") == 12 && world.arrived() == 4, "over ten regular visitors wait");
+    world.set_arrivals("grey", 0, 50);
+    check(step_until(world, 108, [&] { return world.arrived() == 8; }), "another load");
+    check(world.peep_count("salt_hog") == 6 && script.read(world, "portqueuestandard") == 10,
+          "the last two script guests go first");
+}
+
+RE_TEST_DATA(port_queue_saved_and_loaded) {
+    const std::string dir = game_dir + "/app";
+    MissionStart start;
+    start.rooms.push_back({"port", 9, 24});
+    start.energy = 100000;
+    World world(dir, 1, start);
+    for (int i = 0; i < 4; ++i) world.add_peep({"salt_hog", true});
+    world.step();
+    Guest guest{"grey", true, {3, 2, 1}};
+    guest.transport = 8;
+    world.add_peep(guest);
+    world.set_arrivals("targ", 1, 2);
+    while (world.round() < 30) world.step();
+    Bytes saved;
+    Archive out(saved);
+    world.archive(out);
+    World loaded(dir, 1, start);
+    Reader reader(saved);
+    Archive back(reader);
+    loaded.archive(back);
+    check(loaded.port_queue_standard() == 5 && loaded.arrived() == 4, "the waiting visitors survive the save");
+    while (loaded.round() < 108) loaded.step();
+    check(loaded.arrived() == 4, "the port is still busy");
+    loaded.step();
+    check(loaded.arrived(3) == 1 && loaded.peeps().at(4).talent == guest.talent, "the guest keeps its details");
+    check(loaded.peep_count("targ") == 2 && !loaded.port_queue_standard(), "regular visitors respect the limit");
+}
+
 RE_TEST_DATA(mission_2_lift_ride_takes_its_time) {
     World world(game_dir + "/app", 2, fun_deck(game_dir, {{"shop_general", 2, 4, Deck::kMid, 0}}));
     const int number = fun_guest(world, kFun);

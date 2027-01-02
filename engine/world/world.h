@@ -4,6 +4,7 @@
 #pragma once
 #include <algorithm>
 #include <array>
+#include <deque>
 #include <map>
 #include <optional>
 #include <set>
@@ -166,6 +167,7 @@ struct Room {
     int power = 255;                     // 0 to 255, moves by 8 a round; the room works above 127
     int priority = 0;                    // how close the energy sources are; a higher one is served first
     int next_second = 0, countdown = 0;  // energy node only: when it takes energy from the store
+    int port_wait = 0;                   // rounds before the port can take another load
     int work = 0, work_needed = 0;       // what the scuzzers have built of it, and what that takes
     int wear = 0;                        // 0 to 65535, comes with use
     bool faulty = false;                 // worn enough to serve badly, drawn anew every few minutes
@@ -478,6 +480,9 @@ std::array<const char*, 2> plant_yield(int type);  // the crates it gives; nullp
 constexpr const char* kRaces[] = {"salt_hog",   "grey",     "gor",   "targ",       "karmarama",
                                   "zedem_monk", "turakken", "siren", "male_siren", "gem_slug"};
 
+// Port::Update (0x4683C0): 55 rounds down, at least one to clear the slots, 51 back up.
+constexpr int kPortWait = 55 + 1 + 51;
+
 // Somebody the script's place_peep brings.
 struct Guest {
     std::string race;
@@ -766,8 +771,10 @@ public:
     int usual_price(const Room& room) const;
     float price_factor(const Room& room) const;  // the set price in usual ones
     float price_weight(const Room& room) const;  // of a visitor's score of the place
-    // The script's place_peep: it comes out of the port.
+    // The script's place_peep queues a guest unless it gives a position.
     void add_peep(const Guest& guest);
+    void admit(const Guest& guest, int cell = -1);  // on deck now, by default beside the first port
+    int port_queue_standard() const;
     const Temple& temple() const { return temple_; }
     bool stones_moving() const;             // of the temple
     bool shutters_moving(Deck deck) const;  // of a Viewing Gallery
@@ -1091,7 +1098,6 @@ private:
     void ruin(PortablePlacement& crate) const;       // now it is damaged goods
     int gate(const Room& hold) const;                // the cell a scuzzer hands a crate over from
     bool afford(int cost);
-    void appear(Peep p, const std::vector<int>& needs);  // at the port
     // gallery.cpp
     void slide_shutters();
     void take_place(Peep& p);
@@ -1163,6 +1169,7 @@ private:
 
     // peeps.cpp
     void arrive();
+    bool take_arrival(int cell);
     bool run(Peep& p);  // false: it has left the station
     void use_room(Peep& p);
     void use_service(Peep& p);
@@ -1403,8 +1410,10 @@ private:
     struct Intake {
         std::string race;
         int every = 0, most = 0, wait = 0;  // wait: seconds until the next one
+        int waiting = 0;                    // standard queue, by race
     };
     std::vector<Intake> intakes_;
+    std::deque<Guest> priority_;
     std::vector<Litter> litter_;
     std::vector<Order> orders_;
     std::vector<PriceTag> price_tags_;

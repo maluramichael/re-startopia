@@ -495,6 +495,7 @@ const std::map<std::string, int (*)(const World&)> kCounts{
     {"curedsofar", [](const World& world) { return world.cured(0); }},
     {"deathssofar", [](const World& world) { return world.deaths(0); }},
     {"arrivalssofar", [](const World& world) { return world.arrived(); }},
+    {"portqueuestandard", [](const World& world) { return world.port_queue_standard(); }},
     {"departuressofar", [](const World& world) { return world.departed(); }},
     {"rehabssofar", [](const World& world) { return world.rehabilitated(); }},
     {"escapessofar", [](const World& world) { return world.escaped(); }},

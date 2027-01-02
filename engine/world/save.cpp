@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <limits>
 
 #include "world/camera.h"
 #include "world/mission_run.h"
@@ -165,7 +166,8 @@ static void archive(Archive& a, Room& r) {
       r.work, r.work_needed, r.wear, r.faulty, r.fault_wait, r.uses, r.price, r.units, r.value, r.arm, r.medidroids,
       r.queue, r.labour, r.studies, r.found, r.droid, r.watches, r.roused, r.fired, r.door, r.door_moved, r.door_held,
       r.door_wait, r.closing, r.sample, r.packed, r.marked, r.feeds, r.food, r.shutter, r.disco, r.holo, r.orophux,
-      r.casino, r.fountain, r.doors);
+      r.casino, r.fountain, r.doors, r.port_wait);
+    if (r.port_wait < 0 || r.port_wait > kPortWait) a.fail("invalid port cycle");
 }
 
 static void archive(Archive& a, Walker& w) {
@@ -242,7 +244,26 @@ void World::archive(Archive& a) {
         a(s.deck, s.segment, s.left);
         a.list(s.falling, [&](Meteor& m) { a(m.x, m.y, m.distance); });
     });
-    a.list(intakes_, [&](Intake& i) { a(i.race, i.every, i.most, i.wait); });
+    int waiting = 0;
+    a.list(
+        intakes_,
+        [&](Intake& i) {
+            a(i.race, i.every, i.most, i.wait, i.waiting);
+            if (i.waiting < 0 || i.waiting > std::numeric_limits<int>::max() - waiting) a.fail("invalid port queue");
+            waiting += i.waiting;
+        },
+        20);
+    a.list(
+        priority_,
+        [&](Guest& g) {
+            a(g.race, g.resident, g.talent, g.needs, g.disease, g.transport, g.side, g.criminal, g.convict, g.spy);
+            if (g.disease < 0 || g.disease > kDiseases || g.spy < Peep::kNoSpy || g.spy > Peep::kSaboteur ||
+                g.side < 0 || g.side >= kStationSides)
+                a.fail("invalid guest in port queue");
+            for (int talent : g.talent)
+                if (talent < -1 || talent > 5) a.fail("invalid talent in port queue");
+        },
+        71);
     a.list(orders_, [&](Order& o) { a(o.number, o.deck, o.x, o.y, o.to_x, o.to_y); });
     a.list(price_tags_, [&](PriceTag& t) { a(t.amount, t.x, t.y, t.round, t.lift, t.deck); });
     a(revision_, served_, round_, offered_, holders_);
