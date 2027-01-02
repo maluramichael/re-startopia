@@ -21,17 +21,31 @@ struct Moment {
 
 bool has_take(const Animation& a, const std::string& take);
 
-// The take, or "Stand" if a jointed mesh of the model lacks it: not every model has every take, a Gor has none for
-// taking from a vendor, a Gem Slug none for sitting.
-// assumption: what the original shows then is not known.
-const char* playable_take(const Model& model, const char* take);
-
 // How many frames a take has. Throws for an unknown take.
 uint32_t take_length(const Animation& a, const std::string& take);
 
 // The take played over and over, so many frames after its start. The speed is the caller's: the game does not always
 // play at the frame rate of the file. Throws for an unknown take.
 Moment take_moment(const Animation& a, const std::string& take, double frame);
+
+// What the original plays where it asks a model for a take.
+struct PlayedTake {
+    std::string name;    // as the file has it, empty: the model has nothing for it
+    bool still = false;  // only its first frame
+};
+PlayedTake played_take(const Animation& a, const std::string& wanted);
+
+// How a take is played: once, so many seconds after its start (since); once a beat, of which so much is gone (beat, 0
+// to 1); with both below zero over and over, by the clock.
+struct Playback {
+    double clock = 0;
+    float since = -1, beat = -1;
+};
+
+// The moment to show of a take the model may lack. A missing one shows the first frame of the file; played once, it is
+// over after a round and the model stands. The exe sets a take without asking whether the model has it (0x42CDC0), and
+// its loader (0x5B7490) leaves a missing one with frame 0 and the length of a round.
+Moment played_moment(const Animation& a, const std::string& wanted, const Playback& how);
 
 // One transform per joint: bind pose to the pose of that moment. Throws if the model has no such frame.
 std::vector<Affine> pose(const Animation& a, const Moment& at);

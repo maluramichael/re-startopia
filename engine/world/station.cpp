@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstring>
 #include <fstream>
 #include <map>
 #include <stdexcept>
@@ -274,15 +273,6 @@ bool shows(int disease) {
 namespace {
 // How often each picture repeats over the skin (the exe, 0x7493A8).
 constexpr float kSkinScale[kDiseases] = {2, 10, 2, 0, 0, 0, 3, 2, 6, 4.5f, 4.5f, 3};
-// The models of the races name some takes of a bar otherwise, and not every race has them all: {take, others}.
-constexpr const char* kOtherTakes[][3] = {{"breathatbar", "breathingatbar", "barbreathing"},
-                                          {"drinkatbar", "drink", "drinkingatbar"},
-                                          {"orderdrink", "breathatbar", "Stand"},
-                                          {"chairbreathing", "sitting", "Stand"},
-                                          {"drinkbeer", "sitting", "Stand"},
-                                          {"talkleft", "chairbreathing", "sitting"},
-                                          {"drunksleep", "drunk", "sitting"},
-                                          {"dance", "dancexx", "Stand"}};
 }  // namespace
 
 void StationScene::sky(SkyPose sky) {
@@ -1250,16 +1240,6 @@ struct StationScene::Posing {
     // beat: 0 to 1 through a take that is played once a beat, below zero: none.
     void put(const Model& model, const std::vector<const Image*>& all, const Transform& at, const char* take,
              float since, float beat = -1) {
-        // The names of the bar takes differ from race to race.
-        for (const auto& others : kOtherTakes)
-            if (std::strcmp(take, others[0]) == 0) {
-                const auto* const found = std::find_if(std::begin(others), std::end(others), [&](const char* name) {
-                    return playable_take(model, name) == name;
-                });
-                take = found == std::end(others) ? "Stand" : *found;
-                break;
-            }
-        take = playable_take(model, take);
         size_t first = 0;
         for (const Mesh& mesh : model.meshes) {
             const std::vector<const Image*> pictures(
@@ -1270,12 +1250,8 @@ struct StationScene::Posing {
                 emit(mesh, pictures, at, nullptr, parts.lamps, posed);
                 continue;
             }
-            // A take played once rests on its last frame.
-            const double frame = beat >= 0   ? beat * take_length(mesh.animation, take)
-                                 : since < 0 ? seconds * mesh.animation.frame_rate
-                                             : std::min<double>(since * mesh.animation.frame_rate,
-                                                                take_length(mesh.animation, take) - 1.0);
-            const std::vector<Affine> joints = pose(mesh.animation, take_moment(mesh.animation, take, frame));
+            const std::vector<Affine> joints =
+                pose(mesh.animation, played_moment(mesh.animation, take, {seconds, since, beat}));
             emit(mesh, pictures, at, &joints, parts.lamps, posed);
         }
     }

@@ -93,6 +93,22 @@ Nicht gebaut: der Diebstahl in der Fabrik und die Verbrechen der anderen Arten; 
 
 Assumed: price of a medical crate (1000), that the patient of the x-ray machine stands between its plates, where the counter of cures is on screen. Missing: plans of technology: they are left out of the stock.
 
+## Takes a model lacks
+
+`played_take` and `played_moment` in `formats/pose`. Not every race has every take, and some have one under another name.
+
+| Rule | Source |
+|---|---|
+| A take is set without asking whether the model has it. A missing one shows the first frame of the file; played once, it is over after a round and the peep stands | exe `0x42CDC0`, `0x5B7490`, `0x5BB580` |
+| A take is known by the start of its name, some by a second name as well; the first in the file counts. So the salt hog dances `dancing`, the Kasvagorian, the Karmarama and the Turakken wait at a counter in `baridle01`, the grey drinks `drinking` and not its later `drink` | exe `0x5B9790`; the files |
+| Kasvagorian at the vendor: its file spells the take `getitiem`, so it shows the first frame for a round and stands | exe `0x47DF30`; the file |
+| Gem slug in the sick bay: on the couch and on the bed the first frame for as long as it is there | exe `0x4796E0`; the file |
+| Passed out at a table: the original looks for a take for sleeping drunk. The Kasvagorian has none and holds the first frame of `drunkgetup` | exe `0x450E00` |
+| Cowering is one of the few it asks for first: gem slugs and penance suits go on standing | exe `0x42DDC0` |
+| Only vermin climb out of the floor, only a memau eats, only salt hogs work at the recycler and the factory. Their models have the takes | exe `0x44E140`, `0x41DB40`, `0x43C870` |
+
+Left out: the original lets a memau chat, in the first frame of its file, for it has no `talk` and no `listen` (exe `0x424720`, `0x424690`). Here it never does.
+
 ## Contagion and vermin
 
 `world/contagion`. Its dice are the world's own (`World::chance_`), so that nothing else shifts when somebody chats.
@@ -106,7 +122,7 @@ Assumed: price of a medical crate (1000), that the patient of the x-ray machine 
 | Litter and junk that lie for 120 to 183 s bring forth vermin, then every 360 to 423 s, at most `VERMIN_PER_SEGMENT_DECK` (25) a deck of a segment. The mission's `vermin_count` counts them | exe `0x41B2C0` |
 | It climbs out of the floor, runs about and dives under again when its mind is used up | mood file |
 | It stands, then runs to a spot up to four cells away in each direction, the near ones likelier | exe `0x429340`; that it decides once a second and goes straight at the spot is assumed |
-| A memau (mission 8: a crate of Arona, content 20, or `place_peep memau`) is kept with the vermin. It eats litter until `MEMAU_TARGET_LEVEL`, does not chat and does not tire; the scripts count it as `memau_count`, not as vermin | exe `0x41D6D0`; one to a crate and the length of a meal are assumed |
+| A memau (mission 8: a crate of Arona, content 20, or `place_peep memau`) is kept with the vermin. It eats litter until `MEMAU_TARGET_LEVEL`, does not chat (the original's does) and does not tire; the scripts count it as `memau_count`, not as vermin | exe `0x41D6D0`; one to a crate and the length of a meal are assumed |
 | Of a hundred visitors who arrive, `DISEASE_DOCKING_CHANCE` come ill, with a disease drawn by `VerminRatio`. 10 in missions 3 and 6, 5 in mission 5, 0 in 1 and 2. Guests of the script never do | exe `0x435650` |
 | A meal leaves a wrapper: the peep drops it on the next cell without anything on it, not before round 600 and at most `LITTER_PER_SEGMENT_DECK` (50) a deck of a segment. After a shop it holds on to the wrapper for 36 to 48 rounds first | exe `0x428410`, `0x47751E` |
 | Every 8 rounds a peep with a wrapper looks around, mostly a square of 3 x 3 cells and now and then of up to 11 x 11. A litter bin there that nobody else is at gets the wrapper (10 E) | exe `0x428550`, `0x429630` |

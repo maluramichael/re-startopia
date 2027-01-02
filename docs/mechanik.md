@@ -270,7 +270,7 @@ The fourth bar: it runs like the three others above, with these differences.
 | The counter is a cross of five cells, its four slugs stand in the free corners and look at it. The pod is 3 x 3 cells and holds one slug, in the middle and looking out of its front | proven: shapes 0x412CF0, seats 0x4517B0 and 0x450290 |
 | No steam and no sparks over the counter, also while it is faulty | proven: 0x44F0A0 looks for two other counters |
 | The two leaves of the door hang in the line of the wall, 112 units left and right of its middle | proven: 0x627A90 |
-| Of the takes of a seated guest the slug's model has only those for ordering, drinking and waiting at the counter; for the others it just stands | assumption |
+| Of the takes of a seated guest the slug's model has only those for ordering, drinking and waiting at the counter; for the others it shows the first frame of its file, see [people.md](engine/people.md#takes-a-model-lacks) | proven: 0x450E00, 0x5B7490 |
 
 Not built: what a gem slug that has had enough leaves behind (`data/slugpoo`). It does that anywhere on the station, not only here.
 
@@ -382,7 +382,7 @@ The exe calls it the Roulesse wheel (room 0x23, 9 by 8 cells).
 | `MOOD_INC_FOUNTAIN` comes once, at the end. Nobody pays, although the files have a price of 10 for room 41 | proven: 0x45A290 |
 | It does not matter to who sits there already whether there is power | proven: 0x45A290 |
 | Each jet is a dome of up to 35 nested cones over a pool, 768 units from the middle and 145 over the floor, all in `watery.tga`, added to what is behind; the pool's waves run outwards, those of the dome towards the mouth | proven: 0x624910, 0x6250F0, 0x648A20 |
-| The way of a guest along the edge of the room and in at the end of a bench; that a gem slug, whose model cannot sit, stands there for as long; that the room has no panel for a price | assumption |
+| The way of a guest along the edge of the room and in at the end of a bench; for how long a gem slug, whose model cannot sit, stays there; that the room has no panel for a price | assumption |
 
 ### Gyro and Fighting Pit
 

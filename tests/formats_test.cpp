@@ -240,12 +240,51 @@ RE_TEST(formats_pose_follows_the_joints) {
 }
 
 RE_TEST(formats_pose_stands_for_a_take_the_model_lacks) {
-    Model model;
-    model.meshes.resize(2);  // the second has no skeleton, as a crate in the hands
-    model.meshes[0].animation.joints.resize(1);
-    model.meshes[0].animation.takes = {{"Stand", 0}, {"getItem", 1}};
-    check(std::string(playable_take(model, "getitem")) == "getitem", "a take it has");
-    check(std::string(playable_take(model, "climbout")) == "Stand", "a take it lacks");
+    Animation a;
+    a.takes = {{"towalk", 0}, {"Stand", 2}, {"getItem", 6}, {"drunkgetup", 8}};
+    a.frames = 10, a.frame_rate = 30;
+    const auto frame = [&](const char* take, const Playback& how) { return played_moment(a, take, how).from; };
+    check(played_take(a, "getitem").name == "getItem", "a take it has");
+    check(frame("getitem", {0, 0.04f}) == 7 && frame("getitem", {0, 9}) == 7, "once, it rests on the last frame");
+    check(frame("getitem", {0, -1, 0.5f}) == 7, "half a beat is half the take");
+    check(played_take(a, "climbout").name.empty(), "a take it lacks");
+    check(frame("climbout", {5}) == 0 && frame("climbout", {5, -1, 0.9f}) == 0,
+          "over and over: the file's first frame");
+    check(frame("climbout", {0, 0.1f}) == 0, "once: the first frame for a round");
+    check(frame("climbout", {0.1, 0.2f}) == 5, "and then it stands, by the clock");
+    check(frame("drunksleep", {5}) == 8, "drunk, it lies as it will get up");
+    a.takes = {{"drinking", 0}, {"drink", 4}};
+    check(played_take(a, "drink").name == "drinking", "the first of two names for it");
+    check(frame("sitting", {0, 5}) == 0, "nothing to stand with either");
+}
+
+// The races whose model lacks a take the game asks for, or has it under another name; frames as the exe resolves them.
+RE_TEST_DATA(formats_pose_takes_of_the_races) {
+    struct Case {
+        const char *file, *wanted, *played;
+        uint32_t frame;
+    };
+    for (const Case& c :
+         {Case{"gor.ssm", "getitem", "", 0},  // the file has "getitiem", which the original does not know
+          Case{"gor.ssm", "drunksleep", "drunkgetup", 926}, Case{"gor.ssm", "breathatbar", "baridle01", 0},
+          Case{"gem slug.ssm", "sitting", "", 0}, Case{"gem slug.ssm", "table", "", 0},
+          Case{"gem slug.ssm", "drunksleep", "", 0}, Case{"salt hog.ssm", "fix", "fix", 0},
+          Case{"salt hog.ssm", "dance", "dancing", 185}, Case{"karmarama.ssm", "breathatbar", "baridle01", 0},
+          Case{"turk.ssm", "breathatbar", "baridle01", 0}, Case{"malesiren.ssm", "breathatbar", "barbreathing", 0},
+          Case{"malesiren.ssm", "drink", "drinking", 0}, Case{"grey.ssm", "drink", "drinking", 369},
+          Case{"memau/memau.SSM", "eat", "eat", 0}, Case{"memau/memau.SSM", "climbout", "", 0},
+          Case{"memau/memau.SSM", "talk", "", 0}, Case{"vermin/wreevilat.SSM", "climbout", "climbout", 0},
+          Case{"vermin/wreevilat.SSM", "eat", "", 0}}) {
+        const std::string path = game_dir + "/app/data/" + c.file, name = std::string(c.file) + " " + c.wanted;
+        const Model model = load_ssm(read_file(path));
+        for (const Mesh& mesh : model.meshes) {
+            if (mesh.animation.joints.size() < 5) continue;  // what it carries
+            const std::string played = played_take(mesh.animation, c.wanted).name;
+            check(played == c.played, name + " plays \"" + played + "\"");
+            const uint32_t frame = played_moment(mesh.animation, c.wanted, {}).from;
+            if (c.frame || played.empty()) check(frame == c.frame, name + " at frame " + std::to_string(frame));
+        }
+    }
 }
 
 // The wall flag of the station: where its lowest point is at three frames, computed apart from the engine.

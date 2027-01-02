@@ -69,6 +69,14 @@ bool same_take(const std::string& a, const std::string& b) {
                       [](unsigned char x, unsigned char y) { return std::tolower(x) == std::tolower(y); });
 }
 
+// What else the files call a take, as far as the engine plays it: {take, name}. The exe (0x5B9790) knows a take by the
+// start of its name, and the first in the file with a name for it is the one; "breathingatbar" it takes for breathing.
+constexpr const char* kOtherNames[][2] = {{"breathatbar", "baridle01"},
+                                          {"breathatbar", "barbreathing"},
+                                          {"drink", "drinking"},
+                                          {"dance", "dancexx"},
+                                          {"dance", "dancing"}};
+
 // First frame and frame after the last of a take.
 void take_range(const Animation& a, const std::string& take, uint32_t& first, uint32_t& end) {
     for (size_t i = 0; i < a.takes.size(); ++i) {
@@ -87,11 +95,17 @@ bool has_take(const Animation& a, const std::string& take) {
     return std::any_of(a.takes.begin(), a.takes.end(), [&](const auto& t) { return same_take(t.name, take); });
 }
 
-const char* playable_take(const Model& model, const char* take) {
-    const bool lacks = std::any_of(model.meshes.begin(), model.meshes.end(), [&](const Mesh& mesh) {
-        return !mesh.animation.joints.empty() && !has_take(mesh.animation, take);
-    });
-    return lacks ? "Stand" : take;
+PlayedTake played_take(const Animation& a, const std::string& wanted) {
+    const auto meant = [&](const auto& take) {
+        if (same_take(take.name, wanted)) return true;
+        return std::any_of(std::begin(kOtherNames), std::end(kOtherNames),
+                           [&](const auto& other) { return wanted == other[0] && same_take(take.name, other[1]); });
+    };
+    const auto found = std::find_if(a.takes.begin(), a.takes.end(), meant);
+    if (found != a.takes.end()) return {found->name};
+    // Who passes out at a table without a take for sleeping, the Gor, lies as it will get up (the exe, 0x450E00).
+    if (wanted == "drunksleep" && has_take(a, "drunkgetup")) return {"drunkgetup", true};
+    return {"", true};
 }
 
 uint32_t take_length(const Animation& a, const std::string& take) {
@@ -107,6 +121,22 @@ Moment take_moment(const Animation& a, const std::string& take, double frame) {
     const uint32_t step = static_cast<uint32_t>(at);
     // The last frame of the take blends back into its first.
     return {first + step, first + (step + 1) % (end - first), static_cast<float>(at - step)};
+}
+
+Moment played_moment(const Animation& a, const std::string& wanted, const Playback& how) {
+    constexpr float kRound = 1 / 6.0f;  // seconds
+    PlayedTake take = played_take(a, wanted);
+    const bool over = take.name.empty() && how.since >= kRound;
+    if (over) take = played_take(a, "Stand");
+    if (take.name.empty()) return {};
+    if (take.still) return take_moment(a, take.name, 0);
+    const uint32_t length = take_length(a, take.name);
+    double frame = how.clock * a.frame_rate;
+    if (how.beat >= 0)
+        frame = how.beat * length;
+    else if (how.since >= 0 && !over)
+        frame = std::min<double>(how.since * a.frame_rate, length - 1.0);  // rests on its last frame
+    return take_moment(a, take.name, frame);
 }
 
 std::vector<Affine> pose(const Animation& a, const Moment& at) {

@@ -406,8 +406,9 @@ static void dress(const World& world, const Peep& p, bool walking, float into, F
     // Who is in a panic or runs away runs; turakken and gem slugs have no take for that.
     const bool hurries = p.job == Peep::Job::kPanic || p.job == Peep::Job::kFlee;
     if (hurries && walking && p.race != "turakken" && p.race != "gem_slug") figure.take = "run";
-    // The exe, 0x42DDC0: who stands where it is dangerous cowers, if its model can.
-    if (!walking && std::strcmp(figure.take, "Stand") == 0 && world.scared(p.deck, segment_of(p.x)))
+    // The exe, 0x42DDC0: who stands where it is dangerous cowers, if its model can: gem slugs and penitents cannot.
+    const bool cowers = p.race != "gem_slug" && p.race != kPenitent;
+    if (cowers && !walking && std::strcmp(figure.take, "Stand") == 0 && world.scared(p.deck, segment_of(p.x)))
         figure.take = "loopingcower";
 }
 
