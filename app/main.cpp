@@ -1,6 +1,6 @@
 // startopia.exe: the game. Without a texture it starts into the menus, like the original.
 //   startopia [-data <dir>] [-renderer d3d9|gdi|auto] [-language <name>] [-profiles <file>] [-skipintro]
-//             [-playintro <s>]
+//             [-playintro <s>] [-credits <s>]
 //             [-mode window|borderless|fullscreen] [-res <w>x<h>] [-uiscale <n>] [-integer 0|1] [-borders blur|black]
 //             [-background] [-quit] [-shot <file.bmp>] [-station <mission> [-outside] [-pause]]
 //             [-autopilot] [-showcase [-showcase-window <x>,<y>,<w>,<h>] [-showcase-speed <1..128|max>]
@@ -76,6 +76,7 @@
 #include "platform/window.h"
 #include "showcase.h"
 #include "start_log.h"
+#include "startup.h"
 #include "station_play.h"
 #include "station_sound.h"
 #include "world/station.h"
@@ -83,21 +84,6 @@
 namespace {
 
 using namespace startopia;
-
-std::unique_ptr<Renderer> make_renderer(const std::string& kind, Window& window) {
-    if (kind != "gdi") {
-        std::string why;
-        if (auto d3d9 = make_d3d9_renderer(window, &why)) return d3d9;
-        if (kind == "d3d9") throw std::runtime_error(why);
-        re::log_line("Direct3D 9 not usable (%s), drawing in software", why.c_str());
-    }
-    return make_gdi_renderer(window);
-}
-
-// In the player's folder: the installation is often not writable.
-std::string default_profiles() {
-    return user_folder() + "profiles.txt";
-}
 
 int run(const Options& o) {
     const std::string dir = game_folder(o.game, exe_folder());
